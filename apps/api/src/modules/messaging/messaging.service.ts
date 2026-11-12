@@ -35,14 +35,17 @@ export class MessagingService {
     private readonly analytics: AnalyticsService,
   ) {}
 
-  async list(userId: string, orderId: string): Promise<{ items: ChatMessage[]; open: boolean }> {
-    const { open } = await this.access(userId, orderId);
+  async list(
+    userId: string,
+    orderId: string,
+  ): Promise<{ items: ChatMessage[]; open: boolean; me: 'buyer' | 'seller'; code: string }> {
+    const { open, role, code } = await this.access(userId, orderId);
     const rows = await this.prisma.orderMessage.findMany({
       where: { orderId },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: PAGE,
     });
-    return { items: rows.reverse().map(toView), open };
+    return { items: rows.reverse().map(toView), open, me: role, code };
   }
 
   async send(userId: string, orderId: string, body: string): Promise<ChatMessage> {
@@ -90,7 +93,12 @@ export class MessagingService {
     }
     const open =
       !p.endedAt || Date.now() - p.endedAt.getTime() < CHAT_OPEN_DAYS_AFTER_END * 24 * 60 * 60_000;
-    return { role, open, recipientId: role === 'buyer' ? p.sellerUserId : p.buyerId };
+    return {
+      role,
+      open,
+      code: p.code,
+      recipientId: role === 'buyer' ? p.sellerUserId : p.buyerId,
+    };
   }
 }
 

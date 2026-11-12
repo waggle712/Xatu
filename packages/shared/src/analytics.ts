@@ -89,6 +89,7 @@ export const analyticsEvents = {
       'price_changed',
       'cart_has_problems',
       'shop_not_accepting',
+      'pickup_slot_unavailable',
       'network',
       'other',
     ]),
@@ -176,6 +177,12 @@ export const FEATURE_FLAGS = {
     default: false,
     description:
       'Save (heart), follow a maker, share links and report. Needs `catalog` on too (product pages).',
+  },
+  fulfilment: {
+    key: 'fulfilment',
+    default: false,
+    description:
+      "Maker's order list and actions, order chat, notifications inbox and push. Needs `checkout` on too.",
   },
   catalog: {
     key: 'catalog',

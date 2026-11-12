@@ -274,7 +274,12 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           to,
           title: text.title,
           body: text.body,
-          data: { notificationId: n.id, ...(n.orderId ? { orderId: n.orderId } : {}) },
+          // The template tells the app where a tap goes (the buyer's or the maker's order).
+          data: {
+            notificationId: n.id,
+            template: n.template,
+            ...(n.orderId ? { orderId: n.orderId } : {}),
+          },
         })),
       );
       for (const [i, r] of results.entries()) {

@@ -82,7 +82,12 @@
       "too_many_unpaid_orders": "You have unpaid orders waiting. Pay or cancel one first.",
       "payments_unavailable": "Online payment isn't available right now. Please try again shortly.",
       "already_paid": "This order is already paid.",
-      "payment_not_found": "Payment not found."
+      "payment_not_found": "Payment not found.",
+      "pickup_slot_unavailable": "That pickup time is no longer available. Choose another.",
+      "pickup_code_wrong": "That code doesn't match. Ask the buyer again.",
+      "pickup_code_locked": "Too many wrong codes. Contact {{app}} support to finish this order.",
+      "reply_deadline_passed": "The time to accept this order is over. It is being cancelled and refunded.",
+      "chat_closed": "This chat has closed."
     }
   },
   "tabs": {
@@ -526,7 +531,8 @@
     "cancelTitle": "Cancel this order?",
     "cancelBody": "The items go back on sale.",
     "keep": "Keep order",
-    "cancelFailed": "Couldn't cancel"
+    "cancelFailed": "Couldn't cancel",
+    "cancelPaidBody": "The maker hasn't accepted yet, so you can still cancel. Your money is refunded automatically and the items go back on sale."
   },
   "orderStatus": {
     "draft": "Draft",
@@ -555,5 +561,114 @@
     "refundTitle": "Your money is coming back",
     "refundedTitle": "Refunded",
     "refundBody": "This payment couldn't be used for the order, so it will be refunded to how you paid. We'll update this when it's done."
+  },
+  "fulfil": {
+    "today": "Today",
+    "tomorrow": "Tomorrow",
+    "pickWhen": "When you'll collect",
+    "noSlots": "This maker has no pickup times in the next 3 days. Try local delivery, or check again later.",
+    "codeTitle": "Your pickup code",
+    "codeBody": "Show this to {{name}} when you collect. Entering it confirms you got your order. Never share it before you have the item.",
+    "placeAfterAccept": "The exact spot is shared when the maker accepts.",
+    "directions": "Directions",
+    "progress": "Order progress",
+    "steps": {
+      "placed": "Paid",
+      "accepted": "Accepted by {{name}}",
+      "preparing": "Being made",
+      "ready_for_pickup": "Ready to collect",
+      "out_for_delivery": "On its way",
+      "completed": "Collected",
+      "cancelled": "Cancelled"
+    },
+    "slotHint": "Your slot: {{slot}}",
+    "afterCode": "After the code is entered",
+    "state": {
+      "done": "done",
+      "current": "now",
+      "todo": "not yet"
+    },
+    "waitingMaker": "Waiting for {{name}} to accept",
+    "waitingMakerBody": "They reply by {{time}}. If they don't, the order is cancelled and your money is refunded.",
+    "slotPassed": "The pickup time has passed",
+    "slotPassedBody": "Agree a new time with the maker in chat.",
+    "slotPassedBodySeller": "Agree a new time with the buyer in chat."
+  },
+  "chat": {
+    "open": "Message {{name}}",
+    "openBuyer": "Message the buyer",
+    "title": "Chat · {{code}}",
+    "titlePlain": "Chat",
+    "emptyTitle": "No messages yet",
+    "emptyBody": "Ask about sizes, colours or timing here.",
+    "you": "You",
+    "from": {
+      "buyer": "Buyer",
+      "seller": "Maker"
+    },
+    "maskNote": "Phone numbers, UPI ids and links are hidden, so your order stays protected on {{app}}.",
+    "placeholder": "Write a message",
+    "send": "Send",
+    "closed": "This chat has closed."
+  },
+  "notifications": {
+    "title": "Notifications",
+    "rowWithUnread": "Notifications · {{count}} new",
+    "offTitle": "Notifications are off",
+    "offBody": "Turn them on to hear about new orders and updates straight away.",
+    "turnOn": "Turn on notifications",
+    "markAll": "Mark all as read",
+    "noneTitle": "Nothing yet",
+    "noneBody": "Order updates and messages will show here.",
+    "unread": "New"
+  },
+  "sellerOrders": {
+    "title": "Orders",
+    "rowWithNew_one": "Orders · {{count}} new",
+    "rowWithNew_other": "Orders · {{count}} new",
+    "newArrived": "New order received",
+    "tabs": {
+      "new": "New",
+      "active": "In progress",
+      "done": "Done"
+    },
+    "tabWithCount": "{{tab}} ({{count}})",
+    "noneTitle": "No orders here",
+    "none": {
+      "new": "New paid orders show here. You'll get a notification too.",
+      "active": "Orders you've accepted show here until they're handed over.",
+      "done": "Completed and cancelled orders show here."
+    },
+    "replyBy": "Accept or reject by {{time}}"
+  },
+  "sellerOrderStatus": {
+    "placed": "New · paid",
+    "cancelled_by_buyer": "Cancelled by the buyer",
+    "cancelled_by_seller": "Cancelled"
+  },
+  "sellerOrder": {
+    "accept": "Accept order",
+    "reject": "Can't take it",
+    "rejectTitle": "Why can't you take it?",
+    "rejectBody": "The buyer is refunded automatically and the items go back on sale.",
+    "reasons": {
+      "out_of_stock": "Out of stock",
+      "cannot_make_in_time": "Can't make it in time",
+      "shop_closed": "Shop closed",
+      "other": "Another reason"
+    },
+    "keep": "Go back",
+    "replyBody": "If you don't reply in time, the order is cancelled and the buyer is refunded.",
+    "addressAfterAccept": "Delivery to pincode {{pincode}}. The full address shows once you accept.",
+    "preparing": "Start making it",
+    "ready": "Mark ready to collect",
+    "outForDelivery": "Mark out for delivery",
+    "codeTitle": "Hand over the order",
+    "codeBody": "Ask the buyer for their 6-digit code and enter it here when they have the item.",
+    "codeLabel": "Buyer's code",
+    "codeWrong_one": "That code doesn't match. {{count}} try left.",
+    "codeWrong_other": "That code doesn't match. {{count}} tries left.",
+    "complete": "Confirm handover",
+    "you": "you"
   }
 }

@@ -89,7 +89,13 @@ export function usePlaceOrder() {
     onSuccess: (order) => {
       key.current = uuidv4();
       qc.setQueryData(orderKeys.one(order.id), order);
-      qc.setQueryData(orderKeys.cart, { seller: null, lines: [], subtotalPaise: 0, options: [] });
+      qc.setQueryData(orderKeys.cart, {
+        seller: null,
+        lines: [],
+        subtotalPaise: 0,
+        options: [],
+        pickupSlots: [],
+      });
       void qc.invalidateQueries({ queryKey: orderKeys.list });
     },
     onError: (err) => {
@@ -114,8 +120,15 @@ export function useOrder(id: string) {
   return useQuery({
     queryKey: orderKeys.one(id),
     queryFn: () => apiRequest<OrderView>(`/orders/${id}`),
-    // Unpaid orders change on their own (expiry); keep them fresh.
-    refetchInterval: (q) => (q.state.data?.status === 'awaiting_payment' ? 30_000 : false),
+    // Unpaid orders change on their own (expiry), running ones as the maker moves them on.
+    refetchInterval: (q) => {
+      const s = q.state.data?.status;
+      if (s === 'awaiting_payment') return 30_000;
+      return s &&
+        ['placed', 'accepted', 'preparing', 'ready_for_pickup', 'out_for_delivery'].includes(s)
+        ? 60_000
+        : false;
+    },
   });
 }
 

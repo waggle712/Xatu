@@ -810,7 +810,7 @@ describe('Fulfilment, chat and notifications (e2e)', () => {
         .get(`/orders/${o.orderId}/messages`)
         .set(auth(o.seller.token))
         .expect(200);
-      expect(list.body.open).toBe(true);
+      expect(list.body).toMatchObject({ open: true, me: 'seller' });
       expect(list.body.items.map((m: { from: string }) => m.from)).toEqual(['buyer', 'seller']);
       expect(list.body.items[1].body).toBe('Yes, 5 pm is fine. Pincode 620003, order total ₹900.');
 

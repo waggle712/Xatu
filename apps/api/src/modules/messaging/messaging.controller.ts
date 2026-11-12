@@ -20,7 +20,7 @@ export class MessagingController {
   list(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<{ items: ChatMessage[]; open: boolean }> {
+  ): Promise<{ items: ChatMessage[]; open: boolean; me: 'buyer' | 'seller'; code: string }> {
     return this.messaging.list(user.id, id);
   }
 

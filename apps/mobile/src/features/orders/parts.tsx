@@ -157,7 +157,8 @@ export function QuantityStepper({
 }
 
 /** Status pill. Trust colours only for good news; critical for the end states. */
-export function OrderStatusPill({ status }: { status: OrderStatus }) {
+/** `seller`: the maker's wording ("Cancelled by the buyer", "New"). */
+export function OrderStatusPill({ status, seller }: { status: OrderStatus; seller?: boolean }) {
   const { t } = useTranslation();
   const theme = useTheme();
   const tone =
@@ -183,7 +184,9 @@ export function OrderStatusPill({ status }: { status: OrderStatus }) {
       }}
     >
       <Text variant="label" color={tone.fg}>
-        {t(`orderStatus.${status}`)}
+        {seller && ['placed', 'cancelled_by_buyer', 'cancelled_by_seller'].includes(status)
+          ? t(`sellerOrderStatus.${status}`)
+          : t(`orderStatus.${status}`)}
       </Text>
     </View>
   );
