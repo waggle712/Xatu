@@ -548,6 +548,26 @@ describe('Fulfilment, chat and notifications (e2e)', () => {
       }
       await http().get(`/seller/orders/${order.body.id}`).set(auth(s.token)).expect(404);
       await http().get('/seller/orders?filter=everything').set(auth(s.token)).expect(400);
+
+      // Cancelled before paying: still nothing for the maker, and no chat on it.
+      await http()
+        .post(`/orders/${order.body.id}/cancel`)
+        .set(auth(b.token))
+        .set(key())
+        .expect(200);
+      expect(await statusOf(order.body.id)).toBe('cancelled_by_buyer');
+      for (const filter of ['new', 'active', 'done']) {
+        const res = await http()
+          .get(`/seller/orders?filter=${filter}`)
+          .set(auth(s.token))
+          .expect(200);
+        expect(res.body.items).toEqual([]);
+      }
+      await http().get(`/seller/orders/${order.body.id}`).set(auth(s.token)).expect(404);
+      await http().get(`/orders/${order.body.id}/messages`).set(auth(s.token)).expect(404);
+      await http().get(`/orders/${order.body.id}/messages`).set(auth(b.token)).expect(404);
+      await settle();
+      expect(await templatesFor(s.userId)).toEqual([]);
     });
   });
 
@@ -580,6 +600,29 @@ describe('Fulfilment, chat and notifications (e2e)', () => {
         FROM ledger_entries e JOIN ledger_accounts a ON a.id = e.account_id
         WHERE a.code = ${`seller_payable:${o.seller.id}`}`;
       expect(rows[0]!.net).toBe(0n);
+      // And the buyer's money: captured, allocated, reversed and refunded = nothing left owed.
+      const refund = await prisma.refundRequest.findFirstOrThrow({
+        where: { paymentId: o.paymentId },
+      });
+      const receipts = await prisma.$queryRaw<{ net: bigint }[]>`
+        SELECT COALESCE(SUM(CASE WHEN e.direction = 'credit' THEN e.amount_paise ELSE -e.amount_paise END), 0)::bigint AS net
+        FROM ledger_entries e
+        JOIN ledger_accounts a ON a.id = e.account_id
+        JOIN ledger_transactions t ON t.id = e.transaction_id
+        WHERE a.code = 'customer_receipts'
+          AND t.reference_id IN (${o.orderId}, ${o.paymentId}, ${refund.id})`;
+      expect(receipts[0]!.net).toBe(0n);
+      const kindsAll = (
+        await prisma.ledgerTransaction.findMany({
+          where: { referenceId: { in: [o.orderId, o.paymentId, refund.id] } },
+        })
+      ).map((t) => t.kind);
+      expect(kindsAll.sort()).toEqual([
+        'payment_capture',
+        'refund',
+        'seller_payable',
+        'seller_payable_reversal',
+      ]);
       // Running the completeness backfill again changes nothing.
       const { LedgerService } = await import('../src/modules/ledger/ledger.service.js');
       await app.get(LedgerService).backfill();
@@ -674,6 +717,19 @@ describe('Fulfilment, chat and notifications (e2e)', () => {
       expect(await statusOf(o.orderId)).toBe('placed');
     });
 
+    it("a maker can't accept after the deadline, even before the job runs", async () => {
+      const o = await paidOrder();
+      await prisma.order.update({
+        where: { id: o.orderId },
+        data: { respondBy: new Date(Date.now() - 1_000) },
+      });
+      const res = await sellerAction(o, 'accept').expect(409);
+      expect(res.body.error.code).toBe('reply_deadline_passed');
+      expect(await statusOf(o.orderId)).toBe('placed');
+      await deadlines().runOnce();
+      expect(await statusOf(o.orderId)).toBe('cancelled_by_seller');
+    });
+
     it('cancels and refunds an order the maker never answered', async () => {
       const o = await paidOrder();
       await prisma.order.update({
@@ -700,11 +756,16 @@ describe('Fulfilment, chat and notifications (e2e)', () => {
     it('an accept racing the deadline job: exactly one of them wins, never both', async () => {
       for (let i = 0; i < 5; i++) {
         const o = await paidOrder();
+        // Still open for the accept; the job runs as if it were already a little later, so both
+        // pass their checks and only the compare-and-set on the order decides.
         await prisma.order.update({
           where: { id: o.orderId },
-          data: { respondBy: new Date(Date.now() - 1_000) },
+          data: { respondBy: new Date(Date.now() + 5_000) },
         });
-        const [accept] = await Promise.all([sellerAction(o, 'accept'), deadlines().runOnce()]);
+        const [accept] = await Promise.all([
+          sellerAction(o, 'accept'),
+          deadlines().runOnce(new Date(Date.now() + 10_000)),
+        ]);
         const status = await statusOf(o.orderId);
         const closing = await prisma.orderEvent.count({
           where: { orderId: o.orderId, toStatus: { in: ['accepted', 'cancelled_by_seller'] } },

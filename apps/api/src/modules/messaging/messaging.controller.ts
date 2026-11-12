@@ -25,7 +25,7 @@ export class MessagingController {
   }
 
   @Post()
-  @RateLimit({ name: 'chat:send', limit: 30, windowSeconds: 60 })
+  @RateLimit({ name: 'chat:send', limit: 30, windowSeconds: 60, perUser: true })
   @ApiOperation({ summary: 'Send a message; phone numbers, UPI ids and links are masked' })
   send(
     @CurrentUser() user: AuthUser,

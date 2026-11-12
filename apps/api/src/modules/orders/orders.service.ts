@@ -397,7 +397,12 @@ export class OrdersService {
     const sellerId = await this.profiles.ownedShopId(userId);
     if (!sellerId) return { items: [] };
     const rows = await this.prisma.order.findMany({
-      where: { sellerId, status: { in: SELLER_INBOX[filter] } },
+      // Paid at some point: an unpaid order the buyer cancelled is never the maker's business.
+      where: {
+        sellerId,
+        status: { in: SELLER_INBOX[filter] },
+        events: { some: { toStatus: 'placed' } },
+      },
       include: { items: true },
       orderBy: filter === 'new' ? { respondBy: 'asc' } : { createdAt: 'desc' },
       take: 100,
@@ -415,15 +420,34 @@ export class OrdersService {
   /** Accept: the buyer gets their pickup / handover code (made now; only a keyed hash is kept). */
   async accept(userId: string, orderId: string): Promise<SellerOrderView> {
     const order = await this.sellerOwned(userId, orderId);
+    const now = new Date();
+    if (order.status === 'placed' && order.respondBy && order.respondBy <= now) {
+      throw new AppError(
+        'reply_deadline_passed',
+        'The time to accept this order is over. It is being cancelled and refunded.',
+        HttpStatus.CONFLICT,
+      );
+    }
     const nonce = newCodeNonce();
     const code = pickupCode(order.id, nonce);
     await this.prisma.$transaction((tx) =>
-      this.transition(tx, order.id, 'placed', 'accepted', 'seller', userId, undefined, {
-        acceptedAt: new Date(),
-        pickupCodeNonce: nonce,
-        pickupCodeHash: pickupCodeHash(order.id, code),
-        pickupCodeAttempts: 0,
-      }),
+      this.transition(
+        tx,
+        order.id,
+        'placed',
+        'accepted',
+        'seller',
+        userId,
+        undefined,
+        {
+          acceptedAt: now,
+          pickupCodeNonce: nonce,
+          pickupCodeHash: pickupCodeHash(order.id, code),
+          pickupCodeAttempts: 0,
+        },
+        // The deadline holds even if the auto-cancel job hasn't run yet.
+        { OR: [{ respondBy: null }, { respondBy: { gt: now } }] },
+      ),
     );
     const placedAt = await this.placedAt(order.id);
     this.analytics.capture(userId, 'order_accepted', {
@@ -622,6 +646,8 @@ export class OrdersService {
     businessName: string;
     totalPaise: bigint;
     respondBy: Date | null;
+    /** Paid at some point (chat and the maker only ever deal with those). */
+    wasPlaced: boolean;
     endedAt: Date | null;
   } | null> {
     const o = await this.prisma.order.findUnique({
@@ -641,7 +667,11 @@ export class OrdersService {
       },
     });
     if (!o) return null;
-    const owner = (await this.profiles.ownerUserIds([o.sellerId])).get(o.sellerId) ?? null;
+    const [owners, placedAt] = await Promise.all([
+      this.profiles.ownerUserIds([o.sellerId]),
+      this.placedAt(o.id),
+    ]);
+    const owner = owners.get(o.sellerId) ?? null;
     const ended = [
       'completed',
       'cancelled_by_buyer',
@@ -660,6 +690,7 @@ export class OrdersService {
       businessName: (o.sellerSnapshot as { businessName: string }).businessName,
       totalPaise: o.totalPaise,
       respondBy: o.respondBy,
+      wasPlaced: placedAt !== null,
       endedAt: ended ? (o.completedAt ?? o.updatedAt) : null,
     };
   }
@@ -705,7 +736,12 @@ export class OrdersService {
     const sellerId = await this.profiles.ownedShopId(userId);
     const order = sellerId
       ? await this.prisma.order.findFirst({
-          where: { id: orderId, sellerId, status: { in: SELLER_VISIBLE } },
+          where: {
+            id: orderId,
+            sellerId,
+            status: { in: SELLER_VISIBLE },
+            events: { some: { toStatus: 'placed' } },
+          },
           include: { items: true },
         })
       : null;
@@ -897,10 +933,11 @@ export class OrdersService {
     actorId: string | null,
     note?: string,
     extra: Prisma.OrderUpdateManyMutationInput = {},
+    guard: Prisma.OrderWhereInput = {},
   ): Promise<void> {
     if (!canTransitionOrder(from, to, actor)) throw invalidStatus();
     const { count } = await tx.order.updateMany({
-      where: { id: orderId, status: from },
+      where: { ...guard, id: orderId, status: from },
       data: {
         ...extra,
         status: to,

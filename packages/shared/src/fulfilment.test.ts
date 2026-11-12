@@ -108,6 +108,7 @@ describe('notification templates', () => {
     const r = renderNotification('order_new_for_seller', 'en', {
       code: 'XT-ABC234',
       total: '₹450',
+      time: 'Fri, 9:00 pm',
     });
     expect(r.title).toBe('New order XT-ABC234');
     expect(r.body).toContain('₹450');

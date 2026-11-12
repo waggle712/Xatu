@@ -122,8 +122,11 @@ type Template = { title: string; body: string };
  */
 export const NOTIFICATION_TEMPLATES = {
   order_new_for_seller: {
-    en: { title: 'New order {code}', body: '{total} — please accept or reject it today.' },
-    ta: { title: 'புதிய ஆர்டர் {code}', body: '{total} — இன்றே ஏற்கவும் அல்லது நிராகரிக்கவும்.' },
+    en: { title: 'New order {code}', body: '{total} — please accept or reject it by {time}.' },
+    ta: {
+      title: 'புதிய ஆர்டர் {code}',
+      body: '{total} — {time}க்குள் ஏற்கவும் அல்லது நிராகரிக்கவும்.',
+    },
   },
   order_reminder_for_seller: {
     en: {
@@ -184,13 +187,14 @@ export const NOTIFICATION_TEMPLATES = {
     },
   },
   order_completed_for_seller: {
+    // No amount: the payout is net of TCS / TDS (and commission later), shown in payouts.
     en: {
       title: 'Order {code} completed',
-      body: '{total} will be in your next payout after 48 hours.',
+      body: 'It will be in a payout after the 48-hour window.',
     },
     ta: {
       title: 'ஆர்டர் {code} முடிந்தது',
-      body: '{total} 48 மணி நேரத்திற்குப் பிறகு அடுத்த தொகையில் வரும்.',
+      body: '48 மணி நேர காலத்திற்குப் பிறகு இது பணப்பட்டுவாடாவில் சேரும்.',
     },
   },
   refund_processed_for_buyer: {

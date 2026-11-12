@@ -129,6 +129,10 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
       'Invalid environment: set both RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET, or neither',
     );
   }
+  // Its own secret in production: rotating JWT_SECRET must never change outstanding pickup codes.
+  if (d.NODE_ENV === 'production' && !d.PICKUP_CODE_SECRET) {
+    throw new Error('Invalid environment: PICKUP_CODE_SECRET is required in production');
+  }
   if (parsed.data.AUTH_DEV_BYPASS && parsed.data.NODE_ENV === 'production') {
     throw new Error('Invalid environment: AUTH_DEV_BYPASS must never be enabled in production');
   }

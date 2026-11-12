@@ -17,7 +17,7 @@ export class DevicesController {
 
   @Put()
   @HttpCode(204)
-  @RateLimit({ name: 'push-token:write', limit: 30, windowSeconds: 3600 })
+  @RateLimit({ name: 'push-token:write', limit: 30, windowSeconds: 3600, perUser: true })
   @ApiOperation({ summary: "Register this device's Expo push token" })
   async register(
     @CurrentUser() user: AuthUser,

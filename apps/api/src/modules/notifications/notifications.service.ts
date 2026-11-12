@@ -26,8 +26,10 @@ import { OrdersService } from '../orders/orders.service.js';
 import { PUSH_PROVIDER, type PushProvider, SMS_PROVIDER, type SmsProvider } from './providers.js';
 
 const MAX_ATTEMPTS = 5;
+/** e.g. "Fri, 9:00 pm": the weekday matters, orders placed from 18:00 have until tomorrow. */
 const IST_TIME = new Intl.DateTimeFormat('en-IN', {
   timeZone: 'Asia/Kolkata',
+  weekday: 'short',
   hour: 'numeric',
   minute: '2-digit',
 });
@@ -123,7 +125,13 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     ];
     switch (m.topic) {
       case 'order.placed':
-        return seller('order_new_for_seller', { code: p.code, total });
+        return p.respondBy
+          ? seller('order_new_for_seller', {
+              code: p.code,
+              total,
+              time: IST_TIME.format(p.respondBy),
+            })
+          : [];
       case 'order.seller_reminder':
         return p.status === 'placed' && p.respondBy
           ? seller('order_reminder_for_seller', {
@@ -150,7 +158,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           ? seller('order_cancelled_by_buyer_for_seller', { code: p.code })
           : [];
       case 'order.completed':
-        return seller('order_completed_for_seller', { code: p.code, total });
+        return seller('order_completed_for_seller', { code: p.code });
       case 'payment.refunded':
         return buyer('refund_processed_for_buyer', {
           code: p.code,
@@ -191,17 +199,19 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return;
       throw err;
     }
-    await this.enqueue(deliveryId, 0);
+    await this.enqueue(deliveryId);
   }
 
-  private async enqueue(deliveryId: string, attempts: number): Promise<void> {
+  private async enqueue(deliveryId: string): Promise<void> {
     if (!this.queue) return; // no workers in this process (API container, tests)
     try {
       await this.queue.add(
         'deliver',
         { deliveryId },
         {
-          jobId: `${deliveryId}-${attempts}`,
+          // One job per delivery: while it exists (waiting, retrying or kept after finishing),
+          // adding it again does nothing, so the sweep can never start a second sender.
+          jobId: deliveryId,
           attempts: MAX_ATTEMPTS,
           backoff: { type: 'exponential', delay: 30_000 },
           removeOnComplete: 1000,
@@ -217,10 +227,10 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   private async sweep(): Promise<number> {
     const stale = await this.prisma.notificationDelivery.findMany({
       where: { status: 'pending', updatedAt: { lte: new Date(Date.now() - 2 * 60_000) } },
-      select: { id: true, attempts: true },
+      select: { id: true },
       take: 500,
     });
-    for (const d of stale) await this.enqueue(d.id, d.attempts);
+    for (const d of stale) await this.enqueue(d.id);
     return stale.length;
   }
 
@@ -304,7 +314,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       const d = await this.prisma.notificationDelivery.create({
         data: { notificationId, channel: 'sms' },
       });
-      await this.enqueue(d.id, 0);
+      await this.enqueue(d.id);
     } catch (err) {
       if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')) throw err;
     }

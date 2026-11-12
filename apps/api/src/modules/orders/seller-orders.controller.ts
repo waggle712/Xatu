@@ -97,7 +97,7 @@ export class SellerOrdersController {
   @Post(':id/complete')
   @HttpCode(200)
   @Idempotent('seller-orders:complete')
-  @RateLimit({ name: 'seller-orders:complete', limit: 30, windowSeconds: 60 })
+  @RateLimit({ name: 'seller-orders:complete', limit: 30, windowSeconds: 60, perUser: true })
   @ApiHeader(idempotencyHeader)
   @ApiOperation({ summary: "Hand over: type the buyer's 6-digit code (5 tries)" })
   complete(

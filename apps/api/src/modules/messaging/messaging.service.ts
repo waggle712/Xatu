@@ -85,7 +85,7 @@ export class MessagingService {
         : p.sellerUserId === userId
           ? ('seller' as const)
           : null;
-    if (!p || !role || !CHAT_STATUSES.has(p.status)) {
+    if (!p || !role || !p.wasPlaced || !CHAT_STATUSES.has(p.status)) {
       throw new AppError('order_not_found', 'This order is not available.', HttpStatus.NOT_FOUND);
     }
     const open =
