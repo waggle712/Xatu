@@ -1,0 +1,372 @@
+import {
+  Inject,
+  Injectable,
+  Logger,
+  type OnModuleDestroy,
+  type OnModuleInit,
+} from '@nestjs/common';
+import * as Sentry from '@sentry/nestjs';
+import {
+  CRITICAL_TEMPLATES,
+  formatPaise,
+  type NotificationTemplate,
+  type NotificationView,
+  renderNotification,
+} from '@xatu/shared';
+import { Queue, Worker } from 'bullmq';
+import type { Redis } from 'ioredis';
+import { paiseToNumber } from '../../common/money.js';
+import { env } from '../../config/env.js';
+import { Prisma } from '../../generated/prisma/client.js';
+import type { OutboxMessage } from '../../outbox/outbox.relay.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
+import { bullConnection, QUEUES } from '../../queue/queue.js';
+import { IdentityService } from '../identity/identity.service.js';
+import { OrdersService } from '../orders/orders.service.js';
+import { PUSH_PROVIDER, type PushProvider, SMS_PROVIDER, type SmsProvider } from './providers.js';
+
+const MAX_ATTEMPTS = 5;
+const IST_TIME = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata',
+  hour: 'numeric',
+  minute: '2-digit',
+});
+
+interface Planned {
+  userId: string;
+  template: NotificationTemplate;
+  params: Record<string, string>;
+}
+
+/**
+ * Notifications: the in-app inbox, push (Expo) and SMS fallback for critical notices. Owns
+ * notifications and notification_deliveries.
+ *
+ * Two separate steps, so a provider outage can never touch an order or a payment:
+ * 1. Outbox handlers only WRITE rows (one notification per event, user and template: dedupe
+ *    key) and queue a delivery. They read orders through OrdersService and change nothing there.
+ * 2. A BullMQ job SENDS each delivery, with retries. Failures stay in notification_deliveries.
+ * Texts never contain a pickup code, chat text or personal data (lock screens).
+ */
+@Injectable()
+export class NotificationsService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(NotificationsService.name);
+  private queue?: Queue;
+  private worker?: Worker;
+  private connection?: Redis;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly identity: IdentityService,
+    private readonly orders: OrdersService,
+    @Inject(PUSH_PROVIDER) private readonly push: PushProvider,
+    @Inject(SMS_PROVIDER) private readonly sms: SmsProvider,
+  ) {}
+
+  async onModuleInit(): Promise<void> {
+    if (!env.RUN_WORKERS) return;
+    this.connection = bullConnection();
+    this.queue = new Queue(QUEUES.notifications, { connection: this.connection });
+    // Picks up deliveries whose job was lost (Redis restart): the claim makes repeats harmless.
+    await this.queue.upsertJobScheduler('sweep', { every: 60_000 }, { name: 'sweep' });
+    this.worker = new Worker(
+      QUEUES.notifications,
+      async (job) => {
+        if (job.name === 'sweep') return this.sweep();
+        return this.deliver(job.data.deliveryId as string);
+      },
+      { connection: bullConnection(), concurrency: 10 },
+    );
+    this.worker.on('failed', (job, err) => {
+      if ((job?.attemptsMade ?? 0) >= MAX_ATTEMPTS) Sentry.captureException(err);
+    });
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await this.worker?.close();
+    await this.queue?.close();
+    await this.connection?.quit().catch(() => undefined);
+  }
+
+  // ───────────────────────────── 1. From the outbox ─────────────────────────────
+
+  /**
+   * Outbox handler. Writes rows only; safe to run twice (dedupe key). Never throws: the same
+   * outbox row also feeds money handlers (ledger, refunds), and a notification problem must not
+   * hold them up. Problems go to Sentry instead.
+   */
+  async onEvent(m: OutboxMessage): Promise<void> {
+    try {
+      for (const n of await this.plan(m)) {
+        await this.record(
+          `${m.id}:${n.userId}:${n.template}`,
+          n,
+          m.payload.orderId as string | undefined,
+        );
+      }
+    } catch (err) {
+      this.logger.error(`Notification for ${m.topic} ${m.id} not recorded: ${String(err)}`);
+      Sentry.captureException(err, { extra: { outboxId: m.id, topic: m.topic } });
+    }
+  }
+
+  private async plan(m: OutboxMessage): Promise<Planned[]> {
+    const orderId = (m.payload.orderId as string | undefined) ?? m.aggregateId;
+    const p = await this.orders.participants(orderId);
+    if (!p) return [];
+    const total = formatPaise(paiseToNumber(p.totalPaise));
+    const base = { code: p.code, shop: p.businessName };
+    const seller = (template: NotificationTemplate, params: Record<string, string>): Planned[] =>
+      p.sellerUserId ? [{ userId: p.sellerUserId, template, params }] : [];
+    const buyer = (template: NotificationTemplate, params: Record<string, string>): Planned[] => [
+      { userId: p.buyerId, template, params },
+    ];
+    switch (m.topic) {
+      case 'order.placed':
+        return seller('order_new_for_seller', { code: p.code, total });
+      case 'order.seller_reminder':
+        return p.status === 'placed' && p.respondBy
+          ? seller('order_reminder_for_seller', {
+              code: p.code,
+              time: IST_TIME.format(p.respondBy),
+            })
+          : [];
+      case 'order.accepted':
+        return buyer('order_accepted_for_buyer', base);
+      case 'order.ready_for_pickup':
+        return buyer('order_ready_for_buyer', base);
+      case 'order.out_for_delivery':
+        return buyer('order_out_for_delivery_for_buyer', base);
+      case 'order.cancelled_by_seller':
+        return [
+          ...buyer('order_rejected_for_buyer', { code: p.code }),
+          ...(m.payload.actor === 'system'
+            ? seller('order_auto_cancelled_for_seller', { code: p.code })
+            : []),
+        ];
+      case 'order.cancelled_by_buyer':
+        // Makers never saw unpaid orders, so only a paid one is news to them.
+        return m.payload.from === 'placed'
+          ? seller('order_cancelled_by_buyer_for_seller', { code: p.code })
+          : [];
+      case 'order.completed':
+        return seller('order_completed_for_seller', { code: p.code, total });
+      case 'payment.refunded':
+        return buyer('refund_processed_for_buyer', {
+          code: p.code,
+          amount: formatPaise(Number(m.payload.amountPaise)),
+        });
+      case 'chat.message': {
+        const to = m.payload.recipientId as string | undefined;
+        return to && (to === p.buyerId || to === p.sellerUserId)
+          ? [{ userId: to, template: 'chat_message', params: { code: p.code } }]
+          : [];
+      }
+      default:
+        return [];
+    }
+  }
+
+  private async record(dedupeKey: string, n: Planned, orderId: string | undefined): Promise<void> {
+    // Fails loudly on a missing param here, not later at send time.
+    renderNotification(n.template, 'en', n.params);
+    let deliveryId: string;
+    try {
+      deliveryId = await this.prisma.$transaction(async (tx) => {
+        const row = await tx.notification.create({
+          data: {
+            userId: n.userId,
+            template: n.template,
+            params: n.params,
+            orderId: orderId ?? null,
+            dedupeKey,
+          },
+        });
+        const d = await tx.notificationDelivery.create({
+          data: { notificationId: row.id, channel: 'push' },
+        });
+        return d.id;
+      });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return;
+      throw err;
+    }
+    await this.enqueue(deliveryId, 0);
+  }
+
+  private async enqueue(deliveryId: string, attempts: number): Promise<void> {
+    if (!this.queue) return; // no workers in this process (API container, tests)
+    try {
+      await this.queue.add(
+        'deliver',
+        { deliveryId },
+        {
+          jobId: `${deliveryId}-${attempts}`,
+          attempts: MAX_ATTEMPTS,
+          backoff: { type: 'exponential', delay: 30_000 },
+          removeOnComplete: 1000,
+          removeOnFail: 1000,
+        },
+      );
+    } catch (err) {
+      // Redis down: the sweep picks it up later. Never a reason to fail the caller.
+      this.logger.warn(`Could not queue notification delivery: ${String(err)}`);
+    }
+  }
+
+  private async sweep(): Promise<number> {
+    const stale = await this.prisma.notificationDelivery.findMany({
+      where: { status: 'pending', updatedAt: { lte: new Date(Date.now() - 2 * 60_000) } },
+      select: { id: true, attempts: true },
+      take: 500,
+    });
+    for (const d of stale) await this.enqueue(d.id, d.attempts);
+    return stale.length;
+  }
+
+  // ───────────────────────────── 2. Sending ─────────────────────────────
+
+  /**
+   * Sends one delivery. Claims it first (attempt counter compare-and-set), so two runners never
+   * both send. Throws on a provider failure so BullMQ retries with backoff; after 5 tries it is
+   * `failed`. Push that can't reach the phone falls back to SMS for critical templates.
+   */
+  async deliver(deliveryId: string): Promise<void> {
+    const d = await this.prisma.notificationDelivery.findUnique({
+      where: { id: deliveryId },
+      include: { notification: true },
+    });
+    if (!d || d.status !== 'pending') return;
+    const claimed = await this.prisma.notificationDelivery.updateMany({
+      where: { id: d.id, status: 'pending', attempts: d.attempts },
+      data: { attempts: d.attempts + 1 },
+    });
+    if (claimed.count !== 1) return;
+    const attempt = d.attempts + 1;
+    const n = d.notification;
+    const template = n.template as NotificationTemplate;
+    const contact = await this.identity.contact(n.userId);
+    if (!contact) return this.finish(d.id, 'skipped', 'no user');
+    const text = renderNotification(template, contact.language, n.params as Record<string, string>);
+
+    try {
+      if (d.channel === 'sms') {
+        await this.sms.send(contact.phone, `${text.title}: ${text.body}`);
+        return this.finish(d.id, 'sent');
+      }
+      const tokens = await this.identity.pushTokensFor(n.userId);
+      if (tokens.length === 0) {
+        await this.finish(d.id, 'skipped', 'no push token');
+        return this.fallBackToSms(n.id, template);
+      }
+      const results = await this.push.send(
+        tokens.map((to) => ({
+          to,
+          title: text.title,
+          body: text.body,
+          data: { notificationId: n.id, ...(n.orderId ? { orderId: n.orderId } : {}) },
+        })),
+      );
+      for (const [i, r] of results.entries()) {
+        if (!r.ok && r.deadToken) await this.identity.dropPushToken(tokens[i]!);
+      }
+      if (results.some((r) => r.ok)) return this.finish(d.id, 'sent');
+      if (results.every((r) => !r.ok && r.deadToken)) {
+        await this.finish(d.id, 'skipped', 'DeviceNotRegistered');
+        return this.fallBackToSms(n.id, template);
+      }
+      throw new Error(results.map((r) => (r.ok ? 'ok' : r.error)).join(','));
+    } catch (err) {
+      const message = String(err instanceof Error ? err.message : err).slice(0, 500);
+      const final = attempt >= MAX_ATTEMPTS;
+      await this.prisma.notificationDelivery.update({
+        where: { id: d.id },
+        data: { lastError: message, ...(final ? { status: 'failed' } : {}) },
+      });
+      if (final) {
+        if (d.channel === 'push') await this.fallBackToSms(n.id, template);
+        return;
+      }
+      throw err;
+    }
+  }
+
+  private async finish(id: string, status: 'sent' | 'skipped', note?: string): Promise<void> {
+    await this.prisma.notificationDelivery.update({
+      where: { id },
+      data: { status, sentAt: status === 'sent' ? new Date() : null, lastError: note ?? null },
+    });
+  }
+
+  private async fallBackToSms(notificationId: string, template: NotificationTemplate) {
+    if (!CRITICAL_TEMPLATES.has(template)) return;
+    try {
+      const d = await this.prisma.notificationDelivery.create({
+        data: { notificationId, channel: 'sms' },
+      });
+      await this.enqueue(d.id, 0);
+    } catch (err) {
+      if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')) throw err;
+    }
+  }
+
+  /**
+   * Tests and one-off scripts: sends everything pending now, without waiting for retry backoff,
+   * until nothing is pending (a delivery a worker is sending right now is waited for). Never throws.
+   */
+  async sendPendingNow(timeoutMs = 10_000): Promise<void> {
+    const until = Date.now() + timeoutMs;
+    while (Date.now() < until) {
+      const pending = await this.prisma.notificationDelivery.findMany({
+        where: { status: 'pending' },
+        select: { id: true },
+        orderBy: { createdAt: 'asc' },
+      });
+      if (pending.length === 0) return;
+      for (const { id } of pending) await this.deliver(id).catch(() => undefined);
+      await new Promise((r) => setTimeout(r, 25));
+    }
+  }
+
+  // ───────────────────────────── Inbox ─────────────────────────────
+
+  async inbox(userId: string): Promise<{ items: NotificationView[]; unread: number }> {
+    const [rows, unread, contact] = await Promise.all([
+      this.prisma.notification.findMany({
+        where: { userId },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: 100,
+      }),
+      this.prisma.notification.count({ where: { userId, readAt: null } }),
+      this.identity.contact(userId),
+    ]);
+    const lang = contact?.language ?? 'ta';
+    return {
+      unread,
+      items: rows.map((r) => {
+        const t = renderNotification(
+          r.template as NotificationTemplate,
+          lang,
+          r.params as Record<string, string>,
+        );
+        return {
+          id: r.id,
+          template: r.template,
+          title: t.title,
+          body: t.body,
+          orderId: r.orderId,
+          read: r.readAt !== null,
+          createdAt: r.createdAt.toISOString(),
+        };
+      }),
+    };
+  }
+
+  /** Only the owner's own notifications (anyone else's id just matches nothing). */
+  async markRead(userId: string, id: string | 'all'): Promise<void> {
+    await this.prisma.notification.updateMany({
+      where: { userId, readAt: null, ...(id === 'all' ? {} : { id }) },
+      data: { readAt: new Date() },
+    });
+  }
+}

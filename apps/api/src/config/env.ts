@@ -76,6 +76,13 @@ const envSchema = z.object({
   /** Webhook secret from Dashboard → Webhooks. Empty = webhooks refused with 503. */
   RAZORPAY_WEBHOOK_SECRET: z.string().default(''),
   RAZORPAY_API_URL: z.string().url().default('https://api.razorpay.com'),
+  /** Derives pickup / handover codes. Defaults to a value derived from JWT_SECRET. */
+  PICKUP_CODE_SECRET: z.string().min(32).optional(),
+  /** Expo push (prompt 17). Optional access token for Expo's push service ("enhanced security"). */
+  EXPO_ACCESS_TOKEN: z.string().default(''),
+  EXPO_PUSH_URL: z.string().url().default('https://exp.host/--/api/v2/push/send'),
+  /** SMS fallback for critical notices. Provider not chosen yet: 'fake' logs and sends nothing. */
+  SMS_PROVIDER: z.enum(['fake']).default('fake'),
   AUTH_DEV_BYPASS: z
     .enum(['true', 'false'])
     .default('false')

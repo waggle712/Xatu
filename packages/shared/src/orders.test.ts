@@ -184,7 +184,11 @@ describe('inputs', () => {
 
   it('local delivery needs an address; pickup must not send one', () => {
     expect(
-      createOrderSchema.safeParse({ fulfilmentMode: 'pickup', expectedTotalPaise: 45000 }).success,
+      createOrderSchema.safeParse({
+        fulfilmentMode: 'pickup',
+        pickupSlotStart: '2026-11-13T05:30:00.000Z',
+        expectedTotalPaise: 45000,
+      }).success,
     ).toBe(true);
     expect(
       createOrderSchema.safeParse({ fulfilmentMode: 'local_delivery', expectedTotalPaise: 45000 })
@@ -209,6 +213,25 @@ describe('inputs', () => {
     ).toBe(false);
     expect(
       createOrderSchema.safeParse({ fulfilmentMode: 'pickup', expectedTotalPaise: 1.5 }).success,
+    ).toBe(false);
+    // Pickup without a slot, a delivery with a slot, and a slot that isn't a timestamp.
+    expect(
+      createOrderSchema.safeParse({ fulfilmentMode: 'pickup', expectedTotalPaise: 1 }).success,
+    ).toBe(false);
+    expect(
+      createOrderSchema.safeParse({
+        fulfilmentMode: 'local_delivery',
+        addressId: id,
+        pickupSlotStart: '2026-11-13T05:30:00.000Z',
+        expectedTotalPaise: 1,
+      }).success,
+    ).toBe(false);
+    expect(
+      createOrderSchema.safeParse({
+        fulfilmentMode: 'pickup',
+        pickupSlotStart: 'tomorrow 11am',
+        expectedTotalPaise: 1,
+      }).success,
     ).toBe(false);
   });
 

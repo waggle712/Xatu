@@ -8,6 +8,8 @@ import {
   orderTotals,
   pickCommissionRule,
   RESERVATION_TTL_MINUTES,
+  respondBy,
+  type SellerOrderView,
 } from '@xatu/shared';
 import { randomInt } from 'node:crypto';
 import { AnalyticsService } from '../../analytics/analytics.service.js';
@@ -24,9 +26,53 @@ import { CatalogService } from '../catalog/catalog.service.js';
 import { AddressesService } from '../identity/addresses.service.js';
 import { type OrderingShop, ProfilesService } from '../profiles/profiles.service.js';
 import { CartService } from './cart.service.js';
+import {
+  newCodeNonce,
+  PICKUP_CODE_MAX_ATTEMPTS,
+  pickupCode,
+  pickupCodeHash,
+  pickupCodeMatches,
+  slotsFor,
+} from './pickup.js';
 
 type Tx = Prisma.TransactionClient;
 type OrderRow = Order & { items: OrderItem[] };
+type TimelineRow = { toStatus: OrderStatus; createdAt: Date };
+
+/** Paid and waiting for the maker; the buyer may still cancel (decided 12 Nov 2026). */
+const CANCELLABLE_BY_BUYER: OrderStatus[] = ['awaiting_payment', 'placed'];
+/** Orders a maker sees: paid ones only (never unpaid or lapsed). */
+const SELLER_VISIBLE: OrderStatus[] = [
+  'placed',
+  'accepted',
+  'preparing',
+  'ready_for_pickup',
+  'out_for_delivery',
+  'completed',
+  'cancelled_by_seller',
+  'cancelled_by_buyer',
+  'in_dispute',
+  'refunded',
+  'partially_refunded',
+];
+/** The maker accepted: the buyer gets the code and the exact pickup place. */
+const AFTER_ACCEPT: OrderStatus[] = [
+  'accepted',
+  'preparing',
+  'ready_for_pickup',
+  'out_for_delivery',
+];
+export const SELLER_INBOX = {
+  new: ['placed'],
+  active: ['accepted', 'preparing', 'ready_for_pickup', 'out_for_delivery'],
+  done: SELLER_VISIBLE.filter(
+    (s) => !['placed', 'accepted', 'preparing', 'ready_for_pickup', 'out_for_delivery'].includes(s),
+  ),
+} satisfies Record<string, OrderStatus[]>;
+export type SellerInboxFilter = keyof typeof SELLER_INBOX;
+/** Reminders to a maker who hasn't replied: 2 hours and 30 minutes before the deadline. */
+const REMIND_BEFORE_MS = 2 * 60 * 60_000;
+const FINAL_REMIND_BEFORE_MS = 30 * 60_000;
 
 /** Many buyers can queue on one locked row; give them time instead of failing with a 500. */
 const TX_OPTIONS = { maxWait: 15_000, timeout: 20_000 } as const;
@@ -155,6 +201,20 @@ export class OrdersService {
     }
 
     const now = new Date();
+    let slot: { start: Date; end: Date } | null = null;
+    if (input.fulfilmentMode === 'pickup') {
+      // Recomputed here from the shop's hours and the lines' lead time; only one of those is accepted.
+      const wanted = new Date(input.pickupSlotStart!).getTime();
+      slot =
+        slotsFor(shop.openingHours, lines, now).find((t) => t.start.getTime() === wanted) ?? null;
+      if (!slot) {
+        throw new AppError(
+          'pickup_slot_unavailable',
+          'That pickup time is no longer available. Choose another.',
+          HttpStatus.CONFLICT,
+        );
+      }
+    }
     const rules = await tx.commissionRule.findMany({ where: { validFrom: { lte: now } } });
     const withRules = lines.map((l) => {
       const rule = pickCommissionRule(rules, l.categoryId, now);
@@ -187,6 +247,8 @@ export class OrdersService {
         totalPaise: totals.totalPaise,
         commissionPaise: totals.commissionPaise,
         expiresAt,
+        pickupSlotStart: slot?.start ?? null,
+        pickupSlotEnd: slot?.end ?? null,
         // Purchase-time copies. The exact pickup spot is not copied: it's shown after acceptance.
         sellerSnapshot: {
           handle: shop.handle,
@@ -232,7 +294,9 @@ export class OrdersService {
       totalPaise: paiseToNumber(totals.totalPaise),
       expiresAt: expiresAt.toISOString(),
     });
-    return toView(order);
+    return toView(order, {
+      timeline: [{ toStatus: 'awaiting_payment', createdAt: order.createdAt }],
+    });
   }
 
   async list(buyerId: string): Promise<{ items: OrderView[] }> {
@@ -242,30 +306,412 @@ export class OrdersService {
       orderBy: { createdAt: 'desc' },
       take: 50,
     });
-    return { items: rows.map(toView) };
+    const timelines = await this.timelines(rows.map((r) => r.id));
+    return { items: rows.map((r) => toView(r, { timeline: timelines.get(r.id) ?? [] })) };
   }
 
+  /** The buyer's order, with its code and the exact pickup place once the maker accepted. */
   async get(buyerId: string, orderId: string): Promise<OrderView> {
-    return toView(await this.owned(buyerId, orderId));
+    const order = await this.owned(buyerId, orderId);
+    const accepted = AFTER_ACCEPT.includes(order.status);
+    const [timelines, place] = await Promise.all([
+      this.timelines([order.id]),
+      accepted && order.fulfilmentMode === 'pickup'
+        ? this.profiles.pickupPlace(order.sellerId)
+        : Promise.resolve(null),
+    ]);
+    return toView(order, {
+      timeline: timelines.get(order.id) ?? [],
+      pickupCode:
+        accepted && order.pickupCodeNonce && !order.pickupCodeUsedAt
+          ? pickupCode(order.id, order.pickupCodeNonce)
+          : null,
+      pickupPlace: place,
+    });
   }
 
-  /** The buyer cancels an unpaid order; its holds are released at once. */
+  /**
+   * The buyer cancels: an unpaid order (its holds end at once), or a paid one the maker hasn't
+   * accepted yet (stock goes back on sale and the payment is refunded automatically).
+   */
   async cancel(buyerId: string, orderId: string): Promise<OrderView> {
     const order = await this.owned(buyerId, orderId);
+    if (!CANCELLABLE_BY_BUYER.includes(order.status)) throw invalidStatus();
     await this.prisma.$transaction(async (tx) => {
-      // Unpaid orders only: a paid order needs the refund flow (prompts 15-16).
-      await this.transition(
-        tx,
-        order.id,
-        'awaiting_payment',
-        'cancelled_by_buyer',
-        'buyer',
-        buyerId,
-      );
-      await this.catalog.releaseForOrder(tx, order.id, 'released');
+      if (order.status === 'awaiting_payment') {
+        await this.transition(
+          tx,
+          order.id,
+          'awaiting_payment',
+          'cancelled_by_buyer',
+          'buyer',
+          buyerId,
+        );
+        await this.catalog.releaseForOrder(tx, order.id, 'released');
+      } else {
+        await this.cancelPaid(tx, order, 'cancelled_by_buyer', 'buyer', buyerId, 'buyer_cancelled');
+      }
+    }, TX_OPTIONS);
+    this.analytics.capture(buyerId, 'order_cancelled', {
+      order_id: order.id,
+      by: 'buyer',
+      paid: order.status === 'placed',
     });
-    this.analytics.capture(buyerId, 'order_cancelled', { order_id: order.id, by: 'buyer' });
     return this.get(buyerId, orderId);
+  }
+
+  /**
+   * Cancels a placed (paid, not yet accepted) order inside `tx`: compare-and-set from `placed`,
+   * stock back on sale and `order.refund_needed` for the payment that placed it, all in one
+   * transaction. The ledger reverses the seller payable from the `order.cancelled_*` event.
+   */
+  private async cancelPaid(
+    tx: Tx,
+    order: OrderRow,
+    to: 'cancelled_by_buyer' | 'cancelled_by_seller',
+    actor: OrderActor,
+    actorId: string | null,
+    reason: string,
+  ): Promise<void> {
+    await this.transition(tx, order.id, 'placed', to, actor, actorId, reason);
+    await this.catalog.restockForOrder(tx, {
+      orderId: order.id,
+      lines: order.items.map((i) => ({ variantId: i.variantId, quantity: i.quantity })),
+    });
+    const placedBy = await tx.orderEvent.findFirst({
+      where: { orderId: order.id, toStatus: 'placed' },
+      orderBy: { createdAt: 'desc' },
+      select: { note: true },
+    });
+    if (!placedBy?.note) throw new Error(`Placed order ${order.id} has no placing payment`);
+    await this.refundNeeded(tx, { orderId: order.id, paymentId: placedBy.note }, reason);
+  }
+
+  // ───────────────────────────── The maker's side ─────────────────────────────
+
+  /** The maker's orders, newest first: only paid ones (placed or later). */
+  async sellerList(
+    userId: string,
+    filter: SellerInboxFilter,
+  ): Promise<{ items: SellerOrderView[] }> {
+    const sellerId = await this.profiles.ownedShopId(userId);
+    if (!sellerId) return { items: [] };
+    const rows = await this.prisma.order.findMany({
+      where: { sellerId, status: { in: SELLER_INBOX[filter] } },
+      include: { items: true },
+      orderBy: filter === 'new' ? { respondBy: 'asc' } : { createdAt: 'desc' },
+      take: 100,
+    });
+    const timelines = await this.timelines(rows.map((r) => r.id));
+    return { items: rows.map((r) => toSellerView(r, timelines.get(r.id) ?? [])) };
+  }
+
+  async sellerGet(userId: string, orderId: string): Promise<SellerOrderView> {
+    const order = await this.sellerOwned(userId, orderId);
+    const timelines = await this.timelines([order.id]);
+    return toSellerView(order, timelines.get(order.id) ?? []);
+  }
+
+  /** Accept: the buyer gets their pickup / handover code (made now; only a keyed hash is kept). */
+  async accept(userId: string, orderId: string): Promise<SellerOrderView> {
+    const order = await this.sellerOwned(userId, orderId);
+    const nonce = newCodeNonce();
+    const code = pickupCode(order.id, nonce);
+    await this.prisma.$transaction((tx) =>
+      this.transition(tx, order.id, 'placed', 'accepted', 'seller', userId, undefined, {
+        acceptedAt: new Date(),
+        pickupCodeNonce: nonce,
+        pickupCodeHash: pickupCodeHash(order.id, code),
+        pickupCodeAttempts: 0,
+      }),
+    );
+    const placedAt = await this.placedAt(order.id);
+    this.analytics.capture(userId, 'order_accepted', {
+      order_id: order.id,
+      seller_id: order.sellerId,
+      minutes_to_respond: placedAt
+        ? Math.max(0, Math.round((Date.now() - placedAt.getTime()) / 60_000))
+        : 0,
+    });
+    return this.sellerGet(userId, orderId);
+  }
+
+  /** Reject a paid order before accepting: stock back on sale, the buyer refunded automatically. */
+  async reject(
+    userId: string,
+    orderId: string,
+    reason: 'out_of_stock' | 'cannot_make_in_time' | 'shop_closed' | 'other',
+  ): Promise<SellerOrderView> {
+    const order = await this.sellerOwned(userId, orderId);
+    if (order.status !== 'placed') throw invalidStatus();
+    await this.prisma.$transaction(
+      (tx) =>
+        this.cancelPaid(
+          tx,
+          order,
+          'cancelled_by_seller',
+          'seller',
+          userId,
+          `seller_rejected:${reason}`,
+        ),
+      TX_OPTIONS,
+    );
+    this.analytics.capture(userId, 'order_rejected', {
+      order_id: order.id,
+      seller_id: order.sellerId,
+      reason,
+    });
+    return this.sellerGet(userId, orderId);
+  }
+
+  async markPreparing(userId: string, orderId: string): Promise<SellerOrderView> {
+    const order = await this.sellerOwned(userId, orderId);
+    await this.prisma.$transaction((tx) =>
+      this.transition(tx, order.id, 'accepted', 'preparing', 'seller', userId),
+    );
+    return this.sellerGet(userId, orderId);
+  }
+
+  /** Ready for pickup, or out for delivery (local delivery). */
+  async markReady(userId: string, orderId: string): Promise<SellerOrderView> {
+    const order = await this.sellerOwned(userId, orderId);
+    const to = order.fulfilmentMode === 'pickup' ? 'ready_for_pickup' : 'out_for_delivery';
+    await this.prisma.$transaction((tx) =>
+      this.transition(tx, order.id, 'preparing', to, 'seller', userId),
+    );
+    return this.sellerGet(userId, orderId);
+  }
+
+  /**
+   * Handover: the maker types the buyer's code. Each try is counted atomically BEFORE comparing
+   * (so parallel guesses can't exceed 5); the comparison is constant time; a right code completes
+   * the order once (compare-and-set) and can't be used again. The code is never logged.
+   */
+  async complete(userId: string, orderId: string, code: string): Promise<SellerOrderView> {
+    const order = await this.sellerOwned(userId, orderId);
+    if (order.status !== 'ready_for_pickup' && order.status !== 'out_for_delivery') {
+      throw invalidStatus();
+    }
+    const counted = await this.prisma.$queryRaw<{ hash: string | null; attempts: number }[]>`
+      UPDATE orders SET pickup_code_attempts = pickup_code_attempts + 1, updated_at = now()
+      WHERE id = ${order.id}::uuid AND status = ${order.status}::"OrderStatus"
+        AND pickup_code_used_at IS NULL AND pickup_code_attempts < ${PICKUP_CODE_MAX_ATTEMPTS}
+      RETURNING pickup_code_hash AS hash, pickup_code_attempts AS attempts`;
+    const row = counted[0];
+    if (!row) {
+      const now = await this.prisma.order.findUniqueOrThrow({ where: { id: order.id } });
+      if (now.pickupCodeAttempts >= PICKUP_CODE_MAX_ATTEMPTS && !now.pickupCodeUsedAt) {
+        throw new AppError(
+          'pickup_code_locked',
+          'Too many wrong codes. Contact Xatu support to finish this order.',
+          HttpStatus.CONFLICT,
+        );
+      }
+      throw invalidStatus();
+    }
+    if (!row.hash || !pickupCodeMatches(order.id, code, row.hash)) {
+      throw new AppError(
+        'pickup_code_wrong',
+        "That code doesn't match. Ask the buyer again.",
+        HttpStatus.BAD_REQUEST,
+        {
+          attemptsLeft: Math.max(0, PICKUP_CODE_MAX_ATTEMPTS - row.attempts),
+        },
+      );
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.order.updateMany({
+        where: { id: order.id, pickupCodeUsedAt: null },
+        data: { pickupCodeUsedAt: new Date() },
+      });
+      if (count !== 1) throw invalidStatus();
+      await this.transition(tx, order.id, order.status, 'completed', 'seller', userId);
+    });
+    this.analytics.capture(userId, 'order_delivered', {
+      order_id: order.id,
+      seller_id: order.sellerId,
+      fulfilment_mode: order.fulfilmentMode,
+    });
+    return this.sellerGet(userId, orderId);
+  }
+
+  /**
+   * Every minute: makers who haven't replied get a reminder 2 hours and 30 minutes before the
+   * deadline (each once, marked on the order), and orders past the deadline are cancelled and
+   * refunded (system). Each step is a compare-and-set, so an accept at the same moment wins or
+   * loses cleanly and the job is safe to run on several workers.
+   */
+  async respondDeadlines(
+    now = new Date(),
+    limit = 200,
+  ): Promise<{ reminded: number; cancelled: number }> {
+    let reminded = 0;
+    let cancelled = 0;
+    for (const final of [false, true]) {
+      const column = final ? 'sellerFinalRemindedAt' : 'sellerRemindedAt';
+      const due = await this.prisma.order.findMany({
+        where: {
+          status: 'placed',
+          [column]: null,
+          respondBy: {
+            gt: now,
+            lte: new Date(now.getTime() + (final ? FINAL_REMIND_BEFORE_MS : REMIND_BEFORE_MS)),
+          },
+        },
+        select: { id: true },
+        take: limit,
+      });
+      for (const { id } of due) {
+        const sent = await this.prisma.$transaction(async (tx) => {
+          const { count } = await tx.order.updateMany({
+            where: { id, status: 'placed', [column]: null },
+            data: { [column]: now },
+          });
+          if (count !== 1) return false;
+          await tx.outboxEvent.create({
+            data: {
+              topic: 'order.seller_reminder',
+              aggregateId: id,
+              payload: { orderId: id, final },
+            },
+          });
+          return true;
+        });
+        if (sent) reminded += 1;
+      }
+    }
+
+    const late = await this.prisma.order.findMany({
+      where: { status: 'placed', respondBy: { lte: now } },
+      include: { items: true },
+      orderBy: { respondBy: 'asc' },
+      take: limit,
+    });
+    for (const order of late) {
+      try {
+        await this.prisma.$transaction(
+          (tx) =>
+            this.cancelPaid(tx, order, 'cancelled_by_seller', 'system', null, 'no_reply_in_time'),
+          TX_OPTIONS,
+        );
+        cancelled += 1;
+        this.analytics.capture(order.buyerId, 'order_cancelled', {
+          order_id: order.id,
+          by: 'system',
+          paid: true,
+        });
+      } catch (err) {
+        // The maker accepted (or rejected) a moment ago: the compare-and-set lost, which is fine.
+        if (!(err instanceof AppError && err.code === 'invalid_order_status')) throw err;
+      }
+    }
+    return { reminded, cancelled };
+  }
+
+  // ── For messaging and notifications (they never read order tables) ──
+
+  /** Who is on an order and where it stands. */
+  async participants(orderId: string): Promise<{
+    orderId: string;
+    code: string;
+    buyerId: string;
+    sellerId: string;
+    sellerUserId: string | null;
+    status: OrderStatus;
+    fulfilmentMode: string;
+    businessName: string;
+    totalPaise: bigint;
+    respondBy: Date | null;
+    endedAt: Date | null;
+  } | null> {
+    const o = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      select: {
+        id: true,
+        code: true,
+        buyerId: true,
+        sellerId: true,
+        status: true,
+        fulfilmentMode: true,
+        sellerSnapshot: true,
+        updatedAt: true,
+        completedAt: true,
+        totalPaise: true,
+        respondBy: true,
+      },
+    });
+    if (!o) return null;
+    const owner = (await this.profiles.ownerUserIds([o.sellerId])).get(o.sellerId) ?? null;
+    const ended = [
+      'completed',
+      'cancelled_by_buyer',
+      'cancelled_by_seller',
+      'expired',
+      'refunded',
+    ].includes(o.status);
+    return {
+      orderId: o.id,
+      code: o.code,
+      buyerId: o.buyerId,
+      sellerId: o.sellerId,
+      sellerUserId: owner,
+      status: o.status,
+      fulfilmentMode: o.fulfilmentMode,
+      businessName: (o.sellerSnapshot as { businessName: string }).businessName,
+      totalPaise: o.totalPaise,
+      respondBy: o.respondBy,
+      endedAt: ended ? (o.completedAt ?? o.updatedAt) : null,
+    };
+  }
+
+  /** Paid orders that were later cancelled (for the ledger's reversal backfill). */
+  async cancelledAfterPlacedIds(): Promise<string[]> {
+    const placed = await this.placedOrderIds();
+    if (placed.length === 0) return [];
+    const rows = await this.prisma.order.findMany({
+      where: { id: { in: placed }, status: { in: ['cancelled_by_buyer', 'cancelled_by_seller'] } },
+      select: { id: true },
+    });
+    return rows.map((r) => r.id);
+  }
+
+  /** Whether an order was ever placed (paid). */
+  async wasPlaced(orderId: string): Promise<boolean> {
+    return (await this.placedAt(orderId)) !== null;
+  }
+
+  private async placedAt(orderId: string): Promise<Date | null> {
+    const e = await this.prisma.orderEvent.findFirst({
+      where: { orderId, toStatus: 'placed' },
+      orderBy: { createdAt: 'asc' },
+      select: { createdAt: true },
+    });
+    return e?.createdAt ?? null;
+  }
+
+  private async timelines(orderIds: string[]): Promise<Map<string, TimelineRow[]>> {
+    const map = new Map<string, TimelineRow[]>();
+    if (orderIds.length === 0) return map;
+    const rows = await this.prisma.orderEvent.findMany({
+      where: { orderId: { in: orderIds } },
+      select: { orderId: true, toStatus: true, createdAt: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    for (const r of rows) map.set(r.orderId, [...(map.get(r.orderId) ?? []), r]);
+    return map;
+  }
+
+  private async sellerOwned(userId: string, orderId: string): Promise<OrderRow> {
+    const sellerId = await this.profiles.ownedShopId(userId);
+    const order = sellerId
+      ? await this.prisma.order.findFirst({
+          where: { id: orderId, sellerId, status: { in: SELLER_VISIBLE } },
+          include: { items: true },
+        })
+      : null;
+    if (!order)
+      throw new AppError('order_not_found', 'This order is not available.', HttpStatus.NOT_FOUND);
+    return order;
   }
 
   /**
@@ -325,7 +771,7 @@ export class OrdersService {
   private async refundNeeded(
     tx: Tx,
     input: { orderId: string; paymentId: string },
-    reason: 'out_of_stock' | 'order_closed' | 'second_payment',
+    reason: string,
   ): Promise<void> {
     await tx.outboxEvent.create({
       data: {
@@ -450,13 +896,17 @@ export class OrdersService {
     actor: OrderActor,
     actorId: string | null,
     note?: string,
+    extra: Prisma.OrderUpdateManyMutationInput = {},
   ): Promise<void> {
     if (!canTransitionOrder(from, to, actor)) throw invalidStatus();
     const { count } = await tx.order.updateMany({
       where: { id: orderId, status: from },
       data: {
+        ...extra,
         status: to,
         ...(to === 'completed' ? { completedAt: new Date() } : {}),
+        // The maker must reply by 21:00 IST (next day when placed from 18:00).
+        ...(to === 'placed' ? { respondBy: respondBy(new Date()) } : {}),
         ...(to === 'awaiting_payment' ? {} : { expiresAt: null }),
       },
     });
@@ -516,14 +966,19 @@ function newOrderCode(): string {
   return s;
 }
 
-function toView(o: OrderRow): OrderView {
+interface ViewExtras {
+  timeline: TimelineRow[];
+  pickupCode?: string | null;
+  pickupPlace?: { addressLine: string; landmark: string | null } | null;
+}
+
+function baseView(o: OrderRow, timeline: TimelineRow[]) {
   const seller = o.sellerSnapshot as {
     handle: string;
     businessName: string;
     areaName: string | null;
     city: string;
   };
-  const address = o.addressSnapshot as OrderView['address'];
   return {
     id: o.id,
     code: o.code,
@@ -548,19 +1003,61 @@ function toView(o: OrderRow): OrderView {
     subtotalPaise: paiseToNumber(o.subtotalPaise),
     deliveryFeePaise: paiseToNumber(o.deliveryFeePaise),
     totalPaise: paiseToNumber(o.totalPaise),
-    address: address
-      ? {
-          name: address.name,
-          phone: address.phone,
-          line1: address.line1,
-          line2: address.line2 ?? null,
-          landmark: address.landmark ?? null,
-          city: address.city,
-          state: address.state,
-          pincode: address.pincode,
-        }
-      : null,
-    expiresAt: o.status === 'awaiting_payment' && o.expiresAt ? o.expiresAt.toISOString() : null,
     createdAt: o.createdAt.toISOString(),
+    pickupSlot:
+      o.pickupSlotStart && o.pickupSlotEnd
+        ? { start: o.pickupSlotStart.toISOString(), end: o.pickupSlotEnd.toISOString() }
+        : null,
+    respondBy: o.status === 'placed' && o.respondBy ? o.respondBy.toISOString() : null,
+    timeline: timeline.map((t) => ({ status: t.toStatus, at: t.createdAt.toISOString() })),
+  };
+}
+
+function addressOf(o: OrderRow): OrderView['address'] {
+  const address = o.addressSnapshot as OrderView['address'];
+  return address
+    ? {
+        name: address.name,
+        phone: address.phone,
+        line1: address.line1,
+        line2: address.line2 ?? null,
+        landmark: address.landmark ?? null,
+        city: address.city,
+        state: address.state,
+        pincode: address.pincode,
+      }
+    : null;
+}
+
+function toView(o: OrderRow, x: ViewExtras): OrderView {
+  return {
+    ...baseView(o, x.timeline),
+    address: addressOf(o),
+    expiresAt: o.status === 'awaiting_payment' && o.expiresAt ? o.expiresAt.toISOString() : null,
+    pickupCode: x.pickupCode ?? null,
+    pickupPlace: x.pickupPlace ?? null,
+    canCancel: CANCELLABLE_BY_BUYER.includes(o.status),
+  };
+}
+
+/** The maker's view: the delivery address only after accepting; never the pickup code. */
+function toSellerView(o: OrderRow, timeline: TimelineRow[]): SellerOrderView {
+  const address = addressOf(o);
+  const accepted = o.acceptedAt !== null;
+  const actions: SellerOrderView['actions'] =
+    o.status === 'placed'
+      ? ['accept', 'reject']
+      : o.status === 'accepted'
+        ? ['preparing']
+        : o.status === 'preparing'
+          ? ['ready']
+          : o.status === 'ready_for_pickup' || o.status === 'out_for_delivery'
+            ? ['complete']
+            : [];
+  return {
+    ...baseView(o, timeline),
+    address: accepted ? address : null,
+    deliveryPincode: address?.pincode ?? null,
+    actions,
   };
 }
