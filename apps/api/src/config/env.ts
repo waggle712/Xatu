@@ -76,6 +76,13 @@ const envSchema = z.object({
   /** Webhook secret from Dashboard → Webhooks. Empty = webhooks refused with 503. */
   RAZORPAY_WEBHOOK_SECRET: z.string().default(''),
   RAZORPAY_API_URL: z.string().url().default('https://api.razorpay.com'),
+  /** Derives pickup / handover codes. Defaults to a value derived from JWT_SECRET. */
+  PICKUP_CODE_SECRET: z.string().min(32).optional(),
+  /** Expo push (prompt 17). Optional access token for Expo's push service ("enhanced security"). */
+  EXPO_ACCESS_TOKEN: z.string().default(''),
+  EXPO_PUSH_URL: z.string().url().default('https://exp.host/--/api/v2/push/send'),
+  /** SMS fallback for critical notices. Provider not chosen yet: 'fake' logs and sends nothing. */
+  SMS_PROVIDER: z.enum(['fake']).default('fake'),
   AUTH_DEV_BYPASS: z
     .enum(['true', 'false'])
     .default('false')
@@ -121,6 +128,10 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     throw new Error(
       'Invalid environment: set both RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET, or neither',
     );
+  }
+  // Its own secret in production: rotating JWT_SECRET must never change outstanding pickup codes.
+  if (d.NODE_ENV === 'production' && !d.PICKUP_CODE_SECRET) {
+    throw new Error('Invalid environment: PICKUP_CODE_SECRET is required in production');
   }
   if (parsed.data.AUTH_DEV_BYPASS && parsed.data.NODE_ENV === 'production') {
     throw new Error('Invalid environment: AUTH_DEV_BYPASS must never be enabled in production');

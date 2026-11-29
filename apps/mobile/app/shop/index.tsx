@@ -11,8 +11,10 @@ import { ScreenHeader } from '../../src/components/ScreenHeader';
 import { EmptyState, ErrorState, LoadingState, OfflineBanner } from '../../src/components/States';
 import { useMyShop, useShopAction } from '../../src/features/shop/api';
 import { SellerProductList } from '../../src/features/catalog/ProductLists';
+import { useFulfilmentEnabled, useSellerOrders } from '../../src/features/fulfilment/api';
 import { useFeatureFlag } from '../../src/lib/analytics';
 import { errorMessage } from '../../src/lib/errors';
+import { useRefreshByUser } from '../../src/lib/useRefreshByUser';
 
 const DETAILS = ['category', 'story'];
 const LOCATION = ['area', 'pickup_address', 'location'];
@@ -21,6 +23,7 @@ export default function MyShopScreen() {
   const { t } = useTranslation();
   const theme = useTheme();
   const query = useMyShop();
+  const pull = useRefreshByUser(query.refetch);
 
   return (
     <SafeAreaView
@@ -29,9 +32,7 @@ export default function MyShopScreen() {
     >
       <ScrollView
         contentContainerStyle={{ padding: theme.space[4], gap: theme.space[4], flexGrow: 1 }}
-        refreshControl={
-          <RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />
-        }
+        refreshControl={<RefreshControl {...pull} />}
       >
         <ScreenHeader title={t('shop.my')} />
         <OfflineBanner />
@@ -64,6 +65,8 @@ function ShopDashboard({ shop }: { shop: MyShop }) {
   const missing = shop.missingForSubmit;
   const editable = shop.status !== 'suspended';
   const catalog = useFeatureFlag('catalog');
+  const fulfilment = useFulfilmentEnabled();
+  const newOrders = useSellerOrders('new');
   const statusColors = {
     draft: theme.colors.surfaceWarm,
     kyc_pending: theme.colors.surfaceWarm,
@@ -97,6 +100,17 @@ function ShopDashboard({ shop }: { shop: MyShop }) {
           {t(`shop.status.${shop.status}`, { app: APP_NAME })}
         </Text>
       </View>
+
+      {fulfilment && shop.status !== 'draft' && shop.status !== 'kyc_pending' ? (
+        <SectionRow
+          label={
+            newOrders.data?.length
+              ? t('sellerOrders.rowWithNew', { count: newOrders.data.length })
+              : t('sellerOrders.title')
+          }
+          onPress={() => router.push('/shop/orders' as never)}
+        />
+      ) : null}
 
       {editable ? <CoverPhotoEditor shop={shop} /> : null}
 

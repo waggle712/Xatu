@@ -89,14 +89,37 @@ export const analyticsEvents = {
       'price_changed',
       'cart_has_problems',
       'shop_not_accepting',
+      'pickup_slot_unavailable',
       'network',
       'other',
     ]),
   }),
   /** The buyer tapped Pay and Razorpay Checkout opened. Fired by the app (never means paid). */
   payment_started: z.strictObject({ order_id: id }),
-  /** A buyer cancelled an unpaid order. Fired by the API. */
-  order_cancelled: z.strictObject({ order_id: id, by: z.enum(['buyer', 'seller', 'system']) }),
+  /** An order was cancelled (buyer; maker rejected; or no reply in time = system). Fired by the API. */
+  order_cancelled: z.strictObject({
+    order_id: id,
+    by: z.enum(['buyer', 'seller', 'system']),
+    paid: z.boolean().optional(),
+  }),
+  /** The maker accepted a paid order. Fired by the API. */
+  order_accepted: z.strictObject({
+    order_id: id,
+    seller_id: id,
+    minutes_to_respond: z.number().int().min(0),
+  }),
+  /** The maker rejected a paid order (refunded automatically). Fired by the API. */
+  order_rejected: z.strictObject({
+    order_id: id,
+    seller_id: id,
+    reason: z.enum(['out_of_stock', 'cannot_make_in_time', 'shop_closed', 'other']),
+  }),
+  /** A chat message about an order (never its text). Fired by the API. */
+  chat_message_sent: z.strictObject({
+    order_id: id,
+    from: z.enum(['buyer', 'seller']),
+    masked: z.boolean(),
+  }),
   /** A buyer saved a product (heart). */
   product_saved: z.strictObject({
     product_id: id,
@@ -154,6 +177,12 @@ export const FEATURE_FLAGS = {
     default: false,
     description:
       'Save (heart), follow a maker, share links and report. Needs `catalog` on too (product pages).',
+  },
+  fulfilment: {
+    key: 'fulfilment',
+    default: false,
+    description:
+      "Maker's order list and actions, order chat, notifications inbox and push. Needs `checkout` on too.",
   },
   catalog: {
     key: 'catalog',

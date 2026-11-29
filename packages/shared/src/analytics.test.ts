@@ -29,6 +29,9 @@ describe('analytics events', () => {
         'order_failed',
         'order_cancelled',
         'payment_started',
+        'order_accepted',
+        'order_rejected',
+        'chat_message_sent',
       ].sort(),
     );
   });

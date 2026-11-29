@@ -288,7 +288,41 @@ export class ProfilesService {
       acceptingOrders: shop.status === 'active',
       offeredModes: offeredModes(shop),
       localDeliveryFeePaise: shop.localDeliveryFeePaise,
+      openingHours: parseHours(shop.openingHours),
     };
+  }
+
+  /**
+   * The exact pickup place, for a buyer whose order the maker accepted (orders checks that).
+   * Never part of a public view.
+   */
+  async pickupPlace(
+    sellerId: string,
+  ): Promise<{ addressLine: string; landmark: string | null } | null> {
+    const shop = await this.prisma.sellerProfile.findUnique({
+      where: { id: sellerId },
+      select: { pickupAddressLine: true, pickupLandmark: true },
+    });
+    if (!shop?.pickupAddressLine) return null;
+    return { addressLine: shop.pickupAddressLine, landmark: shop.pickupLandmark };
+  }
+
+  /** The shop a user owns (id only), for the seller's order inbox. */
+  async ownedShopId(userId: string): Promise<string | null> {
+    const shop = await this.prisma.sellerProfile.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
+    return shop?.id ?? null;
+  }
+
+  /** Who owns a shop (for notifications and chat). */
+  async ownerUserIds(sellerIds: string[]): Promise<Map<string, string>> {
+    const rows = await this.prisma.sellerProfile.findMany({
+      where: { id: { in: sellerIds } },
+      select: { id: true, userId: true },
+    });
+    return new Map(rows.map((r) => [r.id, r.userId]));
   }
 
   /** For finance (payout CSV): names of any shops, whatever their status. */
@@ -507,6 +541,8 @@ export interface OrderingShop {
   acceptingOrders: boolean;
   offeredModes: FulfilmentMode[];
   localDeliveryFeePaise: bigint;
+  /** Weekly hours in IST (pickup slots come from these). */
+  openingHours: OpeningHours;
 }
 
 export interface PublicSellerSummary {

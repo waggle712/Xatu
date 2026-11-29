@@ -4,6 +4,7 @@ import request from 'supertest';
 import { OrdersExpiry } from '../src/modules/orders/orders.expiry.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { clearRateLimits, createTestApp, signInNewUser } from './support/app.js';
+import { withSlot } from './support/orders.js';
 
 // Prompt 14: bag, stock holds (15-minute reservations under row locks) and order creation.
 // Runs against Testcontainers (real Postgres): the concurrency tests depend on real row locks.
@@ -101,7 +102,7 @@ describe('Cart, stock holds and orders (e2e)', () => {
     http().put(`/cart/items/${variantId}`).set(auth(token)).send({ quantity, replaceCart });
 
   const placeOrder = (token: string, body: Record<string, unknown>, headers = key()) =>
-    http().post('/orders').set(auth(token)).set(headers).send(body);
+    http().post('/orders').set(auth(token)).set(headers).send(withSlot(body));
 
   const activeHeld = async (variantId: string) =>
     (
@@ -375,12 +376,12 @@ describe('Cart, stock holds and orders (e2e)', () => {
       await addToCart(b.token, p.variantIds[0]!, 1).expect(200);
       const body = { fulfilmentMode: 'pickup', expectedTotalPaise: 45_000 };
 
-      await http().post('/orders').set(auth(b.token)).send(body).expect(400);
+      await http().post('/orders').set(auth(b.token)).send(withSlot(body)).expect(400);
       await http()
         .post('/orders')
         .set(auth(b.token))
         .set('Idempotency-Key', 'x'.repeat(300))
-        .send(body)
+        .send(withSlot(body))
         .expect(400);
 
       const headers = key();
@@ -657,7 +658,7 @@ describe('Cart, stock holds and orders (e2e)', () => {
   });
 
   describe('guards for later prompts', () => {
-    it('cancel only works on unpaid orders (a paid order needs the refund flow)', async () => {
+    it('the buyer cannot cancel once the maker accepted (prompt 17: only before acceptance)', async () => {
       const s = await shop();
       const p = await product(s.id);
       const b = await buyer();
@@ -668,7 +669,7 @@ describe('Cart, stock holds and orders (e2e)', () => {
       }).expect(201);
       await prisma.order.update({
         where: { id: order.body.id },
-        data: { status: 'placed', expiresAt: null },
+        data: { status: 'accepted', expiresAt: null },
       });
       const res = await http()
         .post(`/orders/${order.body.id}/cancel`)
@@ -677,7 +678,7 @@ describe('Cart, stock holds and orders (e2e)', () => {
         .expect(409);
       expect(res.body.error.code).toBe('invalid_order_status');
       expect((await prisma.order.findUniqueOrThrow({ where: { id: order.body.id } })).status).toBe(
-        'placed',
+        'accepted',
       );
     });
 

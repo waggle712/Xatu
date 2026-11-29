@@ -221,6 +221,14 @@ node dist/src/cli/finance.js mark-paid --admin-phone +91XXXXXXXXXX --reason "Sen
 
 The CSV has no bank details until seller KYC (prompt 19), so it can't drive a real transfer yet. No Razorpay Route transfers.
 
+## Fulfilment: pickup codes, notifications (prompt 17)
+
+- **`PICKUP_CODE_SECRET`** (Secrets Manager, at least 32 random characters: `openssl rand -base64 48`). Required in production: the API refuses to start without it. It must never change while orders are open (every buyer's code is derived from it). Locally it is derived from `JWT_SECRET`.
+- **Push:** set the EAS project id in `app.config.ts` (`extra.eas.projectId`, from `eas init`) and upload the APNs key and FCM credentials to Expo. Optional `EXPO_ACCESS_TOKEN` if "enhanced push security" is on. Without these the in-app inbox still works and push is skipped.
+- **SMS fallback:** `SMS_PROVIDER=fake` until a provider is chosen (it sends nothing).
+- **Workers:** the order-deadline job (every minute: reminders and auto-cancel at the reply deadline) and the notification sender run in the worker container (`RUN_WORKERS=true`). The API container never sends.
+- **Deploy the API before the app update:** pickup orders now need a pickup slot, so older app builds can't place pickup orders against the new API (local delivery still works). Ship the app update together with the API.
+
 ## Rollback
 
 - **Bad image:** run `update-express-gateway-service` again with the **previous tag** (images are immutable, so the old tag is exactly what ran before). Because migrations are expand-only, the old image works against the current database.

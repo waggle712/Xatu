@@ -1,6 +1,5 @@
 import { CatalogModule } from './catalog/catalog.module.js';
 import { ContentModule } from './content/content.module.js';
-import { FulfilmentModule } from './fulfilment/fulfilment.module.js';
 import { IdentityModule } from './identity/identity.module.js';
 import { LedgerModule } from './ledger/ledger.module.js';
 import { MediaModule } from './media/media.module.js';
@@ -21,7 +20,6 @@ export const domainModules = [
   OrdersModule,
   PaymentsModule,
   LedgerModule,
-  FulfilmentModule,
   TrustModule,
   MessagingModule,
   NotificationsModule,
