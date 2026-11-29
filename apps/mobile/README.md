@@ -1,6 +1,6 @@
 # mobile
 
-The Xatu app for Android and iOS: Expo SDK 58, Expo Router, TypeScript. It uses a **development build** (not Expo Go) because phone login uses native Firebase.
+The Varor app for Android and iOS: Expo SDK 58, Expo Router, TypeScript. It uses a **development build** (not Expo Go) because phone login uses native Firebase.
 
 ```
 app/                  routes (file = screen)
@@ -41,7 +41,7 @@ cp apps/mobile/.env.example apps/mobile/.env
    ```bash
    pnpm --filter mobile android
    ```
-5. Next time just start Metro and open the installed Xatu app: `pnpm --filter mobile start`.
+5. Next time just start Metro and open the installed Varor app: `pnpm --filter mobile start`.
 
 Over Wi-Fi instead of USB: set `EXPO_PUBLIC_API_URL=http://<your-Mac-LAN-IP>:3000` in `apps/mobile/.env` and keep the phone on the same network.
 
@@ -63,7 +63,7 @@ Restart Metro after changing `.env`. Overrides are ignored in release builds.
 
 ## Maps
 
-The shop pickup picker uses Apple Maps on iOS. On Android it needs `GOOGLE_MAPS_ANDROID_API_KEY` (Maps SDK for Android, restricted to `in.xatu.app`) at build time; without it the screen offers "Use my current location" instead of a map.
+The shop pickup picker uses Apple Maps on iOS. On Android it needs `GOOGLE_MAPS_ANDROID_API_KEY` (Maps SDK for Android, restricted to `in.varor.app`) at build time; without it the screen offers "Use my current location" instead of a map.
 
 ## Login modes
 

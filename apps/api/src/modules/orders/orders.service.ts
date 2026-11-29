@@ -34,6 +34,7 @@ import {
   pickupCodeMatches,
   slotsFor,
 } from './pickup.js';
+import { APP_NAME } from '@xatu/config/brand';
 
 type Tx = Prisma.TransactionClient;
 type OrderRow = Order & { items: OrderItem[] };
@@ -527,7 +528,7 @@ export class OrdersService {
       if (now.pickupCodeAttempts >= PICKUP_CODE_MAX_ATTEMPTS && !now.pickupCodeUsedAt) {
         throw new AppError(
           'pickup_code_locked',
-          'Too many wrong codes. Contact Xatu support to finish this order.',
+          `Too many wrong codes. Contact ${APP_NAME} support to finish this order.`,
           HttpStatus.CONFLICT,
         );
       }

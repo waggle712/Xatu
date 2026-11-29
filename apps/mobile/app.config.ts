@@ -32,7 +32,7 @@ const linkHost = (() => {
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: APP_NAME,
-  slug: 'xatu',
+  slug: 'varor',
   version: '0.1.0',
   orientation: 'portrait',
   icon: './assets/images/icon.png',

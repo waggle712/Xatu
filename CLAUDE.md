@@ -1,6 +1,8 @@
-# Xatu — project guide for Claude Code
+# Varor — project guide for Claude Code
 
-Xatu is a mobile shopping app where small makers in India (home bakers, terracotta and jewellery makers, henna artists, plant nurseries) sell through photos and reels, and buyers purchase with trust. Pilot city: Trichy. Keep the app name in ONE config constant (`packages/config/brand.ts`, `APP_NAME = "Xatu"`) and never hard-code it elsewhere.
+> Renamed from Xatu to **Varor** on 29 Nov 2026 (owner's decision). User-facing name, app id `in.varor.app` and `varor://` links changed; internal code names (`@xatu/*` packages, database, repo) stay. The product name lives only in `packages/config/src/brand.ts`.
+
+Varor is a mobile shopping app where small makers in India (home bakers, terracotta and jewellery makers, henna artists, plant nurseries) sell through photos and reels, and buyers purchase with trust. Pilot city: Trichy. Keep the app name in ONE config constant (`packages/config/brand.ts`, `APP_NAME = "Varor"`) and never hard-code it elsewhere.
 
 Full architecture doc: https://claude.ai/artifact/RR9rWqGLLYUdREk3BxXBSM
 Brand kit (colours, type, icons): https://claude.ai/artifact/4qirKb8CKu6aNu8vkMQeGH

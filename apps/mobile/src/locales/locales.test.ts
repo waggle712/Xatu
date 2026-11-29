@@ -1,3 +1,4 @@
+import { APP_NAME } from '@xatu/config/brand';
 import en from './en.json';
 import ta from './ta.json';
 
@@ -25,7 +26,10 @@ describe('locales', () => {
   });
 
   it('never hard-codes the app name', () => {
-    expect(JSON.stringify(en)).not.toMatch(/xatu/i);
-    expect(JSON.stringify(ta)).not.toMatch(/xatu/i);
+    // Neither the current name nor the old one (the app was renamed from Xatu, 29 Nov 2026).
+    for (const name of [new RegExp(APP_NAME, 'i'), /xatu/i]) {
+      expect(JSON.stringify(en)).not.toMatch(name);
+      expect(JSON.stringify(ta)).not.toMatch(name);
+    }
   });
 });
