@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { productCardSchema } from './catalog.ts';
 import { imageSchema } from './media.ts';
-import { handleSchema } from './seller.ts';
+import { handleRefSchema } from './seller.ts';
+import { APP_SCHEME } from '@xatu/config/brand';
 
 // ───────────────────────────── Saved and following ─────────────────────────────
 
@@ -53,7 +54,7 @@ export const reportTargetSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('product'), id: z.string().uuid() }),
   z.strictObject({
     type: z.literal('shop'),
-    handle: z.string().trim().toLowerCase().pipe(handleSchema),
+    handle: z.string().trim().toLowerCase().pipe(handleRefSchema),
   }),
 ]);
 export type ReportTarget = z.infer<typeof reportTargetSchema>;
@@ -91,7 +92,7 @@ export type ShareTarget = { type: 'product'; id: string } | { type: 'shop'; hand
 const uuid = z.string().uuid();
 
 /**
- * Reads an incoming link (https web link, xatu:// link or a bare path). Only a product page or
+ * Reads an incoming link (https web link, varor:// link or a bare path; old xatu:// links too). Only a product page or
  * a shop page is accepted; anything else returns null, so a crafted link can never open seller,
  * account or settings screens.
  */
@@ -99,7 +100,8 @@ export function parseShareLink(link: string): ShareTarget | null {
   const bare = link.trim().split(/[?#]/, 1)[0]!;
   let path: string;
   const web = /^https?:\/\/[^/]+(\/.*)?$/i.exec(bare);
-  const app = /^xatu:\/\/(.*)$/i.exec(bare);
+  // The app's scheme, and the one from before the rename (links already shared keep working).
+  const app = new RegExp(`^(?:${APP_SCHEME}|xatu)://(.*)$`, 'i').exec(bare);
   if (web) path = web[1] ?? '/';
   else if (app)
     path = `/${app[1]}`; // xatu://p/<id>
@@ -113,7 +115,7 @@ export function parseShareLink(link: string): ShareTarget | null {
   }
   if (kind === 's') {
     // Handles are [a-z0-9_] only, so nothing needs percent-decoding.
-    const handle = handleSchema.safeParse(value.toLowerCase());
+    const handle = handleRefSchema.safeParse(value.toLowerCase());
     if (handle.success) return { type: 'shop', handle: handle.data };
   }
   return null;

@@ -19,7 +19,7 @@ const googleMapsAndroidKey = process.env.GOOGLE_MAPS_ANDROID_API_KEY ?? '';
 // Share links (prompt 13): https://<domain>/p/<id> and /s/<handle> open the app once the domain
 // serves /.well-known/apple-app-site-association and assetlinks.json (the API does, from
 // APPLE_TEAM_ID and ANDROID_CERT_SHA256). Unset until the domain is chosen: links then open the
-// web preview page, which has an "Open in app" button (xatu://).
+// web preview page, which has an "Open in app" button (varor://).
 const linkHost = (() => {
   const url = process.env.EXPO_PUBLIC_WEB_URL ?? '';
   try {

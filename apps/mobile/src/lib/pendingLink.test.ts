@@ -16,6 +16,7 @@ describe('incoming share links', () => {
   it('cold start while signed out: the link waits and opens after sign-in, once', () => {
     // On a cold start the session is still loading, so the link is remembered either way.
     expect(handleIncomingLink(`xatu://p/${id}`, true)).toBe(`/p/${id}`);
+    expect(handleIncomingLink(`varor://p/${id}`, true)).toBe(`/p/${id}`);
     // ...the protected page bounces to Welcome; the person signs in:
     expect(takePendingLink()).toBe(`/p/${id}`);
     // ...the product page opens and consumes it, noting that a sign-in came in between.

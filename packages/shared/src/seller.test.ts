@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   approximateLocation,
   canTransitionSeller,
+  handleRefSchema,
   handleSchema,
   missingForSubmit,
   openingHoursSchema,
@@ -115,5 +116,18 @@ describe('approximate location', () => {
       lat: 10.83,
       lng: 78.68,
     });
+  });
+});
+
+describe('handleRefSchema (finding a shop, not creating one)', () => {
+  it('still accepts a handle that is reserved for new shops, so it can be found and reported', () => {
+    for (const h of ['varor_official', 'xatu_help']) {
+      expect(handleRefSchema.safeParse(h).success, h).toBe(true);
+      expect(handleSchema.safeParse(h).success, h).toBe(false);
+    }
+    // Route words were never allowed as handles: refused for lookups too.
+    for (const h of ['admin', 'shop', 'settings', 'Not A Handle']) {
+      expect(handleRefSchema.safeParse(h).success, h).toBe(false);
+    }
   });
 });

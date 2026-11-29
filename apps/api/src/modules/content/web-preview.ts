@@ -27,7 +27,7 @@ function clip(text: string, max: number): string {
 export interface PreviewLinks {
   /** Canonical https link for og:url, e.g. https://example.in/p/<id>. */
   webUrl: string;
-  /** The same page inside the app, e.g. xatu://p/<id>. */
+  /** The same page inside the app, e.g. varor://p/<id>. */
   appPath: string;
   appStoreUrl: string;
 }
