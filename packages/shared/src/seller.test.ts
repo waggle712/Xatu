@@ -42,12 +42,22 @@ describe('handle', () => {
   it.each(['meenaclaystudio', 'sweet_box', 'abi123'])('accepts %s', (h) => {
     expect(handleSchema.safeParse(h).success).toBe(true);
   });
-  it.each(['ab', 'Meena Clay', 'xatu', 'admin', 'a'.repeat(31), 'meena-clay', '_meena'])(
-    'rejects %s',
-    (h) => {
-      expect(handleSchema.safeParse(h).success).toBe(false);
-    },
-  );
+  it.each([
+    'ab',
+    'Meena Clay',
+    'xatu',
+    'admin',
+    'a'.repeat(31),
+    'meena-clay',
+    '_meena',
+    // Posing as the app: the brand name anywhere in the handle, current or old.
+    'varor',
+    'varor_official',
+    'support_varor',
+    'xatu_help',
+  ])('rejects %s', (h) => {
+    expect(handleSchema.safeParse(h).success).toBe(false);
+  });
 });
 
 describe('opening hours', () => {
