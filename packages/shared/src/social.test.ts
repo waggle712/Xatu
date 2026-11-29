@@ -25,7 +25,11 @@ describe('share links', () => {
       type: 'product',
       id: productId,
     });
+    expect(parseShareLink(`varor://p/${productId}`)).toEqual({ type: 'product', id: productId });
+    // Links shared before the rename keep working.
     expect(parseShareLink(`xatu://p/${productId}`)).toEqual({ type: 'product', id: productId });
+    // A shop that already has a now-reserved name can still be opened and reported.
+    expect(parseShareLink('/s/varor_fake')).toEqual({ type: 'shop', handle: 'varor_fake' });
     expect(parseShareLink('/s/Ammas_Kitchen')).toEqual({ type: 'shop', handle: 'ammas_kitchen' });
     expect(parseShareLink(`/p/${productId}/?utm_source=whatsapp#top`)).toEqual({
       type: 'product',

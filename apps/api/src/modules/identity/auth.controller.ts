@@ -15,6 +15,7 @@ import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
 import type { AuthUser } from './auth-user.js';
 import { AuthGuard, CurrentUser } from './auth.guard.js';
 import { IdentityService } from './identity.service.js';
+import { APP_NAME } from '@xatu/config/brand';
 
 const jsonSchema = (schema: z.ZodType) => z.toJSONSchema(schema) as Record<string, unknown>;
 
@@ -27,7 +28,7 @@ export class AuthController {
   @Post('auth/session')
   @HttpCode(200)
   @RateLimit({ name: 'auth:session', limit: 10, windowSeconds: 60 })
-  @ApiOperation({ summary: 'Exchange a Firebase phone-auth ID token for Xatu tokens' })
+  @ApiOperation({ summary: `Exchange a Firebase phone-auth ID token for ${APP_NAME} tokens` })
   @ApiBody({ schema: jsonSchema(createSessionRequestSchema) })
   createSession(
     @Body(new ZodValidationPipe(createSessionRequestSchema)) body: CreateSessionRequest,

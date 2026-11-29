@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { OpeningHours, Weekday } from './seller.ts';
+import { APP_NAME } from '@xatu/config/brand';
 
 // ───────────────────────────── Time in India ─────────────────────────────
 
@@ -212,10 +213,10 @@ export const NOTIFICATION_TEMPLATES = {
   },
   // The message text is never put in a push or SMS (lock screens); the app shows it.
   chat_message: {
-    en: { title: 'New message about order {code}', body: 'Open Xatu to read and reply.' },
+    en: { title: 'New message about order {code}', body: `Open ${APP_NAME} to read and reply.` },
     ta: {
       title: 'ஆர்டர் {code} பற்றிய புதிய செய்தி',
-      body: 'படித்துப் பதிலளிக்க Xatu-ஐத் திறக்கவும்.',
+      body: `படித்துப் பதிலளிக்க ${APP_NAME}-ஐத் திறக்கவும்.`,
     },
   },
 } satisfies Record<string, { en: Template; ta: Template }>;

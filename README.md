@@ -1,4 +1,4 @@
-# Xatu
+# Varor
 
 Mobile shopping app where small makers in India sell through photos, and buyers purchase with trust. Pilot city: Trichy.
 
