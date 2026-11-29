@@ -17,12 +17,14 @@ import {
 import { type PushSetup, registerForPush } from '../src/features/notifications/push';
 import { errorMessage } from '../src/lib/errors';
 import { useSession } from '../src/store/session';
+import { useRefreshByUser } from '../src/lib/useRefreshByUser';
 
 /** The in-app inbox: every notice, also the ones push couldn't deliver. */
 export default function NotificationsScreen() {
   const { t } = useTranslation();
   const theme = useTheme();
   const inbox = useNotifications();
+  const pull = useRefreshByUser(inbox.refetch);
   const markRead = useMarkRead();
   const [push, setPush] = useState<PushSetup | null>(null);
   useEffect(() => {
@@ -33,9 +35,7 @@ export default function NotificationsScreen() {
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.surface }}>
       <ScrollView
         contentContainerStyle={{ padding: theme.space[4], gap: theme.space[3] }}
-        refreshControl={
-          <RefreshControl refreshing={inbox.isRefetching} onRefresh={() => void inbox.refetch()} />
-        }
+        refreshControl={<RefreshControl {...pull} />}
       >
         <BackButton />
         <Text variant="title" accessibilityRole="header">

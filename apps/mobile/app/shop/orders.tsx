@@ -20,6 +20,7 @@ import { registerForPush } from '../../src/features/notifications/push';
 import { OrderStatusPill } from '../../src/features/orders/parts';
 import { errorMessage } from '../../src/lib/errors';
 import { useSession } from '../../src/store/session';
+import { useRefreshByUser } from '../../src/lib/useRefreshByUser';
 
 const FILTERS: SellerInboxFilter[] = ['new', 'active', 'done'];
 
@@ -34,6 +35,7 @@ export default function SellerOrdersScreen() {
   const enabled = useFulfilmentEnabled();
   const [filter, setFilter] = useState<SellerInboxFilter>('new');
   const list = useSellerOrders(filter);
+  const pull = useRefreshByUser(list.refetch);
   const fresh = useSellerOrders('new');
   const player = useAudioPlayer(chime);
 
@@ -67,9 +69,7 @@ export default function SellerOrdersScreen() {
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.surface }}>
       <ScrollView
         contentContainerStyle={{ padding: theme.space[4], gap: theme.space[3] }}
-        refreshControl={
-          <RefreshControl refreshing={list.isRefetching} onRefresh={() => void list.refetch()} />
-        }
+        refreshControl={<RefreshControl {...pull} />}
       >
         <BackButton />
         <Text variant="title" accessibilityRole="header">

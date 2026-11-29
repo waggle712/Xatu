@@ -14,6 +14,7 @@ import { SellerProductList } from '../../src/features/catalog/ProductLists';
 import { useFulfilmentEnabled, useSellerOrders } from '../../src/features/fulfilment/api';
 import { useFeatureFlag } from '../../src/lib/analytics';
 import { errorMessage } from '../../src/lib/errors';
+import { useRefreshByUser } from '../../src/lib/useRefreshByUser';
 
 const DETAILS = ['category', 'story'];
 const LOCATION = ['area', 'pickup_address', 'location'];
@@ -22,6 +23,7 @@ export default function MyShopScreen() {
   const { t } = useTranslation();
   const theme = useTheme();
   const query = useMyShop();
+  const pull = useRefreshByUser(query.refetch);
 
   return (
     <SafeAreaView
@@ -30,9 +32,7 @@ export default function MyShopScreen() {
     >
       <ScrollView
         contentContainerStyle={{ padding: theme.space[4], gap: theme.space[4], flexGrow: 1 }}
-        refreshControl={
-          <RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />
-        }
+        refreshControl={<RefreshControl {...pull} />}
       >
         <ScreenHeader title={t('shop.my')} />
         <OfflineBanner />

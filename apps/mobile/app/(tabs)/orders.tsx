@@ -10,24 +10,21 @@ import { EmptyState, ErrorState, LoadingState, OfflineBanner } from '../../src/c
 import { useCheckoutEnabled, useOrders } from '../../src/features/orders/api';
 import { OrderStatusPill } from '../../src/features/orders/parts';
 import { errorMessage } from '../../src/lib/errors';
+import { useRefreshByUser } from '../../src/lib/useRefreshByUser';
 
 export default function OrdersScreen() {
   const { t } = useTranslation();
   const theme = useTheme();
   const enabled = useCheckoutEnabled();
   const orders = useOrders();
+  const pull = useRefreshByUser(orders.refetch);
   if (!enabled) return <Placeholder title={t('orders.title')} body={t('orders.empty')} />;
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.surface }}>
       <ScrollView
         contentContainerStyle={{ padding: theme.space[4], gap: theme.space[3] }}
-        refreshControl={
-          <RefreshControl
-            refreshing={orders.isRefetching}
-            onRefresh={() => void orders.refetch()}
-          />
-        }
+        refreshControl={<RefreshControl {...pull} />}
       >
         <Text variant="title" accessibilityRole="header">
           {t('orders.title')}

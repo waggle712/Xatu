@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Check, MessageCircle } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, View } from 'react-native';
+import { Alert, Keyboard, View } from 'react-native';
 import {
   EmptyState,
   ErrorState,
@@ -193,18 +193,20 @@ function Details({ order }: { order: SellerOrderView }) {
           <TextField
             label={t('sellerOrder.codeLabel')}
             value={code}
-            onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))}
+            onChangeText={(v) => {
+              const next = v.replace(/\D/g, '').slice(0, 6);
+              // A new code clears the last "doesn't match" message.
+              if (act.isError) act.reset();
+              setCode(next);
+              // The number pad has no Done key and covers the button: close it once complete.
+              if (next.length === 6) Keyboard.dismiss();
+            }}
             keyboardType="number-pad"
             maxLength={6}
             autoComplete="off"
             textContentType="oneTimeCode"
             error={left !== null ? t('sellerOrder.codeWrong', { count: left }) : null}
           />
-          {left !== null ? (
-            <Text color="critical" accessibilityLiveRegion="polite">
-              {t('sellerOrder.codeWrong', { count: left })}
-            </Text>
-          ) : null}
           <Button
             label={t('sellerOrder.complete')}
             disabled={code.length !== 6 || act.isPending}

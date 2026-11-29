@@ -26,6 +26,7 @@ import { ApiRequestError } from '../../src/lib/api';
 import { errorMessage } from '../../src/lib/errors';
 import { consumeLink } from '../../src/lib/pendingLink';
 import { useSession } from '../../src/store/session';
+import { useRefreshByUser } from '../../src/lib/useRefreshByUser';
 
 /**
  * Product page (Product design), with save, share and report (behind `social`) and Add to bag
@@ -38,6 +39,7 @@ export default function ProductScreen() {
   const theme = useTheme();
   const enabled = useFeatureFlag('catalog');
   const query = usePublicProduct(id);
+  const pull = useRefreshByUser(query.refetch);
   const gone = query.error instanceof ApiRequestError && query.error.status === 404;
   useEffect(() => {
     const link = consumeLink(`/p/${id}`);
@@ -51,9 +53,7 @@ export default function ProductScreen() {
     >
       <ScrollView
         contentContainerStyle={{ paddingBottom: theme.space[6], gap: theme.space[4] }}
-        refreshControl={
-          <RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />
-        }
+        refreshControl={<RefreshControl {...pull} />}
       >
         <View
           style={{
