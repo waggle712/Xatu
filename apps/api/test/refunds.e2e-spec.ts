@@ -1,0 +1,511 @@
+import type { INestApplication } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import { StaffService } from '../src/modules/admin/staff.service.js';
+import { staffApiAllowed } from '../src/modules/admin/staff.guard.js';
+import { FinanceService } from '../src/modules/ledger/finance.service.js';
+import { LedgerService } from '../src/modules/ledger/ledger.service.js';
+import { SettlementsService } from '../src/modules/ledger/settlements.service.js';
+import { NotificationsService } from '../src/modules/notifications/notifications.service.js';
+import { WebhookProcessor } from '../src/modules/payments/webhook.processor.js';
+import { OutboxRelay } from '../src/outbox/outbox.relay.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
+import { clearRateLimits, createTestApp, signInNewUser } from './support/app.js';
+import { withSlot } from './support/orders.js';
+import { type FakeRazorpay, sign, webhookBody } from './support/razorpay.js';
+
+// Prompt 18: staff refunds (full and partial, role limits, approvals), the maker cancelling
+// after acceptance, and the ledger / settlements staying correct. Mithun reviews this.
+describe('Refunds and cancellations (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  let razorpay: FakeRazorpay;
+  let categoryId: string;
+  const http = () => request(app.getHttpServer());
+  const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+  const key = () => ({ 'Idempotency-Key': randomUUID() });
+  let n = 0;
+
+  beforeAll(async () => {
+    ({ app, razorpay } = await createTestApp());
+    prisma = app.get(PrismaService);
+    const c = await prisma.category.upsert({
+      where: { slug: 'terracotta' },
+      update: {},
+      create: { slug: 'terracotta', nameEn: 'Terracotta', nameTa: 'சுடுமண்' },
+    });
+    categoryId = c.id;
+  });
+  beforeEach(async () => clearRateLimits(app));
+  afterAll(async () => app.close());
+
+  async function settle() {
+    for (let i = 0; i < 6; i++) {
+      await app.get(WebhookProcessor).processPending(0);
+      await app.get(OutboxRelay).drain();
+    }
+  }
+
+  async function user() {
+    await clearRateLimits(app);
+    return signInNewUser(app);
+  }
+
+  async function staff(role: 'support' | 'ops' | 'finance' | 'admin' | 'super_admin') {
+    const u = await user();
+    await prisma.staffMember.create({ data: { userId: u.userId, role } });
+    return u;
+  }
+
+  async function webhook(
+    event: Parameters<typeof webhookBody>[0],
+    p: Parameters<typeof webhookBody>[1],
+  ) {
+    const body = webhookBody(event, p);
+    await http()
+      .post('/webhooks/razorpay')
+      .set('Content-Type', 'application/json')
+      .set('X-Razorpay-Signature', sign(body))
+      .set('x-razorpay-event-id', `evt_${randomUUID().replaceAll('-', '').slice(0, 14)}`)
+      .send(body)
+      .expect(200);
+  }
+
+  /** A paid (placed) pickup order of 2 units. */
+  async function paidOrder(price = 45_000n) {
+    const owner = await user();
+    n += 1;
+    const shop = await http()
+      .post('/sellers')
+      .set(auth(owner.token))
+      .send({
+        businessName: `Refund Maker ${n}`,
+        handle: `rfd_${Date.now().toString(36)}${n}`,
+        categoryId,
+      })
+      .expect(201);
+    await prisma.sellerProfile.update({
+      where: { id: shop.body.id },
+      data: { status: 'active', areaName: 'Woraiyur', city: 'Trichy', pickupAvailable: true },
+    });
+    const product = await prisma.product.create({
+      data: {
+        sellerId: shop.body.id,
+        categoryId,
+        title: `Refund pot ${n}`,
+        status: 'active',
+        moderationStatus: 'live',
+        publishedAt: new Date(),
+        fulfilmentModes: ['pickup'],
+        variants: { create: { pricePaise: price, stock: 5 } },
+      },
+      include: { variants: true },
+    });
+    const buyer = await user();
+    const total = Number(price) * 2;
+    await http()
+      .put(`/cart/items/${product.variants[0]!.id}`)
+      .set(auth(buyer.token))
+      .send({ quantity: 2 })
+      .expect(200);
+    const order = await http()
+      .post('/orders')
+      .set(auth(buyer.token))
+      .set(key())
+      .send(withSlot({ fulfilmentMode: 'pickup', expectedTotalPaise: total }))
+      .expect(201);
+    const start = await http()
+      .post(`/orders/${order.body.id}/pay`)
+      .set(auth(buyer.token))
+      .set(key())
+      .expect(201);
+    const captured = razorpay.attempt(start.body.providerOrderId, 'captured');
+    await webhook('payment.captured', {
+      orderId: start.body.providerOrderId,
+      paymentId: captured.id,
+      amount: total,
+      xatuOrderId: order.body.id,
+    });
+    await settle();
+    return {
+      seller: { ...owner, id: shop.body.id as string },
+      buyer,
+      total,
+      variantId: product.variants[0]!.id,
+      orderId: order.body.id as string,
+      paymentId: start.body.paymentId as string,
+      providerPaymentId: captured.id,
+      providerOrderId: start.body.providerOrderId as string,
+    };
+  }
+  type Paid = Awaited<ReturnType<typeof paidOrder>>;
+
+  const sellerAction = (o: Paid, action: string, body: object = {}) =>
+    http()
+      .post(`/seller/orders/${o.orderId}/${action}`)
+      .set(auth(o.seller.token))
+      .set(key())
+      .send(body);
+
+  /** Through the maker's real flow: accept, make, ready, hand over with the buyer's code. */
+  async function handOver(o: Paid, hoursAgo = 0) {
+    await sellerAction(o, 'accept').expect(200);
+    await sellerAction(o, 'preparing').expect(200);
+    await sellerAction(o, 'ready').expect(200);
+    const code = (await http().get(`/orders/${o.orderId}`).set(auth(o.buyer.token))).body
+      .pickupCode;
+    await sellerAction(o, 'complete', { code }).expect(200);
+    await settle();
+    if (hoursAgo) {
+      await prisma.order.update({
+        where: { id: o.orderId },
+        data: { completedAt: new Date(Date.now() - hoursAgo * 3600_000) },
+      });
+    }
+  }
+
+  const refund = (token: string, o: Paid, amountPaise: number, reason = 'Item arrived chipped') =>
+    http()
+      .post(`/admin/orders/${o.orderId}/refunds`)
+      .set(auth(token))
+      .set(key())
+      .send({ amountPaise, reason });
+
+  /** Razorpay confirms every refund of this payment. */
+  async function razorpayProcesses(o: Paid) {
+    for (const r of await prisma.refundRequest.findMany({
+      where: { paymentId: o.paymentId, status: 'processing' },
+    })) {
+      await webhook('refund.processed', {
+        orderId: o.providerOrderId,
+        paymentId: o.providerPaymentId,
+        amount: Number(r.amountPaise),
+        xatuOrderId: o.orderId,
+        refundId: r.providerRefundId!,
+        receipt: r.id,
+      });
+    }
+    await settle();
+  }
+
+  const net = async (code: string, refs?: string[]) => {
+    const rows = await prisma.$queryRaw<{ net: bigint }[]>`
+      SELECT COALESCE(SUM(CASE WHEN e.direction = 'credit' THEN e.amount_paise ELSE -e.amount_paise END), 0)::bigint AS net
+      FROM ledger_entries e
+      JOIN ledger_accounts a ON a.id = e.account_id
+      JOIN ledger_transactions t ON t.id = e.transaction_id
+      WHERE a.code = ${code} AND (${refs ?? null}::text[] IS NULL OR t.reference_id = ANY(${refs ?? null}::text[]))`;
+    return rows[0]!.net;
+  };
+  const statusOf = async (id: string) =>
+    (await prisma.order.findUniqueOrThrow({ where: { id } })).status;
+
+  async function payOut(sellerId: string) {
+    const batch = await prisma.settlementBatch.findFirstOrThrow({ where: { sellerId } });
+    const admin = await user();
+    await prisma.user.update({ where: { id: admin.userId }, data: { roles: ['buyer', 'admin'] } });
+    const phone = (await prisma.user.findUniqueOrThrow({ where: { id: admin.userId } })).phone;
+    const finance = app.get(FinanceService);
+    await finance.approve({ batchIds: [batch.id], adminPhone: phone, reason: 'Checked' });
+    await finance.exportCsv({ adminPhone: phone, reason: 'Bank upload' });
+    await finance.markPaid({
+      batchId: batch.id,
+      adminPhone: phone,
+      reference: 'UTR1',
+      reason: 'Sent',
+    });
+    return batch;
+  }
+
+  // ───────────────────────────── Who may refund ─────────────────────────────
+
+  it('only staff can refund; staff tools refuse in production until TOTP (prompt 20)', async () => {
+    const o = await paidOrder();
+    await handOver(o);
+    for (const token of [o.buyer.token, o.seller.token, (await user()).token]) {
+      await refund(token, o, 1_000).expect(403);
+      await http().get(`/admin/orders/${o.orderId}/refunds`).set(auth(token)).expect(403);
+    }
+    expect(staffApiAllowed('production')).toBe(false);
+    expect(staffApiAllowed('development')).toBe(true);
+    expect(await prisma.refundRequest.count({ where: { orderId: o.orderId } })).toBe(0);
+  });
+
+  // ───────────────────────────── Full refund ─────────────────────────────
+
+  it('finance refunds a whole handed-over order: Razorpay, order refunded, ledger balanced, never settled', async () => {
+    const o = await paidOrder();
+    await handOver(o, 50);
+    const fin = await staff('finance');
+    const res = await refund(fin.token, o, o.total).expect(201);
+    expect(res.body).toMatchObject({ status: 'approved', kind: 'staff', amountPaise: o.total });
+    expect(await statusOf(o.orderId)).toBe('refunded');
+    await settle(); // refund.approved → Razorpay
+    expect(razorpay.refunds.get(o.providerPaymentId)).toHaveLength(1);
+    expect(razorpay.refunds.get(o.providerPaymentId)![0]).toMatchObject({ amount: o.total });
+    await razorpayProcesses(o);
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: o.paymentId } })).status).toBe(
+      'refunded',
+    );
+
+    const refundId = res.body.id as string;
+    expect(await net(`seller_payable:${o.seller.id}`)).toBe(0n);
+    expect(await net('customer_receipts', [o.orderId, o.paymentId, refundId])).toBe(0n);
+    const kinds = (
+      await prisma.ledgerTransaction.findMany({
+        where: { referenceId: { in: [o.orderId, refundId] } },
+      })
+    ).map((t) => t.kind);
+    expect(kinds.sort()).toEqual(['refund', 'seller_payable', 'seller_payable_refund']);
+
+    await app.get(SettlementsService).createBatches(new Date());
+    expect(await prisma.settlementLine.count({ where: { orderId: o.orderId } })).toBe(0);
+    // Running the backfill again changes nothing.
+    await app.get(LedgerService).backfill();
+    expect(await prisma.ledgerTransaction.count({ where: { referenceId: refundId } })).toBe(2);
+
+    const audit = await prisma.adminAuditLog.findMany({ where: { targetId: refundId } });
+    expect(audit).toMatchObject([
+      { action: 'refund.create_approved', adminId: fin.userId, reason: 'Item arrived chipped' },
+    ]);
+    await refund(fin.token, o, 100).expect(409); // already fully refunded
+  });
+
+  // ───────────────────────────── Partial refund ─────────────────────────────
+
+  it('support refunds part of it; the rest settles net and the maker is owed nothing after payout', async () => {
+    const o = await paidOrder(); // ₹900
+    await handOver(o, 50);
+    const sup = await staff('support');
+    const res = await refund(sup.token, o, 50_000).expect(201); // ₹500, within ₹2,000
+    expect(res.body.status).toBe('approved');
+    expect(await statusOf(o.orderId)).toBe('partially_refunded');
+    await settle();
+    await razorpayProcesses(o);
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: o.paymentId } })).status).toBe(
+      'partially_refunded',
+    );
+    const pay = await http()
+      .get(`/orders/${o.orderId}/payment`)
+      .set(auth(o.buyer.token))
+      .expect(200);
+    expect(pay.body.payment).toMatchObject({ refundedPaise: 50_000, status: 'partially_refunded' });
+
+    await app.get(SettlementsService).createBatches(new Date());
+    const line = await prisma.settlementLine.findUniqueOrThrow({ where: { orderId: o.orderId } });
+    expect(line.grossPaise).toBe(BigInt(o.total - 50_000));
+    expect(line.itemsPaise + line.deliveryPaise).toBe(BigInt(o.total - 50_000));
+    await payOut(o.seller.id);
+    expect(await net(`seller_payable:${o.seller.id}`)).toBe(0n);
+    // No refunds after the order is paid out (clawback isn't supported yet).
+    const late = await refund(sup.token, o, 1_000).expect(409);
+    expect(late.body.error.code).toBe('order_settled');
+  });
+
+  // ───────────────────────────── Limits and approvals ─────────────────────────────
+
+  it('the support limit is per order; above it the refund waits, and finance approves or rejects', async () => {
+    const o = await paidOrder(150_000n); // ₹3,000
+    await handOver(o);
+    const sup = await staff('support');
+    await refund(sup.token, o, 150_000).expect(201); // ₹1,500
+    await settle();
+    await razorpayProcesses(o);
+    // ₹1,500 + ₹1,000 > ₹2,000 for this order: waits, nothing sent.
+    const big = await refund(sup.token, o, 100_000).expect(201);
+    expect(big.body.status).toBe('requested');
+    await settle();
+    expect(razorpay.refunds.get(o.providerPaymentId)).toHaveLength(1);
+    expect(await statusOf(o.orderId)).toBe('partially_refunded');
+
+    // Support can't approve; the requester can't approve their own; finance can.
+    await http()
+      .post(`/admin/refunds/${big.body.id}/approve`)
+      .set(auth(sup.token))
+      .set(key())
+      .send({ reason: 'Looks fine to me' })
+      .expect(403);
+    await prisma.staffMember.update({ where: { userId: sup.userId }, data: { role: 'finance' } });
+    const own = await http()
+      .post(`/admin/refunds/${big.body.id}/approve`)
+      .set(auth(sup.token))
+      .set(key())
+      .send({ reason: 'Approving my own' })
+      .expect(403);
+    expect(own.body.error.code).toBe('refund_needs_another_approver');
+    await prisma.staffMember.update({ where: { userId: sup.userId }, data: { role: 'support' } });
+    const fin = await staff('finance');
+    const ok = await http()
+      .post(`/admin/refunds/${big.body.id}/approve`)
+      .set(auth(fin.token))
+      .set(key())
+      .send({ reason: 'Photos confirm damage' })
+      .expect(200);
+    expect(ok.body).toMatchObject({ status: 'approved', approvedById: fin.userId });
+    await settle();
+    expect(razorpay.refunds.get(o.providerPaymentId)).toHaveLength(2);
+    await http()
+      .post(`/admin/refunds/${big.body.id}/reject`)
+      .set(auth(fin.token))
+      .set(key())
+      .send({ reason: 'Too late now' })
+      .expect(409);
+
+    // A waiting refund can be rejected instead.
+    await razorpayProcesses(o);
+    const third = await refund(sup.token, o, 10_000).expect(201);
+    expect(third.body.status).toBe('requested');
+    await http()
+      .post(`/admin/refunds/${third.body.id}/reject`)
+      .set(auth(fin.token))
+      .set(key())
+      .send({ reason: 'Not justified' })
+      .expect(200);
+    await settle();
+    expect(razorpay.refunds.get(o.providerPaymentId)).toHaveLength(2);
+
+    const actions = (
+      await prisma.adminAuditLog.findMany({
+        where: { targetType: 'refund_request', targetId: { in: [big.body.id, third.body.id] } },
+        orderBy: { createdAt: 'asc' },
+      })
+    ).map((a) => a.action);
+    expect(actions).toEqual([
+      'refund.request',
+      'refund.approve',
+      'refund.request',
+      'refund.reject',
+    ]);
+  });
+
+  it('refuses more than is left, refunds before handover, and a second refund while one is open', async () => {
+    const o = await paidOrder();
+    await sellerAction(o, 'accept').expect(200);
+    const fin = await staff('finance');
+    const early = await refund(fin.token, o, 1_000).expect(409);
+    expect(early.body.error.code).toBe('refund_not_allowed');
+
+    await sellerAction(o, 'preparing').expect(200);
+    await sellerAction(o, 'ready').expect(200);
+    const code = (await http().get(`/orders/${o.orderId}`).set(auth(o.buyer.token))).body
+      .pickupCode;
+    await sellerAction(o, 'complete', { code }).expect(200);
+
+    const tooMuch = await refund(fin.token, o, o.total + 1).expect(422);
+    expect(tooMuch.body.error.details).toMatchObject({ remainingPaise: o.total });
+    // Two at once: exactly one goes through.
+    const both = await Promise.all([refund(fin.token, o, 10_000), refund(fin.token, o, 20_000)]);
+    expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(both.find((r) => r.status === 409)!.body.error.code).toBe('refund_in_progress');
+  });
+
+  it('settlement waits while a refund is open, then settles what is left', async () => {
+    const o = await paidOrder();
+    await handOver(o, 50);
+    const sup = await staff('support');
+    await refund(sup.token, o, 20_000).expect(201);
+    await settle(); // sent; Razorpay hasn't confirmed yet
+    await app.get(SettlementsService).createBatches(new Date());
+    expect(await prisma.settlementLine.count({ where: { orderId: o.orderId } })).toBe(0);
+    await razorpayProcesses(o);
+    await app.get(SettlementsService).createBatches(new Date(Date.now() + 86_400_000));
+    const line = await prisma.settlementLine.findUniqueOrThrow({ where: { orderId: o.orderId } });
+    expect(line.grossPaise).toBe(BigInt(o.total - 20_000));
+  });
+
+  // ───────────────────────────── Maker cancels after accepting ─────────────────────────────
+
+  it.each(['accepted', 'ready_for_pickup'] as const)(
+    'the maker cancels after accepting (%s): full refund, stock back, owed nothing',
+    async (at) => {
+      const o = await paidOrder();
+      await sellerAction(o, 'accept').expect(200);
+      if (at === 'ready_for_pickup') {
+        await sellerAction(o, 'preparing').expect(200);
+        await sellerAction(o, 'ready').expect(200);
+      }
+      const res = await sellerAction(o, 'cancel', { reason: 'damaged' }).expect(200);
+      expect(res.body.status).toBe('cancelled_by_seller');
+      expect(
+        (await prisma.productVariant.findUniqueOrThrow({ where: { id: o.variantId } })).stock,
+      ).toBe(5);
+      await settle();
+      expect(razorpay.refunds.get(o.providerPaymentId)).toHaveLength(1);
+      expect(razorpay.refunds.get(o.providerPaymentId)![0]).toMatchObject({ amount: o.total });
+      await razorpayProcesses(o);
+      expect((await prisma.payment.findUniqueOrThrow({ where: { id: o.paymentId } })).status).toBe(
+        'refunded',
+      );
+      expect(await net(`seller_payable:${o.seller.id}`)).toBe(0n);
+      const kinds = (
+        await prisma.ledgerTransaction.findMany({ where: { referenceId: o.orderId } })
+      ).map((t) => t.kind);
+      expect(kinds.sort()).toEqual(['seller_payable', 'seller_payable_reversal']);
+      expect(
+        (await prisma.refundRequest.findFirstOrThrow({ where: { paymentId: o.paymentId } })).kind,
+      ).toBe('order_cancelled');
+      await app.get(NotificationsService).sendPendingNow();
+      const t = await prisma.notification.findMany({ where: { userId: o.buyer.userId } });
+      expect(t.map((x) => x.template)).toContain('order_cancelled_by_seller_for_buyer');
+    },
+  );
+
+  it('the maker cannot cancel after handover (that is a staff refund) or another maker’s order', async () => {
+    const o = await paidOrder();
+    const other = await paidOrder();
+    await sellerAction(o, 'accept').expect(200);
+    await http()
+      .post(`/seller/orders/${o.orderId}/cancel`)
+      .set(auth(other.seller.token))
+      .set(key())
+      .send({ reason: 'other' })
+      .expect(404);
+    await sellerAction(o, 'cancel', { reason: 'nope' }).expect(400);
+    await sellerAction(o, 'preparing').expect(200);
+    await sellerAction(o, 'ready').expect(200);
+    const code = (await http().get(`/orders/${o.orderId}`).set(auth(o.buyer.token))).body
+      .pickupCode;
+    await sellerAction(o, 'complete', { code }).expect(200);
+    await sellerAction(o, 'cancel', { reason: 'other' }).expect(409);
+  });
+
+  // ───────────────────────────── Granting staff roles ─────────────────────────────
+
+  it('roles are granted by a super admin only (the first one bootstraps), all audited', async () => {
+    const staffService = app.get(StaffService);
+    if ((await prisma.staffMember.count()) === 0) {
+      const first = await user();
+      const phone = (await prisma.user.findUniqueOrThrow({ where: { id: first.userId } })).phone;
+      await expect(staffService.grant({ phone, role: 'support', reason: 'x' })).rejects.toThrow(
+        /super_admin/,
+      );
+    }
+    const boss = await staff('super_admin');
+    const bossPhone = (await prisma.user.findUniqueOrThrow({ where: { id: boss.userId } })).phone;
+    const hire = await user();
+    const hirePhone = (await prisma.user.findUniqueOrThrow({ where: { id: hire.userId } })).phone;
+    const sup = await staff('support');
+    const supPhone = (await prisma.user.findUniqueOrThrow({ where: { id: sup.userId } })).phone;
+    await expect(
+      staffService.grant({
+        phone: hirePhone,
+        role: 'finance',
+        byPhone: supPhone,
+        reason: 'Promotion',
+      }),
+    ).rejects.toThrow(/super_admin/);
+    const granted = await staffService.grant({
+      phone: hirePhone,
+      role: 'finance',
+      byPhone: bossPhone,
+      reason: 'New finance hire',
+    });
+    expect(granted.role).toBe('finance');
+    const audit = await prisma.adminAuditLog.findFirstOrThrow({ where: { targetId: granted.id } });
+    expect(audit).toMatchObject({
+      action: 'staff.grant',
+      adminId: boss.userId,
+      reason: 'New finance hire',
+    });
+  });
+});

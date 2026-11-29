@@ -28,6 +28,7 @@ import { errorMessage } from '../../../src/lib/errors';
 import { useSession } from '../../../src/store/session';
 
 const REASONS = ['out_of_stock', 'cannot_make_in_time', 'shop_closed', 'other'] as const;
+const CANCEL_REASONS = ['out_of_stock', 'damaged', 'cannot_make_in_time', 'other'] as const;
 
 /** One order, for the maker: accept or reject, then the next step, then the buyer's code. */
 export default function SellerOrderScreen() {
@@ -76,6 +77,15 @@ function Details({ order }: { order: SellerOrderView }) {
         timeZone: 'Asia/Kolkata',
       })
     : null;
+  const cancel = () =>
+    Alert.alert(t('sellerOrder.cancelTitle'), t('sellerOrder.cancelBody'), [
+      ...CANCEL_REASONS.map((reason) => ({
+        text: t(`sellerOrder.cancelReasons.${reason}`),
+        style: 'destructive' as const,
+        onPress: () => run({ action: 'cancel', reason }),
+      })),
+      { text: t('sellerOrder.keep'), style: 'cancel' as const },
+    ]);
   const reject = () =>
     Alert.alert(t('sellerOrder.rejectTitle'), t('sellerOrder.rejectBody'), [
       ...REASONS.map((reason) => ({
@@ -214,6 +224,16 @@ function Details({ order }: { order: SellerOrderView }) {
             onPress={() => run({ action: 'complete', code })}
           />
         </View>
+      ) : null}
+
+      {order.actions.includes('cancel') ? (
+        <Button
+          variant="secondary"
+          label={t('sellerOrder.cancel')}
+          disabled={act.isPending}
+          loading={act.isPending && act.variables?.action === 'cancel'}
+          onPress={cancel}
+        />
       ) : null}
 
       <OrderTimeline

@@ -147,7 +147,10 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         return buyer('order_out_for_delivery_for_buyer', base);
       case 'order.cancelled_by_seller':
         return [
-          ...buyer('order_rejected_for_buyer', { code: p.code }),
+          // Before accepting it's a rejection; after, the maker couldn't complete it.
+          ...(m.payload.from === 'placed'
+            ? buyer('order_rejected_for_buyer', { code: p.code })
+            : buyer('order_cancelled_by_seller_for_buyer', base)),
           ...(m.payload.actor === 'system'
             ? seller('order_auto_cancelled_for_seller', { code: p.code })
             : []),

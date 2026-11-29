@@ -3,6 +3,7 @@ import * as Sentry from '@sentry/nestjs';
 import { paiseToNumber } from '../../common/money.js';
 import { Prisma, type RefundRequest } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { kindFromReason } from './payments.service.js';
 import { RAZORPAY_CLIENT, type RazorpayClient, type RazorpayRefund } from './razorpay.client.js';
 
 const MAX_ATTEMPTS = 10;
@@ -25,7 +26,11 @@ export class RefundsService {
   ) {}
 
   /** Outbox `payment.refund_pending`. Safe to run twice. */
-  async onRefundPending(input: { paymentId: string; reason: string }): Promise<void> {
+  async onRefundPending(input: {
+    paymentId: string;
+    reason: string;
+    kind?: 'order_cancelled' | 'never_placed';
+  }): Promise<void> {
     const payment = await this.prisma.payment.findUnique({ where: { id: input.paymentId } });
     if (!payment || payment.status !== 'refund_pending' || !payment.providerPaymentId) return;
     let refund = await this.openRefund(payment.id);
@@ -37,6 +42,7 @@ export class RefundsService {
             paymentId: payment.id,
             amountPaise: payment.amountPaise,
             reason: input.reason,
+            kind: input.kind ?? kindFromReason(input.reason),
             status: 'requested',
             requestedById: null,
           },
@@ -51,9 +57,20 @@ export class RefundsService {
     await this.send(refund);
   }
 
-  /** Sends (or adopts) the refund at Razorpay. */
+  /** Outbox `refund.approved` (staff refunds): send it. Safe to run twice. */
+  async sendById(refundId: string): Promise<void> {
+    const refund = await this.prisma.refundRequest.findUnique({ where: { id: refundId } });
+    if (refund) await this.send(refund);
+  }
+
+  /**
+   * Sends (or adopts) the refund at Razorpay: automatic refunds as soon as they're requested,
+   * staff refunds once approved (a staff refund waiting for approval is never sent).
+   */
   async send(refund: RefundRequest): Promise<void> {
-    if (refund.status !== 'requested') return;
+    const ready =
+      refund.kind === 'staff' ? refund.status === 'approved' : refund.status === 'requested';
+    if (!ready) return;
     const payment = await this.prisma.payment.findUniqueOrThrow({
       where: { id: refund.paymentId },
     });
@@ -75,7 +92,7 @@ export class RefundsService {
           notes: { order_id: refund.orderId, refund_request_id: refund.id },
         }));
       await this.prisma.refundRequest.updateMany({
-        where: { id: refund.id, status: 'requested' },
+        where: { id: refund.id, status: { in: ['requested', 'approved'] } },
         data: { status: 'processing', providerRefundId: made.id, failureReason: null },
       });
       if (made.status === 'processed') await this.onProviderRefund(made);
@@ -104,7 +121,7 @@ export class RefundsService {
     if (!refund) return 'unknown_refund';
     if (r.status === 'failed') {
       await this.prisma.refundRequest.updateMany({
-        where: { id: refund.id, status: { in: ['requested', 'processing'] } },
+        where: { id: refund.id, status: { in: ['requested', 'approved', 'processing'] } },
         data: { status: 'failed', failureReason: 'razorpay_refund_failed' },
       });
       Sentry.captureMessage(
@@ -123,13 +140,23 @@ export class RefundsService {
     }
     return this.prisma.$transaction(async (tx) => {
       const { count } = await tx.refundRequest.updateMany({
-        where: { id: refund.id, status: { in: ['requested', 'processing'] } },
+        where: { id: refund.id, status: { in: ['requested', 'approved', 'processing'] } },
         data: { status: 'completed', providerRefundId: r.id },
       });
       if (count === 0) return 'already';
+      // Refunded in full, or partly (staff refunds): from what has actually come back.
+      const payment = await tx.payment.findUniqueOrThrow({ where: { id: refund.paymentId } });
+      const back = await tx.refundRequest.aggregate({
+        where: { paymentId: refund.paymentId, status: 'completed' },
+        _sum: { amountPaise: true },
+      });
+      const full = (back._sum.amountPaise ?? 0n) >= payment.amountPaise;
       await tx.payment.updateMany({
-        where: { id: refund.paymentId, status: 'refund_pending' },
-        data: { status: 'refunded' },
+        where: {
+          id: refund.paymentId,
+          status: { in: ['refund_pending', 'verified', 'partially_refunded'] },
+        },
+        data: { status: full ? 'refunded' : 'partially_refunded' },
       });
       await tx.outboxEvent.create({
         data: {
@@ -141,6 +168,7 @@ export class RefundsService {
             orderId: refund.orderId,
             amountPaise: paiseToNumber(refund.amountPaise),
             providerRefundId: r.id,
+            kind: refund.kind,
           },
         },
       });
@@ -151,8 +179,16 @@ export class RefundsService {
   /** Poller: retry unsent refunds, and ask Razorpay about refunds it hasn't confirmed yet. */
   async pollOnce(): Promise<void> {
     const stale = new Date(Date.now() - 10 * 60_000);
+    // Automatic refunds not yet sent, and approved staff refunds whose send failed. A staff
+    // refund still waiting for approval (`requested`) is never sent.
     const unsent = await this.prisma.refundRequest.findMany({
-      where: { status: 'requested', requestedById: null, attempts: { lt: MAX_ATTEMPTS } },
+      where: {
+        attempts: { lt: MAX_ATTEMPTS },
+        OR: [
+          { status: 'requested', kind: { not: 'staff' } },
+          { status: 'approved', kind: 'staff' },
+        ],
+      },
       take: 50,
     });
     for (const r of unsent) await this.send(r);

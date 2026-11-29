@@ -301,7 +301,7 @@ describe('Fulfilment, chat and notifications (e2e)', () => {
       expect(inbox.body.items[0].actions).toEqual(['accept', 'reject']);
 
       const accepted = await sellerAction(o, 'accept').expect(200);
-      expect(accepted.body).toMatchObject({ status: 'accepted', actions: ['preparing'] });
+      expect(accepted.body).toMatchObject({ status: 'accepted', actions: ['preparing', 'cancel'] });
       await settle();
 
       const afterAccept = await buyerView(o);
@@ -332,7 +332,10 @@ describe('Fulfilment, chat and notifications (e2e)', () => {
 
       await sellerAction(o, 'preparing').expect(200);
       const ready = await sellerAction(o, 'ready').expect(200);
-      expect(ready.body).toMatchObject({ status: 'ready_for_pickup', actions: ['complete'] });
+      expect(ready.body).toMatchObject({
+        status: 'ready_for_pickup',
+        actions: ['complete', 'cancel'],
+      });
 
       const wrong = code === '000000' ? '000001' : '000000';
       const miss = await sellerAction(o, 'complete', { code: wrong }).expect(400);

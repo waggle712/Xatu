@@ -65,12 +65,28 @@ describe('order state machine', () => {
     expect(canTransitionOrder('awaiting_payment', 'expired', 'buyer')).toBe(false);
   });
 
-  it('sellers decline paid orders before they are ready; buyers cancel only before acceptance', () => {
-    expect(canTransitionOrder('placed', 'cancelled_by_seller', 'seller')).toBe(true);
-    expect(canTransitionOrder('accepted', 'cancelled_by_seller', 'seller')).toBe(true);
+  it('sellers can cancel paid orders until handover (prompt 18); buyers only before acceptance', () => {
+    for (const from of [
+      'placed',
+      'accepted',
+      'preparing',
+      'ready_for_pickup',
+      'out_for_delivery',
+    ] as const) {
+      expect(canTransitionOrder(from, 'cancelled_by_seller', 'seller'), from).toBe(true);
+    }
+    expect(canTransitionOrder('completed', 'cancelled_by_seller', 'seller')).toBe(false);
     expect(canTransitionOrder('placed', 'cancelled_by_buyer', 'buyer')).toBe(true);
     expect(canTransitionOrder('accepted', 'cancelled_by_buyer', 'buyer')).toBe(false);
-    expect(canTransitionOrder('ready_for_pickup', 'cancelled_by_seller', 'seller')).toBe(false);
+  });
+
+  it('staff refund handed-over orders, in full or in part (prompt 18)', () => {
+    expect(canTransitionOrder('completed', 'refunded', 'admin')).toBe(true);
+    expect(canTransitionOrder('completed', 'partially_refunded', 'admin')).toBe(true);
+    expect(canTransitionOrder('partially_refunded', 'partially_refunded', 'admin')).toBe(true);
+    expect(canTransitionOrder('partially_refunded', 'refunded', 'admin')).toBe(true);
+    expect(canTransitionOrder('completed', 'refunded', 'seller')).toBe(false);
+    expect(canTransitionOrder('accepted', 'refunded', 'admin')).toBe(false);
   });
 
   it('disputes and refunds come from paid states and are handled by admins', () => {
