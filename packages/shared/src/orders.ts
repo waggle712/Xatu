@@ -185,7 +185,7 @@ export const cartSchema = z.object({
     .nullable(),
   lines: z.array(cartLineSchema),
   subtotalPaise: z.number().int(),
-  /** Pickup slots the buyer can choose (shop hours, lead time, next 3 days). */
+  /** Pickup slots the buyer can choose (shop hours, lead time, next 3 open days within 14). */
   pickupSlots: z.array(z.object({ start: z.string(), end: z.string() })),
   /** Ways this bag can be fulfilled (offered by the shop and every item), with the total for each. */
   options: z.array(

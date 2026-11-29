@@ -566,7 +566,7 @@
     "today": "Today",
     "tomorrow": "Tomorrow",
     "pickWhen": "When you'll collect",
-    "noSlots": "This maker has no pickup times in the next 3 days. Try local delivery, or check again later.",
+    "noSlots": "This maker has no pickup times in the next two weeks. Try local delivery, or check again later.",
     "codeTitle": "Your pickup code",
     "codeBody": "Show this to {{name}} when you collect. Entering it confirms you got your order. Never share it before you have the item.",
     "placeAfterAccept": "The exact spot is shared when the maker accepts.",

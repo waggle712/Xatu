@@ -10,7 +10,7 @@ import {
 // IST = UTC+5:30. 2026-11-12 is a Thursday.
 const ist = (s: string) => new Date(`${s}+05:30`);
 
-describe('pickup slots (1 hour, from opening hours, next 3 days, IST)', () => {
+describe('pickup slots (1 hour, from opening hours, next 3 open days within 14, IST)', () => {
   const hours = {
     thu: [{ open: '09:00', close: '12:00' }],
     fri: [{ open: '16:00', close: '18:00' }],
@@ -22,8 +22,33 @@ describe('pickup slots (1 hour, from opening hours, next 3 days, IST)', () => {
       ist('2026-11-12T11:00:00').toISOString(), // 09:00 and 10:00 are too soon
       ist('2026-11-13T16:00:00').toISOString(),
       ist('2026-11-13T17:00:00').toISOString(),
+      // The third open day is next Thursday.
+      ist('2026-11-19T09:00:00').toISOString(),
+      ist('2026-11-19T10:00:00').toISOString(),
+      ist('2026-11-19T11:00:00').toISOString(),
     ]);
     expect(slots[0]!.end.getTime() - slots[0]!.start.getTime()).toBe(60 * 60_000);
+  });
+
+  it('a shop open one day a week still gets slots: the next 3 open days', () => {
+    const mondays = { mon: [{ open: '09:00', close: '11:00' }] };
+    // Thursday night: Friday to Sunday are closed.
+    const slots = pickupSlots({ hours: mondays, now: ist('2026-11-12T23:05:00'), leadTimeDays: 0 });
+    expect(slots.map((s) => s.start.toISOString())).toEqual([
+      ist('2026-11-16T09:00:00').toISOString(),
+      ist('2026-11-16T10:00:00').toISOString(),
+      ist('2026-11-23T09:00:00').toISOString(),
+      ist('2026-11-23T10:00:00').toISOString(),
+    ]);
+  });
+
+  it('a day whose slots are all too soon does not count as an open day', () => {
+    const slots = pickupSlots({ hours, now: ist('2026-11-12T10:30:00'), leadTimeDays: 0 });
+    expect([...new Set(slots.map((s) => s.start.toISOString().slice(0, 10)))]).toEqual([
+      '2026-11-13',
+      '2026-11-19',
+      '2026-11-20',
+    ]);
   });
 
   it('starts after a made-to-order lead time', () => {

@@ -27,7 +27,10 @@ const weekdayOf = (ymd: string) =>
 
 // ───────────────────────────── Pickup slots ─────────────────────────────
 
+/** Slots on this many days the shop is open... */
 export const PICKUP_SLOT_DAYS = 3;
+/** ...looking at most this far ahead (a shop open one day a week still gets slots). */
+export const PICKUP_LOOKAHEAD_DAYS = 14;
 export const PICKUP_MIN_NOTICE_MS = 2 * 60 * 60_000;
 
 export interface PickupSlot {
@@ -36,9 +39,9 @@ export interface PickupSlot {
 }
 
 /**
- * One-hour pickup slots inside the shop's opening hours (IST), on the 3 days starting from
- * today (or after a made-to-order lead time), at least 2 hours from now. The server recomputes
- * these and accepts only one of them.
+ * One-hour pickup slots inside the shop's opening hours (IST), on the first 3 days with any
+ * slot, from today (or after a made-to-order lead time) and at most 14 days ahead, each at least
+ * 2 hours from now. The server recomputes these and accepts only one of them.
  */
 export function pickupSlots(input: {
   hours: OpeningHours;
@@ -48,8 +51,10 @@ export function pickupSlots(input: {
   const first = addDays(istYmd(input.now), Math.max(0, input.leadTimeDays));
   const earliest = input.now.getTime() + PICKUP_MIN_NOTICE_MS;
   const slots: PickupSlot[] = [];
-  for (let d = 0; d < PICKUP_SLOT_DAYS; d++) {
+  let openDays = 0;
+  for (let d = 0; d < PICKUP_LOOKAHEAD_DAYS && openDays < PICKUP_SLOT_DAYS; d++) {
     const ymd = addDays(first, d);
+    const before = slots.length;
     for (const range of input.hours[weekdayOf(ymd)] ?? []) {
       const [oh, om] = range.open.split(':').map(Number) as [number, number];
       const [ch, cm] = range.close.split(':').map(Number) as [number, number];
@@ -59,6 +64,7 @@ export function pickupSlots(input: {
           slots.push({ start, end: new Date(start.getTime() + 60 * 60_000) });
       }
     }
+    if (slots.length > before) openDays += 1;
   }
   return slots.sort((a, b) => a.start.getTime() - b.start.getTime());
 }
