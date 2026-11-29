@@ -56,6 +56,13 @@ const SELLER_VISIBLE: OrderStatus[] = [
   'refunded',
   'partially_refunded',
 ];
+/** The maker can cancel after accepting until handover (prompt 18): full automatic refund. */
+const SELLER_CANCELLABLE: OrderStatus[] = [
+  'accepted',
+  'preparing',
+  'ready_for_pickup',
+  'out_for_delivery',
+];
 /** The maker accepted: the buyer gets the code and the exact pickup place. */
 const AFTER_ACCEPT: OrderStatus[] = [
   'accepted',
@@ -362,9 +369,11 @@ export class OrdersService {
   }
 
   /**
-   * Cancels a placed (paid, not yet accepted) order inside `tx`: compare-and-set from `placed`,
-   * stock back on sale and `order.refund_needed` for the payment that placed it, all in one
-   * transaction. The ledger reverses the seller payable from the `order.cancelled_*` event.
+   * Cancels a paid order that wasn't handed over inside `tx`: compare-and-set from its current
+   * status (placed, or accepted to out for delivery when the maker cancels), stock back on sale
+   * and `order.refund_needed` (full refund) for the payment that placed it, in one transaction.
+   * The ledger reverses the whole seller payable from the `order.cancelled_*` event; staff
+   * refunds only happen after handover, so nothing else ever reverses this order.
    */
   private async cancelPaid(
     tx: Tx,
@@ -374,7 +383,7 @@ export class OrdersService {
     actorId: string | null,
     reason: string,
   ): Promise<void> {
-    await this.transition(tx, order.id, 'placed', to, actor, actorId, reason);
+    await this.transition(tx, order.id, order.status, to, actor, actorId, reason);
     await this.catalog.restockForOrder(tx, {
       orderId: order.id,
       lines: order.items.map((i) => ({ variantId: i.variantId, quantity: i.quantity })),
@@ -385,7 +394,12 @@ export class OrdersService {
       select: { note: true },
     });
     if (!placedBy?.note) throw new Error(`Placed order ${order.id} has no placing payment`);
-    await this.refundNeeded(tx, { orderId: order.id, paymentId: placedBy.note }, reason);
+    await this.refundNeeded(
+      tx,
+      { orderId: order.id, paymentId: placedBy.note },
+      reason,
+      'order_cancelled',
+    );
   }
 
   // ───────────────────────────── The maker's side ─────────────────────────────
@@ -485,6 +499,37 @@ export class OrdersService {
       order_id: order.id,
       seller_id: order.sellerId,
       reason,
+    });
+    return this.sellerGet(userId, orderId);
+  }
+
+  /**
+   * The maker can't complete an accepted order after all (prompt 18): cancelled, stock back on
+   * sale and a full automatic refund. Only before handover; after it, refunds are for staff.
+   */
+  async sellerCancel(
+    userId: string,
+    orderId: string,
+    reason: 'out_of_stock' | 'cannot_make_in_time' | 'shop_closed' | 'damaged' | 'other',
+  ): Promise<SellerOrderView> {
+    const order = await this.sellerOwned(userId, orderId);
+    if (!SELLER_CANCELLABLE.includes(order.status)) throw invalidStatus();
+    await this.prisma.$transaction(
+      (tx) =>
+        this.cancelPaid(
+          tx,
+          order,
+          'cancelled_by_seller',
+          'seller',
+          userId,
+          `seller_cancelled:${reason}`,
+        ),
+      TX_OPTIONS,
+    );
+    this.analytics.capture(userId, 'order_cancelled', {
+      order_id: order.id,
+      by: 'seller',
+      paid: true,
     });
     return this.sellerGet(userId, orderId);
   }
@@ -633,6 +678,69 @@ export class OrdersService {
     return { reminded, cancelled };
   }
 
+  // ── For staff refunds and settlement (they never read order tables) ──
+
+  /**
+   * Locks an order row (FOR UPDATE) inside the caller's transaction, so a staff refund and the
+   * settlement of that order can never interleave. Returns what they need, or null.
+   */
+  async lockForMoney(
+    tx: Tx,
+    orderId: string,
+  ): Promise<{
+    id: string;
+    status: OrderStatus;
+    sellerId: string;
+    buyerId: string;
+    totalPaise: bigint;
+    placingPaymentId: string | null;
+  } | null> {
+    const rows = await tx.$queryRaw<
+      {
+        id: string;
+        status: OrderStatus;
+        seller_id: string;
+        buyer_id: string;
+        total_paise: bigint;
+      }[]
+    >`SELECT id, status, seller_id, buyer_id, total_paise FROM orders WHERE id = ${orderId}::uuid FOR UPDATE`;
+    const row = rows[0];
+    if (!row) return null;
+    const placed = await tx.orderEvent.findFirst({
+      where: { orderId, toStatus: 'placed' },
+      orderBy: { createdAt: 'desc' },
+      select: { note: true },
+    });
+    return {
+      id: row.id,
+      status: row.status,
+      sellerId: row.seller_id,
+      buyerId: row.buyer_id,
+      totalPaise: row.total_paise,
+      placingPaymentId: placed?.note ?? null,
+    };
+  }
+
+  /** A staff refund was approved: the order is refunded or partly refunded (compare-and-set). */
+  async markRefunded(
+    tx: Tx,
+    orderId: string,
+    from: OrderStatus,
+    full: boolean,
+    staffUserId: string,
+    refundId: string,
+  ): Promise<void> {
+    await this.transition(
+      tx,
+      orderId,
+      from,
+      full ? 'refunded' : 'partially_refunded',
+      'admin',
+      staffUserId,
+      `refund:${refundId}`,
+    );
+  }
+
   // ── For messaging and notifications (they never read order tables) ──
 
   /** Who is on an order and where it stands. */
@@ -770,6 +878,7 @@ export class OrdersService {
           tx,
           input,
           row.status === 'placed' ? 'second_payment' : 'order_closed',
+          'never_placed',
         );
         return 'refund' as const;
       }
@@ -779,7 +888,7 @@ export class OrdersService {
         lines: items.map((i) => ({ variantId: i.variantId, quantity: i.quantity })),
       });
       if (!ok) {
-        await this.refundNeeded(tx, input, 'out_of_stock');
+        await this.refundNeeded(tx, input, 'out_of_stock', 'never_placed');
         return 'refund' as const;
       }
       await this.transition(
@@ -809,12 +918,13 @@ export class OrdersService {
     tx: Tx,
     input: { orderId: string; paymentId: string },
     reason: string,
+    kind: 'order_cancelled' | 'never_placed',
   ): Promise<void> {
     await tx.outboxEvent.create({
       data: {
         topic: 'order.refund_needed',
         aggregateId: input.orderId,
-        payload: { ...input, reason },
+        payload: { ...input, reason, kind },
       },
     });
   }
@@ -860,7 +970,8 @@ export class OrdersService {
   ): Promise<{ id: string; completedAt: Date }[]> {
     const rows = await this.prisma.order.findMany({
       where: {
-        status: 'completed',
+        // Partly refunded by staff: the rest still settles (net of the refunds).
+        status: { in: ['completed', 'partially_refunded'] },
         completedAt: { lte: completedBefore },
         ...(after
           ? {
@@ -1086,11 +1197,11 @@ function toSellerView(o: OrderRow, timeline: TimelineRow[]): SellerOrderView {
     o.status === 'placed'
       ? ['accept', 'reject']
       : o.status === 'accepted'
-        ? ['preparing']
+        ? ['preparing', 'cancel']
         : o.status === 'preparing'
-          ? ['ready']
+          ? ['ready', 'cancel']
           : o.status === 'ready_for_pickup' || o.status === 'out_for_delivery'
-            ? ['complete']
+            ? ['complete', 'cancel']
             : [];
   return {
     ...baseView(o, timeline),

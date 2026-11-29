@@ -229,6 +229,11 @@ The CSV has no bank details until seller KYC (prompt 19), so it can't drive a re
 - **Workers:** the order-deadline job (every minute: reminders and auto-cancel at the reply deadline) and the notification sender run in the worker container (`RUN_WORKERS=true`). The API container never sends.
 - **Deploy the API before the app update:** pickup orders now need a pickup slot, so older app builds can't place pickup orders against the new API (local delivery still works). Ship the app update together with the API.
 
+## Staff roles and refunds (prompt 18)
+
+Until the admin console (prompt 20), staff roles are granted from the API container, audited:
+`node dist/src/cli/staff.js grant --phone +91… --role support --by +91<super admin> --reason "…"`. The first staff member must be a `super_admin` (no `--by`). Staff refund endpoints refuse in production until TOTP sign-in exists.
+
 ## Rollback
 
 - **Bad image:** run `update-express-gateway-service` again with the **previous tag** (images are immutable, so the old tag is exactly what ran before). Because migrations are expand-only, the old image works against the current database.

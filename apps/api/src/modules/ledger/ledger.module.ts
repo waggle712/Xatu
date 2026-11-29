@@ -42,7 +42,9 @@ export class LedgerModule implements OnModuleInit {
     }
     this.relay.on('payment.refunded', (m) =>
       this.ledger
-        .onPaymentRefunded(m.payload as { refundId: string; amountPaise: number })
+        .onPaymentRefunded(
+          m.payload as { refundId: string; amountPaise: number; orderId?: string; kind?: string },
+        )
         .then(() => undefined),
     );
   }

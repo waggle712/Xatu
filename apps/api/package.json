@@ -19,7 +19,8 @@
     "db:studio": "prisma studio",
     "postinstall": "prisma generate",
     "bench:feed": "nest build && node --env-file=.env --import tsx scripts/bench-feed.ts",
-    "finance": "node --env-file-if-exists=.env dist/src/cli/finance.js"
+    "finance": "node --env-file-if-exists=.env dist/src/cli/finance.js",
+    "staff": "node --env-file-if-exists=.env dist/src/cli/staff.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1164.0",

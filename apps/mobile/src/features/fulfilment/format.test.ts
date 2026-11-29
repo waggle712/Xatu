@@ -86,6 +86,29 @@ describe('fulfilment formatting', () => {
     expect(steps[1]!.at).toBe('2026-11-12T15:30:00.000Z');
   });
 
+  it('a collected order refunded by staff shows Refunded, not Cancelled', () => {
+    const timeline = [
+      'awaiting_payment',
+      'placed',
+      'accepted',
+      'preparing',
+      'ready_for_pickup',
+      'completed',
+    ].map((x) => t(x));
+    const partly = orderSteps({
+      status: 'partially_refunded',
+      fulfilmentMode: 'pickup',
+      timeline: [...timeline, t('partially_refunded', '2026-11-13T10:00:00.000Z')],
+    });
+    expect(partly.at(-1)).toEqual({
+      key: 'partially_refunded',
+      at: '2026-11-13T10:00:00.000Z',
+      state: 'current',
+    });
+    expect(partly.some((x) => x.key === 'cancelled')).toBe(false);
+    expect(partly.slice(0, -1).every((x) => x.state === 'done')).toBe(true);
+  });
+
   it('unpaid orders have no progress yet', () => {
     expect(
       orderSteps({
