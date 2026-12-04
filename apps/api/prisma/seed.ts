@@ -189,6 +189,7 @@ async function main(): Promise<void> {
         bankLast4: '0001',
         bankIfsc: 'SBIN0001234',
         fssaiNumber: category.requiresFssai ? '12345678901234' : null,
+        fssaiValidUntil: category.requiresFssai ? new Date('2028-03-31T00:00:00Z') : null,
         submittedAt: new Date(),
         reviewedAt: new Date(),
         reviewerId: user.id,

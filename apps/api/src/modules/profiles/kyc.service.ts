@@ -6,6 +6,8 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { VERIFICATION_PROVIDER, type VerificationProvider } from './verification.provider.js';
 
 type Tx = Prisma.TransactionClient;
+/** FSSAI registrations and licences are issued for at most 5 years (plus a little slack). */
+const MAX_FSSAI_VALIDITY_MS = (5 * 366 + 31) * 24 * 60 * 60_000;
 
 /** For payouts: only an approved KYC with a provider bank token. */
 export interface PayoutDetails {
@@ -52,6 +54,19 @@ export class KycService {
         'Food makers need an FSSAI registration or licence number.',
         HttpStatus.UNPROCESSABLE_ENTITY,
       );
+    }
+    // An FSSAI number always comes with its validity, a real future date: FSSAI registrations and
+    // licences last 1 to 5 years. Staff check both against the licence before approving.
+    if (input.fssaiNumber) {
+      const until = input.fssaiValidUntil ? new Date(`${input.fssaiValidUntil}T00:00:00Z`) : null;
+      const now = Date.now();
+      if (!until || until.getTime() <= now || until.getTime() > now + MAX_FSSAI_VALIDITY_MS) {
+        throw new AppError(
+          'fssai_validity_invalid',
+          'Enter the valid-until date printed on your FSSAI certificate.',
+          HttpStatus.UNPROCESSABLE_ENTITY,
+        );
+      }
     }
     const pan = await this.verifier.verifyPan(input.pan, input.legalName);
     if (!pan.valid || !pan.nameMatches) {
@@ -201,10 +216,12 @@ export class KycService {
       where: { sellerId },
       select: { fssaiNumber: true, status: true, fssaiValidUntil: true },
     });
+    // No validity date means not valid (it would never expire).
     return (
       k?.status === 'approved' &&
       !!k.fssaiNumber &&
-      (!k.fssaiValidUntil || k.fssaiValidUntil.getTime() >= now.getTime())
+      !!k.fssaiValidUntil &&
+      k.fssaiValidUntil.getTime() >= now.getTime()
     );
   }
 

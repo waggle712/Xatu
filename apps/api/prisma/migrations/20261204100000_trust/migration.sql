@@ -142,7 +142,7 @@ UPDATE "categories" SET "requires_fssai" = true WHERE "slug" IN ('cakes', 'sweet
 ALTER TABLE "seller_kyc" ADD CONSTRAINT "seller_kyc_last4_check"
   CHECK (("pan_last4" IS NULL OR length("pan_last4") = 4) AND ("bank_last4" IS NULL OR length("bank_last4") = 4));
 ALTER TABLE "seller_kyc" ADD CONSTRAINT "seller_kyc_fssai_check"
-  CHECK ("fssai_number" IS NULL OR "fssai_number" ~ '^[0-9]{14}$');
+  CHECK ("fssai_number" IS NULL OR ("fssai_number" ~ '^[0-9]{14}$' AND "fssai_valid_until" IS NOT NULL));
 ALTER TABLE "seller_kyc" ADD CONSTRAINT "seller_kyc_approved_check"
   CHECK ("status" <> 'approved' OR ("pan_verified" AND "bank_token" IS NOT NULL AND "reviewer_id" IS NOT NULL));
 
