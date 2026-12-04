@@ -120,10 +120,9 @@ export class FinanceService {
       'gst_on_commission_inr',
       'tcs_inr',
       'tds_inr',
-      // No account numbers are stored (KYC keeps only the provider's token): payouts go through
-      // the provider's payout API with this token. Finance to confirm (prompt 19).
+      // No account numbers are stored, and the provider's bank token never leaves the server:
+      // the payout step looks it up from seller_kyc at transfer time. Finance to confirm (prompt 19).
       'account_holder',
-      'bank_token',
       'bank_last4',
       'ifsc',
     ];
@@ -142,7 +141,6 @@ export class FinanceService {
         rupees(b.tcsPaise),
         rupees(b.tdsPaise),
         payout.get(b.sellerId)?.legalName ?? '',
-        payout.get(b.sellerId)?.bankToken ?? '',
         payout.get(b.sellerId)?.bankLast4 ?? '',
         payout.get(b.sellerId)?.bankIfsc ?? '',
       ];

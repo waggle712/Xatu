@@ -739,7 +739,7 @@ export class CatalogService {
       if (!(await this.kyc.hasFssai(shop.id))) {
         throw new AppError(
           'fssai_required',
-          'Food needs your FSSAI number first. Add it in Shop → Verification.',
+          'Food can go live once your verification (with your FSSAI number) is approved. See Shop → Verification.',
           HttpStatus.UNPROCESSABLE_ENTITY,
         );
       }

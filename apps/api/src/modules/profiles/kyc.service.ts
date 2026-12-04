@@ -192,13 +192,20 @@ export class KycService {
     return out;
   }
 
-  /** For catalog: a food product can go live only once the maker has given an FSSAI number. */
-  async hasFssai(sellerId: string): Promise<boolean> {
+  /**
+   * For catalog: food can go live only once staff approved the maker's KYC with an FSSAI number
+   * that hasn't lapsed. A self-submitted, unchecked number is not enough (security review).
+   */
+  async hasFssai(sellerId: string, now = new Date()): Promise<boolean> {
     const k = await this.prisma.sellerKyc.findUnique({
       where: { sellerId },
-      select: { fssaiNumber: true, status: true },
+      select: { fssaiNumber: true, status: true, fssaiValidUntil: true },
     });
-    return !!k?.fssaiNumber && k.status !== 'rejected' && k.status !== 'expired';
+    return (
+      k?.status === 'approved' &&
+      !!k.fssaiNumber &&
+      (!k.fssaiValidUntil || k.fssaiValidUntil.getTime() >= now.getTime())
+    );
   }
 
   private async ownShop(userId: string): Promise<{ id: string; requiresFssai: boolean }> {
