@@ -3,6 +3,7 @@ import type { SettlementBatch } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { ProfilesService } from '../profiles/profiles.service.js';
 import { LedgerService } from './ledger.service.js';
+import { KycService } from '../profiles/kyc.service.js';
 import { payoutPosting, sellerAccountCode } from './postings.js';
 
 /** Spreadsheet-safe CSV cell: always quoted; formulas neutralised (seller names are user input). */
@@ -26,6 +27,7 @@ export class FinanceService {
     private readonly prisma: PrismaService,
     private readonly ledger: LedgerService,
     private readonly profiles: ProfilesService,
+    private readonly kyc: KycService,
   ) {}
 
   async approve(input: {
@@ -34,6 +36,16 @@ export class FinanceService {
     reason: string;
   }): Promise<number> {
     const admin = await this.admin(input.adminPhone, input.reason);
+    // Payouts only to makers with an approved KYC and a verified bank account (prompt 19).
+    const asked = await this.prisma.settlementBatch.findMany({
+      where: { id: { in: input.batchIds } },
+      select: { id: true, sellerId: true },
+    });
+    const payout = await this.kyc.payoutDetails([...new Set(asked.map((b) => b.sellerId))]);
+    const blocked = asked.filter((b) => !payout.get(b.sellerId)?.ready).map((b) => b.id);
+    if (blocked.length > 0) {
+      throw new Error(`KYC not approved for the maker of batch(es): ${blocked.join(', ')}`);
+    }
     let n = 0;
     for (const id of input.batchIds) {
       const before = await this.prisma.settlementBatch.findUnique({ where: { id } });
@@ -53,10 +65,13 @@ export class FinanceService {
   /** CSV of every approved batch (then marked exported). Bank details come with KYC (prompt 19). */
   async exportCsv(input: { adminPhone: string; reason: string }): Promise<string> {
     const admin = await this.admin(input.adminPhone, input.reason);
-    const batches = await this.prisma.settlementBatch.findMany({
+    const approved = await this.prisma.settlementBatch.findMany({
       where: { status: 'approved' },
       orderBy: { businessDay: 'asc' },
     });
+    // A maker whose KYC lapsed since approval waits (stays approved, not exported).
+    const payout = await this.kyc.payoutDetails([...new Set(approved.map((b) => b.sellerId))]);
+    const batches = approved.filter((b) => payout.get(b.sellerId)?.ready);
     const csv = await this.csvFor(batches);
     for (const before of batches) {
       await this.prisma.$transaction(async (tx) => {
@@ -90,7 +105,9 @@ export class FinanceService {
   }
 
   private async csvFor(batches: SettlementBatch[]): Promise<string> {
-    const names = await this.profiles.payoutNames([...new Set(batches.map((b) => b.sellerId))]);
+    const sellerIds = [...new Set(batches.map((b) => b.sellerId))];
+    const names = await this.profiles.payoutNames(sellerIds);
+    const payout = await this.kyc.payoutDetails(sellerIds);
     const header = [
       'batch_id',
       'business_day',
@@ -103,7 +120,11 @@ export class FinanceService {
       'gst_on_commission_inr',
       'tcs_inr',
       'tds_inr',
-      'bank_account',
+      // No account numbers are stored (KYC keeps only the provider's token): payouts go through
+      // the provider's payout API with this token. Finance to confirm (prompt 19).
+      'account_holder',
+      'bank_token',
+      'bank_last4',
       'ifsc',
     ];
     const rows = batches.map((b) => {
@@ -120,8 +141,10 @@ export class FinanceService {
         rupees(b.commissionGstPaise),
         rupees(b.tcsPaise),
         rupees(b.tdsPaise),
-        '', // from KYC (prompt 19)
-        '',
+        payout.get(b.sellerId)?.legalName ?? '',
+        payout.get(b.sellerId)?.bankToken ?? '',
+        payout.get(b.sellerId)?.bankLast4 ?? '',
+        payout.get(b.sellerId)?.bankIfsc ?? '',
       ];
     });
     return [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\n') + '\n';

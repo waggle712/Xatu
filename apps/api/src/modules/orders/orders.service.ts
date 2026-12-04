@@ -741,6 +741,61 @@ export class OrdersService {
     );
   }
 
+  // ── For disputes and reviews (trust; they never read order tables) ──
+
+  /** A buyer opens a dispute on a completed order (inside the caller's tx, order row locked). */
+  async openDispute(tx: Tx, orderId: string, buyerId: string): Promise<void> {
+    await this.transition(tx, orderId, 'completed', 'in_dispute', 'buyer', buyerId, 'dispute');
+  }
+
+  /** Ops decided no refund: the order is completed again (its completion time unchanged). */
+  async closeDisputeNoRefund(tx: Tx, orderId: string, staffUserId: string): Promise<void> {
+    await this.transition(
+      tx,
+      orderId,
+      'in_dispute',
+      'completed',
+      'admin',
+      staffUserId,
+      'dispute_no_refund',
+    );
+  }
+
+  /** What a review needs about the order item it's for. */
+  async reviewFacts(orderItemId: string) {
+    const item = await this.prisma.orderItem.findUnique({
+      where: { id: orderItemId },
+      select: {
+        id: true,
+        productId: true,
+        titleSnapshot: true,
+        order: {
+          select: { id: true, buyerId: true, sellerId: true, status: true, completedAt: true },
+        },
+      },
+    });
+    if (!item) return null;
+    return {
+      orderItemId: item.id,
+      productId: item.productId,
+      title: item.titleSnapshot,
+      orderId: item.order.id,
+      buyerId: item.order.buyerId,
+      sellerId: item.order.sellerId,
+      status: item.order.status,
+      completedAt: item.order.completedAt,
+    };
+  }
+
+  /** Purchase-time titles of order items, for review lists. */
+  async itemTitles(orderItemIds: string[]): Promise<Map<string, string>> {
+    const rows = await this.prisma.orderItem.findMany({
+      where: { id: { in: orderItemIds } },
+      select: { id: true, titleSnapshot: true },
+    });
+    return new Map(rows.map((r) => [r.id, r.titleSnapshot]));
+  }
+
   // ── For messaging and notifications (they never read order tables) ──
 
   /** Who is on an order and where it stands. */
@@ -1053,7 +1108,9 @@ export class OrdersService {
       data: {
         ...extra,
         status: to,
-        ...(to === 'completed' ? { completedAt: new Date() } : {}),
+        // Back from a dispute with no refund keeps its original completion time (settlement
+        // and the review window don't move).
+        ...(to === 'completed' && from !== 'in_dispute' ? { completedAt: new Date() } : {}),
         // The maker must reply by 21:00 IST (next day when placed from 18:00).
         ...(to === 'placed' ? { respondBy: respondBy(new Date()) } : {}),
         ...(to === 'awaiting_payment' ? {} : { expiresAt: null }),

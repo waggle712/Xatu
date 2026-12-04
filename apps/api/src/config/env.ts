@@ -83,6 +83,22 @@ const envSchema = z.object({
   EXPO_PUSH_URL: z.string().url().default('https://exp.host/--/api/v2/push/send'),
   /** SMS fallback for critical notices. Provider not chosen yet: 'fake' logs and sends nothing. */
   SMS_PROVIDER: z.enum(['fake']).default('fake'),
+  /**
+   * PAN / bank verification for seller KYC (prompt 19). No provider chosen yet: 'fake' accepts
+   * any well-formed PAN and account, so it is refused in production.
+   */
+  VERIFICATION_PROVIDER: z.enum(['fake']).default('fake'),
+  /** Staging only: lets a production-mode server use the fake verifier. Never on the real site. */
+  ALLOW_FAKE_KYC: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  /** Grievance officer (Consumer Protection (E-Commerce) Rules 2020), shown in the app. */
+  GRIEVANCE_OFFICER_NAME: z.string().default(''),
+  GRIEVANCE_OFFICER_DESIGNATION: z.string().default('Grievance Officer'),
+  GRIEVANCE_OFFICER_EMAIL: z.string().default(''),
+  GRIEVANCE_OFFICER_PHONE: z.string().default(''),
+  GRIEVANCE_OFFICER_ADDRESS: z.string().default(''),
   AUTH_DEV_BYPASS: z
     .enum(['true', 'false'])
     .default('false')
@@ -128,6 +144,11 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     throw new Error(
       'Invalid environment: set both RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET, or neither',
     );
+  }
+  // A fake verifier would mark any well-formed PAN and bank account as verified: payouts could
+  // go to unchecked accounts.
+  if (d.NODE_ENV === 'production' && d.VERIFICATION_PROVIDER === 'fake' && !d.ALLOW_FAKE_KYC) {
+    throw new Error('Invalid environment: the fake KYC verification provider is not allowed in production');
   }
   // Its own secret in production: rotating JWT_SECRET must never change outstanding pickup codes.
   if (d.NODE_ENV === 'production' && !d.PICKUP_CODE_SECRET) {

@@ -161,7 +161,10 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           ? seller('order_cancelled_by_buyer_for_seller', { code: p.code })
           : [];
       case 'order.completed':
-        return seller('order_completed_for_seller', { code: p.code });
+        // A dispute closed with no refund isn't a new handover.
+        return m.payload.from === 'in_dispute'
+          ? []
+          : seller('order_completed_for_seller', { code: p.code });
       case 'payment.refunded':
         return buyer('refund_processed_for_buyer', {
           code: p.code,

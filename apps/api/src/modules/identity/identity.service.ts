@@ -140,6 +140,15 @@ export class IdentityService {
     });
   }
 
+  /** First names only, for public review lists ("Lakshmi"); null names become null. */
+  async firstNames(userIds: string[]): Promise<Map<string, string | null>> {
+    const rows = await this.prisma.user.findMany({
+      where: { id: { in: userIds } },
+      select: { id: true, name: true },
+    });
+    return new Map(rows.map((r) => [r.id, r.name ? r.name.trim().split(/\s+/)[0]! : null]));
+  }
+
   // ── Devices (push tokens) ──
 
   /** Ties this device's push token to the user (a token that moved to another account moves). */

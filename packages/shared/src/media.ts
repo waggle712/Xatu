@@ -6,7 +6,12 @@ export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 export const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 export type ImageContentType = (typeof ALLOWED_IMAGE_TYPES)[number];
 
-export const mediaPurposeSchema = z.enum(['shop_cover', 'product_photo']);
+export const mediaPurposeSchema = z.enum([
+  'shop_cover',
+  'product_photo',
+  'review_photo',
+  'dispute_evidence',
+]);
 export type MediaPurpose = z.infer<typeof mediaPurposeSchema>;
 
 export const mediaStatusSchema = z.enum(['pending', 'processing', 'ready', 'rejected']);

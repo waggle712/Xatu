@@ -49,6 +49,7 @@ describe('AUTH_DEV_BYPASS', () => {
     R2_BUCKET: 'bucket',
     MEDIA_PUBLIC_BASE_URL: 'https://img.example.in',
     PICKUP_CODE_SECRET: 'p'.repeat(48),
+    ALLOW_FAKE_KYC: 'true',
   };
 
   it('can never be enabled in production', () => {
@@ -73,6 +74,14 @@ describe('AUTH_DEV_BYPASS', () => {
       /PICKUP_CODE_SECRET is required in production/,
     );
     expect(() => loadEnv({ ...base, PICKUP_CODE_SECRET: 'short' })).toThrow(/PICKUP_CODE_SECRET/);
+  });
+
+  it('production refuses the fake KYC verifier unless staging allows it explicitly', () => {
+    const { ALLOW_FAKE_KYC: _omit, ...withoutAllow } = r2;
+    expect(() => loadEnv({ ...base, ...withoutAllow, NODE_ENV: 'production' })).toThrow(
+      /fake KYC verification provider/,
+    );
+    expect(loadEnv({ ...base, ...r2, NODE_ENV: 'production' }).ALLOW_FAKE_KYC).toBe(true);
   });
 
   it('defaults to off', () => {
