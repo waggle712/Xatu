@@ -63,8 +63,8 @@ export function buildTheme(scheme: 'light' | 'dark'): Theme {
     type: typeScale,
     touchTarget: 48,
     shadowCard: {
-      shadowColor: '#3A2230',
-      shadowOpacity: scheme === 'dark' ? 0 : 0.1,
+      shadowColor: '#0B3D24',
+      shadowOpacity: scheme === 'dark' ? 0 : 0.08,
       shadowRadius: 12,
       shadowOffset: { width: 0, height: 4 },
       elevation: scheme === 'dark' ? 0 : 4,

@@ -93,9 +93,10 @@
   "tabs": {
     "home": "Home",
     "discover": "Discover",
-    "create": "Create",
+    "create": "Sell on {{app}}",
     "orders": "Orders",
-    "profile": "Profile"
+    "profile": "Profile",
+    "wishlist": "Wishlist"
   },
   "home": {
     "greeting": "Hello, {{name}}",
@@ -685,6 +686,382 @@
       "damaged": "Item got damaged",
       "cannot_make_in_time": "Can't make it in time",
       "other": "Another reason"
+    }
+  },
+  "v": {
+    "by": "by {{name}}",
+    "add": "Add",
+    "addTitle": "Add {{title}} to bag",
+    "all": "All",
+    "seeAll": "See all",
+    "cancel": "Cancel",
+    "close": "Close",
+    "save": "Save",
+    "tagline": "Made nearby. Bought with trust.",
+    "home": {
+      "hello": "Hello, {{name}}",
+      "helloThere": "Hello there",
+      "locationLabel": "Delivering around",
+      "nearYou": "Near you",
+      "trichy": "Trichy",
+      "categories": "Categories",
+      "makersNear": "Makers near you",
+      "fresh": "Fresh today",
+      "trending": "Trending near you",
+      "supportTitle": "Support local makers",
+      "supportBody": "Every order helps a home business near you grow."
+    },
+    "hero": {
+      "handmade": {
+        "title": "Handmade with love",
+        "body": "Crafts, clothes and gifts from makers in your city.",
+        "cta": "Explore crafts"
+      },
+      "fresh": {
+        "title": "Fresh from home kitchens",
+        "body": "Snacks, sweets and pickles made this week.",
+        "cta": "Order fresh"
+      },
+      "sell": {
+        "title": "Make something? Sell it here",
+        "body": "Open your shop in minutes. No listing fees.",
+        "cta": "Start selling"
+      }
+    },
+    "search": {
+      "placeholder": "Search products or makers"
+    },
+    "discover": {
+      "subtitle": "Find something made nearby",
+      "noMatch": "Nothing matches yet. Try another word or category.",
+      "found_one": "{{count}} product found",
+      "found_other": "{{count}} products found"
+    },
+    "filter": {
+      "near": "Near me",
+      "fast": "Ready fast",
+      "top": "Top rated"
+    },
+    "sort": {
+      "title": "Sort by",
+      "popular": "Popular",
+      "nearest": "Nearest",
+      "priceLow": "Price: low to high",
+      "priceHigh": "Price: high to low"
+    },
+    "product": {
+      "handmade": "Handmade",
+      "checked": "Maker checked",
+      "noPreservatives": "Made in small batches",
+      "delivery": "Local delivery",
+      "pickup": "Pickup from maker",
+      "topRated": "Top rated",
+      "visitStore": "Visit store",
+      "quantity": "Quantity",
+      "addToBag": "Add to bag",
+      "inBag": "{{count}} in bag",
+      "highlights": "Highlights",
+      "moreFrom": "More from {{name}}",
+      "inWishlist": "In wishlist",
+      "addWishlist": "Wishlist",
+      "buyNow": "Buy now",
+      "unavailable": "Not available right now",
+      "zoom": "Open photo full screen",
+      "zoomHint": "Pinch or double-tap to zoom"
+    },
+    "store": {
+      "viewBag": "View bag ({{count}})",
+      "emptyBag": "Bag is empty",
+      "reviews_one": "{{count}} review",
+      "reviews_other": "{{count}} reviews",
+      "away": "away",
+      "years_one": "{{count}} year",
+      "years_other": "{{count}} years",
+      "onApp": "on {{app}}",
+      "homemade": "Homemade",
+      "checked": "Checked maker",
+      "tab": {
+        "products": "Products",
+        "reviews": "Reviews",
+        "about": "About"
+      },
+      "tabReviewsCount": "Reviews ({{count}})",
+      "allProducts_one": "{{count}} product",
+      "allProducts_other": "All products ({{count}})",
+      "sample1": "Tasted just like home. Packed neatly and ready on time.",
+      "sample2": "Lovely work. The maker replied quickly in chat.",
+      "sample3": "Good quality for the price. Will order again.",
+      "sampleNote": "Sample reviews shown in demo mode.",
+      "where": "Where to find us",
+      "policies": "Shop policies",
+      "policiesBody": "Orders can be cancelled before the maker accepts them. Refunds follow the app's refund rules."
+    },
+    "bag": {
+      "titleCount_one": "My bag ({{count}} item)",
+      "titleCount_other": "My bag ({{count}} items)",
+      "subtitle": "Review your items before checkout",
+      "oneMaker": "A bag holds items from one maker, so your order stays fresh and simple.",
+      "delivers": "Delivers nearby",
+      "pickupOnly": "Pickup only",
+      "proceed": "Proceed to checkout"
+    },
+    "summary": {
+      "title": "Order summary",
+      "items_one": "{{count}} item",
+      "items_other": "{{count}} items",
+      "from": "From",
+      "total": "Total",
+      "totalPaid": "Total paid"
+    },
+    "checkout": {
+      "secure": "Secure checkout",
+      "pickupShort": "Pickup",
+      "deliveryShort": "Delivery",
+      "itemsFrom_one": "{{count}} item from {{name}}",
+      "itemsFrom_other": "{{count}} items from {{name}}",
+      "payment": "Payment",
+      "upiFirst": "UPI (recommended)",
+      "otherMethods": "Card and net banking are also available",
+      "payPlace": "Pay {{amount}} & place order",
+      "pickSlotFirst": "Pick a pickup time first",
+      "addAddressFirst": "Add a delivery address first"
+    },
+    "steps": {
+      "bag": "Bag",
+      "details": "Details",
+      "pay": "Pay",
+      "done": "Done",
+      "a11y": "Step {{n}} of {{count}}: {{step}}"
+    },
+    "pay": {
+      "upi": "UPI",
+      "upiHint": "Pay with any UPI app",
+      "card": "Card",
+      "cardHint": "Debit or credit card",
+      "netbanking": "Net banking",
+      "netbankingHint": "All major Indian banks",
+      "testBanner": "Demo mode: no real money is charged.",
+      "orderCode": "Order {{code}}",
+      "payNow": "Pay {{amount}}",
+      "simulateFail": "Simulate a failed payment"
+    },
+    "success": {
+      "title": "Order placed!",
+      "body": "Thank you for supporting a local maker.",
+      "next": "{{name}} will confirm your order soon.",
+      "supportingTitle": "You're supporting a home business",
+      "supportingBody": "Your order goes straight to the maker who made it.",
+      "track": "Track order",
+      "continue": "Continue shopping",
+      "share": "Share with friends",
+      "shareMessage": "I just ordered something handmade from a local maker!"
+    },
+    "order": {
+      "title": "Order details",
+      "subtitle": "Order {{code}}",
+      "items": "Items",
+      "chat": "Chat with maker",
+      "qty": "Qty {{count}}",
+      "reorder": "Reorder",
+      "reordered": "Items added to your bag",
+      "id": "Order ID",
+      "date": "Date",
+      "payment": "Payment",
+      "paid": "Paid",
+      "unpaid": "Not paid",
+      "stepDone": "done",
+      "stepNow": "current step",
+      "statusHint": {
+        "cancelled": "This order was cancelled.",
+        "completed": "Delivered. We hope you love it.",
+        "active": "We'll tell you as soon as anything changes."
+      }
+    },
+    "track": {
+      "placed": "Placed",
+      "accepted": "Accepted",
+      "preparing": "Preparing",
+      "ready_for_pickup": "Ready for pickup",
+      "out_for_delivery": "Out for delivery",
+      "completed": "Completed",
+      "cancelled": "Cancelled",
+      "refunded": "Refunded",
+      "partially_refunded": "Partly refunded"
+    },
+    "orders": {
+      "subtitle": "Track and manage your orders",
+      "all": "All",
+      "ongoing": "Ongoing",
+      "completed": "Completed",
+      "cancelled": "Cancelled",
+      "filter": "Show {{name}} orders",
+      "order": "Order {{code}}",
+      "pay": "Pay now",
+      "track": "Track",
+      "details": "Details"
+    },
+    "notifications": {
+      "subtitle": "Updates on your orders and makers",
+      "all": "All",
+      "orders": "Orders",
+      "makers": "Makers",
+      "updates": "Updates",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "week": "This week",
+      "earlier": "Earlier",
+      "markAll": "Mark all as read",
+      "minsAgo_one": "{{count}} min ago",
+      "minsAgo_other": "{{count}} mins ago"
+    },
+    "wishlist": {
+      "title": "Wishlist",
+      "count_one": "{{count}} saved item",
+      "count_other": "{{count}} saved items",
+      "subtitle": "Things you love and makers you follow"
+    },
+    "profile": {
+      "guest": "Guest",
+      "edit": "Edit profile",
+      "editSubtitle": "This name is shown to makers on your orders",
+      "name": "Your name",
+      "nameInvalid": "Enter 2 to 60 characters",
+      "phoneNote": "Your phone number can't be changed here.",
+      "saved": "Profile saved",
+      "makerDashboard": "Maker dashboard",
+      "makerPitch": "Make something at home? Open your shop.",
+      "shopping": "Shopping",
+      "app": "App",
+      "support": "Support",
+      "safety": "Safety tips",
+      "signOutTitle": "Sign out?",
+      "signOutBody": "You can sign in again with your phone number.",
+      "version": "Version {{version}}"
+    },
+    "addresses": {
+      "title": "Saved addresses",
+      "subtitle": "Where makers deliver your orders",
+      "none": "No saved addresses",
+      "noneBody": "Add one to get local delivery at checkout.",
+      "default": "Default",
+      "remove": "Remove",
+      "removeTitle": "Remove this address?",
+      "note": "Your address is shared only with the maker of each order."
+    },
+    "settings": {
+      "title": "Settings",
+      "subtitle": "Language, look and alerts",
+      "appearance": "Appearance",
+      "system": "System",
+      "light": "Light",
+      "dark": "Dark",
+      "orderUpdates": "Order updates",
+      "orderUpdatesBody": "Get a notification when your order changes.",
+      "terms": "Terms of use",
+      "privacy": "Privacy policy"
+    },
+    "help": {
+      "title": "Help & support",
+      "subtitle": "Answers to common questions about {{app}}",
+      "safetyTitle": "Stay safe",
+      "safetyBody": "Pay only inside the app and keep chats here. We never ask for your OTP.",
+      "write": "Write to support",
+      "q": {
+        "order": "How do I place an order?",
+        "pickup": "How does pickup work?",
+        "pay": "Which payment methods work?",
+        "cancel": "Can I cancel an order?",
+        "chat": "Is chat with makers private?",
+        "maker": "How do I start selling?"
+      },
+      "a": {
+        "order": "Add items from one maker to your bag, choose pickup or delivery, then pay with UPI, card or net banking.",
+        "pickup": "Pick a time slot at checkout. When the order is ready, show your pickup code to the maker.",
+        "pay": "UPI, debit and credit cards, and net banking. Your order is confirmed once the payment is verified.",
+        "cancel": "Yes, until the maker accepts it. Paid orders are refunded to the original payment method.",
+        "chat": "Yes. Numbers stay hidden on both sides. Keep all talk about an order in the app chat.",
+        "maker": "Tap Sell in the menu bar, add your shop details and first products. We check every shop before it goes live."
+      }
+    },
+    "location": {
+      "title": "Find makers near you",
+      "body": "Share your location to see what's made close by. You can change this any time.",
+      "allow": "Allow location",
+      "notNow": "Not now"
+    },
+    "intro": {
+      "skip": "Skip",
+      "next": "Next",
+      "start": "Get started",
+      "one": {
+        "title": "Made nearby, with love",
+        "ta": "நம்ம ஊரு கைவண்ணம்",
+        "body": "Food, crafts and gifts from home makers in your city."
+      },
+      "two": {
+        "title": "Checked makers",
+        "ta": "நம்பிக்கையான விற்பனையாளர்கள்",
+        "body": "Every shop is reviewed before it goes live, and buyers rate every order."
+      },
+      "three": {
+        "title": "Pickup or local delivery",
+        "ta": "எளிதாக வாங்குங்கள்",
+        "body": "Pay with UPI, chat with the maker and track your order."
+      }
+    },
+    "welcome": {
+      "body": "Discover food, crafts and gifts made by people near you.",
+      "trust1": "Checked makers",
+      "trust2": "Pay safely with UPI",
+      "trust3": "Real reviews"
+    },
+    "phone": {
+      "title": "Enter your phone number",
+      "agree": "I agree to the Terms of use and Privacy policy"
+    },
+    "verify": {
+      "title": "Enter the code",
+      "sentTo": "We sent a 6-digit code to",
+      "edit": "Change number",
+      "demoHint": "Demo mode: use {{code}}",
+      "sent": "A new code was sent",
+      "resendIn": "Resend code in {{time}}",
+      "continue": "Verify & continue",
+      "noCode": "Didn't get the code?",
+      "resend": "Resend code"
+    },
+    "maker": {
+      "title": "Maker dashboard",
+      "subtitle": "Your shop at a glance",
+      "newOrders": "New orders",
+      "inProgress": "In progress",
+      "sales": "Completed sales",
+      "liveProducts": "Live products",
+      "quick": "Quick actions",
+      "needsReply": "Needs your reply",
+      "payoutsTitle": "Payouts",
+      "payoutsBody": "Payouts for completed orders are sent to your bank account on the payout schedule.",
+      "status": {
+        "draft": "Draft",
+        "kyc_pending": "Under review",
+        "active": "Live",
+        "paused": "Paused",
+        "suspended": "Suspended"
+      }
+    },
+    "sell": {
+      "title": "Sell on {{app}}",
+      "subtitle": "Turn what you make at home into a business",
+      "addBody": "Add a new product with photos and price",
+      "ordersBody": "See and update orders from buyers",
+      "b1": "No listing fees",
+      "b1Body": "Add as many products as you like.",
+      "b2": "Buyers near you",
+      "b2Body": "People in your city find your shop first.",
+      "b3": "Payments online",
+      "b3Body": "Buyers pay by UPI; payouts go to your bank.",
+      "b4": "Your hours, your way",
+      "b4Body": "Set pickup slots and pause any time."
     }
   }
 }

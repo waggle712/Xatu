@@ -2,7 +2,7 @@
 
 Updated after every prompt or feature. Prompts 1–7 come from the Xatu kit's `START-HERE.md`; prompts 8–30 from "Xatu Claude Code prompts 8–30" (10 Nov 2026).
 
-_Last updated: 29 Nov 2026 (prompt 18; app renamed to Varor)_
+_Last updated: 4 Dec 2026 (Varor UI redesign in demo mode, branch `feat/varor-ui`)_
 
 ## Prompts
 
@@ -40,6 +40,16 @@ _Last updated: 29 Nov 2026 (prompt 18; app renamed to Varor)_
 | 30  | Launch readiness                              | Not started | –                   | Launch                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 Merge order: #1 → #2 → … in number order, as merge commits (stacked branches). Each PR has a test summary and a rollback note.
+
+## Varor UI redesign (demo mode, outside the numbered prompts)
+
+Branch `feat/varor-ui`, stacked on `feat/refunds`. The owner asked for the whole app front end to match 20 reference screens before prompts 19–30 continue. Frontend only: no API or database change (one optional `photo` field on the shared order item view, which the API can add later).
+
+- **Demo mode** (`EXPO_PUBLIC_DEMO_MODE=true`): `src/demo/server.ts` answers every API call in memory (sign-in with code 123456, catalogue, feed, search, shops, bag, checkout, orders that move through their statuses on a timer, chat, notifications, seller dashboard). A demo payment sheet replaces Razorpay and says no real money is charged. Off by default; a normal build talks to the API as before.
+- **Screens rebuilt**: animated splash, 3 intro slides, welcome, phone, code entry, home, discover, product (zoomable gallery), maker store, bag, checkout with steps, order placed, order tracking, my orders, notifications, wishlist, profile, edit profile, addresses, settings (language, light/dark/system), help, location prompt, Sell on Varor, maker dashboard. Other screens pick up the new look from the shared components.
+- **Owner decisions applied**: one maker per bag; no discounts, coupons, coins or referrals; in-app masked chat; pickup slots and maker delivery, no courier tracking. App id `in.varor.app`, links `varor://`.
+- Motion respects reduced motion; Tamil and English for every new string (locale test checks both match); 48dp targets.
+- **Not real yet**: ratings and reviews on product and store pages show only in demo mode (labelled as samples); editing the profile name needs `PATCH /me`, which only the demo server has; the logo was cut from the reference screens because the brand PDF could not be read.
 
 ## Gaps against the permanent rules in CLAUDE.md
 

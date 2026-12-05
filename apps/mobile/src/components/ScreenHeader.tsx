@@ -1,19 +1,17 @@
 import { Text } from '@xatu/ui';
 import { View } from 'react-native';
-import { BackButton } from './BackButton';
+import { BackIcon } from './varor';
 
 export function ScreenHeader({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
     <View style={{ gap: 4 }}>
-      <BackButton />
-      <Text variant="title" accessibilityRole="header">
+      <View style={{ marginLeft: -8 }}>
+        <BackIcon />
+      </View>
+      <Text variant="display" accessibilityRole="header">
         {title}
       </Text>
-      {subtitle ? (
-        <Text variant="label" color="inkMuted">
-          {subtitle}
-        </Text>
-      ) : null}
+      {subtitle ? <Text color="inkMuted">{subtitle}</Text> : null}
     </View>
   );
 }

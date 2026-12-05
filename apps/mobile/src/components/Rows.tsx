@@ -27,7 +27,7 @@ export function SectionRow({
         gap: theme.space[3],
         paddingHorizontal: theme.space[4],
         paddingVertical: theme.space[3],
-        borderRadius: theme.radius.md,
+        borderRadius: theme.radius.lg,
         borderWidth: 1,
         borderColor: c.line,
         backgroundColor: c.surfaceRaised,
@@ -39,7 +39,7 @@ export function SectionRow({
       ) : (
         <Circle size={22} strokeWidth={1.75} color={c.taupe} />
       )}
-      <Text variant="heading" style={{ flex: 1 }}>
+      <Text variant="label" style={{ flex: 1 }}>
         {label}
       </Text>
       <ChevronRight size={22} strokeWidth={1.75} color={c.inkMuted} />

@@ -103,7 +103,7 @@ export function PickupCodeCard({ code, makerName }: { code: string; makerName: s
       }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
-        <Smartphone size={22} strokeWidth={1.75} color={theme.colors.marigold} />
+        <Smartphone size={22} strokeWidth={1.75} color={theme.colors.onPlum} />
         <Text variant="heading" color="onPlum">
           {t('fulfil.codeTitle')}
         </Text>

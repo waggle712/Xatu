@@ -47,7 +47,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   android: {
     package: BUNDLE_ID,
     adaptiveIcon: {
-      backgroundColor: '#3A2230',
+      backgroundColor: '#FBF3E9',
       foregroundImage: './assets/images/android-icon-foreground.png',
       monochromeImage: './assets/images/android-icon-monochrome.png',
     },
@@ -94,7 +94,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     // Order updates (prompt 17). Android tints the small icon; the "orders" channel is made in code.
-    ['expo-notifications', { color: '#9A4E5E' }],
+    ['expo-notifications', { color: '#0B3D24' }],
     // New-order chime in the maker's order list. No recording, so no microphone permission.
     ['expo-audio', { microphonePermission: false }],
     // Native crash reporting. Source maps upload only when SENTRY_AUTH_TOKEN is set (EAS secrets).
@@ -105,10 +105,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       'expo-splash-screen',
       {
-        backgroundColor: '#FCF8F1',
+        backgroundColor: '#FBF3E9',
         image: './assets/images/splash-icon.png',
-        imageWidth: 96,
-        dark: { backgroundColor: '#1E1218', image: './assets/images/splash-icon.png' },
+        imageWidth: 120,
+        dark: { backgroundColor: '#0F1A13', image: './assets/images/splash-icon.png' },
       },
     ],
     [

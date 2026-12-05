@@ -19,7 +19,7 @@ export function TextField({ label, error, prefix, style, ...rest }: Props) {
         style={[
           styles.box,
           {
-            borderRadius: theme.radius.md,
+            borderRadius: theme.radius.lg,
             backgroundColor: theme.colors.surfaceRaised,
             borderColor: error ? theme.colors.critical : theme.colors.line,
             paddingHorizontal: theme.space[4],
