@@ -221,6 +221,43 @@ export const NOTIFICATION_TEMPLATES = {
       body: 'ஆர்டர் {code}க்கான {amount} உங்களுக்குத் திரும்ப வருகிறது.',
     },
   },
+  dispute_opened_for_seller: {
+    en: {
+      title: 'A problem was reported on order {code}',
+      body: 'Please respond by {time}. After that, our team decides without your side.',
+    },
+    ta: {
+      title: 'ஆர்டர் {code}-இல் ஒரு புகார்',
+      body: '{time}-க்குள் பதிலளிக்கவும். அதன் பிறகு உங்கள் பதில் இல்லாமல் எங்கள் குழு முடிவெடுக்கும்.',
+    },
+  },
+  dispute_refund_for_buyer: {
+    en: {
+      title: 'Your complaint on order {code} was decided',
+      body: '{amount} will be refunded to you.',
+    },
+    ta: {
+      title: 'ஆர்டர் {code} புகாரில் முடிவு',
+      body: '{amount} உங்களுக்குத் திருப்பித் தரப்படும்.',
+    },
+  },
+  dispute_no_refund_for_buyer: {
+    en: {
+      title: 'Your complaint on order {code} was decided',
+      body: 'Our team did not approve a refund. Open the order to see why.',
+    },
+    ta: {
+      title: 'ஆர்டர் {code} புகாரில் முடிவு',
+      body: 'எங்கள் குழு பணத்தைத் திருப்பித் தர ஒப்புதல் அளிக்கவில்லை. காரணத்தைப் பார்க்க ஆர்டரைத் திறக்கவும்.',
+    },
+  },
+  dispute_decided_for_seller: {
+    en: {
+      title: 'The complaint on order {code} was decided',
+      body: 'Open the order to see the decision.',
+    },
+    ta: { title: 'ஆர்டர் {code} புகாரில் முடிவு', body: 'முடிவைப் பார்க்க ஆர்டரைத் திறக்கவும்.' },
+  },
   // The message text is never put in a push or SMS (lock screens); the app shows it.
   chat_message: {
     en: { title: 'New message about order {code}', body: `Open ${APP_NAME} to read and reply.` },
@@ -240,6 +277,7 @@ export const CRITICAL_TEMPLATES: ReadonlySet<NotificationTemplate> = new Set([
   'order_rejected_for_buyer',
   'order_cancelled_by_seller_for_buyer',
   'refund_processed_for_buyer',
+  'dispute_opened_for_seller',
 ]);
 
 export function renderNotification(

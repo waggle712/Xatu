@@ -74,6 +74,7 @@ CREATE TABLE "disputes" (
     "decided_by_id" UUID,
     "decided_at" TIMESTAMP(3),
     "refund_request_id" UUID,
+    "refund_paise" BIGINT,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
 

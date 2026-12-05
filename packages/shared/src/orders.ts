@@ -70,7 +70,8 @@ const T: Partial<Record<OrderStatus, Partial<Record<OrderStatus, OrderActor[]>>>
   in_dispute: {
     refunded: ['admin'],
     partially_refunded: ['admin'],
-    completed: ['admin'],
+    // Ops decided no refund, or the buyer withdrew the dispute.
+    completed: ['admin', 'buyer'],
   },
 };
 

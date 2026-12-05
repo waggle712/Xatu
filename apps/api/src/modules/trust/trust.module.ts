@@ -1,19 +1,34 @@
 import { Module } from '@nestjs/common';
 import { RateLimitGuard } from '../../common/rate-limit.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
+import { IdempotencyInterceptor } from '../../common/idempotency.js';
+import { AdminModule } from '../admin/admin.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
+import { LedgerModule } from '../ledger/ledger.module.js';
+import { MediaModule } from '../media/media.module.js';
+import { OrdersModule } from '../orders/orders.module.js';
 import { ProfilesModule } from '../profiles/profiles.module.js';
+import { AdminDisputesController, DisputesController } from './disputes.controller.js';
+import { DisputesService } from './disputes.service.js';
 import { ReportsController } from './reports.controller.js';
 import { ReportsService } from './reports.service.js';
 
 /**
- * Trust and safety. Owns reports (and later reviews, disputes, KYC). Reaches listings and shops
- * only through CatalogService and ProfilesService.
+ * Trust and safety. Owns reports, disputes, reviews and grievances. Reaches orders, listings,
+ * shops, media and refunds only through their modules' services.
  */
 @Module({
-  imports: [IdentityModule, CatalogModule, ProfilesModule],
-  controllers: [ReportsController],
-  providers: [ReportsService, RateLimitGuard],
+  imports: [
+    IdentityModule,
+    CatalogModule,
+    ProfilesModule,
+    OrdersModule,
+    MediaModule,
+    LedgerModule,
+    AdminModule,
+  ],
+  controllers: [ReportsController, DisputesController, AdminDisputesController],
+  providers: [ReportsService, DisputesService, RateLimitGuard, IdempotencyInterceptor],
   exports: [ReportsService],
 })
 export class TrustModule {}

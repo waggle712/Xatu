@@ -748,6 +748,30 @@ export class OrdersService {
     await this.transition(tx, orderId, 'completed', 'in_dispute', 'buyer', buyerId, 'dispute');
   }
 
+  /** The order row locked (the lock settlement and refunds take), with what a dispute checks. */
+  async lockForDispute(tx: Tx, orderId: string) {
+    const order = await this.lockForMoney(tx, orderId);
+    if (!order) return null;
+    const { completedAt } = await tx.order.findUniqueOrThrow({
+      where: { id: orderId },
+      select: { completedAt: true },
+    });
+    return { ...order, completedAt };
+  }
+
+  /** The buyer withdrew their dispute: the order is completed again. */
+  async withdrawDispute(tx: Tx, orderId: string, buyerId: string): Promise<void> {
+    await this.transition(
+      tx,
+      orderId,
+      'in_dispute',
+      'completed',
+      'buyer',
+      buyerId,
+      'dispute_withdrawn',
+    );
+  }
+
   /** Ops decided no refund: the order is completed again (its completion time unchanged). */
   async closeDisputeNoRefund(tx: Tx, orderId: string, staffUserId: string): Promise<void> {
     await this.transition(

@@ -1019,6 +1019,7 @@ model Dispute {
   decidedById            String?       @map("decided_by_id") @db.Uuid
   decidedAt              DateTime?     @map("decided_at")
   refundRequestId        String?       @map("refund_request_id") @db.Uuid
+  refundPaise            BigInt?       @map("refund_paise")
   createdAt              DateTime      @default(now()) @map("created_at")
   updatedAt              DateTime      @updatedAt @map("updated_at")
 

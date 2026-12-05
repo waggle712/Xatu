@@ -36,20 +36,12 @@ export const FSSAI_REGEX = /^\d{14}$/;
 
 export const submitKycSchema = z.strictObject({
   legalName: z.string().trim().min(3).max(100),
-  pan: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .regex(PAN_REGEX, 'Enter a valid PAN, like ABCDE1234F'),
+  pan: z.string().trim().toUpperCase().regex(PAN_REGEX, 'Enter a valid PAN, like ABCDE1234F'),
   bankAccountNumber: z
     .string()
     .trim()
     .regex(/^\d{9,18}$/, 'Enter the account number (9 to 18 digits)'),
-  ifsc: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .regex(IFSC_REGEX, 'Enter a valid IFSC, like SBIN0001234'),
+  ifsc: z.string().trim().toUpperCase().regex(IFSC_REGEX, 'Enter a valid IFSC, like SBIN0001234'),
   /** Required for food makers (their category says so). */
   fssaiNumber: z.string().trim().regex(FSSAI_REGEX, 'Enter the 14-digit FSSAI number').optional(),
   fssaiValidUntil: z.iso.date().optional(),

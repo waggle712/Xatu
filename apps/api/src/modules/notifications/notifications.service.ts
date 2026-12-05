@@ -170,6 +170,21 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           code: p.code,
           amount: formatPaise(Number(m.payload.amountPaise)),
         });
+      case 'dispute.opened':
+        return seller('dispute_opened_for_seller', {
+          code: p.code,
+          time: IST_TIME.format(new Date(String(m.payload.respondBy))),
+        });
+      case 'dispute.decided':
+        return [
+          ...(m.payload.decision === 'refund'
+            ? buyer('dispute_refund_for_buyer', {
+                code: p.code,
+                amount: formatPaise(Number(m.payload.amountPaise)),
+              })
+            : buyer('dispute_no_refund_for_buyer', { code: p.code })),
+          ...seller('dispute_decided_for_seller', { code: p.code }),
+        ];
       case 'chat.message': {
         const to = m.payload.recipientId as string | undefined;
         return to && (to === p.buyerId || to === p.sellerUserId)

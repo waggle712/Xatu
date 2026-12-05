@@ -54,72 +54,96 @@ export class AdminRefundsService {
     amountPaise: number,
     reason: string,
   ): Promise<RefundView> {
+    const row = await this.prisma.$transaction(
+      (tx) => this.createIn(tx, staff, orderId, amountPaise, reason),
+      TX,
+    );
+    return toView(row);
+  }
+
+  /**
+   * The same refund, inside the caller's transaction (dispute decisions, prompt 19). With
+   * `requireWithinLimit` an amount above the staff member's limit is refused instead of waiting
+   * for a second approver, so a decided dispute never hangs on a pending approval.
+   */
+  async createIn(
+    tx: Tx,
+    staff: StaffUser,
+    orderId: string,
+    amountPaise: number,
+    reason: string,
+    opts: { requireWithinLimit?: boolean } = {},
+  ): Promise<RefundRequest> {
     const amount = BigInt(amountPaise);
-    const row = await this.prisma.$transaction(async (tx) => {
-      const { order, pay } = await this.lockRefundable(tx, orderId);
-      if (pay.open) {
+    const { order, pay } = await this.lockRefundable(tx, orderId);
+    if (pay.open) {
+      throw new AppError(
+        'refund_in_progress',
+        'Another refund for this order is still open.',
+        HttpStatus.CONFLICT,
+      );
+    }
+    const remaining = pay.amountPaise - pay.committedPaise;
+    if (amount > remaining) {
+      throw new AppError(
+        'refund_exceeds_remaining',
+        'That is more than is left to refund on this order.',
+        HttpStatus.UNPROCESSABLE_ENTITY,
+        { remainingPaise: paiseToNumber(remaining) },
+      );
+    }
+    const within = withinRefundLimit(staff.role, pay.committedPaise, amount);
+    if (!within && opts.requireWithinLimit) {
+      throw new AppError(
+        'refund_over_limit',
+        'This refund is above your limit. Ask finance or an admin to decide it.',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+    let refund: RefundRequest;
+    try {
+      refund = await tx.refundRequest.create({
+        data: {
+          orderId,
+          paymentId: pay.id,
+          amountPaise: amount,
+          reason,
+          kind: 'staff',
+          status: within ? 'approved' : 'requested',
+          requestedById: staff.userId,
+          approvedById: within ? staff.userId : null,
+        },
+      });
+    } catch (err) {
+      // One open refund per payment (partial unique index): a parallel request won.
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
         throw new AppError(
           'refund_in_progress',
           'Another refund for this order is still open.',
           HttpStatus.CONFLICT,
         );
       }
-      const remaining = pay.amountPaise - pay.committedPaise;
-      if (amount > remaining) {
-        throw new AppError(
-          'refund_exceeds_remaining',
-          'That is more than is left to refund on this order.',
-          HttpStatus.UNPROCESSABLE_ENTITY,
-          { remainingPaise: paiseToNumber(remaining) },
-        );
-      }
-      const within = withinRefundLimit(staff.role, pay.committedPaise, amount);
-      let refund: RefundRequest;
-      try {
-        refund = await tx.refundRequest.create({
-          data: {
-            orderId,
-            paymentId: pay.id,
-            amountPaise: amount,
-            reason,
-            kind: 'staff',
-            status: within ? 'approved' : 'requested',
-            requestedById: staff.userId,
-            approvedById: within ? staff.userId : null,
-          },
-        });
-      } catch (err) {
-        // One open refund per payment (partial unique index): a parallel request won.
-        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-          throw new AppError(
-            'refund_in_progress',
-            'Another refund for this order is still open.',
-            HttpStatus.CONFLICT,
-          );
-        }
-        throw err;
-      }
-      if (within) {
-        await this.approveIn(
-          tx,
-          refund,
-          order.status,
-          pay.committedPaise + amount >= pay.amountPaise,
-          staff.userId,
-        );
-      }
-      await this.staffService.audit(tx, {
-        adminId: staff.userId,
-        action: within ? 'refund.create_approved' : 'refund.request',
-        targetType: 'refund_request',
-        targetId: refund.id,
-        before: null,
-        after: refund,
-        reason,
-      });
-      return refund;
-    }, TX);
-    return toView(row);
+      throw err;
+    }
+    if (within) {
+      await this.approveIn(
+        tx,
+        refund,
+        order.status,
+        pay.committedPaise + amount >= pay.amountPaise,
+        staff.userId,
+      );
+    }
+    await this.staffService.audit(tx, {
+      adminId: staff.userId,
+      action: within ? 'refund.create_approved' : 'refund.request',
+      targetType: 'refund_request',
+      targetId: refund.id,
+      before: null,
+      after: refund,
+      reason,
+    });
+    return refund;
   }
 
   async approve(staff: StaffUser, refundId: string, reason: string): Promise<RefundView> {
