@@ -1,3 +1,4 @@
+import { isPrivateMediaPurpose } from '@xatu/shared';
 import {
   Inject,
   Injectable,
@@ -73,9 +74,11 @@ export class MediaWorker implements OnModuleInit, OnModuleDestroy {
     }
 
     const ext = result.contentType === 'image/png' ? 'png' : 'jpg';
-    const storageKey = `media/${asset.id}.${ext}`;
+    // Private photos (dispute evidence) get their own prefix and no public CDN variants.
+    const isPrivate = isPrivateMediaPurpose(asset.purpose);
+    const storageKey = `${isPrivate ? 'private' : 'media'}/${asset.id}.${ext}`;
     await this.storage.write(storageKey, result.body, result.contentType);
-    await this.variants.register(storageKey, result.body);
+    if (!isPrivate) await this.variants.register(storageKey, result.body);
 
     await this.prisma.$transaction(async (tx) => {
       await tx.mediaAsset.update({
