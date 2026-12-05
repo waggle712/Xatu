@@ -15,4 +15,5 @@ export const QUEUES = {
   ledgerNightly: 'ledger-nightly',
   orderDeadlines: 'order-deadlines',
   notifications: 'notifications',
+  trust: 'trust',
 } as const;

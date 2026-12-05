@@ -31,7 +31,11 @@ ALTER TABLE "categories" ADD COLUMN     "requires_fssai" BOOLEAN NOT NULL DEFAUL
 
 -- AlterTable
 ALTER TABLE "reviews" ADD COLUMN     "replied_at" TIMESTAMP(3),
-ADD COLUMN     "reply_body" TEXT;
+ADD COLUMN     "reply_body" TEXT,
+ADD COLUMN     "product_id" UUID;
+
+-- Product pages list reviews by product (copied from the order item when the review is made).
+CREATE INDEX "reviews_product_id_created_at_idx" ON "reviews"("product_id", "created_at");
 
 -- CreateTable
 CREATE TABLE "seller_kyc" (

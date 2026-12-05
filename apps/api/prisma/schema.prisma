@@ -932,6 +932,8 @@ model Review {
   orderItemId      String           @unique @map("order_item_id") @db.Uuid
   buyerId          String           @map("buyer_id") @db.Uuid
   sellerId         String           @map("seller_id") @db.Uuid
+  /// The product reviewed (from the order item; product pages list by it).
+  productId        String?          @map("product_id") @db.Uuid
   rating           Int
   body             String?
   /// Ready review_photo media asset ids of the buyer.
@@ -948,6 +950,7 @@ model Review {
   seller    SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Restrict)
 
   @@index([sellerId, createdAt])
+  @@index([productId, createdAt])
   @@map("reviews")
 }
 

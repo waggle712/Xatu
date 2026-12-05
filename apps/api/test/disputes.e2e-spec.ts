@@ -3,13 +3,11 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { SettlementsService } from '../src/modules/ledger/settlements.service.js';
 import { DisputesService } from '../src/modules/trust/disputes.service.js';
-import { WebhookProcessor } from '../src/modules/payments/webhook.processor.js';
-import { OutboxRelay } from '../src/outbox/outbox.relay.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
-import { clearRateLimits, createTestApp, signInNewUser } from './support/app.js';
+import { clearRateLimits, createTestApp } from './support/app.js';
 import { readyPhoto } from './support/media.js';
-import { withSlot } from './support/orders.js';
-import { type FakeRazorpay, sign, webhookBody } from './support/razorpay.js';
+import { flows } from './support/flows.js';
+import type { FakeRazorpay } from './support/razorpay.js';
 
 // Prompt 19: disputes within 48 hours of completion. Evidence → maker response → ops decision →
 // refund (through the staff refund path) or not. Payout is held while a dispute is open.
@@ -22,7 +20,6 @@ describe('Disputes (e2e)', () => {
   const http = () => request(app.getHttpServer());
   const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
   const key = () => ({ 'Idempotency-Key': randomUUID() });
-  let n = 0;
 
   beforeAll(async () => {
     ({ app, razorpay } = await createTestApp());
@@ -37,118 +34,11 @@ describe('Disputes (e2e)', () => {
   beforeEach(async () => clearRateLimits(app));
   afterAll(async () => app.close());
 
-  async function settle() {
-    for (let i = 0; i < 6; i++) {
-      await app.get(WebhookProcessor).processPending(0);
-      await app.get(OutboxRelay).drain();
-    }
-  }
-
-  async function user() {
-    await clearRateLimits(app);
-    return signInNewUser(app);
-  }
-
-  async function staff(role: 'support' | 'ops' | 'finance' | 'admin') {
-    const u = await user();
-    await prisma.staffMember.create({ data: { userId: u.userId, role } });
-    return u;
-  }
-
-  async function webhook(
-    event: Parameters<typeof webhookBody>[0],
-    p: Parameters<typeof webhookBody>[1],
-  ) {
-    const body = webhookBody(event, p);
-    await http()
-      .post('/webhooks/razorpay')
-      .set('Content-Type', 'application/json')
-      .set('X-Razorpay-Signature', sign(body))
-      .set('x-razorpay-event-id', `evt_${randomUUID().replaceAll('-', '').slice(0, 14)}`)
-      .send(body)
-      .expect(200);
-  }
-
-  /** A paid pickup order of 2 units, handed over through the maker's real flow. */
-  async function completedOrder(hoursAgo = 1, price = 45_000n) {
-    const owner = await user();
-    n += 1;
-    const shop = await http()
-      .post('/sellers')
-      .set(auth(owner.token))
-      .send({
-        businessName: `Dispute Maker ${n}`,
-        handle: `dsp_${Date.now().toString(36)}${n}`,
-        categoryId,
-      })
-      .expect(201);
-    await prisma.sellerProfile.update({
-      where: { id: shop.body.id },
-      data: { status: 'active', areaName: 'Woraiyur', city: 'Trichy', pickupAvailable: true },
-    });
-    const product = await prisma.product.create({
-      data: {
-        sellerId: shop.body.id,
-        categoryId,
-        title: `Dispute pot ${n}`,
-        status: 'active',
-        moderationStatus: 'live',
-        publishedAt: new Date(),
-        fulfilmentModes: ['pickup'],
-        variants: { create: { pricePaise: price, stock: 5 } },
-      },
-      include: { variants: true },
-    });
-    const buyer = await user();
-    const total = Number(price) * 2;
-    await http()
-      .put(`/cart/items/${product.variants[0]!.id}`)
-      .set(auth(buyer.token))
-      .send({ quantity: 2 })
-      .expect(200);
-    const order = await http()
-      .post('/orders')
-      .set(auth(buyer.token))
-      .set(key())
-      .send(withSlot({ fulfilmentMode: 'pickup', expectedTotalPaise: total }))
-      .expect(201);
-    const start = await http()
-      .post(`/orders/${order.body.id}/pay`)
-      .set(auth(buyer.token))
-      .set(key())
-      .expect(201);
-    const captured = razorpay.attempt(start.body.providerOrderId, 'captured');
-    await webhook('payment.captured', {
-      orderId: start.body.providerOrderId,
-      paymentId: captured.id,
-      amount: total,
-      xatuOrderId: order.body.id,
-    });
-    await settle();
-    const o = {
-      seller: { ...owner, id: shop.body.id as string },
-      buyer,
-      total,
-      orderId: order.body.id as string,
-    };
-    const act = (action: string, body: object = {}) =>
-      http()
-        .post(`/seller/orders/${o.orderId}/${action}`)
-        .set(auth(owner.token))
-        .set(key())
-        .send(body);
-    await act('accept').expect(200);
-    await act('preparing').expect(200);
-    await act('ready').expect(200);
-    const code = (await http().get(`/orders/${o.orderId}`).set(auth(buyer.token))).body.pickupCode;
-    await act('complete', { code }).expect(200);
-    await settle();
-    await prisma.order.update({
-      where: { id: o.orderId },
-      data: { completedAt: new Date(Date.now() - hoursAgo * 3600_000) },
-    });
-    return o;
-  }
+  const f = () => flows(app, razorpay, categoryId);
+  const settle = () => f().settle();
+  const user = () => f().user();
+  const staff = (role: 'support' | 'ops' | 'finance' | 'admin') => f().staff(role);
+  const completedOrder = (hoursAgo?: number, price?: bigint) => f().completedOrder(hoursAgo, price);
   type Done = Awaited<ReturnType<typeof completedOrder>>;
 
   const open = (o: Done, body: object = {}, token = o.buyer.token) =>

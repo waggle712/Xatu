@@ -148,7 +148,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   // A fake verifier would mark any well-formed PAN and bank account as verified: payouts could
   // go to unchecked accounts.
   if (d.NODE_ENV === 'production' && d.VERIFICATION_PROVIDER === 'fake' && !d.ALLOW_FAKE_KYC) {
-    throw new Error('Invalid environment: the fake KYC verification provider is not allowed in production');
+    throw new Error(
+      'Invalid environment: the fake KYC verification provider is not allowed in production',
+    );
   }
   // Its own secret in production: rotating JWT_SECRET must never change outstanding pickup codes.
   if (d.NODE_ENV === 'production' && !d.PICKUP_CODE_SECRET) {

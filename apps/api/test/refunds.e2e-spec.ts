@@ -10,6 +10,7 @@ import { NotificationsService } from '../src/modules/notifications/notifications
 import { WebhookProcessor } from '../src/modules/payments/webhook.processor.js';
 import { OutboxRelay } from '../src/outbox/outbox.relay.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { approvedKyc } from './support/kyc.js';
 import { clearRateLimits, createTestApp, signInNewUser } from './support/app.js';
 import { withSlot } from './support/orders.js';
 import { type FakeRazorpay, sign, webhookBody } from './support/razorpay.js';
@@ -206,6 +207,7 @@ describe('Refunds and cancellations (e2e)', () => {
     await prisma.user.update({ where: { id: admin.userId }, data: { roles: ['buyer', 'admin'] } });
     const phone = (await prisma.user.findUniqueOrThrow({ where: { id: admin.userId } })).phone;
     const finance = app.get(FinanceService);
+    await approvedKyc(prisma, sellerId);
     await finance.approve({ batchIds: [batch.id], adminPhone: phone, reason: 'Checked' });
     await finance.exportCsv({ adminPhone: phone, reason: 'Bank upload' });
     await finance.markPaid({

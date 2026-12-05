@@ -10,8 +10,17 @@ import { OrdersModule } from '../orders/orders.module.js';
 import { ProfilesModule } from '../profiles/profiles.module.js';
 import { AdminDisputesController, DisputesController } from './disputes.controller.js';
 import { DisputesService } from './disputes.service.js';
+import { GrievancesService } from './grievances.service.js';
+import { KycReviewService } from './kyc-review.service.js';
 import { ReportsController } from './reports.controller.js';
 import { ReportsService } from './reports.service.js';
+import { ReviewsService } from './reviews.service.js';
+import {
+  AdminTrustController,
+  GrievancesController,
+  ReviewsController,
+} from './trust.controller.js';
+import { TrustJobs } from './trust.jobs.js';
 
 /**
  * Trust and safety. Owns reports, disputes, reviews and grievances. Reaches orders, listings,
@@ -27,8 +36,24 @@ import { ReportsService } from './reports.service.js';
     LedgerModule,
     AdminModule,
   ],
-  controllers: [ReportsController, DisputesController, AdminDisputesController],
-  providers: [ReportsService, DisputesService, RateLimitGuard, IdempotencyInterceptor],
-  exports: [ReportsService],
+  controllers: [
+    ReportsController,
+    DisputesController,
+    AdminDisputesController,
+    ReviewsController,
+    GrievancesController,
+    AdminTrustController,
+  ],
+  providers: [
+    ReportsService,
+    DisputesService,
+    ReviewsService,
+    KycReviewService,
+    GrievancesService,
+    TrustJobs,
+    RateLimitGuard,
+    IdempotencyInterceptor,
+  ],
+  exports: [ReportsService, ReviewsService],
 })
 export class TrustModule {}

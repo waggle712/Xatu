@@ -83,7 +83,10 @@ export class LocalStorage implements MediaStorage {
   }
 
   async createReadUrl(key: string, expiresInSeconds: number): Promise<string> {
-    const token = signReadToken({ read: key, exp: Math.floor(Date.now() / 1000) + expiresInSeconds });
+    const token = signReadToken({
+      read: key,
+      exp: Math.floor(Date.now() / 1000) + expiresInSeconds,
+    });
     return `${env.PUBLIC_API_URL}/media/local/private/${token}`;
   }
 

@@ -216,3 +216,30 @@ export const resolveReportSchema = z.strictObject({
   /** For product and review reports: hide the content (held) when actioned. */
   holdContent: z.boolean().default(false),
 });
+
+export const reportQueueItemSchema = z.object({
+  id: z.string().uuid(),
+  targetType: z.enum(['user', 'seller', 'product', 'review']),
+  targetId: z.string().uuid(),
+  reason: z.string(),
+  details: z.string().nullable(),
+  status: z.enum(['open', 'reviewing', 'actioned', 'dismissed']),
+  resolution: z.string().nullable(),
+  /** Open reports on the same target (a signal for the queue's order). */
+  openOnTarget: z.number().int(),
+  createdAt: z.string(),
+});
+export type ReportQueueItem = z.infer<typeof reportQueueItemSchema>;
+
+export const acknowledgeGrievanceSchema = z.strictObject({
+  note: z.string().trim().min(3).max(500),
+});
+export const resolveGrievanceSchema = z.strictObject({
+  resolution: z.string().trim().min(10).max(2000),
+});
+
+export const kycQueueItemSchema = kycViewSchema.extend({
+  sellerId: z.string().uuid(),
+  shop: z.object({ handle: z.string(), businessName: z.string(), city: z.string().nullable() }),
+});
+export type KycQueueItem = z.infer<typeof kycQueueItemSchema>;

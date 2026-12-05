@@ -9,6 +9,7 @@ import { PaymentsPoller } from '../src/modules/payments/payments.poller.js';
 import { WebhookProcessor } from '../src/modules/payments/webhook.processor.js';
 import { OutboxRelay } from '../src/outbox/outbox.relay.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { approvedKyc } from './support/kyc.js';
 import { clearRateLimits, createTestApp, signInNewUser } from './support/app.js';
 import { withSlot } from './support/orders.js';
 import { type FakeRazorpay, sign, webhookBody } from './support/razorpay.js';
@@ -446,6 +447,11 @@ describe('Ledger, refunds, settlements and reconciliation (e2e)', () => {
     await expect(
       finance.approve({ batchIds: [batch.id], adminPhone: plain.phone, reason: 'x' }),
     ).rejects.toThrow(/admin/);
+    // Prompt 19: no payout before the maker's KYC is approved.
+    await expect(
+      finance.approve({ batchIds: [batch.id], adminPhone: adminUser.phone, reason: 'x' }),
+    ).rejects.toThrow(/KYC not approved/);
+    await approvedKyc(prisma, s.id);
 
     await finance.approve({
       batchIds: [batch.id],
@@ -628,6 +634,7 @@ describe('Ledger, refunds, settlements and reconciliation (e2e)', () => {
     await prisma.user.update({ where: { id: admin.userId }, data: { roles: ['buyer', 'admin'] } });
     const phone = (await prisma.user.findUniqueOrThrow({ where: { id: admin.userId } })).phone;
     const finance = app.get(FinanceService);
+    await approvedKyc(prisma, s.id);
     await finance.approve({ batchIds: [batch.id], adminPhone: phone, reason: 'ok' });
     await finance.exportCsv({ adminPhone: phone, reason: 'upload' }); // pretend the file was lost
     const again = await finance.reexportCsv({

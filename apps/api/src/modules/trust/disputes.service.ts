@@ -11,7 +11,7 @@ import {
 import type { z } from 'zod';
 import { AppError } from '../../common/errors.js';
 import { paiseToNumber } from '../../common/money.js';
-import { Prisma, type Dispute } from '../../generated/prisma/client.js';
+import type { Dispute } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AdminRefundsService } from '../admin/admin-refunds.service.js';
 import type { StaffUser } from '../admin/staff.guard.js';
@@ -21,7 +21,6 @@ import { MediaService } from '../media/media.service.js';
 import { OrdersService } from '../orders/orders.service.js';
 import { ProfilesService } from '../profiles/profiles.service.js';
 
-type Tx = Prisma.TransactionClient;
 type OpenDispute = z.output<typeof openDisputeSchema>;
 type RespondDispute = z.output<typeof respondDisputeSchema>;
 type DecideDispute = z.output<typeof decideDisputeSchema>;
