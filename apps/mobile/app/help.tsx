@@ -1,8 +1,8 @@
 import { APP_NAME } from '@xatu/config/brand';
 import { Button, Text, useTheme } from '@xatu/ui';
 import * as Linking from 'expo-linking';
-import { useLocalSearchParams } from 'expo-router';
-import { ChevronDown, ChevronUp, Mail, ShieldCheck } from 'lucide-react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { ChevronDown, ChevronUp, Mail, Scale, ShieldCheck } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
@@ -67,6 +67,12 @@ export default function HelpScreen() {
           </View>
         ))}
       </Card>
+      <Button
+        variant="secondary"
+        label={t('v.trust.grievance.entry')}
+        icon={<Scale size={20} color={theme.colors.brand} />}
+        onPress={() => router.push('/grievance' as never)}
+      />
       <Button
         variant="secondary"
         label={t('v.help.write')}

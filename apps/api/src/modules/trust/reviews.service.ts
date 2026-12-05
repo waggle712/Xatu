@@ -137,7 +137,8 @@ export class ReviewsService {
     const rows = await this.prisma.review.findMany({
       where: { buyerId, orderItemId: { in: orderItemIds } },
     });
-    return this.views(rows);
+    const views = await this.views(rows);
+    return views.map((v, i) => ({ ...v, orderItemId: rows[i]!.orderItemId }));
   }
 
   /** Average and count of live reviews, for products or shops. */

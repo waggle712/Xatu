@@ -3,7 +3,7 @@ import { reportReasonSchema } from './social.ts';
 
 const id = z.string().uuid();
 const fulfilmentMode = z.enum(['courier', 'pickup', 'local_delivery']);
-const mediaPurpose = z.enum(['shop_cover', 'product_photo']);
+const mediaPurpose = z.enum(['shop_cover', 'product_photo', 'review_photo', 'dispute_evidence']);
 const shareTargetType = z.enum(['product', 'shop']);
 const handle = z.string().max(30);
 

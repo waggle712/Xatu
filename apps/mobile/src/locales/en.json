@@ -1062,6 +1062,138 @@
       "b3Body": "Buyers pay by UPI; payouts go to your bank.",
       "b4": "Your hours, your way",
       "b4Body": "Set pickup slots and pause any time."
+    },
+    "trust": {
+      "photos": {
+        "add": "Add photo",
+        "adding": "Uploading…",
+        "failed": "That photo didn't upload. Try again.",
+        "remove": "Remove photo",
+        "max": "Up to {{count}} photos"
+      },
+      "kyc": {
+        "title": "Verify your shop",
+        "subtitle": "Needed before payouts. Verified shops get a badge buyers trust.",
+        "card": "Verify your shop to get paid",
+        "cardVerified": "Verified maker",
+        "status": {
+          "not_started": "Not started",
+          "submitted": "Sent, waiting for a check",
+          "in_review": "Being checked",
+          "approved": "Verified",
+          "rejected": "Not approved",
+          "expired": "Expired"
+        },
+        "statusBody": {
+          "not_started": "Add your PAN and bank account. Payouts start once we check them.",
+          "submitted": "We usually check details within 2 working days.",
+          "in_review": "We're checking your details now.",
+          "approved": "Your shop shows the Verified maker badge and payouts are on.",
+          "rejected": "Please fix the details below and send them again.",
+          "expired": "Your FSSAI licence has expired. Add the renewed one to restart payouts."
+        },
+        "legalName": "Name as on PAN",
+        "pan": "PAN",
+        "account": "Bank account number",
+        "ifsc": "IFSC",
+        "fssai": "FSSAI number (14 digits)",
+        "fssaiUntil": "FSSAI valid until (YYYY-MM-DD)",
+        "fssaiNeeded": "Food makers need an FSSAI registration or licence.",
+        "privacy": "We never keep your full PAN or account number. They go to our verification partner; we keep only the last 4 characters.",
+        "submit": "Send for verification",
+        "resubmit": "Send again",
+        "reason": "Why: {{reason}}",
+        "onFile": "On file: PAN ••••{{pan}}, account ••••{{account}}"
+      },
+      "review": {
+        "title": "Write a review",
+        "subtitle": "For {{title}}",
+        "rating": "Your rating",
+        "star": "{{count}} star",
+        "star_other": "{{count}} stars",
+        "body": "What did you think? (optional)",
+        "submit": "Post review",
+        "thanks": "Thanks for your review",
+        "thanksBody": "It helps other buyers and the maker.",
+        "write": "Write a review",
+        "reviewed": "Reviewed",
+        "section": "Reviews",
+        "none": "No reviews yet",
+        "count": "{{count}} review",
+        "count_other": "{{count}} reviews",
+        "makerReply": "Maker's reply",
+        "reply": "Reply",
+        "replyPlaceholder": "Thank the buyer or answer their point",
+        "sendReply": "Send reply"
+      },
+      "dispute": {
+        "title": "Report a problem",
+        "subtitle": "Tell us what went wrong. You can do this within {{hours}} hours of receiving the order.",
+        "entry": "Report a problem",
+        "view": "View your complaint",
+        "viewSeller": "Respond to complaint",
+        "reason": "What went wrong?",
+        "reasons": {
+          "not_as_described": "Not as described",
+          "damaged": "Arrived damaged",
+          "missing_items": "Items missing",
+          "not_received": "Didn't receive it",
+          "quality": "Poor quality",
+          "other": "Something else"
+        },
+        "description": "Describe the problem",
+        "descriptionHint": "At least 10 characters. Photos help us decide faster.",
+        "submit": "Send to our team",
+        "status": {
+          "awaiting_seller": "Waiting for the maker",
+          "under_review": "Our team is reviewing",
+          "resolved_refund": "Refund approved",
+          "resolved_no_refund": "No refund",
+          "withdrawn": "Withdrawn"
+        },
+        "respondBy": "The maker can respond until {{time}}.",
+        "yourSide": "Buyer's complaint",
+        "makerSide": "Maker's response",
+        "noResponse": "No response yet.",
+        "respondTitle": "Your response",
+        "respondHint": "Explain what happened. Our team reads both sides before deciding.",
+        "submitResponse": "Send response",
+        "decision": "Decision: {{reason}}",
+        "refund": "Refund: {{amount}}",
+        "withdraw": "Withdraw complaint",
+        "evidence": "Photos"
+      },
+      "grievance": {
+        "title": "Grievances",
+        "subtitle": "Not resolved through help? Write to our grievance officer.",
+        "entry": "Raise a grievance",
+        "officer": "Grievance officer",
+        "notConfigured": "The officer's contact details will be shown here before launch.",
+        "promise": "We acknowledge every grievance within 48 hours and resolve it within one month.",
+        "category": "About",
+        "categories": {
+          "order": "An order",
+          "payment_refund": "Payment or refund",
+          "seller": "A maker",
+          "account_privacy": "My account or privacy",
+          "content": "A listing or review",
+          "other": "Something else"
+        },
+        "description": "Your grievance",
+        "descriptionHint": "At least 20 characters.",
+        "submit": "Send grievance",
+        "sent": "Grievance sent. Ticket {{ticket}}",
+        "mine": "Your grievances",
+        "ticket": "Ticket {{ticket}}",
+        "ackBy": "Acknowledgement by {{date}}",
+        "resolveBy": "Resolution by {{date}}",
+        "resolution": "Resolution: {{text}}",
+        "status": {
+          "open": "Received",
+          "acknowledged": "Acknowledged",
+          "resolved": "Resolved"
+        }
+      }
     }
   }
 }

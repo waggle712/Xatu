@@ -97,6 +97,8 @@ export const reviewViewSchema = z.object({
   productTitle: z.string(),
   reply: z.object({ body: z.string(), at: z.string() }).nullable(),
   createdAt: z.string(),
+  /** Only in the reviewer's own list (me/reviews), so the app knows which items are done. */
+  orderItemId: z.string().uuid().optional(),
 });
 export type ReviewView = z.infer<typeof reviewViewSchema>;
 

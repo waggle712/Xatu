@@ -1221,6 +1221,7 @@ function baseView(o: OrderRow, timeline: TimelineRow[]) {
       city: seller.city,
     },
     items: o.items.map((i) => ({
+      id: i.id,
       productId: i.productId,
       variantId: i.variantId,
       title: i.titleSnapshot,

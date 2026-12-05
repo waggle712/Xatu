@@ -61,6 +61,8 @@ import { errorMessage } from '../../src/lib/errors';
 import { consumeLink } from '../../src/lib/pendingLink';
 import { useRefreshByUser } from '../../src/lib/useRefreshByUser';
 import { useSession } from '../../src/store/session';
+import { useProductReviews } from '../../src/features/trust/api';
+import { ReviewList } from '../../src/features/trust/parts';
 
 /**
  * Product page: photo gallery (tap to zoom), price, maker, options, quantity, Add to bag and
@@ -151,6 +153,8 @@ function ProductDetails({
       ? (product.descriptionTa ?? product.description)
       : (product.description ?? product.descriptionTa);
   const extras = productExtras(product.id);
+  const reviews = useProductReviews(product.id);
+  const rating = reviews.data?.summary;
   const maker = makerExtras(product.maker.handle);
   const shopProducts = useShopProducts(product.maker.handle, true);
   const others = (shopProducts.data?.pages.flatMap((p) => p.items) ?? [])
@@ -260,7 +264,7 @@ function ProductDetails({
               <SaveButton productId={product.id} title={title} source="product" />
             </View>
           </View>
-          {extras ? (
+          {(rating && rating.average !== null) || extras?.bestseller ? (
             <View
               style={{
                 position: 'absolute',
@@ -271,8 +275,10 @@ function ProductDetails({
               }}
               pointerEvents="none"
             >
-              <RatingPill rating={extras.rating} count={extras.reviews} />
-              {extras.bestseller ? (
+              {rating && rating.average !== null ? (
+                <RatingPill rating={rating.average} count={rating.count} />
+              ) : null}
+              {extras?.bestseller ? (
                 <Tag
                   tone="brand"
                   label={t('v.product.topRated')}
@@ -503,6 +509,11 @@ function ProductDetails({
               </Text>
             </View>
           ) : null}
+
+          <View style={{ gap: theme.space[3] }}>
+            <Text variant="title">{t('v.trust.review.section')}</Text>
+            <ReviewList page={reviews.data} limit={3} />
+          </View>
 
           {others.length > 0 ? (
             <View style={{ gap: theme.space[3] }}>
