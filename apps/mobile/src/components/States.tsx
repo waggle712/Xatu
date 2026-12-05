@@ -1,5 +1,5 @@
 import { Button, Text, useTheme } from '@xatu/ui';
-import { CloudOff, RefreshCw } from 'lucide-react-native';
+import { CloudOff, Leaf, RefreshCw } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, View } from 'react-native';
@@ -49,10 +49,10 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry: () 
         gap: theme.space[4],
         padding: theme.space[6],
         borderRadius: theme.radius.lg,
-        backgroundColor: theme.colors.surfaceWarm,
+        backgroundColor: theme.colors.coralSoft,
       }}
     >
-      <Text variant="heading">{t('states.errorTitle')}</Text>
+      <Text variant="title">{t('states.errorTitle')}</Text>
       <Text color="inkMuted">{message}</Text>
       <Button
         variant="secondary"
@@ -77,15 +77,37 @@ export function EmptyState({
   return (
     <View
       style={{
+        alignItems: 'center',
         gap: theme.space[3],
-        padding: theme.space[6],
+        paddingVertical: theme.space[8],
+        paddingHorizontal: theme.space[6],
         borderRadius: theme.radius.lg,
-        backgroundColor: theme.colors.surfaceWarm,
+        backgroundColor: theme.colors.surfaceRaised,
+        borderWidth: 1,
+        borderColor: theme.colors.line,
       }}
     >
-      <Text variant="heading">{title}</Text>
-      <Text color="inkMuted">{body}</Text>
-      {action}
+      <View
+        style={{
+          width: 72,
+          height: 72,
+          borderRadius: 36,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: theme.colors.sageSoft,
+        }}
+      >
+        <Leaf size={32} strokeWidth={1.6} color={theme.colors.brand} />
+      </View>
+      <Text variant="title" style={{ textAlign: 'center' }}>
+        {title}
+      </Text>
+      <Text color="inkMuted" style={{ textAlign: 'center' }}>
+        {body}
+      </Text>
+      {action ? (
+        <View style={{ alignSelf: 'stretch', marginTop: theme.space[2] }}>{action}</View>
+      ) : null}
     </View>
   );
 }

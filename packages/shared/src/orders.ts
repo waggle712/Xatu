@@ -280,6 +280,8 @@ export const orderItemViewSchema = z.object({
   unitPricePaise: z.number().int(),
   quantity: z.number().int(),
   lineTotalPaise: z.number().int(),
+  /** The product's photo for order cards (optional: the API adds it later; demo mode sends it). */
+  photo: imageSchema.nullable().optional(),
 });
 
 export const orderViewSchema = z.object({

@@ -15,9 +15,15 @@ import { useFonts } from 'expo-font';
 import { router, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { AnimatedSplash } from '../src/components/AnimatedSplash';
+import { ToastHost } from '../src/components/Toast';
+import { DEMO_MODE } from '../src/demo/config';
+import { takeNextRoute } from '../src/features/auth/afterSignIn';
 import { useFulfilmentEnabled } from '../src/features/fulfilment/api';
+import { DemoPaymentSheet } from '../src/features/payments/DemoPaymentSheet';
+import { restoreAppearance } from '../src/lib/appearance';
 import { registerForPush, usePushRouting } from '../src/features/notifications/push';
 import { setupOnlineManager } from '../src/lib/network';
 import { takePendingLink } from '../src/lib/pendingLink';
@@ -51,7 +57,11 @@ function RootLayout() {
 
   useEffect(() => {
     void restore();
+    void restoreAppearance();
   }, [restore]);
+  // The branded launch animation plays once per launch, over the native splash.
+  const [intro, setIntro] = useState(true);
+  const endIntro = useCallback(() => setIntro(false), []);
 
   const ready = fontsLoaded && status !== 'loading';
   useEffect(() => {
@@ -73,6 +83,9 @@ function RootLayout() {
           }}
         >
           <RootStack signedIn={status === 'signedIn'} />
+          <ToastHost />
+          {DEMO_MODE ? <DemoPaymentSheet /> : null}
+          {intro ? <AnimatedSplash onDone={endIntro} /> : null}
         </PersistQueryClientProvider>
       </ThemeProvider>
     </SafeAreaProvider>
@@ -87,6 +100,10 @@ function RootStack({ signedIn }: { signedIn: boolean }) {
     if (signedIn && !wasSignedIn.current) {
       const link = takePendingLink();
       if (link) setTimeout(() => router.push(link as never), 0);
+      else {
+        const next = takeNextRoute();
+        if (next) setTimeout(() => router.push(next as never), 0);
+      }
     }
     wasSignedIn.current = signedIn;
   }, [signedIn]);
@@ -104,6 +121,7 @@ function RootStack({ signedIn }: { signedIn: boolean }) {
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: theme.colors.surface },
+          animation: 'slide_from_right',
         }}
       >
         <Stack.Protected guard={signedIn}>
@@ -117,9 +135,15 @@ function RootStack({ signedIn }: { signedIn: boolean }) {
           <Stack.Screen name="bag" />
           <Stack.Screen name="checkout" />
           <Stack.Screen name="address-new" />
+          <Stack.Screen name="orders" />
           <Stack.Screen name="order/[id]" />
           <Stack.Screen name="chat/[id]" />
           <Stack.Screen name="notifications" />
+          <Stack.Screen name="profile-edit" />
+          <Stack.Screen name="addresses" />
+          <Stack.Screen name="settings" />
+          <Stack.Screen name="help" />
+          <Stack.Screen name="location" options={{ animation: 'fade_from_bottom' }} />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="(auth)" />

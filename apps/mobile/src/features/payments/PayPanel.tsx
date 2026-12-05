@@ -1,6 +1,6 @@
 import { formatPaise, type OrderView } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, View } from 'react-native';
 import { track } from '../../lib/analytics';
@@ -14,7 +14,7 @@ import { openRazorpayCheckout } from './checkout';
  * shows "Confirming payment…" and polls the server; the server decides from Razorpay's webhook or
  * its own fetch. No "money held" or Protected Pay wording until Razorpay and a lawyer confirm it.
  */
-export function PayPanel({ order }: { order: OrderView }) {
+export function PayPanel({ order, autoStart = false }: { order: OrderView; autoStart?: boolean }) {
   const { t } = useTranslation();
   const theme = useTheme();
   const phone = useSession((s) => s.user?.phone);
@@ -43,6 +43,15 @@ export function PayPanel({ order }: { order: OrderView }) {
       },
     });
   };
+
+  // Straight from checkout: open the payment sheet once, without a second tap.
+  const started = useRef(false);
+  useEffect(() => {
+    if (autoStart && !started.current) {
+      started.current = true;
+      pay();
+    }
+  }, [autoStart]);
 
   if (confirming && !note) {
     return (

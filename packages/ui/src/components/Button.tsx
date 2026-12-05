@@ -5,24 +5,38 @@ import { Text } from './Text.tsx';
 
 export interface ButtonProps extends Omit<PressableProps, 'children'> {
   label: string;
-  /** primary = the one marigold action per screen; secondary = outlined. */
-  variant?: 'primary' | 'secondary';
+  /**
+   * primary = the one forest-green action per screen; secondary = outlined;
+   * tonal = soft sage fill for supporting actions (Reorder, Chat).
+   */
+  variant?: 'primary' | 'secondary' | 'tonal';
+  /** Leading icon. */
   icon?: ReactNode;
+  /** Trailing icon (usually an arrow on "continue" actions). */
+  trailingIcon?: ReactNode;
   loading?: boolean;
+  /** Compact height for buttons inside cards. */
+  size?: 'regular' | 'small';
 }
 
+/** Varor pill button. 48dp minimum even when small. */
 export function Button({
   label,
   variant = 'primary',
   icon,
+  trailingIcon,
   loading,
+  size = 'regular',
   disabled,
   style,
   ...rest
 }: ButtonProps) {
   const theme = useTheme();
-  const primary = variant === 'primary';
+  const c = theme.colors;
   const isDisabled = disabled || loading;
+  const bg = variant === 'primary' ? c.marigold : variant === 'tonal' ? c.sageSoft : 'transparent';
+  const border = variant === 'secondary' ? c.brand : bg;
+  const fg = variant === 'primary' ? 'onMarigold' : 'brand';
   return (
     <Pressable
       accessibilityRole="button"
@@ -31,23 +45,30 @@ export function Button({
       style={(state) => [
         styles.base,
         {
-          borderRadius: theme.radius.md,
-          backgroundColor: primary ? theme.colors.marigold : theme.colors.surfaceRaised,
-          borderColor: primary ? theme.colors.marigold : theme.colors.line,
-          opacity: isDisabled ? 0.55 : state.pressed ? 0.85 : 1,
+          minHeight: size === 'small' ? 48 : 56,
+          borderRadius: theme.radius.pill,
+          backgroundColor: bg,
+          borderColor: border,
+          opacity: isDisabled ? 0.5 : 1,
+          transform: [{ scale: state.pressed && !isDisabled ? 0.98 : 1 }],
         },
         typeof style === 'function' ? style(state) : style,
       ]}
       {...rest}
     >
       {loading ? (
-        <ActivityIndicator color={theme.colors.onMarigold} />
+        <ActivityIndicator color={variant === 'primary' ? c.onMarigold : c.brand} />
       ) : (
         <View style={styles.row}>
           {icon}
-          <Text variant="heading" color={primary ? 'onMarigold' : 'ink'} style={styles.label}>
+          <Text
+            variant={size === 'small' ? 'label' : 'heading'}
+            color={fg}
+            style={[styles.label, trailingIcon ? { flex: 1 } : null]}
+          >
             {label}
           </Text>
+          {trailingIcon}
         </View>
       )}
     </Pressable>
@@ -56,9 +77,8 @@ export function Button({
 
 const styles = StyleSheet.create({
   base: {
-    minHeight: 52,
-    paddingHorizontal: 16,
-    borderWidth: 1,
+    paddingHorizontal: 20,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -66,8 +86,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 10,
     paddingVertical: 8,
+    alignSelf: 'stretch',
   },
   label: { flexShrink: 1, textAlign: 'center' },
 });
