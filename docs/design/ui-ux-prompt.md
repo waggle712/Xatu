@@ -7,16 +7,19 @@ Copy everything below the line into your UI/UX tool. Attach the **Varor Brand Gu
 Design the complete UI/UX for **Varor**: a mobile shopping app where small home makers in Trichy, Tamil Nadu sell to buyers nearby. The makers are home bakers, terracotta potters, jewellery makers, henna artists and plant nurseries. There is also a web admin console for the Varor team. Produce every screen listed below, with all of its states, as one consistent design system.
 
 ## Brand and visual style
+
 - **Follow the attached Varor Brand Guidelines PDF exactly:** logo, colours, typography, iconography, imagery and tone of voice. Turn them into design tokens: colour roles (surface, raised surface, ink, muted ink, line, brand, accent, success, warning, critical), type scale, spacing (4-point grid, 16 px screen margin), corner radius and elevation.
 - **Feel:** warm, handmade, local and trustworthy. Real photos of makers and their products, not stock or illustrations. Calm layouts with one clear main action per screen.
 - **Light and dark mode** for every screen, both from the same tokens.
 
 ## Who uses it
+
 - **Buyers:** people in Trichy who prefer Tamil, often on budget Android phones (360 × 800, sometimes slow networks), paying by UPI.
 - **Makers (sellers):** often first-time online sellers who are busy with their hands. Every task must be doable in very few taps, one-handed, with big targets.
 - **Varor staff:** support, ops, finance and admin roles, on a desktop web console.
 
 ## Must-follow rules (every screen)
+
 1. **Two languages:** Tamil and English, switchable. Design every screen in both. Tamil text runs 30–60% longer, so nothing may be cut off. Use a Tamil-capable display font for headings.
 2. **Five states for every screen:** loading (skeletons, not spinners), empty (friendly message plus a next step), error (plain message plus "Try again"), offline (a banner; show saved content), and the normal state. Add a success toast or confirmation wherever an action completes.
 3. **Accessibility:**
@@ -38,6 +41,7 @@ Design the complete UI/UX for **Varor**: a mobile shopping app where small home 
 ## Screens to design
 
 ### A. Start and sign-in
+
 1. **Splash:** logo on the brand background.
 2. **Welcome:**
    - a short trust line;
@@ -51,6 +55,7 @@ Design the complete UI/UX for **Varor**: a mobile shopping app where small home 
 6. **Location permission:** why we ask ("to show makers near you"). Fallback: show makers around Trichy.
 
 ### B. Buyer: discover
+
 7. **Home:**
    - header with logo, map toggle and bag icon (with count);
    - "Near me" plus category chips (Cakes and bakes, Terracotta, Jewellery, Henna, Plants);
@@ -111,6 +116,7 @@ Design the complete UI/UX for **Varor**: a mobile shopping app where small home 
     - group status (who has paid; unpaid members drop at close).
 
 ### C. Buyer: bag, checkout, payment
+
 19. **Bag:**
     - lines with quantity steppers;
     - item problems ("Only 2 left", "No longer available");
@@ -129,6 +135,7 @@ Design the complete UI/UX for **Varor**: a mobile shopping app where small home 
 23. **Order placed:** "Waiting for Meena to accept by 9:00 pm today".
 
 ### D. Buyer: orders
+
 24. **Orders list:** cards with maker, code, items, total and status pill. "Order again" buttons.
 25. **Order detail / tracking:**
     - **pickup code card**: 6 large digits, "Show this when you collect; never share before you have the item";
@@ -148,6 +155,7 @@ Design the complete UI/UX for **Varor**: a mobile shopping app where small home 
 30. **Notifications inbox:** grouped by day, unread state, tap opens the order. "Notifications are off" card with "Turn on".
 
 ### E. Account and legal
+
 31. **Profile:**
     - phone;
     - Notifications (with count), Saved, Following;
@@ -169,6 +177,7 @@ Design the complete UI/UX for **Varor**: a mobile shopping app where small home 
 36. **Help and support:** FAQs and contact.
 
 ### F. Maker (seller)
+
 37. **Open your shop:** 2–3 steps: shop name, shop link (@handle with available / taken check), what you make (category).
 38. **My shop (dashboard):**
     - status card (Draft, In review, Live, Paused, Suspended);
@@ -221,10 +230,12 @@ Design the complete UI/UX for **Varor**: a mobile shopping app where small home 
 54. **Maker notification settings:** daily summary, low-stock alerts, "post today's batch" reminder time.
 
 ### G. Public web pages (open in a browser)
+
 55. **Share link preview:** product or shop, with an "Open in app" button and store badges.
 56. **Gift recipient page:** play the voice note or read the card, pick a delivery slot, confirm the address. No sign-in needed.
 
 ### H. Admin console (web, Varor staff)
+
 57. **Staff sign-in:** phone OTP, then a 6-digit authenticator app code. First-time setup: QR code, backup codes. Session-timeout warning modal (30 minutes idle).
 58. **Dashboard:** queue counts (new KYC, disputes, reports, refunds waiting, overdue grievances), today's orders and GMV, alerts.
 59. **Users:** search; user detail with orders, reports and status; suspend with a reason.
@@ -244,9 +255,11 @@ Design the complete UI/UX for **Varor**: a mobile shopping app where small home 
 73. **Festival campaigns:** create a campaign (names in Tamil and English, dates, city, banner).
 
 ## Component library to deliver
+
 Buttons (primary, secondary, destructive, icon), chips, segmented tabs, cards, product card, maker avatar with badge, inputs (with error and help text), OTP boxes, stepper, toggles, radio list, time-slot chips, bottom sheet, dialog, toast, banners (offline, info, warning), status pills (one per order status), progress timeline, pickup code card, rating stars, photo uploader with progress, voice-note recorder and player, empty-state illustrations, skeleton loaders, data tables, filters and audit diffs (admin).
 
 ## Hand-off
+
 - Name every frame "Section-Number Screen – State" (e.g. "D-25 Order detail – Ready to collect").
 - Show at least one Tamil version of each main screen.
 - Include dark-mode versions.
