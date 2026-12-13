@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { STAFF_ROLES, type StaffRole } from './refunds.ts';
 
 // ───────────────────────────── Admin console (prompt 20) ─────────────────────────────
 
@@ -36,3 +37,100 @@ export const SUSPENSION_OUTCOMES = [
   'failed',
 ] as const;
 export type SuspensionOutcomeView = (typeof SUSPENSION_OUTCOMES)[number];
+
+// ───────────────────────────── Commission changes ─────────────────────────────
+
+/** Highest commission staff may set: 50%. The database enforces the same limit. */
+export const MAX_COMMISSION_BPS = 5000;
+
+/** One admin proposes; a different admin approves (enforced in the API and the database). */
+export const proposeCommissionSchema = z.object({
+  name: z.string().trim().min(3).max(120),
+  /** null = the default rule for every category without its own. */
+  categoryId: z.string().uuid().nullable(),
+  rateBps: z.number().int().min(0).max(MAX_COMMISSION_BPS),
+  /** When it takes effect; never in the past (approval later than this starts it at approval). */
+  validFrom: z.coerce.date(),
+  reason: staffReasonSchema,
+});
+export type ProposeCommissionRequest = z.input<typeof proposeCommissionSchema>;
+
+export const decideCommissionSchema = z.object({ reason: staffReasonSchema });
+
+// ───────────────────────────── Role matrix ─────────────────────────────
+
+const ALL = STAFF_ROLES;
+const TRUST = ['support', 'ops', 'admin', 'super_admin'] as const;
+const OPS = ['ops', 'admin', 'super_admin'] as const;
+const MONEY = ['finance', 'admin', 'super_admin'] as const;
+const ADMINS = ['admin', 'super_admin'] as const;
+
+/**
+ * Every staff route and the roles allowed on it (prompt 20). The API's route-inventory test
+ * fails if a staff route is missing here, or if any role outside its list gets through.
+ */
+export const ADMIN_ROUTE_ROLES = {
+  'GET /admin/me': ALL,
+  'POST /admin/auth/logout': ALL,
+  // Lists for the console
+  'GET /admin/users': TRUST,
+  'GET /admin/sellers': ALL,
+  'GET /admin/orders': ALL,
+  'GET /admin/products': TRUST,
+  'GET /admin/settlements': MONEY,
+  'GET /admin/reconciliation': MONEY,
+  'GET /admin/audit': ADMINS,
+  // Sellers
+  'GET /admin/sellers/:id/open-orders': ALL,
+  'POST /admin/sellers/:id/suspend': ADMINS,
+  'POST /admin/sellers/:id/reinstate': ADMINS,
+  'POST /admin/sellers/:id/payout-hold': ADMINS,
+  // KYC, reports, grievances (prompt 19)
+  'GET /admin/kyc': OPS,
+  'POST /admin/kyc/:sellerId/decide': OPS,
+  'GET /admin/reports': TRUST,
+  'POST /admin/reports/:id/resolve': TRUST,
+  'GET /admin/grievances': TRUST,
+  'POST /admin/grievances/:id/acknowledge': TRUST,
+  'POST /admin/grievances/:id/resolve': TRUST,
+  // Product moderation
+  'POST /admin/products/:id/moderate': OPS,
+  // Disputes and refunds (prompt 18/19)
+  'GET /admin/disputes': ALL,
+  'GET /admin/disputes/:id': ALL,
+  'POST /admin/disputes/:id/decide': ['ops', 'finance', 'admin', 'super_admin'],
+  'GET /admin/orders/:id/refunds': ALL,
+  'POST /admin/orders/:id/refunds': ALL,
+  'POST /admin/refunds/:id/approve': MONEY,
+  'POST /admin/refunds/:id/reject': MONEY,
+  // Commission
+  'GET /admin/commission': MONEY,
+  'POST /admin/commission/proposals': ADMINS,
+  'POST /admin/commission/proposals/:id/approve': ADMINS,
+  'POST /admin/commission/proposals/:id/reject': ADMINS,
+} as const satisfies Record<string, readonly StaffRole[]>;
+export type AdminRoute = keyof typeof ADMIN_ROUTE_ROLES;
+
+/** Routes under /admin that are not staff routes: the phone-signed-in user starts a session. */
+export const ADMIN_SIGN_IN_ROUTES = ['POST /admin/auth/mfa/enroll', 'POST /admin/auth/session'];
+
+/** Roles allowed on a route (for the console's menus). */
+export function staffMay(role: StaffRole, route: AdminRoute): boolean {
+  return (ADMIN_ROUTE_ROLES[route] as readonly StaffRole[]).includes(role);
+}
+
+// ───────────────────────────── Console lists ─────────────────────────────
+
+export const auditSearchSchema = z.object({
+  actorId: z.string().uuid().optional(),
+  action: z.string().trim().max(80).optional(),
+  targetId: z.string().trim().max(80).optional(),
+  from: z.coerce.date().optional(),
+  to: z.coerce.date().optional(),
+  cursor: z.string().uuid().optional(),
+});
+
+export const productModerationSchema = z.object({
+  status: z.enum(['live', 'held', 'removed']),
+  reason: staffReasonSchema,
+});

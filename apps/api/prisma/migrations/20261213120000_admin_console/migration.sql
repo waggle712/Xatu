@@ -85,4 +85,7 @@ ALTER TABLE "admin_sessions"
 
 -- The audit log is append-only for the app role, like the ledger.
 REVOKE UPDATE, DELETE, TRUNCATE ON "admin_audit_logs" FROM xatu_app;
+-- Audit search by action (prompt 20).
+CREATE INDEX "admin_audit_logs_action_created_at_idx" ON "admin_audit_logs"("action", "created_at");
+
 COMMIT;

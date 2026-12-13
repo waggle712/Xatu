@@ -1153,6 +1153,7 @@ model AdminAuditLog {
 
   @@index([targetType, targetId])
   @@index([adminId, createdAt])
+  @@index([action, createdAt])
   @@map("admin_audit_logs")
 }
 

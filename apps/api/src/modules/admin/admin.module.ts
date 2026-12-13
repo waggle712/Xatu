@@ -6,6 +6,11 @@ import { LedgerModule } from '../ledger/ledger.module.js';
 import { OrdersModule } from '../orders/orders.module.js';
 import { PaymentsModule } from '../payments/payments.module.js';
 import { ProfilesModule } from '../profiles/profiles.module.js';
+import { CatalogModule } from '../catalog/catalog.module.js';
+import { AdminConsoleController } from './admin-console.controller.js';
+import { AdminConsoleService } from './admin-console.service.js';
+import { AdminCommissionController } from './admin-commission.controller.js';
+import { AdminCommissionService } from './admin-commission.service.js';
 import { AdminSellersController } from './admin-sellers.controller.js';
 import { AdminSellersService } from './admin-sellers.service.js';
 import { AdminAuthController, AdminMeController } from './admin-auth.controller.js';
@@ -20,12 +25,21 @@ import { StaffService } from './staff.service.js';
  * 20). Owns staff_members and admin_audit_logs; everything else through other modules' services.
  */
 @Module({
-  imports: [IdentityModule, OrdersModule, PaymentsModule, LedgerModule, ProfilesModule],
+  imports: [
+    IdentityModule,
+    OrdersModule,
+    PaymentsModule,
+    LedgerModule,
+    ProfilesModule,
+    CatalogModule,
+  ],
   controllers: [
     AdminAuthController,
     AdminMeController,
     AdminRefundsController,
     AdminSellersController,
+    AdminCommissionController,
+    AdminConsoleController,
   ],
   providers: [
     StaffService,
@@ -33,6 +47,8 @@ import { StaffService } from './staff.service.js';
     StaffGuard,
     AdminRefundsService,
     AdminSellersService,
+    AdminCommissionService,
+    AdminConsoleService,
     RateLimitGuard,
     IdempotencyInterceptor,
   ],

@@ -87,6 +87,27 @@ export class CatalogService {
     return { before: p.moderationStatus, after: 'held' };
   }
 
+  /** Staff moderation (admin console, prompt 20), inside the caller's transaction. */
+  async staffModerateTx(
+    tx: Tx,
+    productId: string,
+    to: 'live' | 'held' | 'removed',
+  ): Promise<{ before: string; after: string } | null> {
+    const rows = await tx.$queryRaw<{ moderation_status: string }[]>`
+      SELECT moderation_status FROM products WHERE id = ${productId}::uuid FOR UPDATE`;
+    const before = rows[0]?.moderation_status;
+    if (!before) return null;
+    if (before === to) {
+      throw new AppError(
+        'moderation_unchanged',
+        `The product is already ${to}.`,
+        HttpStatus.CONFLICT,
+      );
+    }
+    await tx.product.update({ where: { id: productId }, data: { moderationStatus: to } });
+    return { before, after: to };
+  }
+
   // ───────────────────────────── Seller ─────────────────────────────
 
   /** Creates a draft. Idempotent on the app-made id, so a retried request returns the same draft. */

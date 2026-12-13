@@ -484,6 +484,45 @@ export class OrdersService {
     return { from, outcome: 'already_closed' };
   }
 
+  // ───────────────────────────── Commission rules (prompt 20) ─────────────────────────────
+
+  async commissionRules() {
+    return this.prisma.commissionRule.findMany({ orderBy: [{ validFrom: 'desc' }] });
+  }
+
+  /**
+   * Starts an approved commission rule inside the caller's transaction (staff approval is the
+   * caller's job). The rule for the same category (or the default) that is live at `validFrom`
+   * gets `validTo = validFrom`, so ranges never overlap; a rule already scheduled to start
+   * later would overlap, so that is refused.
+   */
+  async startCommissionRuleTx(
+    tx: Tx,
+    input: { name: string; categoryId: string | null; rateBps: number; validFrom: Date },
+  ) {
+    // One change per category at a time (the advisory lock is held until commit).
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'commission:' + (input.categoryId ?? 'default')}))`;
+    const later = await tx.commissionRule.count({
+      where: { categoryId: input.categoryId, validFrom: { gte: input.validFrom } },
+    });
+    if (later > 0) {
+      throw new AppError(
+        'commission_overlap',
+        'Another change for this category starts at or after this one.',
+        HttpStatus.CONFLICT,
+      );
+    }
+    await tx.commissionRule.updateMany({
+      where: {
+        categoryId: input.categoryId,
+        validFrom: { lt: input.validFrom },
+        OR: [{ validTo: null }, { validTo: { gt: input.validFrom } }],
+      },
+      data: { validTo: input.validFrom },
+    });
+    return tx.commissionRule.create({ data: input });
+  }
+
   // ───────────────────────────── The maker's side ─────────────────────────────
 
   /** The maker's orders, newest first: only paid ones (placed or later). */
