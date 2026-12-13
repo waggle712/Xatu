@@ -10,20 +10,22 @@ import { CurrentAdminSession, CurrentStaff, type StaffUser, StaffGuard } from '.
 const codeSchema = z.object({ code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code') });
 
 /** Console sign-in: phone sign-in first (app access token), then the authenticator code. */
+// Guards per method, user first: the rate limiter counts per staff member only once AuthGuard
+// has set req.user (otherwise it falls back to the IP, and behind the console every sign-in
+// shares one IP).
 @Controller('admin/auth')
-@UseGuards(RateLimitGuard)
 export class AdminAuthController {
   constructor(private readonly adminAuth: AdminAuthService) {}
 
   @Post('mfa/enroll')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, RateLimitGuard)
   @RateLimit({ name: 'admin:mfa-enroll', limit: 10, windowSeconds: 3600, perUser: true })
   enroll(@CurrentUser() user: AuthUser) {
     return this.adminAuth.enroll(user.id);
   }
 
   @Post('session')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, RateLimitGuard)
   @RateLimit({ name: 'admin:session', limit: 20, windowSeconds: 300, perUser: true })
   session(
     @CurrentUser() user: AuthUser,

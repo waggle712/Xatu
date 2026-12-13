@@ -72,6 +72,9 @@ describe('Seller suspension (e2e)', () => {
     // Hidden at once.
     await f.http().get(`/shops/${seller.handle}`).expect(404);
     await f.http().get(`/products/${product.id}`).expect(404);
+    // Web preview pages (shared links) too.
+    await f.http().get(`/s/${seller.handle}`).expect(404);
+    await f.http().get(`/p/${product.id}`).expect(404);
     await f
       .http()
       .put(`/cart/items/${product.variants[0]!.id}`)

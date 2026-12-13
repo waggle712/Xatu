@@ -95,6 +95,16 @@ describe('Admin sign-in with an authenticator app (e2e)', () => {
     await signIn(s.token, totpAt(secret, step())).expect(429);
   });
 
+  it('sign-in limits count per staff member, not per IP (the console server is one IP)', async () => {
+    const a = await staffUser('ops');
+    const b = await staffUser('ops');
+    for (let i = 0; i < 10; i++) {
+      await http().post('/admin/auth/mfa/enroll').set(auth(a.token)).expect(201);
+    }
+    await http().post('/admin/auth/mfa/enroll').set(auth(a.token)).expect(429);
+    await http().post('/admin/auth/mfa/enroll').set(auth(b.token)).expect(201);
+  });
+
   it('ends a session after 30 minutes idle or 12 hours in total; background refresh does not keep it alive', async () => {
     const s = await staffUser('ops');
     const { secret } = await enroll(s.token);

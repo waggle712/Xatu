@@ -73,6 +73,8 @@ The rules were added after prompts 1–5. These parts of the existing code don't
 
 - **Outbox has no retry cap or dead-letter.** On a laptop, one `order.refund_needed` event retried 49,000+ times because the demo payment id `pay_dev_simulated` is not a UUID. Add an attempt limit with a dead-letter status and an alert before launch; the demo should not write such events.
 - **Settlement approval, export and "mark paid" stay in the finance command-line tool** (audited). The console only lists batches. Moving them into the console needs its own screen and tests.
+- **Console sign-ins share one IP at the API.** The console's server calls `POST /auth/session` for every staff sign-in, and that limit is per IP (10 a minute). Fine for a small team; before it grows, pass the staff member's IP through (trusted `X-Forwarded-For`) and key the limit on it. Staff steps after the phone sign-in are limited per staff member.
+- **An abandoned console sign-in leaves an app session.** If staff stop after the phone step, the console's pending cookie expires in 10 minutes but the API refresh token stays until it expires. Harmless (it opens no staff route) but worth a cleanup.
 - **Staff console phone sign-in needs the Firebase Web app** (owner step, `docs/firebase-setup.md` §7). Until then only the laptop test sign-in works.
 
 - **Refresh-token reuse logs the user out.** If the app is killed after the server rotated the token but before the phone saved the new one, the next refresh is treated as reuse and every session is revoked. Safe, but a real user on a bad network could be signed out. Consider a short grace window for the immediately previous token.
