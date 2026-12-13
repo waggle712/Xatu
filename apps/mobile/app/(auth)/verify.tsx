@@ -19,6 +19,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { toast } from '../../src/components/Toast';
 import { BackIcon, VarorLogo } from '../../src/components/varor';
 import { DEMO_MODE, DEMO_OTP } from '../../src/demo/config';
 import { DEMO_IMAGES } from '../../src/demo/images';
@@ -68,6 +69,7 @@ export default function VerifyScreen() {
       setPendingVerification(null);
       decideAfterSignIn(session.isNewUser);
       await signIn(session); // the root layout switches to the tabs
+      if (session.deletionCancelled) toast(t('v.privacy.cancelled'));
     } catch (err) {
       setError(loginErrorMessage(err, t));
       setVerifying(false);

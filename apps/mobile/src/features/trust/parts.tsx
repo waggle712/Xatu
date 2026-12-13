@@ -1,3 +1,4 @@
+import { APP_NAME } from '@xatu/config/brand';
 import type { MediaPurpose, ReviewView } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
 import { Camera, Star, X } from 'lucide-react-native';
@@ -257,7 +258,7 @@ function ReviewCard({ review, canReply }: { review: ReviewView; canReply: boolea
     >
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: theme.space[2] }}>
         <Text variant="label" style={{ flexShrink: 1 }}>
-          {review.buyerName}
+          {review.buyerName ?? t('v.privacy.anonymousBuyer', { app: APP_NAME })}
         </Text>
         <Stars value={review.rating} size={14} />
       </View>

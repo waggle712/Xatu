@@ -87,7 +87,12 @@
       "pickup_code_wrong": "That code doesn't match. Ask the buyer again.",
       "pickup_code_locked": "Too many wrong codes. Contact {{app}} support to finish this order.",
       "reply_deadline_passed": "The time to accept this order is over. It is being cancelled and refunded.",
-      "chat_closed": "This chat has closed."
+      "chat_closed": "This chat has closed.",
+      "consent_required": "Please accept the updated terms and privacy policy first.",
+      "consent_version_outdated": "The text was updated. Please read the new version.",
+      "deletion_blocked": "Some things need to finish before the account can be deleted.",
+      "reauth_required": "Please confirm with a new code sent to your phone.",
+      "reauth_wrong_number": "Please confirm with the phone number of this account."
     }
   },
   "tabs": {
@@ -958,7 +963,8 @@
       "orderUpdates": "Order updates",
       "orderUpdatesBody": "Get a notification when your order changes.",
       "terms": "Terms of use",
-      "privacy": "Privacy policy"
+      "privacy": "Privacy policy",
+      "privacyChoices": "Privacy choices"
     },
     "help": {
       "title": "Help & support",
@@ -1194,6 +1200,69 @@
           "resolved": "Resolved"
         }
       }
+    },
+    "privacy": {
+      "consent": {
+        "title": "Before you start",
+        "subtitle": "How the app works and what we do with your data.",
+        "updated": "We updated the terms or the privacy policy. Please read and accept to continue.",
+        "required": "Needed to use the app",
+        "terms": "Terms of use",
+        "privacy": "Privacy policy",
+        "read": "Read",
+        "accept": "I am 18 or older and I accept the terms of use and the privacy policy",
+        "optional": "Your choice: off unless you turn it on",
+        "marketing_push": "Offers and news",
+        "marketing_pushBody": "Notifications about new makers and offers. Order updates come anyway.",
+        "whatsapp": "WhatsApp messages",
+        "whatsappBody": "Order updates and offers on WhatsApp.",
+        "location": "Use my location",
+        "locationBody": "To show makers near you. Only an area of about 1 km is used.",
+        "continue": "Continue",
+        "signOut": "Sign out"
+      },
+      "choices": {
+        "title": "Privacy choices",
+        "subtitle": "Change these at any time",
+        "acceptedOn": "Accepted on {{date}}",
+        "download": "Download my data",
+        "downloadBody": "A copy of everything we hold about you, to save or share.",
+        "downloadTitle": "My data",
+        "delete": "Delete account",
+        "deleteBody": "Remove your account and personal data."
+      },
+      "legal": {
+        "officer": "Grievance officer",
+        "officerPending": "The grievance officer’s details will be published here before launch."
+      },
+      "delete": {
+        "title": "Delete account",
+        "subtitle": "Your account and personal data will be removed",
+        "blockedTitle": "Finish these first",
+        "blocker": {
+          "open_orders": "Orders still open: {{count}}",
+          "open_shop_orders": "Open orders in your shop: {{count}}",
+          "open_disputes": "Open disputes: {{count}}",
+          "refunds_in_progress": "Refunds in progress: {{count}}",
+          "payout_pending": "Payout still to come: {{amount}}",
+          "payouts_held": "Your payouts are on hold. Please contact support.",
+          "staff_access": "You have staff access. Ask a super admin to remove it first."
+        },
+        "seeOrders": "See my orders",
+        "whatHappens": "What happens",
+        "step1": "You are signed out on every device at once, and your shop is hidden.",
+        "step2": "After {{days}} days your personal data is removed. Signing in again before then cancels the deletion.",
+        "step3": "Orders, payments, tax and verification records are kept apart for {{years}} years, as the law requires. Your reviews stay without your name.",
+        "sendCode": "Send a code to {{phone}}",
+        "codeLabel": "Code from the SMS",
+        "confirm": "Delete my account",
+        "doneTitle": "Deletion scheduled",
+        "done": "Your account will be deleted on {{date}}. Sign in again before then to keep it.",
+        "ok": "OK"
+      },
+      "cancelled": "Welcome back. Your account deletion was cancelled.",
+      "messageRemoved": "Message removed",
+      "anonymousBuyer": "A {{app}} buyer"
     }
   }
 }

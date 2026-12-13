@@ -1,7 +1,17 @@
 import type { Language } from '@xatu/shared';
 import { Chip, Text, Toggle, useTheme } from '@xatu/ui';
 import * as Linking from 'expo-linking';
-import { Bell, FileText, Globe, Moon, ShieldCheck, Smartphone, Sun } from 'lucide-react-native';
+import { router } from 'expo-router';
+import {
+  Bell,
+  FileText,
+  Globe,
+  Moon,
+  ShieldCheck,
+  Smartphone,
+  Sun,
+  UserCog,
+} from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
@@ -9,7 +19,6 @@ import { SimplePage } from '../src/components/SimplePage';
 import { Card, Divider, IconBubble } from '../src/components/varor';
 import { type PushSetup, registerForPush } from '../src/features/notifications/push';
 import { type AppearanceChoice, useAppearance } from '../src/lib/appearance';
-import { WEB_URL } from '../src/lib/config';
 import { useSession } from '../src/store/session';
 
 /** Language, appearance, notifications and legal pages. */
@@ -93,13 +102,19 @@ export default function SettingsScreen() {
         <LinkRow
           icon={<FileText size={18} color={theme.colors.brand} />}
           label={t('v.settings.terms')}
-          onPress={() => void Linking.openURL(`${WEB_URL}/terms`)}
+          onPress={() => router.push('/legal/terms' as never)}
         />
         <Divider />
         <LinkRow
           icon={<ShieldCheck size={18} color={theme.colors.brand} />}
           label={t('v.settings.privacy')}
-          onPress={() => void Linking.openURL(`${WEB_URL}/privacy`)}
+          onPress={() => router.push('/legal/privacy' as never)}
+        />
+        <Divider />
+        <LinkRow
+          icon={<UserCog size={18} color={theme.colors.brand} />}
+          label={t('v.settings.privacyChoices')}
+          onPress={() => router.push('/privacy-choices' as never)}
         />
       </Card>
     </SimplePage>

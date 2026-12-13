@@ -1,6 +1,7 @@
 import { roundPoint } from '@xatu/shared';
 import * as Location from 'expo-location';
 import { useCallback, useEffect, useState } from 'react';
+import { decision, useConsentGranted, useDecideConsents } from '../privacy/api';
 import type { Point } from './api';
 
 type Status = 'checking' | 'granted' | 'denied' | 'undetermined';
@@ -25,8 +26,16 @@ export function useBuyerLocation() {
     setPoint(lastPoint);
   }, []);
 
+  // Location is an optional consent (prompt 21): read it only once the buyer turned it on.
+  const consented = useConsentGranted('location');
+  const decide = useDecideConsents();
+
   useEffect(() => {
     if (lastPoint) return;
+    if (!consented) {
+      setStatus('undetermined');
+      return;
+    }
     void Location.getForegroundPermissionsAsync().then(async (perm) => {
       if (perm.granted) {
         setStatus('granted');
@@ -35,9 +44,11 @@ export function useBuyerLocation() {
         setStatus(perm.canAskAgain ? 'undetermined' : 'denied');
       }
     });
-  }, [locate]);
+  }, [locate, consented]);
 
+  /** "Use my location": turning it on here is the consent (the same switch as in Settings). */
   const request = useCallback(async () => {
+    if (!consented) await decide.mutateAsync([decision('location', true)]).catch(() => undefined);
     const perm = await Location.requestForegroundPermissionsAsync();
     if (!perm.granted) {
       setStatus('denied');
@@ -45,7 +56,7 @@ export function useBuyerLocation() {
     }
     setStatus('granted');
     await locate().catch(() => undefined);
-  }, [locate]);
+  }, [locate, consented, decide]);
 
   return { point, status, request };
 }

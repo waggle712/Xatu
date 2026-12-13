@@ -4,6 +4,11 @@ import { ApiRequestError, NetworkError } from './api';
 
 /** API error codes that have their own translated message. */
 const KNOWN_CODES = [
+  'consent_required',
+  'consent_version_outdated',
+  'deletion_blocked',
+  'reauth_required',
+  'reauth_wrong_number',
   'handle_taken',
   'shop_exists',
   'shop_incomplete',

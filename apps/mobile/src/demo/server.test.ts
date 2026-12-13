@@ -103,3 +103,28 @@ describe('demo server trust (prompt 19)', () => {
     expect(mine.items[0].id).toBe(g.id);
   });
 });
+
+describe('demo server privacy (prompt 21)', () => {
+  it('keeps optional consents, lists open orders and schedules deletion', async () => {
+    await demoRequest('POST', '/auth/session', {
+      firebaseIdToken: `dev|+919876543212|${DEMO_OTP}`,
+    });
+    const before = (await demoRequest('GET', '/me/consents', undefined)) as Any[];
+    expect(before.find((c) => c.purpose === 'whatsapp')?.granted).toBe(false);
+    expect(before.find((c) => c.purpose === 'terms')?.granted).toBe(true);
+
+    const after = (await demoRequest('POST', '/me/consents', {
+      decisions: [{ purpose: 'whatsapp', granted: true, version: '2026-12-14' }],
+    })) as Any[];
+    expect(after.find((c) => c.purpose === 'whatsapp')?.granted).toBe(true);
+
+    const status = (await demoRequest('GET', '/me/deletion', undefined)) as Any;
+    expect(status.coolingOffDays).toBe(30);
+    const scheduled = (await demoRequest('POST', '/me/deletion', {
+      firebaseIdToken: 'x',
+    })) as Any;
+    expect(new Date(scheduled.dueAt).getTime()).toBeGreaterThan(Date.now() + 29 * 86_400_000);
+    // Signed out: the demo forgets the person.
+    await expect(demoRequest('GET', '/me', undefined)).rejects.toThrow();
+  });
+});

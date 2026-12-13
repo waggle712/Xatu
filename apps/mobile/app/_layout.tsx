@@ -35,6 +35,7 @@ import {
   shouldPersist,
 } from '../src/lib/queryClient';
 import { initSentry, withSentry } from '../src/lib/sentry';
+import { refreshMe } from '../src/features/privacy/session';
 import { useSession } from '../src/store/session';
 
 initSentry();
@@ -53,6 +54,8 @@ function RootLayout() {
   });
   const status = useSession((s) => s.status);
   const userId = useSession((s) => s.user?.id);
+  // New terms or privacy policy (or never accepted): only the consent screen until accepted.
+  const consentRequired = useSession((s) => s.user?.consentRequired ?? false);
   const restore = useSession((s) => s.restore);
 
   useEffect(() => {
@@ -82,7 +85,7 @@ function RootLayout() {
             dehydrateOptions: { shouldDehydrateQuery: shouldPersist },
           }}
         >
-          <RootStack signedIn={status === 'signedIn'} />
+          <RootStack signedIn={status === 'signedIn'} consentRequired={consentRequired} />
           <ToastHost />
           {DEMO_MODE ? <DemoPaymentSheet /> : null}
           {intro ? <AnimatedSplash onDone={endIntro} /> : null}
@@ -92,12 +95,18 @@ function RootLayout() {
   );
 }
 
-function RootStack({ signedIn }: { signedIn: boolean }) {
+function RootStack({ signedIn, consentRequired }: { signedIn: boolean; consentRequired: boolean }) {
   const theme = useTheme();
-  // A shared link opened while signed out opens right after sign-in.
-  const wasSignedIn = useRef(signedIn);
+  // The cached user may be out of date (a new policy version): refresh it once per launch.
   useEffect(() => {
-    if (signedIn && !wasSignedIn.current) {
+    if (signedIn) void refreshMe();
+  }, [signedIn]);
+  // A shared link opened while signed out opens right after sign-in (and after the consent
+  // screen, when it is shown).
+  const inApp = signedIn && !consentRequired;
+  const wasInApp = useRef(inApp);
+  useEffect(() => {
+    if (inApp && !wasInApp.current) {
       const link = takePendingLink();
       if (link) setTimeout(() => router.push(link as never), 0);
       else {
@@ -105,8 +114,8 @@ function RootStack({ signedIn }: { signedIn: boolean }) {
         if (next) setTimeout(() => router.push(next as never), 0);
       }
     }
-    wasSignedIn.current = signedIn;
-  }, [signedIn]);
+    wasInApp.current = inApp;
+  }, [inApp]);
   // Order updates: re-register this device's token quietly (never prompts here) and open the
   // order a tapped notification is about.
   const fulfilment = useFulfilmentEnabled();
@@ -124,7 +133,10 @@ function RootStack({ signedIn }: { signedIn: boolean }) {
           animation: 'slide_from_right',
         }}
       >
-        <Stack.Protected guard={signedIn}>
+        <Stack.Protected guard={signedIn && consentRequired}>
+          <Stack.Screen name="consent" />
+        </Stack.Protected>
+        <Stack.Protected guard={signedIn && !consentRequired}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="shop" />
           <Stack.Screen name="s/[handle]" />
@@ -144,7 +156,11 @@ function RootStack({ signedIn }: { signedIn: boolean }) {
           <Stack.Screen name="settings" />
           <Stack.Screen name="help" />
           <Stack.Screen name="location" options={{ animation: 'fade_from_bottom' }} />
+          <Stack.Screen name="privacy-choices" />
+          <Stack.Screen name="delete-account" />
         </Stack.Protected>
+        {/* Readable before and after sign-in (the consent screen links here). */}
+        <Stack.Screen name="legal/[page]" />
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="(auth)" />
         </Stack.Protected>

@@ -249,3 +249,13 @@ Until the admin console (prompt 20), staff roles are granted from the API contai
 - [ ] `AUTH_DEV_BYPASS` absent everywhere outside laptops
 - [ ] Alarms: 5xx rate, `/health` failures, RDS CPU and storage, and payment-webhook failures (once payments exist)
 - [ ] Budget alert on the AWS account
+
+## Privacy and account deletion (prompt 21)
+
+- **`RETENTION_YEARS`** (default 8): how long `retained_records` keep order, tax, KYC and dispute records after an account is deleted. The CA must confirm the number before launch.
+- **`LEGAL_ENTITY_NAME`, `LEGAL_ENTITY_ADDRESS`:** shown in the privacy policy and terms. Until set, the pages show "[company name]" / "[registered address]".
+- **Grievance officer** (`GRIEVANCE_OFFICER_*`, prompt 19) is shown on the legal pages too.
+- **Database role:** the migration revokes UPDATE, DELETE and TRUNCATE on `retained_records` from `xatu_app`. Purging expired rows must run as the owner role.
+- **Worker:** the privacy job runs daily at 03:00 IST in the worker container (`RUN_WORKERS=true`).
+- **Play Console → Data safety → Account deletion URL:** `https://<api domain>/account-deletion`.
+- **Not reversible by redeploying:** the migration adds the `closed` seller status and changes the `order_messages` body check. Rolling back the code is safe (old code never writes these), but the enum value stays in the database.

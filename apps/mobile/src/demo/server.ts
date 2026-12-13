@@ -28,6 +28,10 @@ import {
   publishProblems,
   renderNotification,
   respondBy,
+  consentPurposeSchema,
+  consentVersion,
+  DELETION_COOLING_OFF_DAYS,
+  REQUIRED_CONSENTS,
 } from '@xatu/shared';
 import { DEMO_OTP } from './config';
 import { freshTrust, trustRequest } from './trust';
@@ -78,6 +82,8 @@ interface DemoOrder {
 
 interface State {
   me: Me | null;
+  /** Optional consents turned on in the demo (prompt 21). */
+  consents: Set<string>;
   cart: { maker: string | null; lines: { variantId: string; quantity: number }[] };
   saved: Set<string>;
   following: Set<string>;
@@ -101,6 +107,7 @@ const ago = (minutes: number) => Date.now() - minutes * 60_000;
 function freshState(): State {
   return {
     me: null,
+    consents: new Set(),
     cart: { maker: null, lines: [] },
     saved: new Set([
       productId('fudgy-brownies'),
@@ -742,6 +749,16 @@ function startUser(phone: string, language: 'en' | 'ta'): void {
 }
 
 /** Answers one API call. Throws DemoError like the API would. */
+/** Demo orders that no longer block account deletion. */
+const DEMO_DONE: string[] = [
+  'completed',
+  'expired',
+  'cancelled_by_buyer',
+  'cancelled_by_seller',
+  'refunded',
+  'partially_refunded',
+];
+
 export async function demoRequest(method: Method, rawPath: string, body: Body): Promise<unknown> {
   // A little latency so loading states are visible, without slowing testers down.
   await new Promise((r) => setTimeout(r, 180 + Math.random() * 220));
@@ -772,6 +789,45 @@ export async function demoRequest(method: Method, rawPath: string, body: Body): 
   }
   if (is('POST', '/auth/logout')) return undefined;
   if (is('GET', '/me')) return requireMe();
+
+  // ── Privacy (prompt 21): consents, legal info, export, deletion ──
+  if (is('GET', '/legal/info')) return { entity: '', address: '', retentionYears: 8 };
+  if (is('GET', '/me/consents')) {
+    requireMe();
+    return consentPurposeSchema.options.map((purpose) => {
+      const granted = REQUIRED_CONSENTS.includes(purpose) || state.consents.has(purpose);
+      return {
+        purpose,
+        granted,
+        version: granted ? consentVersion(purpose) : null,
+        decidedAt: granted ? new Date().toISOString() : null,
+        needsAction: false,
+      };
+    });
+  }
+  if (is('POST', '/me/consents')) {
+    requireMe();
+    for (const d of (body?.decisions ?? []) as { purpose: string; granted: boolean }[]) {
+      if (d.granted) state.consents.add(d.purpose);
+      else state.consents.delete(d.purpose);
+    }
+    return demoRequest('GET', '/me/consents', undefined);
+  }
+  if (is('GET', '/me/export'))
+    return { exportedAt: new Date().toISOString(), profile: requireMe() };
+  if (is('GET', '/me/deletion')) {
+    requireMe();
+    const open = state.orders.filter((o) => !DEMO_DONE.includes(o.view.status)).length;
+    return {
+      blockers: open ? [{ kind: 'open_orders', count: open }] : [],
+      coolingOffDays: DELETION_COOLING_OFF_DAYS,
+    };
+  }
+  if (is('POST', '/me/deletion')) {
+    requireMe();
+    state = freshState();
+    return { dueAt: new Date(Date.now() + DELETION_COOLING_OFF_DAYS * 86_400_000).toISOString() };
+  }
   if (is('PATCH', '/me')) {
     const me = requireMe();
     if (typeof body?.name === 'string') me.name = body.name;
