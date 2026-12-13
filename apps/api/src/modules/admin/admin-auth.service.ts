@@ -155,8 +155,17 @@ export class AdminAuthService {
           reason: 'Authenticator set up',
         });
       }
-      await tx.adminSession.create({
+      const session = await tx.adminSession.create({
         data: { staffId: s.id, tokenHash: hashToken(token), lastSeenAt: now, expiresAt },
+      });
+      await this.staff.audit(tx, {
+        adminId: userId,
+        action: 'staff.sign_in',
+        targetType: 'admin_session',
+        targetId: session.id,
+        before: null,
+        after: { expiresAt },
+        reason: 'Console sign-in',
       });
     });
     await this.redis.del(failKey);

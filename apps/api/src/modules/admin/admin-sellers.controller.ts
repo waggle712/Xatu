@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 import {
+  closeOrdersSchema,
   payoutHoldSchema,
   reinstateSellerSchema,
   STAFF_ROLES,
@@ -55,6 +56,18 @@ export class AdminSellersController {
     @Body(new ZodValidationPipe(suspendSellerSchema)) body: z.output<typeof suspendSellerSchema>,
   ) {
     return this.sellers.suspend(staff, id, body);
+  }
+
+  @Post(':id/close-orders')
+  @StaffRoles(...ADMINS)
+  @Idempotent('admin:sellers:close-orders')
+  @ApiHeader(idempotencyHeader)
+  closeOrders(
+    @CurrentStaff() staff: StaffUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(closeOrdersSchema)) body: z.output<typeof closeOrdersSchema>,
+  ) {
+    return this.sellers.closeOrders(staff, id, body);
   }
 
   @Post(':id/reinstate')

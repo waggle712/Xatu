@@ -112,14 +112,33 @@ describe('Seller suspension (e2e)', () => {
       await prisma.adminAuditLog.count({
         where: {
           action: 'seller.suspend_order',
-          targetId: { in: [placed.orderId, unpaid.orderId] },
+          targetId: { in: [placed.orderId, unpaid.orderId, keep.orderId] },
         },
       }),
-    ).toBe(2);
+    ).toBe(3); // "let it complete" is a staff decision too
 
-    // Suspending again is refused.
+    // Suspending again is refused; staff close a kept order later with close-orders instead.
     await suspend(admin.token, seller.id, { reason: 'Fake products reported again' }).expect(409);
-    expect(done.orderId).toBeTruthy();
+    const later = await f
+      .http()
+      .post(`/admin/sellers/${seller.id}/close-orders`)
+      .set(f.auth(admin.token))
+      .set(f.key())
+      .send({
+        reason: 'Maker stopped answering the buyer',
+        orders: [{ orderId: keep.orderId, action: 'refund' }],
+      })
+      .expect(201);
+    expect(later.body.orders).toEqual([
+      { orderId: keep.orderId, from: 'preparing', outcome: 'refunded' },
+    ]);
+    expect((await prisma.order.findUniqueOrThrow({ where: { id: keep.orderId } })).status).toBe(
+      'cancelled_by_seller',
+    );
+    // Untouched: another maker's order.
+    expect((await prisma.order.findUniqueOrThrow({ where: { id: done.orderId } })).status).toBe(
+      'completed',
+    );
   });
 
   it('held payouts are not batched until an admin releases them', async () => {

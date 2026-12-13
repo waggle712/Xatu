@@ -2,7 +2,12 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import type { z } from 'zod';
 import type { auditSearchSchema } from '@xatu/shared';
 import { AppError } from '../../common/errors.js';
-import { Prisma } from '../../generated/prisma/client.js';
+import type {
+  OrderStatus,
+  Prisma,
+  SellerStatus,
+  SettlementStatus,
+} from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { CatalogService } from '../catalog/catalog.service.js';
 import type { StaffUser } from './staff.guard.js';
@@ -56,11 +61,11 @@ export class AdminConsoleService {
     return page(rows);
   }
 
-  async sellers(status?: string, q?: string, cursor?: string) {
+  async sellers(status?: SellerStatus, q?: string, cursor?: string) {
     const rows = await this.prisma.sellerProfile.findMany({
       where: {
         ...before(cursor),
-        ...(status ? { status: status as never } : {}),
+        ...(status ? { status } : {}),
         ...(q
           ? {
               OR: [
@@ -87,12 +92,12 @@ export class AdminConsoleService {
     return page(rows);
   }
 
-  async orders(status?: string, q?: string, cursor?: string) {
+  async orders(status?: OrderStatus, q?: string, cursor?: string) {
     const isId = !!q && /^[0-9a-f-]{36}$/i.test(q);
     const rows = await this.prisma.order.findMany({
       where: {
         ...before(cursor),
-        ...(status ? { status: status as never } : {}),
+        ...(status ? { status } : {}),
         ...(q ? (isId ? { id: q } : { code: q.toUpperCase() }) : {}),
       },
       select: {
@@ -111,9 +116,58 @@ export class AdminConsoleService {
     return page(rows.map((r) => ({ ...r, totalPaise: paise(r.totalPaise) })));
   }
 
-  async products(moderation = 'held', cursor?: string) {
+  /** One order for the console: lines, timeline and payments (refunds: GET .../refunds). */
+  async order(id: string) {
+    const o = await this.prisma.order.findUnique({
+      where: { id },
+      include: {
+        items: true,
+        events: { orderBy: { createdAt: 'asc' } },
+        payments: { orderBy: { createdAt: 'asc' } },
+      },
+    });
+    if (!o) throw new AppError('order_not_found', 'No such order.', HttpStatus.NOT_FOUND);
+    return {
+      id: o.id,
+      code: o.code,
+      status: o.status,
+      buyerId: o.buyerId,
+      sellerId: o.sellerId,
+      fulfilmentMode: o.fulfilmentMode,
+      subtotalPaise: paise(o.subtotalPaise),
+      deliveryFeePaise: paise(o.deliveryFeePaise),
+      totalPaise: paise(o.totalPaise),
+      createdAt: o.createdAt,
+      completedAt: o.completedAt,
+      items: o.items.map((i) => ({
+        id: i.id,
+        title: i.titleSnapshot,
+        variant: i.variantSnapshot,
+        quantity: i.quantity,
+        unitPricePaise: paise(i.unitPricePaise),
+        lineTotalPaise: paise(i.lineTotalPaise),
+        commissionBps: i.commissionBps,
+      })),
+      timeline: o.events.map((e) => ({
+        from: e.fromStatus,
+        to: e.toStatus,
+        actorId: e.actorId,
+        at: e.createdAt,
+      })),
+      payments: o.payments.map((p) => ({
+        id: p.id,
+        status: p.status,
+        amountPaise: paise(p.amountPaise),
+        providerPaymentId: p.providerPaymentId,
+        verifiedBy: p.verifiedBy,
+        failureReason: p.failureReason,
+      })),
+    };
+  }
+
+  async products(moderation: 'pending' | 'live' | 'held' | 'removed' = 'held', cursor?: string) {
     const rows = await this.prisma.product.findMany({
-      where: { ...before(cursor), moderationStatus: moderation as never },
+      where: { ...before(cursor), moderationStatus: moderation },
       select: {
         id: true,
         title: true,
@@ -128,9 +182,9 @@ export class AdminConsoleService {
     return page(rows);
   }
 
-  async settlements(status?: string, cursor?: string) {
+  async settlements(status?: SettlementStatus, cursor?: string) {
     const rows = await this.prisma.settlementBatch.findMany({
-      where: { ...before(cursor), ...(status ? { status: status as never } : {}) },
+      where: { ...before(cursor), ...(status ? { status } : {}) },
       orderBy: { id: 'desc' },
       take: PAGE + 1,
     });

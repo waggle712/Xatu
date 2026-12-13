@@ -10,7 +10,13 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
-import { ADMIN_ROUTE_ROLES as R, auditSearchSchema, productModerationSchema } from '@xatu/shared';
+import {
+  ADMIN_ROUTE_ROLES as R,
+  auditSearchSchema,
+  orderStatusSchema,
+  productModerationSchema,
+  sellerStatusSchema,
+} from '@xatu/shared';
 import { z } from 'zod';
 import { Idempotent, IdempotencyInterceptor } from '../../common/idempotency.js';
 import { RateLimit, RateLimitGuard } from '../../common/rate-limit.js';
@@ -18,12 +24,16 @@ import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
 import { AdminConsoleService } from './admin-console.service.js';
 import { CurrentStaff, StaffGuard, StaffRoles, type StaffUser } from './staff.guard.js';
 
-const listQuery = z.object({
-  q: z.string().trim().max(80).optional(),
-  status: z.string().trim().max(40).optional(),
-  cursor: z.string().uuid().optional(),
+const q = z.string().trim().max(80).optional();
+const cursor = z.string().uuid().optional();
+const usersQuery = z.object({ q, cursor });
+const sellersQuery = z.object({ q, cursor, status: sellerStatusSchema.optional() });
+const ordersQuery = z.object({ q, cursor, status: orderStatusSchema.optional() });
+const settlementsQuery = z.object({
+  cursor,
+  status: z.enum(['pending_approval', 'approved', 'exported', 'paid', 'cancelled']).optional(),
 });
-type ListQuery = z.output<typeof listQuery>;
+const cursorQuery = z.object({ cursor });
 const moderationQuery = z.object({
   moderation: z.enum(['pending', 'live', 'held', 'removed']).default('held'),
   cursor: z.string().uuid().optional(),
@@ -41,20 +51,26 @@ export class AdminConsoleController {
 
   @Get('users')
   @StaffRoles(...R['GET /admin/users'])
-  users(@Query(new ZodValidationPipe(listQuery)) q: ListQuery) {
+  users(@Query(new ZodValidationPipe(usersQuery)) q: z.output<typeof usersQuery>) {
     return this.console.users(q.q, q.cursor);
   }
 
   @Get('sellers')
   @StaffRoles(...R['GET /admin/sellers'])
-  sellers(@Query(new ZodValidationPipe(listQuery)) q: ListQuery) {
+  sellers(@Query(new ZodValidationPipe(sellersQuery)) q: z.output<typeof sellersQuery>) {
     return this.console.sellers(q.status, q.q, q.cursor);
   }
 
   @Get('orders')
   @StaffRoles(...R['GET /admin/orders'])
-  orders(@Query(new ZodValidationPipe(listQuery)) q: ListQuery) {
+  orders(@Query(new ZodValidationPipe(ordersQuery)) q: z.output<typeof ordersQuery>) {
     return this.console.orders(q.status, q.q, q.cursor);
+  }
+
+  @Get('orders/:id')
+  @StaffRoles(...R['GET /admin/orders/:id'])
+  order(@Param('id', ParseUUIDPipe) id: string) {
+    return this.console.order(id);
   }
 
   @Get('products')
@@ -78,13 +94,15 @@ export class AdminConsoleController {
 
   @Get('settlements')
   @StaffRoles(...R['GET /admin/settlements'])
-  settlements(@Query(new ZodValidationPipe(listQuery)) q: ListQuery) {
+  settlements(
+    @Query(new ZodValidationPipe(settlementsQuery)) q: z.output<typeof settlementsQuery>,
+  ) {
     return this.console.settlements(q.status, q.cursor);
   }
 
   @Get('reconciliation')
   @StaffRoles(...R['GET /admin/reconciliation'])
-  reconciliation(@Query(new ZodValidationPipe(listQuery)) q: ListQuery) {
+  reconciliation(@Query(new ZodValidationPipe(cursorQuery)) q: z.output<typeof cursorQuery>) {
     return this.console.reconciliation(q.cursor);
   }
 

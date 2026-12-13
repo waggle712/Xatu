@@ -1,4 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { AppError } from '../../common/errors.js';
 import * as Sentry from '@sentry/nestjs';
 import type { SuspensionOrderAction, SuspensionOutcomeView } from '@xatu/shared';
 import type { SellerProfile } from '../../generated/prisma/client.js';
@@ -85,39 +86,84 @@ export class AdminSellersService {
     // After the commit: checkout and late payments now see the shop as suspended (row lock).
     const chosen = new Map(input.orders.map((o) => [o.orderId, o.action]));
     const open = await this.orders.openForSeller(sellerId);
+    const results = await this.closeEach(
+      by,
+      sellerId,
+      open.map((o) => ({ id: o.id, status: o.status, action: chosen.get(o.id) ?? 'refund' })),
+      input.reason,
+    );
+    return { seller: view(seller), orders: results };
+  }
+
+  /**
+   * Retries open orders of a suspended maker (e.g. one whose refund failed during suspension).
+   * Only the orders listed are touched, each with the action staff chose for it.
+   */
+  async closeOrders(
+    by: StaffUser,
+    sellerId: string,
+    input: { reason: string; orders: { orderId: string; action: SuspensionOrderAction }[] },
+  ) {
+    const seller = await this.prisma.sellerProfile.findUnique({ where: { id: sellerId } });
+    if (!seller) throw new AppError('shop_not_found', 'No such shop.', HttpStatus.NOT_FOUND);
+    if (seller.status !== 'suspended') {
+      throw new AppError(
+        'seller_not_suspended',
+        'Only a suspended shop’s orders are closed by staff.',
+        HttpStatus.CONFLICT,
+      );
+    }
+    const open = new Map((await this.orders.openForSeller(sellerId)).map((o) => [o.id, o]));
+    const results = await this.closeEach(
+      by,
+      sellerId,
+      input.orders
+        .filter((o) => open.has(o.orderId))
+        .map((o) => ({ id: o.orderId, status: open.get(o.orderId)!.status, action: o.action })),
+      input.reason,
+    );
+    return { seller: view(seller), orders: results };
+  }
+
+  /** One transaction per order, each audited, so one failure never undoes another. */
+  private async closeEach(
+    by: StaffUser,
+    sellerId: string,
+    orders: { id: string; status: string; action: SuspensionOrderAction }[],
+    reason: string,
+  ) {
     const results: { orderId: string; from: string; outcome: SuspensionOutcomeView }[] = [];
-    for (const o of open) {
-      const action = chosen.get(o.id) ?? 'refund';
+    for (const o of orders) {
       try {
         const r = await this.prisma.$transaction(async (tx) => {
           const res = await this.orders.closeForSuspensionTx(tx, {
             orderId: o.id,
             sellerId,
-            action,
+            action: o.action,
             staffUserId: by.userId,
           });
-          if (res.outcome === 'expired' || res.outcome === 'refunded') {
+          if (res.outcome !== 'already_closed') {
             await this.staff.audit(tx, {
               adminId: by.userId,
               action: 'seller.suspend_order',
               targetType: 'order',
               targetId: o.id,
               before: { status: res.from },
-              after: { outcome: res.outcome },
-              reason: input.reason,
+              after: { choice: o.action, outcome: res.outcome },
+              reason,
             });
           }
           return res;
         }, TX_OPTIONS);
         results.push({ orderId: o.id, from: r.from, outcome: r.outcome });
       } catch (err) {
-        // Left open for staff to retry (suspend is refused twice; use the order's own tools).
+        // Stays open; staff retry it with close-orders.
         this.log.error(`Suspension of ${sellerId}: order ${o.id} failed: ${String(err)}`);
         Sentry.captureException(err);
         results.push({ orderId: o.id, from: o.status, outcome: 'failed' });
       }
     }
-    return { seller: view(seller), orders: results };
+    return results;
   }
 
   async reinstate(by: StaffUser, sellerId: string, reason: string): Promise<StaffSellerView> {

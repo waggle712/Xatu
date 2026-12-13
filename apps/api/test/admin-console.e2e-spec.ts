@@ -64,7 +64,14 @@ describe('Admin console lists, moderation and audit search (e2e)', () => {
       .get(`/admin/audit?actorId=${ops.userId}`)
       .set(f.auth(admin.token))
       .expect(200);
-    expect(byActor.body.items).toHaveLength(2 + 1); // two moderations + authenticator set up
+    // Two moderations, authenticator set up, console sign-in.
+    expect(byActor.body.items.map((a: { action: string }) => a.action).sort()).toEqual([
+      'product.moderate',
+      'product.moderate',
+      'staff.mfa_enrolled',
+      'staff.sign_in',
+    ]);
+    await f.http().get('/admin/orders?status=nonsense').set(f.auth(admin.token)).expect(400);
   });
 
   it('lists sellers, orders and users with search and cursor pages', async () => {
@@ -80,6 +87,16 @@ describe('Admin console lists, moderation and audit search (e2e)', () => {
     expect(orders.body.items).toEqual([
       expect.objectContaining({ id: o.orderId, status: 'completed', totalPaise: o.total }),
     ]);
+
+    const detail = await f
+      .http()
+      .get(`/admin/orders/${o.orderId}`)
+      .set(f.auth(support.token))
+      .expect(200);
+    expect(detail.body).toMatchObject({ code: order.code, totalPaise: o.total });
+    expect(detail.body.items).toHaveLength(1);
+    expect(detail.body.timeline.map((e: { to: string }) => e.to)).toContain('completed');
+    expect(detail.body.payments[0]).toMatchObject({ status: expect.any(String) });
 
     const seller = await prisma.sellerProfile.findUniqueOrThrow({ where: { id: o.seller.id } });
     const sellers = await f

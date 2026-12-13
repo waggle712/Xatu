@@ -24,6 +24,15 @@ export const suspendSellerSchema = z.object({
 });
 export type SuspendSellerRequest = z.input<typeof suspendSellerSchema>;
 
+/** Retry for a suspended maker's open orders: only those listed, each with its action. */
+export const closeOrdersSchema = z.object({
+  reason: staffReasonSchema,
+  orders: z
+    .array(z.object({ orderId: z.string().uuid(), action: suspensionOrderActionSchema }))
+    .min(1)
+    .max(500),
+});
+
 export const reinstateSellerSchema = z.object({ reason: staffReasonSchema });
 
 export const payoutHoldSchema = z.object({ held: z.boolean(), reason: staffReasonSchema });
@@ -76,6 +85,7 @@ export const ADMIN_ROUTE_ROLES = {
   'GET /admin/users': TRUST,
   'GET /admin/sellers': ALL,
   'GET /admin/orders': ALL,
+  'GET /admin/orders/:id': ALL,
   'GET /admin/products': TRUST,
   'GET /admin/settlements': MONEY,
   'GET /admin/reconciliation': MONEY,
@@ -83,6 +93,7 @@ export const ADMIN_ROUTE_ROLES = {
   // Sellers
   'GET /admin/sellers/:id/open-orders': ALL,
   'POST /admin/sellers/:id/suspend': ADMINS,
+  'POST /admin/sellers/:id/close-orders': ADMINS,
   'POST /admin/sellers/:id/reinstate': ADMINS,
   'POST /admin/sellers/:id/payout-hold': ADMINS,
   // KYC, reports, grievances (prompt 19)
