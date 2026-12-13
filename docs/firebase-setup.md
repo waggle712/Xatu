@@ -2,7 +2,7 @@
 
 The app signs in with Firebase phone OTP. The API never sees the OTP: it verifies the Firebase ID token (`POST /auth/session`) and issues its own access token (15 minutes) and refresh token (30 days, rotated on every use).
 
-Do this once for a **dev** project (`varor-dev`) and again later for **prod** (`varor-prod`).
+Do this once for a **dev** project and again later for **prod**. The dev project exists: **Varor** (ID `varor-edc6e`, phone sign-in on, India-only SMS, Android and iOS apps `in.varor.app`, test number `+91 90000 00099` / `123456`). A prod project is still to do.
 
 ## 1. Project and phone sign-in
 
@@ -44,3 +44,9 @@ Verifying the token signature needs only the project ID. In **production** the A
 - Refresh tokens are stored as SHA-256 hashes. Reusing an already-rotated refresh token revokes every session of that user.
 - Suspended or deleted accounts cannot sign in or call protected endpoints.
 - Rate limits (per IP, Redis): `POST /auth/session` 10/min, `/auth/refresh` 30/min, `/auth/logout` 30/min.
+
+## 6. Testing on a laptop
+
+- With `AUTH_DEV_BYPASS=true` the API accepts both the fake `dev|…` tokens and real Firebase tokens, so a build with the Firebase files works against a laptop API.
+- Emulators often can't answer Play Integrity, so `signInWithPhoneNumber` hangs. In `apps/mobile/.env` set `EXPO_PUBLIC_FIREBASE_TEST_NUMBERS_ONLY=true` (development builds only; ignored in release builds) and sign in with a Firebase test number. Real numbers fail while it is on.
+- Checked on 13 Dec 2026: Android emulator, test number → Firebase sign-in → `POST /auth/session` → account created → onboarding.

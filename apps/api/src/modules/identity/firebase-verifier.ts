@@ -53,10 +53,17 @@ export const DEV_OTP_CODE = '123456';
 /**
  * Development-only verifier, enabled with AUTH_DEV_BYPASS=true (refused in production).
  * Accepts "dev|<E.164 phone>|123456" so the full login flow runs without a Firebase project.
+ * Any other token goes to the real verifier, so a build with Firebase (test numbers) also works
+ * against a laptop API.
  */
 @Injectable()
 export class DevFirebaseVerifier extends FirebaseVerifier {
+  constructor(private readonly real: FirebaseVerifier = new FirebaseAdminVerifier()) {
+    super();
+  }
+
   async verify(idToken: string): Promise<VerifiedPhoneIdentity> {
+    if (!idToken.startsWith('dev|')) return this.real.verify(idToken);
     const [kind, phone, code] = idToken.split('|');
     if (kind !== 'dev' || !phone || !/^\+91[6-9]\d{9}$/.test(phone) || code !== DEV_OTP_CODE) {
       throw new InvalidFirebaseTokenError('Invalid development sign-in');

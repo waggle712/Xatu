@@ -15,3 +15,11 @@ export const AUTH_MODE: 'firebase' | 'dev' =
  * before launch; until then links point at the API, which serves the same preview pages.
  */
 export const WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL || API_URL).replace(/\/$/, '');
+
+/**
+ * Development builds only: skip Firebase's device check (Play Integrity / reCAPTCHA) so the
+ * Firebase test phone numbers work on emulators. Real numbers fail while it is on. Ignored in
+ * release builds.
+ */
+export const FIREBASE_TEST_NUMBERS_ONLY =
+  __DEV__ && process.env.EXPO_PUBLIC_FIREBASE_TEST_NUMBERS_ONLY === 'true';

@@ -28,7 +28,8 @@ import { TokenService } from './token.service.js';
     RateLimitGuard,
     {
       provide: FirebaseVerifier,
-      useClass: env.AUTH_DEV_BYPASS ? DevFirebaseVerifier : FirebaseAdminVerifier,
+      useFactory: (): FirebaseVerifier =>
+        env.AUTH_DEV_BYPASS ? new DevFirebaseVerifier() : new FirebaseAdminVerifier(),
     },
   ],
   exports: [AuthGuard, TokenService, IdentityService, AddressesService],
