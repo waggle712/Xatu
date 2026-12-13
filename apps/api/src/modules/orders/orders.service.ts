@@ -82,6 +82,16 @@ export type SellerInboxFilter = keyof typeof SELLER_INBOX;
 const REMIND_BEFORE_MS = 2 * 60 * 60_000;
 const FINAL_REMIND_BEFORE_MS = 30 * 60_000;
 
+/** Orders staff decide on when a maker is suspended (prompt 20). */
+const OPEN_FOR_SUSPENSION: OrderStatus[] = [
+  'awaiting_payment',
+  'placed',
+  ...SELLER_CANCELLABLE,
+  'in_dispute',
+];
+export type SuspensionOutcome =
+  'expired' | 'refunded' | 'left_to_complete' | 'in_dispute' | 'already_closed';
+
 /** Many buyers can queue on one locked row; give them time instead of failing with a 500. */
 const TX_OPTIONS = { maxWait: 15_000, timeout: 20_000 } as const;
 const MAX_UNPAID_ORDERS = 3;
@@ -180,6 +190,14 @@ export class OrdersService {
     shop: OrderingShop,
     address: AddressRow | null,
   ): Promise<OrderView> {
+    // Under a shared lock on the shop: a suspension committed after the read above still wins.
+    if ((await this.profiles.lockShopStatusTx(tx, shop.id)) !== 'active') {
+      throw new AppError(
+        'shop_not_accepting',
+        'This maker is not taking orders right now.',
+        HttpStatus.CONFLICT,
+      );
+    }
     const bag = await this.cart.takeLines(tx, buyerId); // empties the bag in this transaction
     if (!bag) throw new AppError('cart_empty', 'Your bag is empty.', HttpStatus.CONFLICT);
     if (bag.sellerId !== shop.id) {
@@ -400,6 +418,70 @@ export class OrdersService {
       reason,
       'order_cancelled',
     );
+  }
+
+  // ───────────────────────────── Seller suspension (prompt 20) ─────────────────────────────
+
+  /** A maker's orders that are still open, for staff to decide on when suspending. */
+  async openForSeller(sellerId: string) {
+    return this.prisma.order.findMany({
+      where: { sellerId, status: { in: OPEN_FOR_SUSPENSION } },
+      select: { id: true, code: true, status: true, totalPaise: true, createdAt: true },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  /**
+   * One open order of a suspended maker, inside the caller's transaction and under the order's
+   * row lock. Unpaid: expired at once (stock hold released). Paid, before handover: "refund"
+   * cancels it with a full refund (the maker-cancel path: stock back, payable reversed),
+   * "complete" leaves it with the maker. Disputes stay in the dispute flow.
+   */
+  async closeForSuspensionTx(
+    tx: Tx,
+    input: {
+      orderId: string;
+      sellerId: string;
+      action: 'complete' | 'refund';
+      staffUserId: string;
+    },
+  ): Promise<{ from: OrderStatus; outcome: SuspensionOutcome }> {
+    const locked = await this.lockForMoney(tx, input.orderId);
+    if (!locked || locked.sellerId !== input.sellerId) {
+      throw new AppError('order_not_found', 'This order is not available.', HttpStatus.NOT_FOUND);
+    }
+    const order = await tx.order.findUniqueOrThrow({
+      where: { id: input.orderId },
+      include: { items: true },
+    });
+    const from = order.status;
+    if (from === 'awaiting_payment') {
+      await this.transition(
+        tx,
+        order.id,
+        from,
+        'expired',
+        'admin',
+        input.staffUserId,
+        'seller_suspended',
+      );
+      await this.catalog.releaseForOrder(tx, order.id, 'released');
+      return { from, outcome: 'expired' };
+    }
+    if (from === 'in_dispute') return { from, outcome: 'in_dispute' };
+    if (from === 'placed' || SELLER_CANCELLABLE.includes(from)) {
+      if (input.action === 'complete') return { from, outcome: 'left_to_complete' };
+      await this.cancelPaid(
+        tx,
+        order,
+        'cancelled_by_seller',
+        'admin',
+        input.staffUserId,
+        'seller_suspended',
+      );
+      return { from, outcome: 'refunded' };
+    }
+    return { from, outcome: 'already_closed' };
   }
 
   // ───────────────────────────── The maker's side ─────────────────────────────
@@ -959,6 +1041,15 @@ export class OrdersService {
           row.status === 'placed' ? 'second_payment' : 'order_closed',
           'never_placed',
         );
+        return 'refund' as const;
+      }
+      // A suspended shop never gets a new order: the money goes back (prompt 20).
+      const { sellerId } = await tx.order.findUniqueOrThrow({
+        where: { id: input.orderId },
+        select: { sellerId: true },
+      });
+      if ((await this.profiles.lockShopStatusTx(tx, sellerId)) === 'suspended') {
+        await this.refundNeeded(tx, input, 'seller_suspended', 'never_placed');
         return 'refund' as const;
       }
       const items = await tx.orderItem.findMany({ where: { orderId: input.orderId } });

@@ -31,35 +31,37 @@ const T: Partial<Record<OrderStatus, Partial<Record<OrderStatus, OrderActor[]>>>
   awaiting_payment: {
     // Only from a verified payment (webhook or server fetch), never the app's callback.
     placed: ['system'],
-    expired: ['system'],
+    // admin: the seller was suspended (prompt 20); the stock hold is released at once.
+    expired: ['system', 'admin'],
     cancelled_by_buyer: ['buyer'],
   },
   placed: {
     accepted: ['seller'],
-    cancelled_by_seller: ['seller', 'system'], // system: seller didn't respond in time
+    // system: seller didn't respond in time; admin: seller suspended, staff chose a full refund.
+    cancelled_by_seller: ['seller', 'system', 'admin'],
     cancelled_by_buyer: ['buyer'],
     in_dispute: ['buyer', 'admin'],
   },
   accepted: {
     preparing: ['seller'],
-    cancelled_by_seller: ['seller'],
+    cancelled_by_seller: ['seller', 'admin'],
     in_dispute: ['buyer', 'admin'],
   },
   preparing: {
     ready_for_pickup: ['seller'],
     out_for_delivery: ['seller'],
     // The maker can't complete it after all (prompt 18): full automatic refund.
-    cancelled_by_seller: ['seller'],
+    cancelled_by_seller: ['seller', 'admin'],
     in_dispute: ['buyer', 'admin'],
   },
   ready_for_pickup: {
     completed: ['seller', 'system'],
-    cancelled_by_seller: ['seller'],
+    cancelled_by_seller: ['seller', 'admin'],
     in_dispute: ['buyer', 'admin'],
   },
   out_for_delivery: {
     completed: ['seller', 'system'],
-    cancelled_by_seller: ['seller'],
+    cancelled_by_seller: ['seller', 'admin'],
     in_dispute: ['buyer', 'admin'],
   },
   // Staff refunds after handover (prompt 18).

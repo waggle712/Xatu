@@ -15,7 +15,8 @@ const TRANSITIONS: Record<SellerStatus, Partial<Record<SellerStatus, SellerActor
   kyc_pending: { active: ['admin'], draft: ['admin'], suspended: ['admin'] },
   active: { paused: ['owner', 'admin'], suspended: ['admin'] },
   paused: { active: ['owner', 'admin'], suspended: ['admin'] },
-  suspended: { active: ['admin'] },
+  // Reinstated as paused (prompt 20): the maker reopens when ready.
+  suspended: { active: ['admin'], paused: ['admin'] },
 };
 
 export function canTransitionSeller(

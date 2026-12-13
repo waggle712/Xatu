@@ -3,6 +3,7 @@ import * as Sentry from '@sentry/nestjs';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { OrdersService } from '../orders/orders.service.js';
 import { PaymentsService } from '../payments/payments.service.js';
+import { ProfilesService } from '../profiles/profiles.service.js';
 import { LedgerService } from './ledger.service.js';
 import { deductionsPosting, sellerAccountCode } from './postings.js';
 import { netOfRefunds, pickRate, type SettlementLine, settlementLine } from './settlement-math.js';
@@ -31,6 +32,7 @@ export class SettlementsService {
     private readonly orders: OrdersService,
     private readonly ledger: LedgerService,
     private readonly payments: PaymentsService,
+    private readonly profiles: ProfilesService,
   ) {}
 
   /** Safe to run any number of times: an order already in a batch is never added again. */
@@ -69,7 +71,13 @@ export class SettlementsService {
         r: { tcsBps: number; tdsBps: number; commissionGstBps: number };
       }[]
     >();
+    // Payouts on hold (prompt 20: suspension or a staff decision): those orders wait, unbatched,
+    // and settle on the first night after the hold is released.
+    const held = await this.profiles.payoutsHeld([
+      ...new Set([...facts.values()].map((o) => o.sellerId)),
+    ]);
     for (const order of facts.values()) {
+      if (held.has(order.sellerId)) continue;
       const at = order.completedAt!;
       const refund = refunds.get(order.id) ?? { completedPaise: 0n, open: false };
       if (refund.open) continue; // settles after the refund is decided (a later night)
