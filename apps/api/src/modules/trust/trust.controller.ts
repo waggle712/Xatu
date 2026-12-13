@@ -184,7 +184,7 @@ export class GrievancesController {
 @ApiTags('admin: trust')
 @ApiBearerAuth()
 @Controller('admin')
-@UseGuards(AuthGuard, StaffGuard, RateLimitGuard)
+@UseGuards(StaffGuard, RateLimitGuard)
 @UseInterceptors(IdempotencyInterceptor)
 export class AdminTrustController {
   constructor(

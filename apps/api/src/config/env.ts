@@ -78,6 +78,14 @@ const envSchema = z.object({
   RAZORPAY_API_URL: z.string().url().default('https://api.razorpay.com'),
   /** Derives pickup / handover codes. Defaults to a value derived from JWT_SECRET. */
   PICKUP_CODE_SECRET: z.string().min(32).optional(),
+  /**
+   * Encrypts staff authenticator secrets (prompt 20): 32 bytes, base64 (`openssl rand -base64 32`).
+   * Required in production; in development it defaults to a value derived from JWT_SECRET.
+   */
+  STAFF_MFA_KEY: z
+    .string()
+    .refine((v) => Buffer.from(v, 'base64').length === 32, 'STAFF_MFA_KEY must be 32 bytes, base64')
+    .optional(),
   /** Expo push (prompt 17). Optional access token for Expo's push service ("enhanced security"). */
   EXPO_ACCESS_TOKEN: z.string().default(''),
   EXPO_PUSH_URL: z.string().url().default('https://exp.host/--/api/v2/push/send'),
@@ -155,6 +163,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   // Its own secret in production: rotating JWT_SECRET must never change outstanding pickup codes.
   if (d.NODE_ENV === 'production' && !d.PICKUP_CODE_SECRET) {
     throw new Error('Invalid environment: PICKUP_CODE_SECRET is required in production');
+  }
+  if (d.NODE_ENV === 'production' && !d.STAFF_MFA_KEY) {
+    throw new Error('Invalid environment: STAFF_MFA_KEY is required in production');
   }
   if (parsed.data.AUTH_DEV_BYPASS && parsed.data.NODE_ENV === 'production') {
     throw new Error('Invalid environment: AUTH_DEV_BYPASS must never be enabled in production');

@@ -116,10 +116,13 @@ describe('Trust: KYC, reviews, reports, grievances (e2e)', () => {
     const shop = await f.shop();
     await submitKyc(shop.token).expect(200);
     const support = await f.staff('support');
-    for (const token of [shop.token, support.token]) {
-      await decideKyc(token, shop.id, { decision: 'approve', note: 'Looks fine' }).expect(403);
-      await f.http().get('/admin/kyc').set(f.auth(token)).expect(403);
-    }
+    // A maker's app token is not a console session; support has one but not the role.
+    await decideKyc(shop.token, shop.id, { decision: 'approve', note: 'Looks fine' }).expect(401);
+    await f.http().get('/admin/kyc').set(f.auth(shop.token)).expect(401);
+    await decideKyc(support.token, shop.id, { decision: 'approve', note: 'Looks fine' }).expect(
+      403,
+    );
+    await f.http().get('/admin/kyc').set(f.auth(support.token)).expect(403);
   });
 
   it('KYC: food makers need FSSAI; an expired licence expires the KYC and the badge', async () => {
@@ -250,7 +253,7 @@ describe('Trust: KYC, reviews, reports, grievances (e2e)', () => {
     const support = await f.staff('support');
     const queue = await f.http().get('/admin/reports').set(f.auth(support.token)).expect(200);
     expect(queue.body.items.some((i: { id: string }) => i.id === rep.body.id)).toBe(true);
-    await f.http().get('/admin/reports').set(f.auth(o.seller.token)).expect(403);
+    await f.http().get('/admin/reports').set(f.auth(o.seller.token)).expect(401);
 
     await f
       .http()

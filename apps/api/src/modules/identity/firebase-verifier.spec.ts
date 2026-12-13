@@ -63,6 +63,7 @@ describe('AUTH_DEV_BYPASS', () => {
     MEDIA_PUBLIC_BASE_URL: 'https://img.example.in',
     PICKUP_CODE_SECRET: 'p'.repeat(48),
     ALLOW_FAKE_KYC: 'true',
+    STAFF_MFA_KEY: Buffer.alloc(32, 7).toString('base64'),
   };
 
   it('can never be enabled in production', () => {
@@ -95,6 +96,14 @@ describe('AUTH_DEV_BYPASS', () => {
       /fake KYC verification provider/,
     );
     expect(loadEnv({ ...base, ...r2, NODE_ENV: 'production' }).ALLOW_FAKE_KYC).toBe(true);
+  });
+
+  it('production needs a 32-byte staff MFA key', () => {
+    const { STAFF_MFA_KEY: _omit, ...withoutKey } = r2;
+    expect(() => loadEnv({ ...base, ...withoutKey, NODE_ENV: 'production' })).toThrow(
+      /STAFF_MFA_KEY is required in production/,
+    );
+    expect(() => loadEnv({ ...base, STAFF_MFA_KEY: 'c2hvcnQ=' })).toThrow(/32 bytes/);
   });
 
   it('defaults to off', () => {

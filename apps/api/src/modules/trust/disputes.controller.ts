@@ -100,7 +100,7 @@ export class DisputesController {
 @ApiTags('admin: disputes')
 @ApiBearerAuth()
 @Controller('admin/disputes')
-@UseGuards(AuthGuard, StaffGuard, RateLimitGuard)
+@UseGuards(StaffGuard, RateLimitGuard)
 @UseInterceptors(IdempotencyInterceptor)
 export class AdminDisputesController {
   constructor(private readonly disputes: DisputesService) {}

@@ -5,6 +5,8 @@ import { IdentityModule } from '../identity/identity.module.js';
 import { LedgerModule } from '../ledger/ledger.module.js';
 import { OrdersModule } from '../orders/orders.module.js';
 import { PaymentsModule } from '../payments/payments.module.js';
+import { AdminAuthController, AdminMeController } from './admin-auth.controller.js';
+import { AdminAuthService } from './admin-auth.service.js';
 import { AdminRefundsController } from './admin-refunds.controller.js';
 import { AdminRefundsService } from './admin-refunds.service.js';
 import { StaffGuard } from './staff.guard.js';
@@ -16,14 +18,15 @@ import { StaffService } from './staff.service.js';
  */
 @Module({
   imports: [IdentityModule, OrdersModule, PaymentsModule, LedgerModule],
-  controllers: [AdminRefundsController],
+  controllers: [AdminAuthController, AdminMeController, AdminRefundsController],
   providers: [
     StaffService,
+    AdminAuthService,
     StaffGuard,
     AdminRefundsService,
     RateLimitGuard,
     IdempotencyInterceptor,
   ],
-  exports: [StaffService, StaffGuard, AdminRefundsService],
+  exports: [StaffService, AdminAuthService, StaffGuard, AdminRefundsService],
 })
 export class AdminModule {}

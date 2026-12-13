@@ -4,7 +4,7 @@ import request from 'supertest';
 import { WebhookProcessor } from '../../src/modules/payments/webhook.processor.js';
 import { OutboxRelay } from '../../src/outbox/outbox.relay.js';
 import { PrismaService } from '../../src/prisma/prisma.service.js';
-import { clearRateLimits, signInNewUser } from './app.js';
+import { clearRateLimits, signInNewUser, staffSession } from './app.js';
 import { withSlot } from './orders.js';
 import { type FakeRazorpay, sign, webhookBody } from './razorpay.js';
 
@@ -29,10 +29,11 @@ export function flows(app: INestApplication, razorpay: FakeRazorpay, categoryId:
     return signInNewUser(app);
   }
 
-  async function staff(role: 'support' | 'ops' | 'finance' | 'admin') {
+  /** A staff member signed in to the console; `token` is the admin session. */
+  async function staff(role: 'support' | 'ops' | 'finance' | 'admin' | 'super_admin') {
     const u = await user();
     await prisma.staffMember.create({ data: { userId: u.userId, role } });
-    return u;
+    return { ...u, appToken: u.token, token: await staffSession(app, u.token) };
   }
 
   async function webhook(

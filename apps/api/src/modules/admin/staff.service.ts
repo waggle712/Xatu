@@ -50,6 +50,61 @@ export class StaffService {
     });
   }
 
+  private endSessions(tx: Tx, staffId: string) {
+    return endSessionsTx(tx, staffId);
+  }
+
+  /** Needs an active super admin; returns their user id. */
+  private async superAdmin(tx: Tx, userId: string): Promise<void> {
+    const s = await tx.staffMember.findUnique({ where: { userId } });
+    if (!s?.active || s.role !== 'super_admin')
+      throw new Error('Only an active super_admin can do this');
+  }
+
+  /** CLI: removes a staff member's access and ends their sessions. Audited. */
+  async deactivate(staffId: string, byUserId: string, reason: string) {
+    if (!reason.trim()) throw new Error('A reason is required');
+    return this.prisma.$transaction(async (tx) => {
+      await this.superAdmin(tx, byUserId);
+      const before = await tx.staffMember.findUniqueOrThrow({ where: { id: staffId } });
+      const after = await tx.staffMember.update({
+        where: { id: staffId },
+        data: { active: false },
+      });
+      await this.endSessions(tx, staffId);
+      await this.audit(tx, {
+        adminId: byUserId,
+        action: 'staff.deactivate',
+        targetType: 'staff_member',
+        targetId: staffId,
+        before,
+        after,
+        reason,
+      });
+      return after;
+    });
+  }
+
+  /** CLI: clears a lost authenticator so the staff member enrols again. Audited. */
+  async resetMfa(staffId: string, byUserId: string, reason: string) {
+    if (!reason.trim()) throw new Error('A reason is required');
+    await this.prisma.$transaction(async (tx) => {
+      await this.superAdmin(tx, byUserId);
+      const before = await tx.staffMfa.findUnique({ where: { staffId } });
+      await tx.staffMfa.deleteMany({ where: { staffId } });
+      await this.endSessions(tx, staffId);
+      await this.audit(tx, {
+        adminId: byUserId,
+        action: 'staff.mfa_reset',
+        targetType: 'staff_member',
+        targetId: staffId,
+        before: before ? { confirmedAt: before.confirmedAt } : null,
+        after: null,
+        reason,
+      });
+    });
+  }
+
   /**
    * CLI: grants a role. Needs an active super admin (`byPhone`), except for the very first
    * super admin when there is no staff yet. Audited either way.
@@ -83,6 +138,8 @@ export class StaffService {
         create: { userId: user.id, role: input.role, grantedById: byId },
         update: { role: input.role, active: true, grantedById: byId },
       });
+      // A role change takes effect at the next sign-in, not mid-session.
+      if (before) await this.endSessions(tx, before.id);
       await this.audit(tx, {
         adminId: byId,
         action: anyStaff === 0 ? 'staff.bootstrap' : 'staff.grant',
@@ -95,6 +152,14 @@ export class StaffService {
       return after;
     });
   }
+}
+
+/** Ends every admin session of a staff member (in the caller's transaction). */
+export async function endSessionsTx(tx: Tx, staffId: string): Promise<void> {
+  await tx.adminSession.updateMany({
+    where: { staffId, revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
 }
 
 export function forbidden(message = "You don't have access to this."): AppError {

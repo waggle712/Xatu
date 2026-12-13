@@ -117,3 +117,20 @@ export async function signInNewUser(
     .expect(200);
   return { token: res.body.accessToken as string, userId: res.body.user.id as string };
 }
+
+/**
+ * Makes a signed-in user a staff member with a console session (authenticator enrolled and a
+ * code entered), the only credential staff routes accept. Returns the admin session token.
+ */
+export async function staffSession(app: INestApplication, userToken: string): Promise<string> {
+  const { base32Decode, totpAt } = await import('../../src/modules/admin/totp.js');
+  const http = () => request(app.getHttpServer());
+  const auth = { Authorization: `Bearer ${userToken}` };
+  const enrol = await http().post('/admin/auth/mfa/enroll').set(auth).expect(201);
+  const code = totpAt(
+    base32Decode(enrol.body.secret as string),
+    Math.floor(Date.now() / 1000 / 30),
+  );
+  const res = await http().post('/admin/auth/session').set(auth).send({ code }).expect(201);
+  return res.body.token as string;
+}

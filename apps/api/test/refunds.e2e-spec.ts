@@ -2,7 +2,6 @@ import type { INestApplication } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { StaffService } from '../src/modules/admin/staff.service.js';
-import { staffApiAllowed } from '../src/modules/admin/staff.guard.js';
 import { FinanceService } from '../src/modules/ledger/finance.service.js';
 import { LedgerService } from '../src/modules/ledger/ledger.service.js';
 import { SettlementsService } from '../src/modules/ledger/settlements.service.js';
@@ -11,7 +10,7 @@ import { WebhookProcessor } from '../src/modules/payments/webhook.processor.js';
 import { OutboxRelay } from '../src/outbox/outbox.relay.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { approvedKyc } from './support/kyc.js';
-import { clearRateLimits, createTestApp, signInNewUser } from './support/app.js';
+import { clearRateLimits, createTestApp, signInNewUser, staffSession } from './support/app.js';
 import { withSlot } from './support/orders.js';
 import { type FakeRazorpay, sign, webhookBody } from './support/razorpay.js';
 
@@ -55,7 +54,7 @@ describe('Refunds and cancellations (e2e)', () => {
   async function staff(role: 'support' | 'ops' | 'finance' | 'admin' | 'super_admin') {
     const u = await user();
     await prisma.staffMember.create({ data: { userId: u.userId, role } });
-    return u;
+    return { ...u, appToken: u.token, token: await staffSession(app, u.token) };
   }
 
   async function webhook(
@@ -221,15 +220,14 @@ describe('Refunds and cancellations (e2e)', () => {
 
   // ───────────────────────────── Who may refund ─────────────────────────────
 
-  it('only staff can refund; staff tools refuse in production until TOTP (prompt 20)', async () => {
+  it('only staff with a console session can refund; an app token never works', async () => {
     const o = await paidOrder();
     await handOver(o);
-    for (const token of [o.buyer.token, o.seller.token, (await user()).token]) {
-      await refund(token, o, 1_000).expect(403);
-      await http().get(`/admin/orders/${o.orderId}/refunds`).set(auth(token)).expect(403);
+    const fin = await staff('finance');
+    for (const token of [o.buyer.token, o.seller.token, (await user()).token, fin.appToken]) {
+      await refund(token, o, 1_000).expect(401);
+      await http().get(`/admin/orders/${o.orderId}/refunds`).set(auth(token)).expect(401);
     }
-    expect(staffApiAllowed('production')).toBe(false);
-    expect(staffApiAllowed('development')).toBe(true);
     expect(await prisma.refundRequest.count({ where: { orderId: o.orderId } })).toBe(0);
   });
 

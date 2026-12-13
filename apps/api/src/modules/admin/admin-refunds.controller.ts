@@ -21,7 +21,6 @@ import { z } from 'zod';
 import { Idempotent, IdempotencyInterceptor } from '../../common/idempotency.js';
 import { RateLimit, RateLimitGuard } from '../../common/rate-limit.js';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
-import { AuthGuard } from '../identity/auth.guard.js';
 import { AdminRefundsService } from './admin-refunds.service.js';
 import { CurrentStaff, StaffGuard, StaffRoles, type StaffUser } from './staff.guard.js';
 
@@ -35,7 +34,7 @@ const idempotencyHeader = {
 @ApiTags('admin: refunds')
 @ApiBearerAuth()
 @Controller('admin')
-@UseGuards(AuthGuard, StaffGuard, RateLimitGuard)
+@UseGuards(StaffGuard, RateLimitGuard)
 @UseInterceptors(IdempotencyInterceptor)
 export class AdminRefundsController {
   constructor(private readonly refunds: AdminRefundsService) {}
