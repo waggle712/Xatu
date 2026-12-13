@@ -43,6 +43,10 @@ jobs:
       - name: Unit tests
         run: pnpm test
 
+      # The staff console: a production build catches server/client and shared-code problems.
+      - name: Build admin console
+        run: pnpm --filter admin build
+
       # Testcontainers starts throwaway Postgres (PostGIS) and Redis; the runner has Docker.
       - name: Integration tests
         run: pnpm test:e2e

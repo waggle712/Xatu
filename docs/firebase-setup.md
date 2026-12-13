@@ -50,3 +50,14 @@ Verifying the token signature needs only the project ID. In **production** the A
 - With `AUTH_DEV_BYPASS=true` the API accepts both the fake `dev|…` tokens and real Firebase tokens, so a build with the Firebase files works against a laptop API.
 - Emulators often can't answer Play Integrity, so `signInWithPhoneNumber` hangs. In `apps/mobile/.env` set `EXPO_PUBLIC_FIREBASE_TEST_NUMBERS_ONLY=true` (development builds only; ignored in release builds) and sign in with a Firebase test number. Real numbers fail while it is on.
 - Checked on 13 Dec 2026: Android emulator, test number → Firebase sign-in → `POST /auth/session` → account created → onboarding.
+
+## 7. Staff console (Web app) — owner step, not done yet
+
+The staff console (`apps/admin`) signs staff in with Firebase phone auth in the browser.
+
+1. Firebase console → Project settings → Your apps → **Add app → Web**, nickname "Varor staff console". No Hosting.
+2. Copy `apiKey`, `authDomain`, `projectId`, `appId` into the console's environment as `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_APP_ID` (public values, but keep them in `.env.local` / the deploy settings, not in git).
+3. Authentication → Settings → **Authorised domains**: add the console's domain (for example `console.varor.in`). `localhost` is there by default.
+4. Phone sign-in uses an invisible reCAPTCHA in the browser; nothing else to set.
+
+Until this is done, laptops use `NEXT_PUBLIC_ADMIN_DEV_SIGNIN=true` (any test phone, code 123456). A number that already belongs to a real Firebase user can't use that shortcut (the API refuses it), so use a fresh test number for staff on a laptop.

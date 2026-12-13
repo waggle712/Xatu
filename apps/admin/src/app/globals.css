@@ -1,0 +1,189 @@
+/* Staff console. Light and dark, rem-based so 200% text still works, 48px touch targets. */
+:root {
+  --bg: #f7f6f3;
+  --panel: #ffffff;
+  --text: #1d1b18;
+  --muted: #5f5a52;
+  --line: #ddd8cf;
+  --accent: #8a3b12;
+  --accent-text: #ffffff;
+  --danger: #a4161a;
+  --ok: #1e6b3a;
+  --focus: #1a5fb4;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161412;
+    --panel: #201d1a;
+    --text: #f1ede7;
+    --muted: #b3aca1;
+    --line: #3a352f;
+    --accent: #e08a55;
+    --accent-text: #1d1b18;
+    --danger: #ff8a8a;
+    --ok: #7fd39b;
+    --focus: #8ab4f8;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+html {
+  font-size: 100%;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font:
+    1rem/1.5 system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+}
+a {
+  color: var(--accent);
+}
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.shell {
+  display: flex;
+  flex-wrap: wrap;
+  min-height: 100vh;
+}
+.nav {
+  flex: 0 0 15rem;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+  padding: 1rem;
+}
+.nav a {
+  display: flex;
+  align-items: center;
+  min-height: 3rem;
+  padding: 0 0.75rem;
+  border-radius: 0.5rem;
+  color: var(--text);
+  text-decoration: none;
+}
+.nav a[aria-current='page'] {
+  background: var(--bg);
+  font-weight: 600;
+}
+.main {
+  flex: 1 1 30rem;
+  padding: 1.5rem;
+  min-width: 0;
+}
+h1 {
+  font-size: 1.6rem;
+  margin: 0 0 1rem;
+}
+h2 {
+  font-size: 1.2rem;
+  margin: 1.5rem 0 0.75rem;
+}
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+}
+.muted {
+  color: var(--muted);
+}
+.error {
+  color: var(--danger);
+}
+.ok {
+  color: var(--ok);
+}
+button,
+.button,
+input,
+select,
+textarea {
+  font: inherit;
+  min-height: 3rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  padding: 0.5rem 0.9rem;
+}
+button,
+.button {
+  cursor: pointer;
+}
+button.primary {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--accent);
+}
+button.danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-weight: 500;
+}
+textarea {
+  min-height: 5rem;
+  width: 100%;
+}
+.table-wrap {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.6rem 0.5rem;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+th {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.badge {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 0.85rem;
+}
+.stack > * + * {
+  margin-top: 0.75rem;
+}
+.qr {
+  width: 14rem;
+  height: 14rem;
+  background: #fff;
+  padding: 0.5rem;
+  border-radius: 0.5rem;
+}
+code {
+  overflow-wrap: anywhere;
+}
