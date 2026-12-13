@@ -38,9 +38,11 @@ export class AuthGuard implements CanActivate {
         roles: true,
         status: true,
         deletedAt: true,
+        deletionRequestedAt: true,
       },
     });
-    if (!user || user.deletedAt) throw unauthorized();
+    // A scheduled deletion signs the person out everywhere at once (prompt 21).
+    if (!user || user.deletedAt || user.deletionRequestedAt) throw unauthorized();
     if (user.status !== 'active') {
       throw new AppError('account_suspended', 'This account is suspended.', HttpStatus.FORBIDDEN);
     }

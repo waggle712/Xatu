@@ -93,4 +93,7 @@ export class CloudflareImageVariants implements ImageVariants {
       await res.arrayBuffer();
     }
   }
+
+  /** Nothing stored: Cloudflare makes sizes from the original on request and caches them. */
+  async remove(): Promise<void> {}
 }

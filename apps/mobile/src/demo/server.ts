@@ -735,6 +735,8 @@ function startUser(phone: string, language: 'en' | 'ta'): void {
     language,
     roles: ['buyer'],
     isSeller: false,
+    // The demo starts after the consent screen.
+    consentRequired: false,
   };
   seedBuyer();
 }

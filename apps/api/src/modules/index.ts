@@ -8,6 +8,7 @@ import { MessagingModule } from './messaging/messaging.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { OrdersModule } from './orders/orders.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
+import { PrivacyModule } from './privacy/privacy.module.js';
 import { ProfilesModule } from './profiles/profiles.module.js';
 import { SearchModule } from './search/search.module.js';
 import { TrustModule } from './trust/trust.module.js';
@@ -26,4 +27,5 @@ export const domainModules = [
   NotificationsModule,
   AdminModule,
   SearchModule,
+  PrivacyModule,
 ];

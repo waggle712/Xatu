@@ -1,0 +1,116 @@
+import type { Prisma } from '../../generated/prisma/client.js';
+
+/**
+ * What account deletion does to every table (prompt 21). `data-map.spec.ts` fails when a
+ * table is added without an entry here, so personal data can't slip past deletion unnoticed.
+ * The wipe itself is `wipeTx` in privacy.service.ts; docs/privacy-data-map.md explains it.
+ *
+ * - delete: rows of the person are removed.
+ * - anonymise: rows stay (other records point to them) without anything that identifies them.
+ * - retain: kept for a legal reason; personal parts are copied to retained_records first when
+ *   the live row is anonymised.
+ * - none: holds no personal data about the person (ids, money, catalogue, platform config).
+ */
+export type DataAction = 'delete' | 'anonymise' | 'retain' | 'none';
+
+export const DATA_MAP: Record<Prisma.ModelName, { action: DataAction; why: string }> = {
+  User: {
+    action: 'anonymise',
+    why: 'Row kept (orders, ledger and audit point to it); phone and Firebase id replaced, name and city cleared.',
+  },
+  Session: { action: 'delete', why: 'Revoked at the request, deleted at the wipe (IP, device).' },
+  DeviceToken: { action: 'delete', why: 'Deleted at the request.' },
+  ConsentRecord: {
+    action: 'retain',
+    why: 'Proof of what was agreed and when; holds only purpose, version and times.',
+  },
+  AccountDeletion: { action: 'retain', why: 'Proof of the deletion; no personal data.' },
+  RetainedRecord: {
+    action: 'retain',
+    why: 'The retention store itself; purged after retain_until by an operator.',
+  },
+  SellerProfile: {
+    action: 'anonymise',
+    why: 'Copied to retention (kind shop); name, handle, story, area, pickup point and location cleared; status closed.',
+  },
+  SellerKyc: {
+    action: 'anonymise',
+    why: 'Copied to retention (kind kyc) for tax law; legal name, PAN and bank details cleared.',
+  },
+  ShopFollow: { action: 'delete', why: 'Follows by the person and of their shop.' },
+  Category: { action: 'none', why: 'Catalogue.' },
+  Product: { action: 'anonymise', why: 'Listings archived; photos deleted with the media.' },
+  ProductVariant: { action: 'none', why: 'Prices and stock.' },
+  StockMovement: { action: 'none', why: 'Stock history (ids and counts).' },
+  ProductMedia: { action: 'delete', why: 'Links to the deleted photos.' },
+  SavedProduct: { action: 'delete', why: 'The wishlist.' },
+  MediaAsset: {
+    action: 'delete',
+    why: 'Files deleted (outbox, after commit); rows marked rejected (account_deleted).',
+  },
+  Address: { action: 'delete', why: 'Saved addresses.' },
+  Cart: { action: 'delete', why: 'The bag.' },
+  CartItem: { action: 'delete', why: 'The bag.' },
+  InventoryReservation: {
+    action: 'none',
+    why: 'Stock holds (ids and counts), expire on their own.',
+  },
+  Order: {
+    action: 'retain',
+    why: 'Tax and consumer law: copied to retention (kind order, with the delivery address and payer); live address cleared. The shop name in seller_snapshot stays in the buyer’s own order history.',
+  },
+  OrderItem: { action: 'retain', why: 'Line items (titles, prices); copied with the order.' },
+  OrderEvent: { action: 'none', why: 'Status history (ids, times, actor role).' },
+  Payment: { action: 'retain', why: 'Financial record (provider ids and amounts).' },
+  PaymentWebhookEvent: {
+    action: 'anonymise',
+    why: 'Kept for reconciliation; payer phone, email and UPI id removed from the payload.',
+  },
+  RefundRequest: { action: 'retain', why: 'Financial record (amounts, status, staff reason).' },
+  CommissionRule: { action: 'none', why: 'Platform config.' },
+  CommissionRuleProposal: { action: 'none', why: 'Platform config (staff ids).' },
+  LedgerAccount: { action: 'none', why: 'Accounts named by id only.' },
+  LedgerTransaction: { action: 'retain', why: 'Append-only ledger (ids and amounts).' },
+  LedgerEntry: { action: 'retain', why: 'Append-only ledger (ids and amounts).' },
+  IdempotencyRecord: {
+    action: 'delete',
+    why: 'The person’s own; and every expired record each night (they can copy order views).',
+  },
+  Review: {
+    action: 'anonymise',
+    why: 'Rating and text stay (the maker’s earned rating), shown without a name; photos deleted; a deleted maker’s replies cleared.',
+  },
+  Report: { action: 'anonymise', why: 'Kept for moderation history; free-text details cleared.' },
+  Dispute: {
+    action: 'retain',
+    why: 'Copied to retention (kind dispute); live description and evidence photos removed; a deleted maker’s answer cleared.',
+  },
+  Grievance: {
+    action: 'retain',
+    why: 'IT Rules record: copied to retention (kind grievance); live description cleared.',
+  },
+  OrderMessage: {
+    action: 'anonymise',
+    why: 'The person’s messages emptied; the other side’s stay.',
+  },
+  Notification: { action: 'delete', why: 'The person’s inbox.' },
+  NotificationDelivery: { action: 'delete', why: 'Removed with the notifications.' },
+  StaffMember: { action: 'none', why: 'Deletion is refused while staff access is active.' },
+  StaffMfa: { action: 'none', why: 'Staff only; removed when access is removed.' },
+  AdminSession: { action: 'none', why: 'Staff only; ended when access is removed.' },
+  AdminAuditLog: {
+    action: 'retain',
+    why: 'Append-only audit of staff actions (legal and security record).',
+  },
+  OutboxEvent: {
+    action: 'none',
+    why: 'Ids only; the deletion event carries the Firebase id until processed.',
+  },
+  SearchTransliteration: { action: 'none', why: 'Search dictionary.' },
+  FinanceRate: { action: 'none', why: 'Tax rates.' },
+  SettlementBatch: { action: 'retain', why: 'Payout record (ids and amounts).' },
+  SettlementLine: { action: 'retain', why: 'Payout record (ids and amounts).' },
+  ReconciliationRun: { action: 'none', why: 'Finance checks.' },
+  ReconciliationItem: { action: 'retain', why: 'Finance checks (provider ids and amounts).' },
+  ReconciliationIssue: { action: 'retain', why: 'Finance checks (ids and amounts).' },
+};

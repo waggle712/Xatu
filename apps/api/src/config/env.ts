@@ -102,6 +102,11 @@ const envSchema = z.object({
     .default('false')
     .transform((v) => v === 'true'),
   /** Grievance officer (Consumer Protection (E-Commerce) Rules 2020), shown in the app. */
+  /** Years order, tax and KYC records of deleted accounts are kept (CA to confirm the period). */
+  RETENTION_YEARS: z.coerce.number().int().min(1).max(20).default(8),
+  /** Legal entity shown in the privacy policy and terms (set before launch). */
+  LEGAL_ENTITY_NAME: z.string().default(''),
+  LEGAL_ENTITY_ADDRESS: z.string().default(''),
   GRIEVANCE_OFFICER_NAME: z.string().default(''),
   GRIEVANCE_OFFICER_DESIGNATION: z.string().default('Grievance Officer'),
   GRIEVANCE_OFFICER_EMAIL: z.string().default(''),

@@ -129,6 +129,12 @@ export class LocalImageVariants implements ImageVariants {
       await writeFile(path, out);
     }
   }
+
+  async remove(storageKey: string): Promise<void> {
+    for (const name of Object.keys(SIZES)) {
+      await rm(localPath(variantKey(storageKey, name)), { force: true });
+    }
+  }
 }
 
 function variantKey(storageKey: string, name: string): string {

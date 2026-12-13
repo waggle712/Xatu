@@ -23,6 +23,8 @@ export type OutboxHandler = (message: OutboxMessage) => Promise<void>;
 
 const BATCH = 100;
 const ALERT_AFTER_ATTEMPTS = 5;
+const FIRST_RETRY_MS = 5_000;
+const MAX_RETRY_MS = 60 * 60_000;
 const LOCK_KEY = 'outbox:relay:lock';
 const LOCK_MS = 60_000;
 
@@ -30,11 +32,15 @@ const LOCK_MS = 60_000;
  * Delivers outbox rows (written in the same transaction as each state change) to in-process
  * handlers by topic, in order, at least once. Handlers must be safe to run twice. A row is
  * marked published only after all its handlers succeed; a failing row is retried later and
- * never blocks the rows behind it. Rows for topics with no handler are simply marked published.
+ * never blocks the rows behind it. Retries back off (5 s doubling, at most 1 h); after
+ * MAX_ATTEMPTS the row is parked (`dead_at`) with an alert and never retried until someone
+ * clears it (docs/runbooks/outbox.md). Rows for topics with no handler are simply marked published.
  * Notification-type handlers must never change order or payment state.
  */
 @Injectable()
 export class OutboxRelay implements OnModuleInit, OnModuleDestroy {
+  /** About 9 hours of retries in all. */
+  static readonly MAX_ATTEMPTS = 15;
   private readonly logger = new Logger(OutboxRelay.name);
   private readonly handlers = new Map<string, OutboxHandler[]>();
   private queue?: Queue;
@@ -81,7 +87,12 @@ export class OutboxRelay implements OnModuleInit, OnModuleDestroy {
       const failedIds: string[] = [];
       for (;;) {
         const rows = await this.prisma.outboxEvent.findMany({
-          where: { publishedAt: null, ...(failedIds.length ? { id: { notIn: failedIds } } : {}) },
+          where: {
+            publishedAt: null,
+            deadAt: null,
+            OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: new Date() } }],
+            ...(failedIds.length ? { id: { notIn: failedIds } } : {}),
+          },
           orderBy: { createdAt: 'asc' },
           take: BATCH,
         });
@@ -103,12 +114,24 @@ export class OutboxRelay implements OnModuleInit, OnModuleDestroy {
           } catch (err) {
             failedIds.push(row.id);
             const attempts = row.attempts + 1;
-            await this.prisma.outboxEvent.update({ where: { id: row.id }, data: { attempts } });
+            const dead = attempts >= OutboxRelay.MAX_ATTEMPTS;
+            const delay = Math.min(FIRST_RETRY_MS * 2 ** (attempts - 1), MAX_RETRY_MS);
+            await this.prisma.outboxEvent.update({
+              where: { id: row.id },
+              data: {
+                attempts,
+                lastError: String(err).slice(0, 500),
+                nextAttemptAt: dead ? null : new Date(Date.now() + delay),
+                deadAt: dead ? new Date() : null,
+              },
+            });
             this.logger.error(
-              `Outbox ${row.topic} ${row.id} failed (attempt ${attempts}): ${String(err)}`,
+              `Outbox ${row.topic} ${row.id} failed (attempt ${attempts}${dead ? ', parked' : ''}): ${String(err)}`,
             );
-            if (attempts >= ALERT_AFTER_ATTEMPTS)
-              Sentry.captureException(err, { extra: { outboxId: row.id, topic: row.topic } });
+            if (dead || attempts === ALERT_AFTER_ATTEMPTS)
+              Sentry.captureException(err, {
+                extra: { outboxId: row.id, topic: row.topic, attempts, parked: dead },
+              });
           }
         }
       }

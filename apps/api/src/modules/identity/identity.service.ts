@@ -6,6 +6,8 @@ import { env } from '../../config/env.js';
 import type { Prisma, User } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { FirebaseVerifier, InvalidFirebaseTokenError } from './firebase-verifier.js';
+import { cancelDeletionTx } from '../privacy/deletion-tx.js';
+import { hasRequiredConsents, recordDecisions } from '../privacy/consents.js';
 import { TokenService } from './token.service.js';
 
 export interface ClientInfo {
@@ -13,7 +15,7 @@ export interface ClientInfo {
   userAgent?: string;
 }
 
-type UserWithSeller = User & { sellerProfile: { id: string } | null };
+type UserWithSeller = User & { sellerProfile: { id: string } | null; consentRequired: boolean };
 
 @Injectable()
 export class IdentityService {
@@ -42,51 +44,72 @@ export class IdentityService {
       throw err;
     }
 
-    const { user, isNewUser } = await this.prisma.$transaction(async (tx) => {
-      const byUid = await tx.user.findUnique({ where: { firebaseUid: identity.firebaseUid } });
-      if (byUid) return { user: byUid, isNewUser: false };
-
-      // Firebase has just proven ownership of this phone number, so link an existing
-      // account with the same phone (e.g. a maker onboarded by the team) to this Firebase user.
-      const byPhone = await tx.user.findUnique({ where: { phone: identity.phone } });
-      if (byPhone && env.AUTH_DEV_BYPASS && !/^(dev|seed)-/.test(byPhone.firebaseUid)) {
-        // The development login proves nothing about the phone, so it may never take over
-        // an account that belongs to a real Firebase user.
-        throw new AppError(
-          'invalid_firebase_token',
-          'Development login cannot use this number.',
-          HttpStatus.UNAUTHORIZED,
-        );
-      }
-      if (byPhone) {
-        const linked = await tx.user.update({
-          where: { id: byPhone.id },
-          data: { firebaseUid: identity.firebaseUid },
-        });
-        return { user: linked, isNewUser: false };
-      }
-
-      const created = await tx.user.create({
-        data: {
-          firebaseUid: identity.firebaseUid,
-          phone: identity.phone,
-          language: input.language ?? 'ta',
-        },
-      });
-      await tx.outboxEvent.create({
-        data: {
-          topic: 'identity.user_signed_up',
-          aggregateId: created.id,
-          payload: { userId: created.id },
-        },
-      });
-      return { user: created, isNewUser: true };
+    const { user, isNewUser, deletionCancelled } = await this.prisma.$transaction(async (tx) => {
+      const found = await this.findOrCreateTx(tx, identity, input);
+      // Signing in again during the cooling-off period cancels a scheduled deletion.
+      const deletionCancelled =
+        !found.user.deletedAt && found.user.deletionRequestedAt
+          ? await cancelDeletionTx(tx, found.user.id)
+          : false;
+      if (input.consents?.length) await recordDecisions(tx, found.user.id, input.consents);
+      const user = deletionCancelled ? { ...found.user, deletionRequestedAt: null } : found.user;
+      return { user, isNewUser: found.isNewUser, deletionCancelled };
     });
 
     this.assertCanSignIn(user);
     if (isNewUser) this.analytics.capture(user.id, 'buyer_signed_up', { language: user.language });
     const full = await this.loadUser(user.id);
-    return this.issueSession(full, { deviceName: input.deviceName, ...client }, isNewUser);
+    const session = await this.issueSession(
+      full,
+      { deviceName: input.deviceName, ...client },
+      isNewUser,
+    );
+    return deletionCancelled ? { ...session, deletionCancelled } : session;
+  }
+
+  private async findOrCreateTx(
+    tx: Prisma.TransactionClient,
+    identity: { firebaseUid: string; phone: string },
+    input: CreateSessionRequest,
+  ): Promise<{ user: User; isNewUser: boolean }> {
+    const byUid = await tx.user.findUnique({ where: { firebaseUid: identity.firebaseUid } });
+    if (byUid) return { user: byUid, isNewUser: false };
+
+    // Firebase has just proven ownership of this phone number, so link an existing
+    // account with the same phone (e.g. a maker onboarded by the team) to this Firebase user.
+    const byPhone = await tx.user.findUnique({ where: { phone: identity.phone } });
+    if (byPhone && env.AUTH_DEV_BYPASS && !/^(dev|seed)-/.test(byPhone.firebaseUid)) {
+      // The development login proves nothing about the phone, so it may never take over
+      // an account that belongs to a real Firebase user.
+      throw new AppError(
+        'invalid_firebase_token',
+        'Development login cannot use this number.',
+        HttpStatus.UNAUTHORIZED,
+      );
+    }
+    if (byPhone) {
+      const linked = await tx.user.update({
+        where: { id: byPhone.id },
+        data: { firebaseUid: identity.firebaseUid },
+      });
+      return { user: linked, isNewUser: false };
+    }
+
+    const created = await tx.user.create({
+      data: {
+        firebaseUid: identity.firebaseUid,
+        phone: identity.phone,
+        language: input.language ?? 'ta',
+      },
+    });
+    await tx.outboxEvent.create({
+      data: {
+        topic: 'identity.user_signed_up',
+        aggregateId: created.id,
+        payload: { userId: created.id },
+      },
+    });
+    return { user: created, isNewUser: true };
   }
 
   /** Rotates a refresh token. Reusing an already-rotated token revokes every session of that user. */
@@ -222,15 +245,21 @@ export class IdentityService {
   }
 
   private async loadUser(id: string): Promise<UserWithSeller> {
-    return this.prisma.user.findUniqueOrThrow({
+    const user = await this.prisma.user.findUniqueOrThrow({
       where: { id },
       include: { sellerProfile: { select: { id: true } } },
     });
+    return { ...user, consentRequired: !(await hasRequiredConsents(this.prisma, id)) };
   }
 
   private assertCanSignIn(user: User): void {
     if (user.deletedAt) {
       throw new AppError('account_deleted', 'This account was deleted.', HttpStatus.FORBIDDEN);
+    }
+    if (user.deletionRequestedAt) {
+      // Refresh tokens were revoked when the deletion was asked for; only a new phone
+      // sign-in (which cancels the deletion) gets a session.
+      throw new AppError('unauthorized', 'Please sign in again.', HttpStatus.UNAUTHORIZED);
     }
     if (user.status !== 'active') {
       throw new AppError('account_suspended', 'This account is suspended.', HttpStatus.FORBIDDEN);
@@ -253,6 +282,7 @@ function toMe(user: UserWithSeller): Me {
     language: user.language,
     roles: user.roles,
     isSeller: user.sellerProfile !== null,
+    consentRequired: user.consentRequired,
   };
 }
 

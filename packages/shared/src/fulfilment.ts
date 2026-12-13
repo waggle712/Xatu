@@ -115,6 +115,8 @@ export const chatMessageSchema = z.object({
   id: z.string().uuid(),
   from: z.enum(['buyer', 'seller']),
   body: z.string(),
+  /** The sender deleted their account: body is empty and the app shows a placeholder. */
+  removed: z.boolean().optional(),
   createdAt: z.string(),
 });
 export type ChatMessage = z.infer<typeof chatMessageSchema>;

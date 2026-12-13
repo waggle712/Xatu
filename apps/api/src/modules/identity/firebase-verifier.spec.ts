@@ -21,7 +21,19 @@ describe('DevFirebaseVerifier', () => {
     await expect(dev.verify('dev|+919876543210|123456')).resolves.toEqual({
       firebaseUid: 'dev-+919876543210',
       phone: '+919876543210',
+      authTime: expect.any(Date),
     });
+  });
+
+  it('deletes only real Firebase users (development users live in this database)', async () => {
+    const real = {
+      deleteUser: vi.fn().mockResolvedValue(undefined),
+    } as unknown as FirebaseAdminVerifier;
+    const withReal = new DevFirebaseVerifier(real);
+    await withReal.deleteUser('dev-+919876543210');
+    expect(real.deleteUser).not.toHaveBeenCalled();
+    await withReal.deleteUser('uid-1');
+    expect(real.deleteUser).toHaveBeenCalledWith('uid-1');
   });
 
   it.each([

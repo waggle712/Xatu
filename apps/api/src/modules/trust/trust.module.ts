@@ -54,6 +54,6 @@ import { TrustJobs } from './trust.jobs.js';
     RateLimitGuard,
     IdempotencyInterceptor,
   ],
-  exports: [ReportsService, ReviewsService],
+  exports: [ReportsService, ReviewsService, GrievancesService],
 })
 export class TrustModule {}

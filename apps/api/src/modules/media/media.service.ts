@@ -41,6 +41,25 @@ export class MediaService implements OnModuleDestroy {
     @Inject(IMAGE_VARIANTS) private readonly variants: ImageVariants,
   ) {}
 
+  /**
+   * Account deletion: removes the files (original upload, clean copy and generated sizes) of
+   * these assets. Safe to run twice; a missing file counts as removed. Cloudflare's resized
+   * copies are made from the clean copy and drop out of the edge cache when it expires.
+   */
+  async deleteFiles(mediaIds: string[]): Promise<void> {
+    const assets = await this.prisma.mediaAsset.findMany({
+      where: { id: { in: mediaIds } },
+      select: { uploadKey: true, storageKey: true },
+    });
+    for (const a of assets) {
+      await this.storage.delete(a.uploadKey);
+      if (a.storageKey) {
+        await this.storage.delete(a.storageKey);
+        await this.variants.remove(a.storageKey);
+      }
+    }
+  }
+
   async onModuleDestroy(): Promise<void> {
     await this.queue.close();
     await this.connection.quit().catch(() => undefined);
