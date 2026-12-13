@@ -136,6 +136,15 @@ export class AdminSellersService {
     for (const o of orders) {
       try {
         const r = await this.prisma.$transaction(async (tx) => {
+          // Under a shared lock on the shop: a reinstatement can't land between this check
+          // and the order change (reinstating takes the row lock).
+          if ((await this.profiles.lockShopStatusTx(tx, sellerId)) !== 'suspended') {
+            throw new AppError(
+              'seller_not_suspended',
+              'The shop is no longer suspended.',
+              HttpStatus.CONFLICT,
+            );
+          }
           const res = await this.orders.closeForSuspensionTx(tx, {
             orderId: o.id,
             sellerId,
