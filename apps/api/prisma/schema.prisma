@@ -261,6 +261,8 @@ model User {
   /// Set while an account deletion is scheduled: every token is refused until the user signs
   /// in again (which cancels it) or the data is wiped.
   deletionRequestedAt DateTime?     @map("deletion_requested_at")
+  /// Follow a maker automatically after the first completed order with them (prompt 24).
+  autoFollowMakers    Boolean       @default(true) @map("auto_follow_makers")
   createdAt           DateTime      @default(now()) @map("created_at")
   updatedAt           DateTime      @updatedAt @map("updated_at")
 
@@ -428,6 +430,8 @@ model SellerProfile {
   followers  ShopFollow[]
   kyc        SellerKyc?
 
+  batches Batch[]
+
   @@index([city, status])
   @@index([pincode])
   @@index([location], type: Gist, map: "seller_profiles_location_gist_idx")
@@ -506,6 +510,8 @@ model Product {
   reservations InventoryReservation[]
   savedBy      SavedProduct[]
 
+  batches Batch[]
+
   @@unique([sellerId, sku])
   @@index([sellerId, status])
   @@index([categoryId, status, moderationStatus])
@@ -538,6 +544,8 @@ model ProductVariant {
   movements    StockMovement[]
   reservations InventoryReservation[]
   orderItems   OrderItem[]
+
+  batches Batch[]
 
   @@index([productId, position])
   @@map("product_variants")
@@ -621,6 +629,8 @@ model MediaAsset {
   owner      User            @relation(fields: [ownerId], references: [id], onDelete: Restrict)
   shopCovers SellerProfile[] @relation("ShopCover")
   productUse ProductMedia?
+
+  batches Batch[]
 
   @@index([ownerId, createdAt])
   @@index([status, createdAt])
@@ -1371,15 +1381,15 @@ model ReconciliationIssue {
 
 /// Order chat between the order's buyer and seller. Contact details are masked before storing.
 model OrderMessage {
-  id         String   @id @default(uuid(7)) @db.Uuid
-  orderId    String   @map("order_id") @db.Uuid
-  senderId   String   @map("sender_id") @db.Uuid
-  senderRole String   @map("sender_role")
+  id         String    @id @default(uuid(7)) @db.Uuid
+  orderId    String    @map("order_id") @db.Uuid
+  senderId   String    @map("sender_id") @db.Uuid
+  senderRole String    @map("sender_role")
   body       String
   /// Emptied because the sender deleted their account (prompt 21); the app shows a placeholder.
   redactedAt DateTime? @map("redacted_at")
-  createdAt  DateTime @default(now()) @map("created_at")
-  updatedAt  DateTime @updatedAt @map("updated_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
 
@@ -1394,6 +1404,12 @@ model Notification {
   template  String
   params    Json
   orderId   String?   @map("order_id") @db.Uuid
+  /// transactional (orders, money, chat) or marketing (prompts 24–25: consent, caps, quiet hours).
+  kind      String    @default("transactional")
+  /// The maker a marketing push is about (the 1-per-maker-per-day cap).
+  sellerId  String?   @map("seller_id") @db.Uuid
+  /// Where a tap goes and when the push is no longer worth sending ({ productId, batchId, expiresAt }).
+  data      Json?
   /// Makes at-least-once delivery from the outbox create one notification: event:user:template.
   dedupeKey String    @unique @map("dedupe_key")
   readAt    DateTime? @map("read_at")
@@ -1403,6 +1419,7 @@ model Notification {
   deliveries NotificationDelivery[]
 
   @@index([userId, createdAt])
+  @@index([userId, kind, createdAt])
   @@map("notifications")
 }
 
@@ -1415,6 +1432,8 @@ model NotificationDelivery {
   attempts       Int       @default(0)
   lastError      String?   @map("last_error")
   sentAt         DateTime? @map("sent_at")
+  /// Not sent before this time (marketing pushes wait out quiet hours, 9 pm–7 am IST).
+  notBefore      DateTime? @map("not_before")
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
 
@@ -1448,22 +1467,27 @@ enum BatchStatus {
 /// Fresh Today (prompt 23): a maker's batch of one product made today. Posting a batch sets that
 /// option's stock to the batch quantity, so buyers order it through the normal bag and checkout;
 /// "12 of 20 left" is the option's free stock. Batches close at the end of the IST day.
-/// Owned by the fresh module; foreign keys are in SQL (no Prisma relations across modules).
+/// Owned by the fresh module.
 model Batch {
-  id         String      @id @default(uuid(7)) @db.Uuid
-  sellerId   String      @map("seller_id") @db.Uuid
-  productId  String      @map("product_id") @db.Uuid
-  variantId  String      @map("variant_id") @db.Uuid
-  title      String
-  mediaId    String      @map("media_id") @db.Uuid
-  quantity   Int
-  readyAt    DateTime    @map("ready_at")
+  id        String      @id @default(uuid(7)) @db.Uuid
+  sellerId  String      @map("seller_id") @db.Uuid
+  productId String      @map("product_id") @db.Uuid
+  variantId String      @map("variant_id") @db.Uuid
+  title     String
+  mediaId   String      @map("media_id") @db.Uuid
+  quantity  Int
+  readyAt   DateTime    @map("ready_at")
   /// End of the IST day the batch was posted on.
-  closesAt   DateTime    @map("closes_at")
-  status     BatchStatus @default(announced)
-  soldOutAt  DateTime?   @map("sold_out_at")
-  createdAt  DateTime    @default(now()) @map("created_at")
-  updatedAt  DateTime    @updatedAt @map("updated_at")
+  closesAt  DateTime    @map("closes_at")
+  status    BatchStatus @default(announced)
+  soldOutAt DateTime?   @map("sold_out_at")
+  createdAt DateTime    @default(now()) @map("created_at")
+  updatedAt DateTime    @updatedAt @map("updated_at")
+
+  seller  SellerProfile  @relation(fields: [sellerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "batches_seller_fkey")
+  product Product        @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "batches_product_fkey")
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "batches_variant_fkey")
+  media   MediaAsset     @relation(fields: [mediaId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "batches_media_fkey")
 
   @@index([status, closesAt])
   @@index([sellerId, createdAt])

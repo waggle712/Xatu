@@ -1,3 +1,5 @@
+import type { OrderAgainItem, ReorderResult } from '@xatu/shared';
+import { ReorderService } from './reorder.service.js';
 import { FlagsService } from '../flags/flags.service.js';
 import {
   Body,
@@ -45,6 +47,7 @@ export class OrdersController {
     private readonly cart: CartService,
     private readonly orders: OrdersService,
     private readonly flags: FlagsService,
+    private readonly reorders: ReorderService,
   ) {}
 
   // ── Bag ──
@@ -88,6 +91,25 @@ export class OrdersController {
   ): Promise<OrderView> {
     await this.flags.requireNotKilled('checkout');
     return this.orders.create(user.id, body);
+  }
+
+  @Get('me/order-again')
+  @ApiOperation({ summary: 'Latest completed orders, one per maker (Order again row)' })
+  orderAgain(@CurrentUser() user: AuthUser): Promise<OrderAgainItem[]> {
+    return this.reorders.orderAgain(user.id);
+  }
+
+  @Post('orders/:id/reorder')
+  @HttpCode(200)
+  @RateLimit({ name: 'orders:reorder', limit: 30, windowSeconds: 60, perUser: true })
+  @ApiOperation({
+    summary: "Put a past order back in the bag at today's prices; lists what changed",
+  })
+  reorder(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<ReorderResult> {
+    return this.reorders.reorder(user.id, id);
   }
 
   @Get('orders')

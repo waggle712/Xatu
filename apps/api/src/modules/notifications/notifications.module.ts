@@ -1,6 +1,7 @@
 import { Module, type OnModuleInit } from '@nestjs/common';
 import { RateLimitGuard } from '../../common/rate-limit.js';
 import { OutboxRelay } from '../../outbox/outbox.relay.js';
+import { FlagsModule } from '../flags/flags.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { OrdersModule } from '../orders/orders.module.js';
 import { NotificationsController } from './notifications.controller.js';
@@ -29,7 +30,7 @@ export const NOTIFYING_TOPICS = [
  * state: handlers only read orders (OrdersService) and write their own rows.
  */
 @Module({
-  imports: [IdentityModule, OrdersModule],
+  imports: [IdentityModule, OrdersModule, FlagsModule],
   controllers: [NotificationsController],
   providers: [
     NotificationsService,

@@ -1,3 +1,4 @@
+import { ReorderService } from './reorder.service.js';
 import { FlagsModule } from '../flags/flags.module.js';
 import { Module, type OnModuleInit } from '@nestjs/common';
 import { OutboxRelay } from '../../outbox/outbox.relay.js';
@@ -22,6 +23,7 @@ import { OrdersService } from './orders.service.js';
   imports: [FlagsModule, IdentityModule, CatalogModule, ProfilesModule],
   controllers: [OrdersController, SellerOrdersController],
   providers: [
+    ReorderService,
     CartService,
     OrdersService,
     OrdersExpiry,
