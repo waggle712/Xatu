@@ -53,4 +53,20 @@ export const reorderResultSchema = z.object({
 export type ReorderResult = z.infer<typeof reorderResultSchema>;
 
 export const autoFollowSchema = z.object({ enabled: z.boolean() }).strict();
-export type BuyerPreferences = { autoFollowMakers: boolean };
+
+/** Friday evening "New near you" digest (prompt 25): opt-in, with a point rounded to ~1 km. */
+export const weeklyDigestSchema = z
+  .object({
+    enabled: z.boolean(),
+    lat: z.number().min(-90).max(90).optional(),
+    lng: z.number().min(-180).max(180).optional(),
+  })
+  .strict()
+  .refine((v) => !v.enabled || (v.lat !== undefined && v.lng !== undefined), {
+    message: 'A location is needed for "near you".',
+  });
+export type BuyerPreferences = { autoFollowMakers: boolean; weeklyDigest: boolean };
+
+/** Seller nudges (prompt 25). */
+export const LOW_STOCK_THRESHOLD = 2;
+export const DIGEST_RADIUS_KM = 5;

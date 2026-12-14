@@ -32,13 +32,22 @@ export function useMarkRead() {
 }
 
 /** Where a notification opens: the maker's order screen, or the buyer's. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function notificationTarget(n: {
   template: string;
   orderId: string | null;
   productId?: string | null;
 }): string | null {
-  if (n.productId) return `/p/${n.productId}`;
-  if (!n.orderId) return null;
-  if (n.template === 'chat_message') return `/chat/${n.orderId}`;
-  return n.template.endsWith('_for_seller') ? `/shop/order/${n.orderId}` : `/order/${n.orderId}`;
+  // Push data comes from outside the app: only real ids ever become a route.
+  const productId = n.productId && UUID.test(n.productId) ? n.productId : null;
+  const orderId = n.orderId && UUID.test(n.orderId) ? n.orderId : null;
+  if (n.template === 'weekly_digest') return '/discover';
+  if (n.template === 'seller_batch_reminder_for_seller') return '/post-batch';
+  if (n.template === 'seller_daily_summary_for_seller') return '/shop/orders';
+  if (productId)
+    return n.template.endsWith('_for_seller') ? `/shop/product/${productId}` : `/p/${productId}`;
+  if (!orderId) return null;
+  if (n.template === 'chat_message') return `/chat/${orderId}`;
+  return n.template.endsWith('_for_seller') ? `/shop/order/${orderId}` : `/order/${orderId}`;
 }

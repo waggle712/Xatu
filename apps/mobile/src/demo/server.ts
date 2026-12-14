@@ -795,10 +795,11 @@ export async function demoRequest(method: Method, rawPath: string, body: Body): 
   if (is('GET', '/me')) return requireMe();
   // Order again and buyer preferences (prompt 24).
   if (is('GET', '/me/order-again')) return [];
-  if (is('GET', '/me/preferences')) return { autoFollowMakers: state.autoFollow ?? true };
+  if (is('GET', '/me/preferences'))
+    return { autoFollowMakers: state.autoFollow ?? true, weeklyDigest: false };
   if (is('PUT', '/me/preferences/auto-follow')) {
     state.autoFollow = !!body?.enabled;
-    return { autoFollowMakers: state.autoFollow };
+    return { autoFollowMakers: state.autoFollow, weeklyDigest: false };
   }
   // Server flags (prompts 23–30): demo builds keep every new feature off.
   if (is('GET', '/flags') || is('GET', '/me/flags')) {

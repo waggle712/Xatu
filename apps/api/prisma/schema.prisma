@@ -263,6 +263,10 @@ model User {
   deletionRequestedAt DateTime?     @map("deletion_requested_at")
   /// Follow a maker automatically after the first completed order with them (prompt 24).
   autoFollowMakers    Boolean       @default(true) @map("auto_follow_makers")
+  /// Friday "New near you" digest (prompt 25): opt-in, with a point rounded to 2 decimals (~1 km).
+  weeklyDigest        Boolean       @default(false) @map("weekly_digest")
+  digestLat           Float?        @map("digest_lat")
+  digestLng           Float?        @map("digest_lng")
   createdAt           DateTime      @default(now()) @map("created_at")
   updatedAt           DateTime      @updatedAt @map("updated_at")
 
