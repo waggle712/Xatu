@@ -157,21 +157,24 @@ describe('Wishlist alerts, seller nudges, weekly digest (e2e)', () => {
     // The second product sold down to 1 left.
     await prisma.productVariant.update({ where: { id: o2.variantId }, data: { stock: 1 } });
 
-    expect(await engagement.sellerDailySummaries(at(20))).toBe(1);
+    // Other tests' makers sold today too: look only at this maker's notices.
+    await engagement.sellerDailySummaries(at(20));
     const [summary] = await notices(m.userId, 'seller_daily_summary_for_seller');
     expect(summary!.params).toEqual({ count: '2', total: '₹1,500' });
     // Once a day.
-    expect(await engagement.sellerDailySummaries(at(20))).toBe(0);
+    await engagement.sellerDailySummaries(at(20));
+    expect(await notices(m.userId, 'seller_daily_summary_for_seller')).toHaveLength(1);
 
-    expect(await engagement.lowStockNudges(new Date())).toBe(1);
-    const [low] = await notices(m.userId, 'seller_low_stock_for_seller');
-    expect(low!.params).toMatchObject({ count: '1' });
-    expect(await engagement.lowStockNudges(new Date())).toBe(0);
+    await engagement.lowStockNudges(new Date());
+    await engagement.lowStockNudges(new Date());
+    const low = await notices(m.userId, 'seller_low_stock_for_seller');
+    expect(low).toHaveLength(1);
+    expect(low[0]!.params).toMatchObject({ count: '1' });
 
     // A nudge planned at 10 pm waits until 7 am and stays out of the inbox until then.
     const late = await f.shop();
     await f.paidOrder(late);
-    expect(await engagement.sellerDailySummaries(at(22))).toBe(1);
+    await engagement.sellerDailySummaries(at(22));
     const [n] = await notices(late.userId, 'seller_daily_summary_for_seller');
     expect(n!.deliveries[0]!.notBefore!.toISOString()).toBe(
       new Date(istDay(new Date()).end.getTime() + 7 * 3_600_000).toISOString(),
@@ -202,10 +205,12 @@ describe('Wishlist alerts, seller nudges, weekly digest (e2e)', () => {
         },
       });
     }
-    expect(await engagement.batchReminders(at(8))).toBe(0);
-    expect(await engagement.batchReminders(at(9))).toBe(1);
-    expect(await notices(m.userId, 'seller_batch_reminder_for_seller')).toHaveLength(1);
-    expect(await engagement.batchReminders(at(9))).toBe(0);
+    const reminders = () => notices(m.userId, 'seller_batch_reminder_for_seller');
+    await engagement.batchReminders(at(8));
+    expect(await reminders()).toHaveLength(0);
+    await engagement.batchReminders(at(9));
+    await engagement.batchReminders(at(9));
+    expect(await reminders()).toHaveLength(1);
   });
 
   it('Friday digest: opt-in with a rounded point; counts new things within 5 km', async () => {

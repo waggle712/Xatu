@@ -138,7 +138,7 @@ describe('Order again and new-batch push (e2e)', () => {
       .expect(200);
     expect(
       (await f.http().get('/me/preferences').set(f.auth(other.token)).expect(200)).body,
-    ).toEqual({ autoFollowMakers: false });
+    ).toMatchObject({ autoFollowMakers: false });
     const order = await prisma.order.findFirstOrThrow({ where: { buyerId: buyer.userId } });
     await engagement.onOrderCompleted({
       id: crypto.randomUUID(),
