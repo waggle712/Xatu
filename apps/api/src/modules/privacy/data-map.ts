@@ -113,4 +113,8 @@ export const DATA_MAP: Record<Prisma.ModelName, { action: DataAction; why: strin
   ReconciliationRun: { action: 'none', why: 'Finance checks.' },
   ReconciliationItem: { action: 'retain', why: 'Finance checks (provider ids and amounts).' },
   ReconciliationIssue: { action: 'retain', why: 'Finance checks (ids and amounts).' },
+  FeatureFlag: {
+    action: 'retain',
+    why: 'Feature switches; holds only a staff id, kept for the audit.',
+  },
 };

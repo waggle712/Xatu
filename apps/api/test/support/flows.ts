@@ -1,3 +1,5 @@
+import type { FlagKey } from '@xatu/shared';
+import { FlagsService } from '../../src/modules/flags/flags.service.js';
 import type { INestApplication } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
@@ -34,6 +36,17 @@ export function flows(app: INestApplication, razorpay: FakeRazorpay, categoryId:
     const u = await user();
     await prisma.staffMember.create({ data: { userId: u.userId, role } });
     return { ...u, appToken: u.token, token: await staffSession(app, u.token) };
+  }
+
+  /** Turns a server flag on or off for this test (as staff would, without the console). */
+  async function setFlag(flagKey: FlagKey, enabled: boolean, rolloutPercent = 100) {
+    const data = { enabled, rolloutPercent, reason: 'e2e test', updatedById: randomUUID() };
+    await prisma.featureFlag.upsert({
+      where: { key: flagKey },
+      create: { key: flagKey, ...data },
+      update: data,
+    });
+    app.get(FlagsService).invalidate();
   }
 
   async function webhook(
@@ -175,6 +188,7 @@ export function flows(app: INestApplication, razorpay: FakeRazorpay, categoryId:
     webhook,
     user,
     staff,
+    setFlag,
     shop,
     product,
     unpaidOrder,

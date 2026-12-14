@@ -1423,3 +1423,16 @@ model NotificationDelivery {
   @@index([status, updatedAt])
   @@map("notification_deliveries")
 }
+
+/// Feature flags and kill switches (prompts 23–30). A missing row means the default:
+/// features off, kill switches on. Every change is also in admin_audit_logs.
+model FeatureFlag {
+  key            String   @id
+  enabled        Boolean
+  rolloutPercent Int      @default(100) @map("rollout_percent")
+  reason         String
+  updatedById    String   @map("updated_by_id") @db.Uuid
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@map("feature_flags")
+}

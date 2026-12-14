@@ -1,3 +1,4 @@
+import { FlagsModule } from '../flags/flags.module.js';
 import { Module } from '@nestjs/common';
 import { RateLimitGuard } from '../../common/rate-limit.js';
 import { IdentityModule } from '../identity/identity.module.js';
@@ -13,7 +14,7 @@ import { FakeVerificationProvider, VERIFICATION_PROVIDER } from './verification.
  * KYC (seller_kyc; staff decisions come through the admin module, payouts read it via KycService).
  */
 @Module({
-  imports: [IdentityModule, MediaModule],
+  imports: [FlagsModule, IdentityModule, MediaModule],
   controllers: [ProfilesController, KycController],
   providers: [
     ProfilesService,

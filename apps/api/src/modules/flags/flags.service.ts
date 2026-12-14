@@ -1,0 +1,77 @@
+import { createHash } from 'node:crypto';
+import { HttpStatus, Injectable } from '@nestjs/common';
+import { FLAG_KEYS, flagDefault, type FlagKey, type FlagsView } from '@xatu/shared';
+import { AppError } from '../../common/errors.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
+
+type Row = { key: string; enabled: boolean; rolloutPercent: number };
+
+/** How long a flag change takes to reach every API process. */
+const CACHE_MS = 15_000;
+
+/**
+ * Feature flags and kill switches (prompts 23–30). Owns feature_flags; staff change them through
+ * AdminFlagsService (audited). Reads are cached for 15 s so a flag check costs no query.
+ */
+@Injectable()
+export class FlagsService {
+  private cache: { at: number; rows: Map<string, Row> } | null = null;
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** Whether `key` is on for this person (or for everyone, without a person). */
+  async isOn(key: FlagKey, userId?: string | null): Promise<boolean> {
+    const row = (await this.rows()).get(key);
+    if (!row) return flagDefault(key);
+    if (!row.enabled) return false;
+    if (row.rolloutPercent >= 100) return true;
+    if (!userId) return false;
+    return bucket(key, userId) < row.rolloutPercent;
+  }
+
+  /** Throws 404 feature_off when `key` is off, so routes of an unreleased feature look absent. */
+  async require(key: FlagKey, userId?: string | null): Promise<void> {
+    if (!(await this.isOn(key, userId))) {
+      throw new AppError('feature_off', 'This is not available yet.', HttpStatus.NOT_FOUND, {
+        flag: key,
+      });
+    }
+  }
+
+  /** Throws 503 when a kill switch has stopped something. */
+  async requireNotKilled(key: 'checkout' | 'seller_signups' | 'push_campaigns'): Promise<void> {
+    if (!(await this.isOn(key))) {
+      throw new AppError(
+        'temporarily_unavailable',
+        'This is paused for a short while. Please try again later.',
+        HttpStatus.SERVICE_UNAVAILABLE,
+        { flag: key },
+      );
+    }
+  }
+
+  async forUser(userId?: string | null): Promise<FlagsView> {
+    const out = {} as FlagsView;
+    for (const key of FLAG_KEYS) out[key] = await this.isOn(key, userId);
+    return out;
+  }
+
+  /** Drops the cache in this process (after a staff change, and in tests). */
+  invalidate(): void {
+    this.cache = null;
+  }
+
+  private async rows(): Promise<Map<string, Row>> {
+    if (this.cache && Date.now() - this.cache.at < CACHE_MS) return this.cache.rows;
+    const rows = await this.prisma.featureFlag.findMany({
+      select: { key: true, enabled: true, rolloutPercent: true },
+    });
+    this.cache = { at: Date.now(), rows: new Map(rows.map((r) => [r.key, r])) };
+    return this.cache.rows;
+  }
+}
+
+/** A stable 0–99 bucket per person and flag, so a rollout percentage keeps the same people. */
+export function bucket(key: string, userId: string): number {
+  return createHash('sha256').update(`${key}:${userId}`).digest().readUInt32BE(0) % 100;
+}
