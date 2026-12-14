@@ -4,10 +4,9 @@ import { router } from 'expo-router';
 import { Bell, ChevronRight, MapPin, MessageCircle, Package, RotateCcw } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, RefreshControl, ScrollView, View } from 'react-native';
+import { RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { EmptyState, ErrorState, OfflineBanner } from '../src/components/States';
-import { toast } from '../src/components/Toast';
 import {
   BrandHeader,
   Card,
@@ -19,8 +18,10 @@ import {
   Skyline,
 } from '../src/components/varor';
 import { XImage } from '../src/components/XImage';
-import { useCheckoutEnabled, useOrders, useSetCartItem } from '../src/features/orders/api';
+import { useCheckoutEnabled, useOrders } from '../src/features/orders/api';
 import { OrderStatusPill } from '../src/features/orders/parts';
+import { OrderAgainRow } from '../src/features/orders/OrderAgainRow';
+import { useReorder } from '../src/features/orders/reorder';
 import { errorMessage } from '../src/lib/errors';
 import { useRefreshByUser } from '../src/lib/useRefreshByUser';
 import { useSession } from '../src/store/session';
@@ -75,6 +76,7 @@ export default function OrdersScreen() {
       >
         <PageTitle title={t('orders.title')} subtitle={t('v.orders.subtitle')} />
         <OfflineBanner />
+        {enabled && filter === 'all' ? <OrderAgainRow source="orders" /> : null}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -124,7 +126,6 @@ function OrderCard({ order }: { order: OrderView }) {
   const { t } = useTranslation();
   const theme = useTheme();
   const language = useSession((s) => s.language);
-  const setItem = useSetCartItem();
   const count = order.items.reduce((n, i) => n + i.quantity, 0);
   const g = group(order);
   const paid = order.timeline.some((s) => s.status === 'placed');
@@ -136,22 +137,8 @@ function OrderCard({ order }: { order: OrderView }) {
     minute: '2-digit',
     timeZone: 'Asia/Kolkata',
   });
-  const reorder = async () => {
-    try {
-      for (const [i, item] of order.items.entries()) {
-        await setItem.mutateAsync({
-          variantId: item.variantId,
-          quantity: item.quantity,
-          replaceCart: i === 0,
-        });
-      }
-      toast(t('v.order.reordered'), {
-        action: { label: t('bag.view'), onPress: () => router.push('/bag') },
-      });
-    } catch (err) {
-      Alert.alert(t('bag.addFailed'), errorMessage(err, t));
-    }
-  };
+  const again = useReorder('orders');
+  const reorder = () => again.run(order.id);
   const open = () => router.push(`/order/${order.id}`);
 
   return (
@@ -230,8 +217,8 @@ function OrderCard({ order }: { order: OrderView }) {
               variant="tonal"
               label={t('v.order.reorder')}
               icon={<RotateCcw size={16} color={theme.colors.brand} />}
-              loading={setItem.isPending}
-              onPress={() => void reorder()}
+              loading={again.pending}
+              onPress={reorder}
             />
           </>
         )}

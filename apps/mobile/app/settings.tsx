@@ -17,12 +17,14 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 import { SimplePage } from '../src/components/SimplePage';
 import { Card, Divider, IconBubble } from '../src/components/varor';
+import { useAutoFollow } from '../src/features/engagement/api';
 import { type PushSetup, registerForPush } from '../src/features/notifications/push';
 import { type AppearanceChoice, useAppearance } from '../src/lib/appearance';
 import { useSession } from '../src/store/session';
 
 /** Language, appearance, notifications and legal pages. */
 export default function SettingsScreen() {
+  const autoFollow = useAutoFollow();
   const { t } = useTranslation();
   const theme = useTheme();
   const language = useSession((s) => s.language);
@@ -96,6 +98,21 @@ export default function SettingsScreen() {
             accessibilityLabel={t('v.settings.orderUpdates')}
           />
         </View>
+        {autoFollow.available ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
+            <View style={{ flex: 1 }}>
+              <Text variant="label">{t('prefs.autoFollow')}</Text>
+              <Text variant="caption" color="inkMuted">
+                {t('prefs.autoFollowBody')}
+              </Text>
+            </View>
+            <Toggle
+              value={autoFollow.enabled}
+              onChange={autoFollow.toggle}
+              accessibilityLabel={t('prefs.autoFollow')}
+            />
+          </View>
+        ) : null}
       </Section>
 
       <Card style={{ padding: 0, gap: 0 }}>

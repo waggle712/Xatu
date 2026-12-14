@@ -32,7 +32,12 @@ export function useMarkRead() {
 }
 
 /** Where a notification opens: the maker's order screen, or the buyer's. */
-export function notificationTarget(n: { template: string; orderId: string | null }): string | null {
+export function notificationTarget(n: {
+  template: string;
+  orderId: string | null;
+  productId?: string | null;
+}): string | null {
+  if (n.productId) return `/p/${n.productId}`;
   if (!n.orderId) return null;
   if (n.template === 'chat_message') return `/chat/${n.orderId}`;
   return n.template.endsWith('_for_seller') ? `/shop/order/${n.orderId}` : `/order/${n.orderId}`;

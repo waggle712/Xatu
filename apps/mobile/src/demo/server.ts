@@ -86,6 +86,8 @@ interface State {
   me: Me | null;
   /** Optional consents turned on in the demo (prompt 21). */
   consents: Set<string>;
+  /** Auto-follow after a first order (prompt 24). */
+  autoFollow?: boolean;
   cart: { maker: string | null; lines: { variantId: string; quantity: number }[] };
   saved: Set<string>;
   following: Set<string>;
@@ -791,6 +793,13 @@ export async function demoRequest(method: Method, rawPath: string, body: Body): 
   }
   if (is('POST', '/auth/logout')) return undefined;
   if (is('GET', '/me')) return requireMe();
+  // Order again and buyer preferences (prompt 24).
+  if (is('GET', '/me/order-again')) return [];
+  if (is('GET', '/me/preferences')) return { autoFollowMakers: state.autoFollow ?? true };
+  if (is('PUT', '/me/preferences/auto-follow')) {
+    state.autoFollow = !!body?.enabled;
+    return { autoFollowMakers: state.autoFollow };
+  }
   // Server flags (prompts 23–30): demo builds keep every new feature off.
   if (is('GET', '/flags') || is('GET', '/me/flags')) {
     return Object.fromEntries(FLAG_KEYS.map((k) => [k, flagDefault(k)]));
@@ -1065,6 +1074,16 @@ export async function demoRequest(method: Method, rawPath: string, body: Body): 
     return o;
   };
   if (is('GET', '/orders/:id')) return order(seg[1]!).view;
+  if (is('POST', '/orders/:id/reorder')) {
+    const o = order(seg[1]!);
+    for (const [i, item] of o.view.items.entries()) {
+      await demoRequest('PUT', `/cart/items/${item.variantId}`, {
+        quantity: item.quantity,
+        replaceCart: i === 0,
+      });
+    }
+    return { cart: cartView(), changes: [] };
+  }
   if (is('POST', '/orders/:id/cancel')) {
     const o = order(seg[1]!);
     if (!o.view.canCancel)

@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { apiRequest } from '../../lib/api';
 import { readSecure, writeSecure } from '../../lib/secure';
+import { track } from '../../lib/analytics';
 import { notificationTarget } from './api';
 
 // Shown while the app is open too (a maker may be on another screen when an order comes in).
@@ -74,7 +75,9 @@ export function usePushRouting(enabled: boolean): void {
       const target = notificationTarget({
         template: String(data?.template ?? ''),
         orderId: typeof data?.orderId === 'string' ? data.orderId : null,
+        productId: typeof data?.productId === 'string' ? data.productId : null,
       });
+      if (typeof data?.batchId === 'string') track('batch_push_opened', { batch_id: data.batchId });
       if (target) setTimeout(() => router.push(target as never), 0);
     };
     const last = Notifications.getLastNotificationResponse();

@@ -33,6 +33,7 @@ import { useRefreshByUser } from '../../lib/useRefreshByUser';
 import { useSession } from '../../store/session';
 import { useServerFlag } from '../flags/api';
 import { FreshRail } from '../fresh/FreshRail';
+import { OrderAgainRow } from '../orders/OrderAgainRow';
 import { useNotifications } from '../notifications/api';
 import { useBagCount, useCheckoutEnabled } from '../orders/api';
 import { useCategories } from '../shop/api';
@@ -143,6 +144,7 @@ export function HomeFeed() {
         </View>
 
         {freshToday ? <FreshRail point={location.point} /> : null}
+        {checkout ? <OrderAgainRow source="home" /> : null}
 
         <Hero width={contentWidth} />
 

@@ -1304,5 +1304,24 @@
       "today": "Today's batches",
       "close": "Stop showing"
     }
+  },
+  "reorder": {
+    "title": "Order again",
+    "cta": "Order again",
+    "hint": "Puts this order back in your bag at today's prices",
+    "lastTime": "Last time {{total}}",
+    "changedTitle": "A few things changed",
+    "nothingTitle": "These can't be ordered now",
+    "price": "{{title}}: {{old}} → {{now}}",
+    "stock_one": "{{title}}: only {{count}} left (you had {{wanted}})",
+    "stock_other": "{{title}}: only {{count}} left (you had {{wanted}})",
+    "gone": "{{title}}: not available now",
+    "viewBag": "View bag",
+    "checkout": "Go to checkout",
+    "failed": "Couldn't put the order back in your bag"
+  },
+  "prefs": {
+    "autoFollow": "Follow makers after my first order",
+    "autoFollowBody": "We follow a maker for you after your first completed order with them, so you hear when they bake again."
   }
 }
