@@ -40,7 +40,12 @@ export class FlagsService {
 
   /** Throws 503 when a kill switch has stopped something. */
   async requireNotKilled(key: 'checkout' | 'seller_signups' | 'push_campaigns'): Promise<void> {
-    if (!(await this.isOn(key))) {
+    // Read fresh, not from the 15 s cache: a kill switch must stop every API process at once.
+    const row = await this.prisma.featureFlag.findUnique({
+      where: { key },
+      select: { enabled: true },
+    });
+    if (!(row ? row.enabled : flagDefault(key))) {
       throw new AppError(
         'temporarily_unavailable',
         'This is paused for a short while. Please try again later.',

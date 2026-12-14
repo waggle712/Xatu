@@ -101,7 +101,11 @@ export class ProfilesController {
   @UseGuards(AuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Send a draft shop for review' })
-  submit(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string): Promise<MyShop> {
+  async submit(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<MyShop> {
+    await this.flags.requireNotKilled('seller_signups');
     return this.profiles.submitForReview(user.id, id);
   }
 
