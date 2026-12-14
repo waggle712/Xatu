@@ -89,7 +89,11 @@ export const productSharePath = (id: string) => `/p/${id}`;
 export const shopSharePath = (handle: string) => `/s/${handle}`;
 export const shareUrl = (base: string, path: string) => `${base.replace(/\/+$/, '')}${path}`;
 
-export type ShareTarget = { type: 'product'; id: string } | { type: 'shop'; handle: string };
+export type ShareTarget =
+  | { type: 'product'; id: string }
+  | { type: 'shop'; handle: string }
+  /** Order Together (prompt 29): a group's share token, <uuid>.<22-char mac>. */
+  | { type: 'group'; token: string };
 
 const uuid = z.string().uuid();
 
@@ -120,9 +124,13 @@ export function parseShareLink(link: string): ShareTarget | null {
     const handle = handleRefSchema.safeParse(value.toLowerCase());
     if (handle.success) return { type: 'shop', handle: handle.data };
   }
+  if (kind === 'together' && /^[0-9a-f-]{36}\.[A-Za-z0-9_-]{22}$/.test(value)) {
+    return { type: 'group', token: value };
+  }
   return null;
 }
 
 export function sharePath(target: ShareTarget): string {
+  if (target.type === 'group') return `/together/${target.token}`;
   return target.type === 'product' ? productSharePath(target.id) : shopSharePath(target.handle);
 }

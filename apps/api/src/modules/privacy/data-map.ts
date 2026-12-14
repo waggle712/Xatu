@@ -126,6 +126,14 @@ export const DATA_MAP: Record<Prisma.ModelName, { action: DataAction; why: strin
     action: 'anonymise',
     why: 'Kept for moderation history; the free-text note is cleared.',
   },
+  GroupOrder: {
+    action: 'retain',
+    why: 'A group order (prompt 29): the maker, the organiser, a title and times. No personal data beyond the organiser link; kept with the orders it grouped.',
+  },
+  GroupOrderMember: {
+    action: 'delete',
+    why: "Who joined a group order. Deleted with the person's account; their order itself is kept like any order.",
+  },
   GiftOrder: {
     action: 'anonymise',
     why: "The recipient's name, number, card and voice note go (the sender's order and the keyed phone hash stay); also cleared 7 days after delivery.",

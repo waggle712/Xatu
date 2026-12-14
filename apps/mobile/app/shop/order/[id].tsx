@@ -98,6 +98,13 @@ function Details({ order }: { order: SellerOrderView }) {
   return (
     <View style={{ gap: theme.space[4] }}>
       <OrderStatusPill status={order.status} seller />
+      {order.groupOrderId ? (
+        <Button
+          variant="tonal"
+          label={t('group.maker.openGroup')}
+          onPress={() => router.push(`/shop/group/${order.groupOrderId}` as never)}
+        />
+      ) : null}
       {due ? (
         <NoteCard
           title={t('sellerOrders.replyBy', { time: due })}

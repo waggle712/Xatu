@@ -344,7 +344,7 @@ describe('Saved, following, reports and share links (e2e)', () => {
   });
 
   describe('share links and web previews', () => {
-    it('serves the iOS and Android link files for product and shop paths only', async () => {
+    it('serves the iOS and Android link files for product, shop and group paths only', async () => {
       const aasa = await http().get('/.well-known/apple-app-site-association').expect(200);
       expect(aasa.headers['content-type']).toMatch(/^application\/json/);
       expect(aasa.body).toEqual({
@@ -352,7 +352,7 @@ describe('Saved, following, reports and share links (e2e)', () => {
           details: [
             {
               appIDs: [`TEAMID1234.${APP_ID}`],
-              components: [{ '/': '/p/*' }, { '/': '/s/*' }],
+              components: [{ '/': '/p/*' }, { '/': '/s/*' }, { '/': '/together/*' }],
             },
           ],
         },

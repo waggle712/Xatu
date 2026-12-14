@@ -126,6 +126,7 @@ export const ADMIN_ROUTE_ROLES = {
   'GET /admin/custom-requests/metrics': ALL,
   'GET /admin/festivals': ALL,
   'GET /admin/gifts/metrics': ALL,
+  'GET /admin/group-orders/metrics': ALL,
   'GET /admin/festivals/metrics': ALL,
   'POST /admin/festivals': ['admin', 'super_admin'],
 } as const satisfies Record<string, readonly StaffRole[]>;

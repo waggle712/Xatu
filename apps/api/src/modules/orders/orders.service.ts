@@ -4,6 +4,7 @@ import {
   type CreateOrderRequest,
   GIFT_CLAIM_HOURS,
   GIFT_MAX_PER_DAY,
+  GROUP_PREP_HOURS,
   type OrderActor,
   type OrderStatus,
   type OrderView,
@@ -169,6 +170,9 @@ export class OrdersService {
       );
     }
 
+    const group = input.groupOrderId
+      ? await this.groupForCheckout(buyerId, input.groupOrderId, sellerId, input.pickupSlotStart)
+      : null;
     const preorders = await this.flags.isOn('festival_preorders', buyerId);
     // Gift in Trichy (prompt 28): the recipient gives the address later, on the gift page.
     if (input.gift) {
@@ -180,7 +184,7 @@ export class OrdersService {
     for (let attempt = 1; ; attempt++) {
       try {
         const order = await this.prisma.$transaction(
-          (tx) => this.createIn(tx, buyerId, input, shop, address, preorders),
+          (tx) => this.createIn(tx, buyerId, input, shop, address, preorders, group),
           TX_OPTIONS,
         );
         // After commit; analytics never affects the order (fire-and-forget).
@@ -210,6 +214,12 @@ export class OrdersService {
     shop: OrderingShop,
     address: AddressRow | null,
     preordersOn = false,
+    group: {
+      id: string;
+      memberId: string;
+      previousOrderId: string | null;
+      readyFrom: Date;
+    } | null = null,
   ): Promise<OrderView> {
     // Under a shared lock on the shop: a suspension committed after the read above still wins.
     if ((await this.profiles.lockShopStatusTx(tx, shop.id)) !== 'active') {
@@ -257,7 +267,11 @@ export class OrdersService {
     // Festival pre-orders (prompt 27): only while the feature is on, and one day per order.
     const days = new Set(lines.map((l) => l.availableOn));
     const scheduledFor = lines[0]?.availableOn ?? null;
-    if (days.size > 1 || (scheduledFor && !preordersOn) || (scheduledFor && input.gift)) {
+    if (
+      days.size > 1 ||
+      (scheduledFor && !preordersOn) ||
+      (scheduledFor && (input.gift || group))
+    ) {
       throw new AppError(
         'cart_has_problems',
         'Something in your bag is no longer available.',
@@ -278,7 +292,9 @@ export class OrdersService {
       // Recomputed here from the shop's hours and the lines' lead time; only one of those is accepted.
       const wanted = new Date(input.pickupSlotStart!).getTime();
       slot =
-        slotsFor(shop.openingHours, lines, now).find((t) => t.start.getTime() === wanted) ?? null;
+        slotsFor(shop.openingHours, lines, group?.readyFrom ?? now).find(
+          (t) => t.start.getTime() === wanted,
+        ) ?? null;
       if (!slot) {
         throw new AppError(
           'pickup_slot_unavailable',
@@ -322,6 +338,7 @@ export class OrdersService {
         pickupSlotStart: slot?.start ?? null,
         pickupSlotEnd: slot?.end ?? null,
         scheduledFor: scheduledFor ? new Date(`${scheduledFor}T00:00:00Z`) : null,
+        groupOrderId: group?.id ?? null,
         gift: input.gift
           ? {
               create: {
@@ -376,6 +393,20 @@ export class OrdersService {
       include: ORDER_INCLUDE,
     });
     await this.catalog.holdForOrder(tx, { buyerId, orderId: order.id, expiresAt, lines });
+    if (group) {
+      // Compare-and-set: two checkouts at once can't both join for the same member.
+      const { count } = await tx.groupOrderMember.updateMany({
+        where: { id: group.memberId, orderId: group.previousOrderId },
+        data: { orderId: order.id },
+      });
+      if (count !== 1) {
+        throw new AppError(
+          'group_already_ordered',
+          'You already have an order in this group.',
+          HttpStatus.CONFLICT,
+        );
+      }
+    }
     await this.recordChange(tx, order.id, null, 'awaiting_payment', buyerId, 'order.created', {
       buyerId,
       sellerId: shop.id,
@@ -425,6 +456,17 @@ export class OrdersService {
   async cancel(buyerId: string, orderId: string): Promise<OrderView> {
     const order = await this.owned(buyerId, orderId);
     if (!CANCELLABLE_BY_BUYER.includes(order.status)) throw invalidStatus();
+    // Order Together (prompt 29): members may leave (with a full refund) only before the close.
+    if (order.groupOrderId && order.status !== 'awaiting_payment') {
+      const g = await this.prisma.groupOrder.findUnique({ where: { id: order.groupOrderId } });
+      if (g?.status !== 'open') {
+        throw new AppError(
+          'group_closed',
+          'The group order has closed. Ask the maker if you need to change it.',
+          HttpStatus.CONFLICT,
+        );
+      }
+    }
     await this.prisma.$transaction(async (tx) => {
       if (order.status === 'awaiting_payment') {
         await this.transition(
@@ -488,14 +530,121 @@ export class OrdersService {
    * sender. Returns false when the order moved on meanwhile.
    */
   async cancelUnclaimedGift(orderId: string): Promise<boolean> {
+    return this.cancelForBuyerBySystem(orderId, 'gift_unclaimed', (o) => !!o.gift);
+  }
+
+  /**
+   * Order Together (prompt 29): the organiser cancelled the group before it closed. Paid member
+   * orders are cancelled by the system with stock back and a full refund; unpaid ones expire.
+   */
+  async cancelForGroup(groupOrderId: string): Promise<{ refunded: string[] }> {
+    const orders = await this.prisma.order.findMany({
+      where: { groupOrderId, status: { in: ['awaiting_payment', 'placed'] } },
+      select: { id: true, status: true },
+    });
+    const refunded: string[] = [];
+    for (const o of orders) {
+      if (o.status === 'awaiting_payment') {
+        await this.expireOne(o.id);
+      } else if (
+        await this.cancelForBuyerBySystem(o.id, 'group_cancelled', (x) => !!x.groupOrderId)
+      ) {
+        refunded.push(o.id);
+      }
+    }
+    return { refunded };
+  }
+
+  /** At a group's close (prompt 29): members who didn't pay drop out (their holds end). */
+  async expireUnpaidInGroup(groupOrderId: string): Promise<number> {
+    const unpaid = await this.prisma.order.findMany({
+      where: { groupOrderId, status: 'awaiting_payment' },
+      select: { id: true },
+    });
+    let n = 0;
+    for (const o of unpaid) if (await this.expireOne(o.id)) n += 1;
+    return n;
+  }
+
+  private async expireOne(id: string): Promise<boolean> {
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await this.transition(tx, id, 'awaiting_payment', 'expired', 'system', null);
+        await this.catalog.releaseForOrder(tx, id, 'expired');
+      });
+      return true;
+    } catch (err) {
+      if (!(err instanceof AppError && err.code === 'invalid_order_status')) throw err;
+      return false;
+    }
+  }
+
+  /** The checks for joining a group at checkout (prompt 29). Throws when it can't. */
+  private async groupForCheckout(
+    buyerId: string,
+    groupOrderId: string,
+    sellerId: string,
+    pickupSlotStart: string | undefined,
+  ): Promise<{ id: string; memberId: string; previousOrderId: string | null; readyFrom: Date }> {
+    await this.flags.require('group_orders', buyerId);
+    const g = await this.prisma.groupOrder.findUnique({
+      where: { id: groupOrderId },
+      include: {
+        members: { where: { userId: buyerId }, include: { order: { select: { status: true } } } },
+      },
+    });
+    const member = g?.members[0];
+    if (!g || !member) {
+      throw new AppError('not_group_member', 'Join the group first.', HttpStatus.FORBIDDEN);
+    }
+    if (g.status !== 'open' || g.closesAt <= new Date()) {
+      throw new AppError('group_closed', 'This group order has closed.', HttpStatus.CONFLICT);
+    }
+    if (g.sellerId !== sellerId) {
+      throw new AppError(
+        'group_other_maker',
+        'Your bag is from another maker. This group orders from one maker.',
+        HttpStatus.CONFLICT,
+      );
+    }
+    if (!pickupSlotStart || new Date(pickupSlotStart).getTime() !== g.pickupSlotStart.getTime()) {
+      throw new AppError(
+        'pickup_slot_unavailable',
+        "Group orders are picked up at the group's time.",
+        HttpStatus.CONFLICT,
+      );
+    }
+    // One live order per member; a new one may replace an unpaid order that lapsed.
+    if (member.order && !['expired', 'cancelled_by_buyer'].includes(member.order.status)) {
+      throw new AppError(
+        'group_already_ordered',
+        'You already have an order in this group.',
+        HttpStatus.CONFLICT,
+      );
+    }
+    return {
+      id: g.id,
+      memberId: member.id,
+      previousOrderId: member.orderId,
+      // The maker starts at the close: lead times count from then (prompt 29).
+      readyFrom: new Date(g.closesAt.getTime() + GROUP_PREP_HOURS * 3_600_000),
+    };
+  }
+
+  /** A system cancel for the buyer's side (placed or accepted), with a full refund. */
+  private async cancelForBuyerBySystem(
+    orderId: string,
+    reason: string,
+    applies: (o: OrderRow) => boolean,
+  ): Promise<boolean> {
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
       include: ORDER_INCLUDE,
     });
-    if (!order?.gift || !['placed', 'accepted'].includes(order.status)) return false;
+    if (!order || !applies(order) || !['placed', 'accepted'].includes(order.status)) return false;
     try {
       await this.prisma.$transaction(
-        (tx) => this.cancelPaid(tx, order, 'cancelled_by_buyer', 'system', null, 'gift_unclaimed'),
+        (tx) => this.cancelPaid(tx, order, 'cancelled_by_buyer', 'system', null, reason),
         TX_OPTIONS,
       );
     } catch (err) {
@@ -628,6 +777,7 @@ export class OrdersService {
         sellerId,
         status: { in: SELLER_INBOX[filter] },
         events: { some: { toStatus: 'placed' } },
+        OR: [{ groupOrderId: null }, { groupOrder: { status: 'closed' } }],
       },
       include: ORDER_INCLUDE,
       orderBy: filter === 'new' ? { respondBy: 'asc' } : { createdAt: 'desc' },
@@ -836,6 +986,7 @@ export class OrdersService {
         where: {
           status: 'placed',
           [column]: null,
+          OR: [{ groupOrderId: null }, { groupOrder: { status: 'closed' } }],
           respondBy: {
             gt: now,
             lte: new Date(now.getTime() + (final ? FINAL_REMIND_BEFORE_MS : REMIND_BEFORE_MS)),
@@ -1047,6 +1198,8 @@ export class OrdersService {
     businessName: string;
     totalPaise: bigint;
     respondBy: Date | null;
+    /** Order Together (prompt 29): the maker hears about these once, when the group closes. */
+    groupOrderId: string | null;
     /** Paid at some point (chat and the maker only ever deal with those). */
     wasPlaced: boolean;
     endedAt: Date | null;
@@ -1065,6 +1218,7 @@ export class OrdersService {
         completedAt: true,
         totalPaise: true,
         respondBy: true,
+        groupOrderId: true,
       },
     });
     if (!o) return null;
@@ -1091,6 +1245,7 @@ export class OrdersService {
       businessName: (o.sellerSnapshot as { businessName: string }).businessName,
       totalPaise: o.totalPaise,
       respondBy: o.respondBy,
+      groupOrderId: o.groupOrderId,
       wasPlaced: placedAt !== null,
       endedAt: ended ? (o.completedAt ?? o.updatedAt) : null,
     };
@@ -1142,6 +1297,8 @@ export class OrdersService {
             sellerId,
             status: { in: SELLER_VISIBLE },
             events: { some: { toStatus: 'placed' } },
+            // A group's orders reach the maker together, at the close (prompt 29).
+            OR: [{ groupOrderId: null }, { groupOrder: { status: 'closed' } }],
           },
           include: ORDER_INCLUDE,
         })
@@ -1183,6 +1340,23 @@ export class OrdersService {
         await this.refundNeeded(tx, input, 'seller_suspended', 'never_placed');
         return 'refund' as const;
       }
+      // Order Together (prompt 29): only while the group is open (the close takes this row's
+      // lock FOR UPDATE, so a payment and the close never cross). The maker's deadline counts
+      // from the close.
+      const { groupOrderId } = await tx.order.findUniqueOrThrow({
+        where: { id: input.orderId },
+        select: { groupOrderId: true },
+      });
+      let placedExtra: Prisma.OrderUpdateManyMutationInput = {};
+      if (groupOrderId) {
+        const g = await tx.$queryRaw<{ status: string; closes_at: Date }[]>`
+          SELECT status, closes_at FROM group_orders WHERE id = ${groupOrderId}::uuid FOR SHARE`;
+        if (g[0]?.status !== 'open' || g[0].closes_at <= new Date()) {
+          await this.refundNeeded(tx, input, 'group_closed', 'never_placed');
+          return 'refund' as const;
+        }
+        placedExtra = { respondBy: respondBy(g[0].closes_at) };
+      }
       const items = await tx.orderItem.findMany({ where: { orderId: input.orderId } });
       const ok = await this.catalog.commitForOrder(tx, {
         orderId: input.orderId,
@@ -1200,6 +1374,7 @@ export class OrdersService {
         'system',
         null,
         input.paymentId,
+        placedExtra,
       );
       return 'placed' as const;
     }, TX_OPTIONS);
@@ -1352,13 +1527,14 @@ export class OrdersService {
     const { count } = await tx.order.updateMany({
       where: { ...guard, id: orderId, status: from },
       data: {
+        // The maker must reply by 21:00 IST (next day when placed from 18:00); `extra` may set
+        // another (a group order's deadline counts from its close, prompt 29).
+        ...(to === 'placed' ? { respondBy: respondBy(new Date()) } : {}),
         ...extra,
         status: to,
         // Back from a dispute with no refund keeps its original completion time (settlement
         // and the review window don't move).
         ...(to === 'completed' && from !== 'in_dispute' ? { completedAt: new Date() } : {}),
-        // The maker must reply by 21:00 IST (next day when placed from 18:00).
-        ...(to === 'placed' ? { respondBy: respondBy(new Date()) } : {}),
         ...(to === 'awaiting_payment' ? {} : { expiresAt: null }),
       },
     });
@@ -1513,6 +1689,7 @@ function toView(o: OrderRow, x: ViewExtras): OrderView {
   return {
     ...baseView(o, x.timeline),
     address: o.gift ? null : addressOf(o),
+    groupOrderId: o.groupOrderId,
     gift: o.gift ? giftView(o.gift) : null,
     expiresAt: o.status === 'awaiting_payment' && o.expiresAt ? o.expiresAt.toISOString() : null,
     pickupCode: x.pickupCode ?? null,

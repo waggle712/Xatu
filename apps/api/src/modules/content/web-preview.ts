@@ -149,6 +149,35 @@ export function shopPreviewHtml(shop: PublicShop, links: PreviewLinks): string {
   });
 }
 
+/** Order Together (prompt 29): who is ordering from where and until when; never who joined. */
+export function groupPreviewHtml(
+  g: { shopName: string; title: string | null; closesAt: Date; open: boolean },
+  links: PreviewLinks,
+): string {
+  const closes = g.closesAt.toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+  const title = g.title ? `${g.title} · ${g.shopName}` : `Group order · ${g.shopName}`;
+  const line = g.open ? `Join before ${closes}` : 'This group order has closed';
+  const body = `
+      <h1>${escapeHtml(title)}</h1>
+      <p class="maker">${escapeHtml(line)}</p>
+      <p class="story">Pick your own items and pay for yourself in the app. Everyone picks up together.</p>`;
+  return page({
+    title,
+    description: `${line}. Pick your own items and pay for yourself.`,
+    imageUrl: null,
+    ogType: 'profile',
+    links,
+    body,
+  });
+}
+
 export function notFoundHtml(): string {
   return `<!doctype html>
 <html lang="en">

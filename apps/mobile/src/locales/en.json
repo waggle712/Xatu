@@ -1515,5 +1515,63 @@
       "deliverAt": "Gift for {{name}}. Deliver {{slot}}. They'll show you a 6-digit code.",
       "note": "A gift: the recipient will give you the code at delivery."
     }
+  },
+  "group": {
+    "title": "Group order",
+    "startTitle": "Order together",
+    "startBody": "Start a group at this maker and share the link. Everyone picks and pays for their own items. When the group closes, the maker gets it all as one order and you all pick up at the same time.",
+    "nameLabel": "Name the group (optional)",
+    "namePlaceholder": "Office Pongal order",
+    "closeLabel": "Group closes",
+    "close": {
+      "in1h": "In 1 hour",
+      "in3h": "In 3 hours",
+      "tomorrow10": "Tomorrow 10 am"
+    },
+    "pickupLabel": "Pickup time for everyone",
+    "start": "Start and share link",
+    "startFailed": "Couldn't start the group",
+    "startedBy": "Started by {{name}} · {{shop}}",
+    "status": {
+      "open": "Open",
+      "closed": "Sent to the maker",
+      "cancelled": "Cancelled"
+    },
+    "members": "{{count}} joined · {{paid}} paid",
+    "pickup": "Pickup",
+    "closesAt": "Closes {{time}}",
+    "howItWorks": "You pay only for your own items. If you change your mind, cancel before the group closes for a full refund. If you haven't paid when it closes, you're left out and nothing is charged.",
+    "myOrder": "See my order",
+    "join": "Join the group",
+    "joinFailed": "Couldn't join",
+    "chooseItems": "Choose my items at {{shop}}",
+    "share": "Share the link",
+    "shareMessage": "Join my group order from {{shop}} - pick your items and pay for yourself before {{time}}: {{url}}",
+    "cancel": "Cancel the group",
+    "cancelTitle": "Cancel this group order?",
+    "cancelBody": "Everyone who paid gets a full refund.",
+    "keep": "Keep it",
+    "cancelFailed": "Couldn't cancel",
+    "shoppingFor": "Shopping for {{name}}",
+    "shoppingBody": "Add your items to the bag. At checkout they go into the group.",
+    "promoTitle": "Ordering with friends or the office?",
+    "promoBody": "Start a group order: one link, everyone pays for their own, one pickup.",
+    "pickupAt": "Pickup {{slot}}",
+    "checkoutNote": "This order joins the group. You can cancel for a full refund until the group closes.",
+    "orderAlone": "Order on my own instead",
+    "maker": {
+      "summary": "{{count}} orders · {{total}}",
+      "codes": "Each person has their own 6-digit code at pickup.",
+      "makeList": "To make",
+      "orders": "Orders in this group",
+      "acceptAll": "Accept all",
+      "startAll": "Start making all",
+      "readyAll": "Mark all ready",
+      "reject": "Can't take this group",
+      "rejectTitle": "Turn down the whole group?",
+      "rejectBody": "Everyone is refunded in full.",
+      "failed": "Couldn't update the group",
+      "openGroup": "Part of a group order: see all"
+    }
   }
 }

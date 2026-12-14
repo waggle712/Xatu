@@ -44,6 +44,11 @@ export function notificationTarget(n: {
   const productId = n.productId && UUID.test(n.productId) ? n.productId : null;
   const orderId = n.orderId && UUID.test(n.orderId) ? n.orderId : null;
   const requestId = n.requestId && UUID.test(n.requestId) ? n.requestId : null;
+  // Order Together (prompt 29).
+  if (n.template === 'group_closed_for_seller') return '/shop/orders';
+  if (n.template === 'group_closed_for_member' || n.template === 'group_cancelled_for_member') {
+    return '/orders';
+  }
   // Gifts (prompt 28): the sender's orders, the maker's orders.
   if (n.template === 'gift_claimed_for_buyer' || n.template === 'gift_unclaimed_for_buyer') {
     return '/orders';

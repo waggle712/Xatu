@@ -28,11 +28,13 @@ export default function ReportScreen() {
   const { t } = useTranslation();
   const theme = useTheme();
   const enabled = useSocialEnabled();
-  const target = params.productId
+  const parsed = params.productId
     ? parseShareLink(`/p/${params.productId}`)
     : params.handle
       ? parseShareLink(`/s/${params.handle}`)
       : null;
+  // Only products and shops can be reported here.
+  const target = parsed && parsed.type !== 'group' ? parsed : null;
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [details, setDetails] = useState('');
   const [sent, setSent] = useState<null | { already: boolean }>(null);

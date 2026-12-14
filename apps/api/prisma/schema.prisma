@@ -298,6 +298,8 @@ model User {
   grievances         Grievance[]
   deletions          AccountDeletion[]
   giftsSent          GiftOrder[]
+  groupsOrganised    GroupOrder[]
+  groupMemberships   GroupOrderMember[]
 
   @@map("users")
 }
@@ -449,6 +451,7 @@ model SellerProfile {
   quotes          Quote[]
   preorderWindows PreorderWindow[]
   customReports   CustomRequestReport[]
+  groupOrders     GroupOrder[]
 
   @@index([city, status])
   @@index([pincode])
@@ -757,6 +760,8 @@ model Order {
   status                OrderStatus    @default(awaiting_payment)
   /// Festival pre-orders (prompt 27): the day it's handed over; null for ordinary orders.
   scheduledFor          DateTime?      @map("scheduled_for") @db.Date
+  /// Order Together (prompt 29): the group this order joined; the maker sees it after the close.
+  groupOrderId          String?        @map("group_order_id") @db.Uuid
   fulfilmentMode        FulfilmentMode @map("fulfilment_mode")
   subtotalPaise         BigInt         @map("subtotal_paise")
   deliveryFeePaise      BigInt         @default(0) @map("delivery_fee_paise")
@@ -800,11 +805,14 @@ model Order {
   messages       OrderMessage[]
   dispute        Dispute?
   gift           GiftOrder?
+  groupOrder     GroupOrder?            @relation(fields: [groupOrderId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "orders_group_order_fkey")
+  groupMember    GroupOrderMember?
 
   @@index([buyerId, createdAt])
   @@index([status, respondBy])
   @@index([sellerId, status])
   @@index([status, expiresAt])
+  @@index([groupOrderId])
   @@map("orders")
 }
 
@@ -1714,4 +1722,53 @@ model GiftOrder {
   @@index([recipientPhoneHash])
   @@index([senderId, createdAt])
   @@map("gift_orders")
+}
+
+enum GroupOrderStatus {
+  open
+  closed
+  cancelled
+}
+
+/// Order Together (prompt 29). Owned by the orders module. Money stays on the members' own orders.
+model GroupOrder {
+  id              String           @id @default(uuid(7)) @db.Uuid
+  sellerId        String           @map("seller_id") @db.Uuid
+  organiserId     String           @map("organiser_id") @db.Uuid
+  title           String?
+  closesAt        DateTime         @map("closes_at")
+  pickupSlotStart DateTime         @map("pickup_slot_start")
+  pickupSlotEnd   DateTime         @map("pickup_slot_end")
+  status          GroupOrderStatus @default(open)
+  closedAt        DateTime?        @map("closed_at")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+
+  seller    SellerProfile      @relation(fields: [sellerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "group_orders_seller_fkey")
+  organiser User               @relation(fields: [organiserId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "group_orders_organiser_fkey")
+  members   GroupOrderMember[]
+  orders    Order[]
+
+  @@index([status, closesAt])
+  @@index([sellerId, createdAt])
+  @@index([organiserId, createdAt])
+  @@map("group_orders")
+}
+
+model GroupOrderMember {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  groupOrderId String   @map("group_order_id") @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  /// The member's current order in the group (a new one may replace an unpaid one that lapsed).
+  orderId      String?  @unique @map("order_id") @db.Uuid
+  joinedAt     DateTime @default(now()) @map("joined_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  groupOrder GroupOrder @relation(fields: [groupOrderId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "group_order_members_group_fkey")
+  user       User       @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "group_order_members_user_fkey")
+  order      Order?     @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "group_order_members_order_fkey")
+
+  @@unique([groupOrderId, userId])
+  @@index([userId])
+  @@map("group_order_members")
 }

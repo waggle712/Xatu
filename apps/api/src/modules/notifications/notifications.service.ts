@@ -139,7 +139,8 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     ];
     switch (m.topic) {
       case 'order.placed':
-        return p.respondBy
+        // A group's orders are announced once, at the close (prompt 29).
+        return p.respondBy && !p.groupOrderId
           ? seller('order_new_for_seller', {
               code: p.code,
               total,
