@@ -555,6 +555,16 @@ export class OrdersService {
     return { refunded };
   }
 
+  /** Payment may start only while the order's group (if any) is open and before its close time. */
+  async groupOpenForPayment(orderId: string): Promise<boolean> {
+    const o = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      select: { groupOrder: { select: { status: true, closesAt: true } } },
+    });
+    const g = o?.groupOrder;
+    return !g || (g.status === 'open' && g.closesAt > new Date());
+  }
+
   /** At a group's close (prompt 29): members who didn't pay drop out (their holds end). */
   async expireUnpaidInGroup(groupOrderId: string): Promise<number> {
     const unpaid = await this.prisma.order.findMany({
@@ -1200,6 +1210,8 @@ export class OrdersService {
     respondBy: Date | null;
     /** Order Together (prompt 29): the maker hears about these once, when the group closes. */
     groupOrderId: string | null;
+    /** False while the order's group hasn't closed (or was cancelled): the maker doesn't know it. */
+    makerSees: boolean;
     /** Paid at some point (chat and the maker only ever deal with those). */
     wasPlaced: boolean;
     endedAt: Date | null;
@@ -1219,6 +1231,7 @@ export class OrdersService {
         totalPaise: true,
         respondBy: true,
         groupOrderId: true,
+        groupOrder: { select: { status: true } },
       },
     });
     if (!o) return null;
@@ -1246,6 +1259,7 @@ export class OrdersService {
       totalPaise: o.totalPaise,
       respondBy: o.respondBy,
       groupOrderId: o.groupOrderId,
+      makerSees: !o.groupOrder || o.groupOrder.status === 'closed',
       wasPlaced: placedAt !== null,
       endedAt: ended ? (o.completedAt ?? o.updatedAt) : null,
     };

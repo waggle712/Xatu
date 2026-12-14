@@ -190,14 +190,10 @@ export class GroupOrdersService {
       }
       if (g.status !== 'open') throw closed();
       await tx.groupOrder.update({ where: { id }, data: { status: 'cancelled' } });
-    });
-    const { refunded } = await this.orders.cancelForGroup(id);
-    await this.prisma.outboxEvent.create({
-      data: {
-        aggregateId: id,
-        topic: 'group.cancelled',
-        payload: { groupId: id, orderIds: refunded },
-      },
+      // Refunds run from the outbox (retried until done), never lost to a crash after this.
+      await tx.outboxEvent.create({
+        data: { aggregateId: id, topic: 'group.cancelled', payload: { groupId: id } },
+      });
     });
     return this.view(userId, id);
   }
@@ -221,21 +217,13 @@ export class GroupOrdersService {
             where: { id },
             data: { status: 'closed', closedAt: new Date() },
           });
+          // Unpaid orders drop out and the maker hears from the outbox handler (retried).
+          await tx.outboxEvent.create({
+            data: { aggregateId: id, topic: 'group.closed', payload: { groupId: id } },
+          });
           return true;
         });
-        if (!didClose) continue;
-        const dropped = await this.orders.expireUnpaidInGroup(id);
-        const paid = await this.prisma.order.count({
-          where: { groupOrderId: id, status: { in: LIVE } },
-        });
-        await this.prisma.outboxEvent.create({
-          data: {
-            aggregateId: id,
-            topic: 'group.closed',
-            payload: { groupId: id, paid, dropped },
-          },
-        });
-        n += 1;
+        if (didClose) n += 1;
       } catch (err) {
         this.logger.error(
           `Group ${id} close failed: ${err instanceof Error ? err.message : String(err)}`,
@@ -252,15 +240,20 @@ export class GroupOrdersService {
       where: { id },
       include: { seller: { select: { userId: true, businessName: true } } },
     });
-    if (!g) return;
-    const orders = await this.prisma.order.findMany({
-      where: { groupOrderId: id, status: { in: LIVE } },
-      select: { buyerId: true, totalPaise: true, respondBy: true },
-    });
+    if (!g || g.status !== 'closed') return;
+    // Safe to repeat: only orders still awaiting payment are expired.
+    await this.orders.expireUnpaidInGroup(id);
+    const [orders, dropped] = await Promise.all([
+      this.prisma.order.findMany({
+        where: { groupOrderId: id, status: { in: LIVE } },
+        select: { buyerId: true, totalPaise: true, respondBy: true },
+      }),
+      this.prisma.order.count({ where: { groupOrderId: id, status: 'expired' } }),
+    ]);
     this.analytics.capture(g.organiserId, 'group_order_closed', {
       group_id: id,
       paid_members: orders.length,
-      dropped: Number(m.payload.dropped ?? 0),
+      dropped,
     });
     if (orders.length === 0) return;
     const total = orders.reduce((s, o) => s + o.totalPaise, 0n);
@@ -286,11 +279,15 @@ export class GroupOrdersService {
     }
   }
 
-  /** `group.cancelled`: the refunded members hear why. */
+  /** `group.cancelled`: paid members are refunded in full, then hear why. Safe to repeat. */
   async onCancelled(m: OutboxMessage): Promise<void> {
-    const ids = (m.payload.orderIds as string[] | undefined) ?? [];
+    const id = m.payload.groupId as string;
+    await this.orders.cancelForGroup(id);
     const orders = await this.prisma.order.findMany({
-      where: { id: { in: ids } },
+      where: {
+        groupOrderId: id,
+        events: { some: { toStatus: 'cancelled_by_buyer', note: 'group_cancelled' } },
+      },
       select: { id: true, buyerId: true },
     });
     for (const o of orders) {

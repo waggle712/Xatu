@@ -169,6 +169,8 @@ describe('Order Together (e2e)', () => {
       .expect(200);
     expect(before.body.items.map((o: { id: string }) => o.id)).not.toContain(a.orderId);
     await f.http().get(`/seller/orders/${a.orderId}`).set(f.auth(g.m.token)).expect(404);
+    await f.makerAct(g.m, a.orderId, 'accept').expect(404);
+    await f.http().get(`/seller/group-orders/${g.id}`).set(f.auth(g.m.token)).expect(404);
     expect(
       await prisma.notification.count({
         where: { userId: g.m.userId, template: 'order_new_for_seller' },
@@ -262,6 +264,14 @@ describe('Order Together (e2e)', () => {
       .expect(200);
     await f.settle();
     await refunded(leaver.orderId, 20_000);
+    // The maker never heard about any of it before the close.
+    expect(await prisma.notification.count({ where: { userId: g.m.userId } })).toBe(0);
+    // Nor can anyone chat about it yet.
+    const chat = await f
+      .http()
+      .get(`/orders/${stayer.orderId}/messages`)
+      .set(f.auth(stayer.member.token));
+    expect(chat.status).toBe(404);
     await close(g.id);
     const res = await f
       .http()
@@ -329,6 +339,24 @@ describe('Order Together (e2e)', () => {
     await f.settle();
     expect(await statusOf(res.body.id)).not.toBe('placed');
     await refunded(res.body.id, 20_000);
+  });
+
+  it('no payment can start once the close time has passed, even before the close job runs', async () => {
+    const g = await group();
+    const late = await join(g.token);
+    const res = await order(g, late, 1);
+    expect(res.status).toBe(201);
+    await prisma.groupOrder.update({
+      where: { id: g.id },
+      data: { closesAt: new Date(Date.now() - 1000) },
+    });
+    const start = await f
+      .http()
+      .post(`/orders/${res.body.id}/pay`)
+      .set(f.auth(late.token))
+      .set(f.key());
+    expect(start.status).toBe(409);
+    expect(start.body.error.code).toBe('group_closed');
   });
 
   it('checkout rules: members only, the group slot, pickup, the group maker, before the close', async () => {

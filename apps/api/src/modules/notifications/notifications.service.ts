@@ -132,8 +132,10 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     if (!p) return [];
     const total = formatPaise(paiseToNumber(p.totalPaise));
     const base = { code: p.code, shop: p.businessName };
+    // A group's orders reach the maker only at the close (prompt 29): nothing before, about any
+    // of them (new, cancelled, refunded).
     const seller = (template: NotificationTemplate, params: Record<string, string>): Planned[] =>
-      p.sellerUserId ? [{ userId: p.sellerUserId, template, params }] : [];
+      p.sellerUserId && p.makerSees ? [{ userId: p.sellerUserId, template, params }] : [];
     const buyer = (template: NotificationTemplate, params: Record<string, string>): Planned[] => [
       { userId: p.buyerId, template, params },
     ];
