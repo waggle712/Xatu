@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { istDay } from './fresh.ts';
 import { cartSchema } from './orders.ts';
-import { imageSchema } from './media.ts';
+import type { imageSchema } from './media.ts';
 
 /** Marketing pushes (prompts 24–25): per buyer and IST day. */
 export const MARKETING_PUSH_PER_MAKER_PER_DAY = 1;
