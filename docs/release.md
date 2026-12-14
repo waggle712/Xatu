@@ -23,7 +23,14 @@ changes native code, so an update can never land on a build that lacks what it n
 3. Play Console: create the app (`in.varor.app`), upload the first AAB by hand once, then make a
    service-account key for `eas submit`. App Store Connect: create the app; `eas submit` asks
    for an API key.
-4. Store listings and privacy answers: [`store/listing.md`](store/listing.md),
+4. **Update signing** (so phones accept only updates we signed):
+   `npx expo-updates codesigning:generate --key-output-directory ../../../varor-keys --certificate-output-directory certs --certificate-validity-duration-years 10 --certificate-common-name "Varor"`.
+   Commit `apps/mobile/certs/certificate.pem` (public). Keep the private key **outside the repo**
+   (password manager / the release machine only). Every `eas update` then needs
+   `--private-key-path <path to private-key.pem>`. The app turns signing on by itself when the
+   certificate file exists; builds made before that accept unsigned updates, so do this before
+   the first store build.
+5. Store listings and privacy answers: [`store/listing.md`](store/listing.md),
    [`store/privacy-labels.md`](store/privacy-labels.md).
 
 ## Profiles and channels (`apps/mobile/eas.json`)
@@ -56,9 +63,9 @@ days with real use (Sentry → Releases → the beta release → Crash Free Sess
 ```bash
 cd apps/mobile
 # 1. To the internal beta first; use it for a day.
-npx eas-cli update --channel preview --message "Fix: <what>"
+npx eas-cli update --channel preview --message "Fix: <what>" --private-key-path <key>
 # 2. Production at 10%.
-npx eas-cli update --channel production --message "Fix: <what>" --rollout-percentage 10
+npx eas-cli update --channel production --message "Fix: <what>" --rollout-percentage 10 --private-key-path <key>
 # 3. Next day, if Sentry shows no new crash for that update group: 50%, then 100%.
 npx eas-cli update:edit <update group id> --rollout-percentage 50
 npx eas-cli update:edit <update group id> --rollout-percentage 100

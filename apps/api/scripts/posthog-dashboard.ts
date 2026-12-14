@@ -12,7 +12,18 @@ import { LAUNCH_DASHBOARD_NAME, launchInsights } from '../src/analytics/launch-d
 
 const key = process.env.POSTHOG_PERSONAL_API_KEY;
 const project = process.env.POSTHOG_PROJECT_ID;
-const host = (process.env.POSTHOG_APP_HOST ?? 'https://eu.posthog.com').replace(/\/+$/, '');
+// The key is only ever sent to PostHog Cloud over HTTPS.
+const host = (() => {
+  const url = new URL(process.env.POSTHOG_APP_HOST ?? 'https://eu.posthog.com');
+  if (
+    url.protocol !== 'https:' ||
+    !['eu.posthog.com', 'us.posthog.com', 'app.posthog.com'].includes(url.hostname)
+  ) {
+    console.error('POSTHOG_APP_HOST must be https://eu.posthog.com or https://us.posthog.com.');
+    process.exit(1);
+  }
+  return url.origin;
+})();
 if (!key || !project) {
   console.error('Set POSTHOG_PERSONAL_API_KEY and POSTHOG_PROJECT_ID.');
   process.exit(1);

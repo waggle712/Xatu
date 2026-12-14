@@ -26,3 +26,6 @@ apps/api/src/generated/
 
 # Local media (development)
 apps/api/.media/
+
+# Update signing private key (prompt 30): never in the repo
+*private-key.pem

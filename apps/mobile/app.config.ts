@@ -31,7 +31,18 @@ const linkHost = (() => {
 
 // EAS (prompt 30): the project id from `eas init`, set in the EAS environment and in .env.
 // Without it, over-the-air updates are off and the app runs the JavaScript it was built with.
-const easProjectId = process.env.EAS_PROJECT_ID ?? '';
+const easProjectId = (() => {
+  const id = process.env.EAS_PROJECT_ID ?? '';
+  if (id && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) {
+    throw new Error('EAS_PROJECT_ID must be the project UUID from `eas init`.');
+  }
+  return id;
+})();
+// Update signing: the public certificate lives in the repo, the private key never does (it signs
+// updates on the release machine). With the certificate present, the app refuses any update not
+// signed with that key. Make them with `npx expo-updates codesigning:generate` (docs/release.md).
+const updatesCert = resolve(__dirname, 'certs/certificate.pem');
+const hasUpdatesCert = existsSync(updatesCert);
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
@@ -51,6 +62,12 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         checkAutomatically: 'ON_LOAD',
         // Start with what's on the phone; a new update applies at the next launch.
         fallbackToCacheTimeout: 0,
+        ...(hasUpdatesCert
+          ? {
+              codeSigningCertificate: './certs/certificate.pem',
+              codeSigningMetadata: { keyid: 'main', alg: 'rsa-v1_5-sha256' },
+            }
+          : {}),
       }
     : { enabled: false },
   ios: {
@@ -67,6 +84,12 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       monochromeImage: './assets/images/android-icon-monochrome.png',
     },
     predictiveBackGestureEnabled: false,
+    // Added by libraries but not used: each would need a Play Console declaration (prompt 30).
+    // No drawing over other apps, no writing shared storage.
+    blockedPermissions: [
+      'android.permission.SYSTEM_ALERT_WINDOW',
+      'android.permission.WRITE_EXTERNAL_STORAGE',
+    ],
     ...(linkHost
       ? {
           intentFilters: [
@@ -106,7 +129,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       {
         photosPermission: 'Your photos are used for your shop and product pictures.',
         cameraPermission: 'The camera is used to photograph your products and shop.',
-        microphonePermission: false,
+        // Not `false`: that removes RECORD_AUDIO from the Android build, which voice notes
+        // (expo-audio, below) need. The picker never records video, so it never asks.
       },
     ],
     // Order updates (prompt 17). Android tints the small icon; the "orders" channel is made in code.
@@ -117,6 +141,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       {
         microphonePermission:
           'The microphone records voice notes you choose to send, like a custom request or a gift message.',
+        // Voice notes play only while the screen is open: no background audio (Apple rejects an
+        // unused "audio" background mode; Android would need a foreground-service declaration).
+        enableBackgroundPlayback: false,
       },
     ],
     // Native crash reporting. Source maps upload only when SENTRY_AUTH_TOKEN is set (EAS secrets).

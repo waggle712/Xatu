@@ -118,5 +118,7 @@ SENTRY_AUTH_TOKEN=... SENTRY_ORG=... SENTRY_PROJECT=... \
   pnpm --filter api launch:crash-free -- xatu@0.1.0 7 500
 ```
 
-It exits 0 only with at least 500 sessions in the last 7 days and crash-free sessions ≥ 99.5%.
+It counts only the internal beta's sessions (`environment:staging`, which the preview build
+sets; `SENTRY_ENVIRONMENT=production` for the store build) and exits 0 only with at least 500
+sessions in the last 7 days and crash-free sessions ≥ 99.5%.
 See [release.md](release.md).

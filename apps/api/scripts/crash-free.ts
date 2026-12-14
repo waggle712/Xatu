@@ -12,7 +12,17 @@ const [release, daysArg, minArg] = process.argv.slice(2).filter((a) => a !== '--
 const days = Number(daysArg ?? 7);
 const minSessions = Number(minArg ?? 500);
 const { SENTRY_AUTH_TOKEN: token, SENTRY_ORG: org, SENTRY_PROJECT: project } = process.env;
-const host = (process.env.SENTRY_HOST ?? 'https://sentry.io').replace(/\/+$/, '');
+// The token is only ever sent to Sentry's cloud over HTTPS (sentry.io or a region subdomain).
+const host = (() => {
+  const url = new URL(process.env.SENTRY_HOST ?? 'https://sentry.io');
+  if (url.protocol !== 'https:' || !/^([a-z0-9-]+\.)?sentry\.io$/.test(url.hostname)) {
+    console.error('SENTRY_HOST must be https://sentry.io (or a sentry.io region host).');
+    process.exit(2);
+  }
+  return url.origin;
+})();
+/** The internal beta's sessions only (the preview build's environment), unless told otherwise. */
+const environment = process.env.SENTRY_ENVIRONMENT ?? 'staging';
 if (!release || !token || !org || !project) {
   console.error(
     'Usage: SENTRY_AUTH_TOKEN, SENTRY_ORG, SENTRY_PROJECT set; release as the argument (e.g. xatu@0.1.0).',
@@ -30,7 +40,7 @@ async function main(): Promise<void> {
   const qs = new URLSearchParams({
     project: p.id,
     statsPeriod: `${days}d`,
-    query: `release:${release}`,
+    query: `release:${release} environment:${environment}`,
     interval: '1d',
   });
   qs.append('field', 'sum(session)');
@@ -43,7 +53,7 @@ async function main(): Promise<void> {
   const rate = totals['crash_free_rate(session)'];
   const pct = rate === null || rate === undefined ? null : Math.round(rate * 10_000) / 100;
   console.log(
-    `${release}, last ${days} days: ${sessions} sessions, crash-free ${pct ?? 'n/a'}% (target ${TARGET}%)`,
+    `${release} (${environment}), last ${days} days: ${sessions} sessions, crash-free ${pct ?? 'n/a'}% (target ${TARGET}%)`,
   );
   if (sessions < minSessions) {
     console.error(`Not enough sessions to decide (need ${minSessions}). Keep the beta running.`);

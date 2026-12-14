@@ -1,36 +1,41 @@
 # Store listings: Google Play and the App Store (prompt 30)
 
-Copy for both stores, in English and Tamil. Limits are the stores' own; every field below fits.
+Copy for both stores, in English and Tamil. Field lengths were counted in characters (Unicode code points) against each store's limit on 15 Dec 2026; recount after any edit.
 Nothing here promises held or protected money ("Protected Pay" waits for Razorpay and the
 lawyer), delivery times, or a buyer guarantee.
 
 **Before submitting:** the lawyer signs off the privacy policy and terms (see
 [`../launch-signoff.md`](../launch-signoff.md)); the URLs below must be live on the final domain.
 
-| Field                | Value                                                                                                                                       |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| App name             | Varor                                                                                                                                       |
-| Package / bundle id  | `in.varor.app`                                                                                                                              |
-| Category             | Shopping                                                                                                                                    |
-| Content rating       | Everyone / 4+ (no user-generated content beyond listings, chat, reviews; reporting and blocking exist, see the questionnaire answers below) |
-| Price                | Free, no in-app purchases (goods are paid through Razorpay, not the stores)                                                                 |
-| Countries            | India only for the pilot                                                                                                                    |
-| Default language     | Tamil (ta-IN); English (en-IN) as the second listing                                                                                        |
-| Privacy policy URL   | `https://<domain>/privacy` (Tamil; `?lang=en` for English); terms at `/terms`                                                               |
-| Account deletion URL | `https://<domain>/account-deletion` (Play requires it)                                                                                      |
-| Support email        | `support@<domain>` (to be created)                                                                                                          |
+| Field                | Value                                                                                                                          |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| App name             | Varor                                                                                                                          |
+| Package / bundle id  | `in.varor.app`                                                                                                                 |
+| Category             | Shopping                                                                                                                       |
+| Content rating       | Everyone / 4+ (user content: listings, chat, reviews; listings and shops can be reported; see the questionnaire answers below) |
+| Price                | Free, no in-app purchases (goods are paid through Razorpay, not the stores)                                                    |
+| Countries            | India only for the pilot                                                                                                       |
+| Default language     | Tamil (ta-IN); English (en-IN) as the second listing                                                                           |
+| Privacy policy URL   | `https://<domain>/privacy` (Tamil; `?lang=en` for English); terms at `/terms`                                                  |
+| Account deletion URL | `https://<domain>/account-deletion` (Play requires it)                                                                         |
+| Support email        | `support@<domain>` (to be created)                                                                                             |
 
 ## English (en-IN)
 
 **Title (30):** Varor – Homemade, Nearby
 
-**Short description (Play, 80):** Order homemade food and crafts from makers near you in Trichy. Pick up or get it delivered.
+**Short description (Play, 80):** Homemade food and crafts from makers near you in Trichy. Pickup or delivery.
 
 **Subtitle (App Store, 30):** Homemade food & crafts nearby
 
 **Promotional text (App Store, 170):** Fresh batches from home kitchens and craft makers in your area. Follow your favourite makers and know the moment a new batch is ready.
 
 **Full description (4,000):**
+
+> **Before submitting:** keep only the bullets for features switched on in the review build.
+> Custom requests (`custom_requests`), festival pre-orders (`festival_preorders`), gifts (`gifts`)
+> and Order Together (`group_orders`) are server flags that start off; a store rejects a listing
+> that describes what the reviewer can't find. The same applies to the Tamil text.
 
 Varor connects you with home makers in Trichy: home cooks, bakers, pickle and podi makers, and craftspeople who make things by hand.
 
@@ -42,7 +47,7 @@ WHAT YOU CAN DO
 • Chat with the maker about your order.
 • Ask for something special: describe it, add a photo or a voice note, and get a quote.
 • Pre-order festival specials for Pongal, Deepavali and more.
-• Send a gift to someone in the city. They choose the delivery time and give their own address.
+• Send a gift to someone in the city. Share the link with them; they choose the delivery time and give their own address.
 • Order together with friends or your office: everyone picks and pays for their own items, and you all pick up together.
 
 FOR MAKERS
@@ -62,13 +67,13 @@ Varor is operated by <LEGAL_ENTITY_NAME>, <city>, Tamil Nadu.
 
 ## Tamil (ta-IN)
 
-**Title (30):** Varor – வீட்டுத் தயாரிப்பு, அருகில்
+**Title (30):** Varor – அருகில் வீட்டு உணவு
 
-**Short description (Play, 80):** திருச்சியில் உங்கள் அருகிலுள்ள கைவினைஞர்களிடமிருந்து வீட்டு உணவும் கைவினைப் பொருட்களும்.
+**Short description (Play, 80):** திருச்சியில் அருகிலுள்ளவர்களின் வீட்டு உணவும் கைவினைப் பொருட்களும்.
 
-**Subtitle (App Store, 30):** அருகிலுள்ள வீட்டுத் தயாரிப்புகள்
+**Subtitle (App Store, 30):** அருகில் வீட்டுத் தயாரிப்புகள்
 
-**Promotional text (App Store, 170):** உங்கள் பகுதியின் வீட்டுச் சமையலறைகளிலிருந்தும் கைவினைஞர்களிடமிருந்தும் புதிய தயாரிப்புகள். பிடித்த கைவினைஞர்களைப் பின்தொடர்ந்து, புதிய தயாரிப்பு தயாரானதும் அறிந்துகொள்ளுங்கள்.
+**Promotional text (App Store, 170):** உங்கள் பகுதியின் வீட்டுச் சமையலறைகளிலிருந்து புதிய தயாரிப்புகள். பிடித்த கைவினைஞர்களைப் பின்தொடர்ந்து, புதியது தயாரானதும் அறிந்துகொள்ளுங்கள்.
 
 **Full description:**
 
@@ -82,7 +87,7 @@ Varor உங்களைத் திருச்சியின் வீட்
 • உங்கள் ஆர்டர் பற்றிக் கைவினைஞருடன் அரட்டையடியுங்கள்.
 • சிறப்பான ஒன்றைக் கேளுங்கள்: விவரியுங்கள், படம் அல்லது குரல் செய்தி சேர்த்து, விலைப்புள்ளியைப் பெறுங்கள்.
 • பொங்கல், தீபாவளி போன்ற பண்டிகைச் சிறப்புகளை முன்பதிவு செய்யுங்கள்.
-• நகரில் உள்ள ஒருவருக்குப் பரிசு அனுப்புங்கள். அவரே டெலிவரி நேரத்தையும் முகவரியையும் தருவார்.
+• நகரில் உள்ள ஒருவருக்குப் பரிசு அனுப்புங்கள். இணைப்பைப் பகிருங்கள்; அவரே டெலிவரி நேரத்தையும் முகவரியையும் தருவார்.
 • நண்பர்களுடன் அல்லது அலுவலகத்துடன் சேர்ந்து ஆர்டர் செய்யுங்கள்: ஒவ்வொருவரும் தங்கள் பொருட்களைத் தேர்ந்தெடுத்துத் தாங்களே செலுத்துவார்கள்; அனைவரும் ஒன்றாக வாங்கிக்கொள்வீர்கள்.
 
 கைவினைஞர்களுக்கு
@@ -118,7 +123,9 @@ repo (the repo is public); only this list lives here.
 - **Ads:** no ads.
 - **Target audience:** 18 and over (the consent screen asks for 18+).
 - **User-generated content:** listings, photos, chat, reviews and custom requests. Every
-  listing and shop can be reported in the app; staff act on reports in the console.
+  listing and shop can be reported in the app; staff act on reports in the console. **There is no
+  way to block another user yet** (Apple's guideline 1.2 expects one for user content and chat):
+  a launch blocker in [`../launch-signoff.md`](../launch-signoff.md).
 - **Government / financial features:** none. Payments go through Razorpay; the app never stores
   card or UPI details.
 - **App access for review (both stores):** a reviewer account with a test phone number and fixed
