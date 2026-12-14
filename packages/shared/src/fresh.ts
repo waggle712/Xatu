@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { imageSchema } from './media.ts';
+import type { imageSchema } from './media.ts';
 
 /** Fresh Today (prompt 23): batches made today, shown to buyers within this distance. */
 export const FRESH_RADIUS_KM = 5;
