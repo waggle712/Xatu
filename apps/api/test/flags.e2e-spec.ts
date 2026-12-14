@@ -49,34 +49,39 @@ describe('Feature flags and kill switches (e2e)', () => {
     const support = await f.staff('support');
     await f
       .http()
-      .put('/admin/flags/fresh_today')
+      .post('/admin/flags/fresh_today')
       .set(f.auth(ops.token))
+      .set(f.key())
       .send({ enabled: true, reason: 'Pilot in Woraiyur' })
       .expect(403);
     await f
       .http()
-      .put('/admin/flags/fresh_today')
+      .post('/admin/flags/fresh_today')
       .set(f.auth(support.token))
+      .set(f.key())
       .send({ enabled: true, reason: 'Pilot in Woraiyur' })
       .expect(403);
     await f.http().get('/admin/flags').set(f.auth(support.token)).expect(200);
     await f
       .http()
-      .put('/admin/flags/fresh_today')
+      .post('/admin/flags/fresh_today')
       .set(f.auth(admin.token))
+      .set(f.key())
       .send({ enabled: true, reason: 'x' })
       .expect(400);
     await f
       .http()
-      .put('/admin/flags/not_a_flag')
+      .post('/admin/flags/not_a_flag')
       .set(f.auth(admin.token))
+      .set(f.key())
       .send({ enabled: true, reason: 'Pilot in Woraiyur' })
       .expect(400);
 
     const res = await f
       .http()
-      .put('/admin/flags/fresh_today')
+      .post('/admin/flags/fresh_today')
       .set(f.auth(admin.token))
+      .set(f.key())
       .send({ enabled: true, reason: 'Pilot in Woraiyur' })
       .expect(200);
     expect(res.body).toMatchObject({ key: 'fresh_today', enabled: true, killSwitch: false });
@@ -99,8 +104,9 @@ describe('Feature flags and kill switches (e2e)', () => {
     const seller = await f.shop();
     await f
       .http()
-      .put('/admin/flags/checkout')
+      .post('/admin/flags/checkout')
       .set(f.auth(ops.token))
+      .set(f.key())
       .send({ enabled: false, reason: 'Payment provider outage' })
       .expect(200);
     expect(

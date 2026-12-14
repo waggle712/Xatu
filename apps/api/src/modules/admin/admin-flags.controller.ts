@@ -1,8 +1,19 @@
-import { Body, Controller, Get, HttpStatus, Param, Put, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 import { flagKeySchema, isKillSwitch, setFlagSchema, type FlagKey } from '@xatu/shared';
 import type { z } from 'zod';
 import { AppError } from '../../common/errors.js';
+import { Idempotent, IdempotencyInterceptor } from '../../common/idempotency.js';
 import { RateLimit, RateLimitGuard } from '../../common/rate-limit.js';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
 import { AdminFlagsService } from './admin-flags.service.js';
@@ -16,6 +27,7 @@ import { CurrentStaff, StaffGuard, StaffRoles, type StaffUser } from './staff.gu
 @ApiBearerAuth()
 @Controller('admin/flags')
 @UseGuards(StaffGuard, RateLimitGuard)
+@UseInterceptors(IdempotencyInterceptor)
 export class AdminFlagsController {
   constructor(private readonly flags: AdminFlagsService) {}
 
@@ -25,7 +37,10 @@ export class AdminFlagsController {
     return this.flags.list();
   }
 
-  @Put(':key')
+  @Post(':key')
+  @HttpCode(200)
+  @Idempotent('admin:flags:set')
+  @ApiHeader({ name: 'Idempotency-Key', required: true })
   @StaffRoles('ops', 'admin', 'super_admin')
   @RateLimit({ name: 'admin:flags', limit: 30, windowSeconds: 60, perUser: true })
   set(
