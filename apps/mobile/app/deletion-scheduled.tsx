@@ -1,12 +1,15 @@
 import { Button, Text } from '@xatu/ui';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router } from 'expo-router';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SimplePage } from '../src/components/SimplePage';
 import { Card } from '../src/components/varor';
+import { clearScheduledDeletion, scheduledDeletion } from '../src/features/privacy/scheduled';
 
 /** Shown after an account deletion request, already signed out (prompt 21). */
 export default function DeletionScheduledScreen() {
-  const { due } = useLocalSearchParams<{ due?: string }>();
+  // Only right after this phone's own request; opened any other way it goes to the start.
+  const [due] = useState(scheduledDeletion);
   const { t, i18n } = useTranslation();
   const when = due ? new Date(due) : null;
   const date =
@@ -18,11 +21,18 @@ export default function DeletionScheduledScreen() {
           timeZone: 'Asia/Kolkata',
         })
       : '';
+  if (!due) return <Redirect href="/" />;
   return (
     <SimplePage
       title={t('v.privacy.delete.doneTitle')}
       footer={
-        <Button label={t('v.privacy.delete.ok')} onPress={() => router.replace('/welcome')} />
+        <Button
+          label={t('v.privacy.delete.ok')}
+          onPress={() => {
+            clearScheduledDeletion();
+            router.replace('/welcome');
+          }}
+        />
       }
     >
       <Card tone="sage">

@@ -17,6 +17,7 @@ import {
   WrongCodeError,
 } from '../src/features/auth/phone-auth';
 import { requestDeletion, useDeletionStatus, useLegalInfo } from '../src/features/privacy/api';
+import { setScheduledDeletion } from '../src/features/privacy/scheduled';
 import { errorMessage } from '../src/lib/errors';
 import { formatIndianPhone, isOtpCode } from '../src/lib/phone';
 import { useSession } from '../src/store/session';
@@ -65,15 +66,16 @@ export default function DeleteAccountScreen() {
     try {
       const token = await step.pending.confirm(code);
       const { dueAt } = await requestDeletion(token);
-      // Every session is already revoked on the server: sign out here at once (clears the
-      // cache, so nothing polls with a dead token), then show the date outside the signed-in
-      // screens.
-      await signOutOfFirebase();
-      await useSession.getState().signOut();
-      setTimeout(
-        () => router.replace({ pathname: '/deletion-scheduled', params: { due: dueAt } } as never),
-        0,
-      );
+      // Accepted: every session is already revoked on the server. Sign out here no matter
+      // what (clears the cache, so nothing polls with a dead token), then show the date
+      // outside the signed-in screens.
+      setScheduledDeletion(dueAt);
+      await signOutOfFirebase().catch(() => undefined);
+      await useSession
+        .getState()
+        .signOut()
+        .catch(() => undefined);
+      setTimeout(() => router.replace('/deletion-scheduled' as never), 0);
     } catch (err) {
       setError(err instanceof WrongCodeError ? loginErrorMessage(err, t) : errorMessage(err, t));
       void status.refetch();
