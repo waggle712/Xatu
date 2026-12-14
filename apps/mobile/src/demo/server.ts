@@ -1,4 +1,6 @@
 import {
+  FLAG_KEYS,
+  flagDefault,
   type Address,
   type AuthSession,
   type Cart,
@@ -789,6 +791,10 @@ export async function demoRequest(method: Method, rawPath: string, body: Body): 
   }
   if (is('POST', '/auth/logout')) return undefined;
   if (is('GET', '/me')) return requireMe();
+  // Server flags (prompts 23–30): demo builds keep every new feature off.
+  if (is('GET', '/flags') || is('GET', '/me/flags')) {
+    return Object.fromEntries(FLAG_KEYS.map((k) => [k, flagDefault(k)]));
+  }
 
   // ── Privacy (prompt 21): consents, legal info, export, deletion ──
   if (is('GET', '/legal/info')) return { entity: '', address: '', retentionYears: 8 };

@@ -31,6 +31,8 @@ import { DEMO_IMAGES, type DemoImageKey } from '../../demo/images';
 import { errorMessage } from '../../lib/errors';
 import { useRefreshByUser } from '../../lib/useRefreshByUser';
 import { useSession } from '../../store/session';
+import { useServerFlag } from '../flags/api';
+import { FreshRail } from '../fresh/FreshRail';
 import { useNotifications } from '../notifications/api';
 import { useBagCount, useCheckoutEnabled } from '../orders/api';
 import { useCategories } from '../shop/api';
@@ -60,6 +62,7 @@ export function HomeFeed() {
   const inbox = useNotifications();
   const bag = useBagCount();
   const checkout = useCheckoutEnabled();
+  const freshToday = useServerFlag('fresh_today');
 
   const pages = feed.data?.pages ?? [];
   const items = useMemo(() => pages.flatMap((p) => p.items), [pages]);
@@ -139,6 +142,8 @@ export function HomeFeed() {
           <OfflineBanner />
         </View>
 
+        {freshToday ? <FreshRail point={location.point} /> : null}
+
         <Hero width={contentWidth} />
 
         {/* Categories */}
@@ -198,7 +203,7 @@ export function HomeFeed() {
               </Rise>
             ) : null}
 
-            {fresh.length > 0 ? (
+            {!freshToday && fresh.length > 0 ? (
               <Rise index={2} style={{ gap: theme.space[3] }}>
                 <View style={{ paddingHorizontal: theme.space[4] }}>
                   <SectionTitle
