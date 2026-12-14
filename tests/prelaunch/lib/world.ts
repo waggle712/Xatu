@@ -151,12 +151,21 @@ export async function readyPhoto(token: string, timeoutMs = 60_000): Promise<str
   return mediaId;
 }
 
-/** Uploads a photo and marks the upload complete; processing is then up to the worker. */
-export async function uploadPhoto(token: string, size = 1200): Promise<string> {
+/**
+ * Uploads a photo and marks the upload complete; processing is then up to the worker. `noisy`
+ * makes a large, hard-to-compress photo that keeps the worker busy for a while.
+ */
+export async function uploadPhoto(token: string, size = 1200, noisy = false): Promise<string> {
   const body = await sharp({
-    create: { width: size, height: size, channels: 3, background: '#e3a62f' },
+    create: {
+      width: size,
+      height: size,
+      channels: 3,
+      background: '#e3a62f',
+      ...(noisy ? { noise: { type: 'gaussian' as const, mean: 128, sigma: 40 } } : {}),
+    },
   })
-    .jpeg()
+    .jpeg({ quality: 85 })
     .toBuffer();
   const ticket = await expectStatus<{ mediaId: string; uploadUrl: string }>(
     201,

@@ -586,6 +586,24 @@ export class ProfilesService {
         to,
         actor: 'owner',
       });
+      // The KYC was approved while the shop was still a draft: that approval was the review
+      // (owner decision, 14 Dec 2026), so the shop opens now. Approving later opens it from the
+      // KYC side (approveWaitingShopTx); the shop row lock taken above orders the two.
+      if (to === 'kyc_pending') {
+        const kyc = await tx.sellerKyc.findUnique({
+          where: { sellerId: shop.id },
+          select: { status: true },
+        });
+        if (kyc?.status === 'approved') {
+          await tx.sellerProfile.update({ where: { id: shop.id }, data: { status: 'active' } });
+          await this.outbox(tx, 'profiles.shop_status_changed', shop.id, {
+            sellerId: shop.id,
+            from: 'kyc_pending',
+            to: 'active',
+            actor: 'kyc_approved',
+          });
+        }
+      }
     });
     return this.getOwnShop(userId, shop.id);
   }

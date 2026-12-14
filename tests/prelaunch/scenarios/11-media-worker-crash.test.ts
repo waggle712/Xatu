@@ -24,10 +24,24 @@ describe('11 Media worker crash', () => {
     const order = await unpaidOrder(product, 1);
     const providerOrderId = await startPayment(order);
 
-    // A big photo, so the worker is busy with it when it dies.
-    const photo = await uploadPhoto(shop.token, 4000);
+    // A big, noisy photo keeps the worker busy; kill it while it is processing that photo.
+    const photo = await uploadPhoto(shop.token, 3600, true);
+    await waitFor(
+      'the worker to start processing the photo',
+      async () =>
+        (await sql<{ status: string }>('SELECT status FROM media_assets WHERE id = $1', [photo]))[0]
+          ?.status === 'processing',
+      20_000,
+      20,
+    );
     compose(envFile(), ['kill', '-s', 'SIGKILL', 'worker']);
     const crashedAt = Date.now();
+    const [mid] = await sql<{ status: string; attempts: number }>(
+      'SELECT status, attempts FROM media_assets WHERE id = $1',
+      [photo],
+    );
+    // Killed mid-job: started once, not finished.
+    expect(mid).toMatchObject({ status: 'processing', attempts: 1 });
 
     // While the worker is down the API keeps answering, photos wait, and a payment webhook is
     // stored but not acted on yet.
@@ -54,16 +68,23 @@ describe('11 Media worker crash', () => {
     const recoveredInSeconds = Math.round((Date.now() - crashedAt) / 1000);
     console.log(`[11] recovered ${recoveredInSeconds} s after the crash`);
 
-    // Each photo was finished once: one stored file, never rejected, within the retry budget.
-    const rows = await sql<{ status: string; storage_key: string | null; attempts: number }>(
-      'SELECT status, storage_key, attempts FROM media_assets WHERE id = ANY($1::uuid[])',
-      [[photo, second]],
-    );
+    // The interrupted job was picked up again (BullMQ found it stalled) and finished once: one
+    // stored file, never rejected, within the retry budget.
+    const rows = await sql<{
+      id: string;
+      status: string;
+      storage_key: string | null;
+      attempts: number;
+    }>('SELECT id, status, storage_key, attempts FROM media_assets WHERE id = ANY($1::uuid[])', [
+      [photo, second],
+    ]);
+    expect(rows).toHaveLength(2);
     for (const r of rows) {
       expect(r.status).toBe('ready');
       expect(r.storage_key).toBeTruthy();
       expect(r.attempts).toBeLessThanOrEqual(5);
     }
+    expect(rows.find((r) => r.id === photo)!.attempts).toBeGreaterThanOrEqual(2);
     const placed = await sql(
       `SELECT id FROM order_events WHERE order_id = $1 AND to_status = 'placed'`,
       [order.orderId],

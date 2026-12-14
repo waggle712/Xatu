@@ -134,10 +134,19 @@ describe('13 DB point-in-time restore + API rollback', () => {
   it('the previous release starts against today’s database and serves sign-in and reads', async () => {
     const t0 = Date.now();
     // Previous release image, built from git (in production this is the previous ECR tag).
-    const ref = execFileSync('git', ['rev-parse', '--short', ROLLBACK_REF], {
-      cwd: REPO,
-      encoding: 'utf8',
-    }).trim();
+    let ref: string;
+    try {
+      ref = execFileSync('git', ['rev-parse', '--short', `${ROLLBACK_REF}^{commit}`], {
+        cwd: REPO,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim();
+    } catch {
+      throw new Error(
+        `PRELAUNCH_ROLLBACK_REF "${ROLLBACK_REF}" is not a commit here. Set it to the release ` +
+          'running in production (a tag or commit), then run test 13 again.',
+      );
+    }
     const source = execFileSync('git', ['archive', '--format=tar', ref], {
       cwd: REPO,
       maxBuffer: 1024 * 1024 * 1024,

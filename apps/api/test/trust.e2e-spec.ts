@@ -132,6 +132,55 @@ describe('Trust: KYC, reviews, reports, grievances (e2e)', () => {
     );
   });
 
+  it('KYC approved before the shop is submitted: submitting opens the shop at once', async () => {
+    const owner = await f.user();
+    const res = await f
+      .http()
+      .post('/sellers')
+      .set(f.auth(owner.token))
+      .send({ businessName: 'Early KYC', handle: `early_${Date.now().toString(36)}`, categoryId })
+      .expect(201);
+    const sellerId = res.body.id as string;
+    await submitKyc(owner.token).expect(200);
+    const ops = await f.staff('ops');
+    await decideKyc(ops.token, sellerId, { decision: 'approve', note: 'All good' }).expect(200);
+    // Still a draft: approving the KYC doesn't open an unfinished shop.
+    expect((await prisma.sellerProfile.findUniqueOrThrow({ where: { id: sellerId } })).status).toBe(
+      'draft',
+    );
+
+    await f
+      .http()
+      .patch(`/sellers/${sellerId}`)
+      .set(f.auth(owner.token))
+      .send({
+        storyEn: 'Potter.',
+        storyTa: 'குயவர்.',
+        areaName: 'Woraiyur',
+        city: 'Trichy',
+        pincode: '620003',
+        location: { lat: 10.828512, lng: 78.679534 },
+        pickupAddressLine: '12, Kumaran Street',
+        pickupLandmark: 'Temple tank',
+        openingHours: { mon: [{ open: '09:00', close: '18:00' }] },
+      })
+      .expect(200);
+    const submitted = await f
+      .http()
+      .post(`/sellers/${sellerId}/submit`)
+      .set(f.auth(owner.token))
+      .expect(200);
+    expect(submitted.body.status).toBe('active');
+    const changes = await prisma.outboxEvent.findMany({
+      where: { topic: 'profiles.shop_status_changed', aggregateId: sellerId },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(changes.map((c) => c.payload)).toEqual([
+      expect.objectContaining({ from: 'draft', to: 'kyc_pending', actor: 'owner' }),
+      expect.objectContaining({ from: 'kyc_pending', to: 'active', actor: 'kyc_approved' }),
+    ]);
+  });
+
   it('KYC: approving the KYC of a paused or suspended shop never reopens it', async () => {
     for (const status of ['paused', 'suspended'] as const) {
       const shop = await f.shop();
