@@ -7,6 +7,7 @@ import {
   type DeletionScheduled,
   type DeletionStatus,
   type LegalInfo,
+  REQUIRED_CONSENTS,
 } from '@xatu/shared';
 import { apiRequest } from '../../lib/api';
 import { writeSecure } from '../../lib/secure';
@@ -60,7 +61,10 @@ export function useDecideConsents() {
     onSuccess: async (states) => {
       qc.setQueryData(privacyKeys.consents, states);
       const { user } = useSession.getState();
-      const consentRequired = states.some((s) => s.needsAction);
+      // Only the required documents gate the app (same rule as the API's hasRequiredConsents).
+      const consentRequired = states.some(
+        (s) => REQUIRED_CONSENTS.includes(s.purpose) && s.needsAction,
+      );
       if (user && user.consentRequired !== consentRequired) {
         const next = { ...user, consentRequired };
         useSession.setState({ user: next });

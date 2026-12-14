@@ -28,7 +28,10 @@ export default function ConsentScreen() {
     if (!consents.data) return;
     setOptional(Object.fromEntries(consents.data.map((c) => [c.purpose, c.granted])));
   }, [consents.data]);
-  const updated = consents.data?.some((c) => c.version !== null && c.needsAction) ?? false;
+  const updated =
+    consents.data?.some(
+      (c) => REQUIRED_CONSENTS.includes(c.purpose) && c.version !== null && c.needsAction,
+    ) ?? false;
 
   const submit = () =>
     decide.mutate([

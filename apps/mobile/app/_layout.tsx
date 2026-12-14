@@ -161,6 +161,7 @@ function RootStack({ signedIn, consentRequired }: { signedIn: boolean; consentRe
         </Stack.Protected>
         {/* Readable before and after sign-in (the consent screen links here). */}
         <Stack.Screen name="legal/[page]" />
+        <Stack.Screen name="deletion-scheduled" options={{ gestureEnabled: false }} />
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="(auth)" />
         </Stack.Protected>

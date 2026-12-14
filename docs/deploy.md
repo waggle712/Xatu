@@ -258,4 +258,5 @@ Until the admin console (prompt 20), staff roles are granted from the API contai
 - **Database role:** the migration revokes UPDATE, DELETE and TRUNCATE on `retained_records` from `xatu_app`. Purging expired rows must run as the owner role.
 - **Worker:** the privacy job runs daily at 03:00 IST in the worker container (`RUN_WORKERS=true`).
 - **Play Console → Data safety → Account deletion URL:** `https://<api domain>/account-deletion`.
+- **Ship the app update together with the API:** checkout now needs the current terms and privacy consents, and only the new app has the screen to accept them. Older app builds get `consent_required` at checkout.
 - **Not reversible by redeploying:** the migration adds the `closed` seller status and changes the `order_messages` body check. Rolling back the code is safe (old code never writes these), but the enum value stays in the database.

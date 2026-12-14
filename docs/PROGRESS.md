@@ -151,12 +151,13 @@ The rules were added after prompts 1–5. These parts of the existing code don't
 - **Prompt 21 (14 Dec 2026) — for the lawyer and the CA before launch:** the privacy policy and terms are drafts (`LEGAL_TEXTS_FINAL = false` shows a draft notice); the company name and address come from `LEGAL_ENTITY_NAME` / `LEGAL_ENTITY_ADDRESS`; data location, the minimum age (the consent screen says 18+) and the retention period (`RETENTION_YEARS`, default 8) need sign-off. Purging `retained_records` after `retain_until` is an operator job, not automated yet.
 - **After deletion, some text stays by design or for now:** the shop name inside buyers' order snapshots and old notifications (needed for the buyer's own records; ask the lawyer), review text (kept anonymised by owner decision), and resized photos in the Cloudflare edge cache until they expire. PostHog only ever gets a random id, so nothing is deleted there.
 - **Optional consents are recorded but nothing sends yet:** no marketing push or WhatsApp sender exists. `allows(userId, purpose)` in `modules/privacy/consents.ts` must be checked by any future sender. Location consent is enforced in the app (the API only ever gets a rounded point the app sends).
+- **Data export is shared as text** through the system share sheet. A very large export (a busy seller) may be too big for Android's share limit; switching to a file needs `expo-sharing` and a new app build.
 - **Play Store** needs the account-deletion URL: `https://<api domain>/account-deletion` (Tamil by default, `?lang=en`).
 - **Outbox events that failed 15 times are parked** (`dead_at` set, Sentry alert). See `docs/runbooks/outbox.md` to retry them. The local database had one refund event that had failed 51,000 times before this change.
 
 ## Not verified yet
 
-- Account deletion end to end on a device (the e2e test covers it on the API; on the Android emulator the consent screen, privacy policy, privacy choices and the blocked delete screen were checked in Tamil on 14 Dec 2026; the test account has staff access, so deletion was correctly refused).
+- The "welcome back, deletion cancelled" notice on a device (a dev-build warning banner covered it). On the Android emulator on 14 Dec 2026, in Tamil: consent screen, privacy policy, privacy choices (a switch saved a consent record), the blocked delete screen, then the full deletion (SMS code, all 44 sessions revoked, date shown after sign-out) and cancelling it by signing in again were checked.
 - Sharing the data export on a phone (uses the system share sheet).
 
 - Staff console sign-in with real Firebase SMS in a browser (needs the Firebase Web app). The laptop test sign-in, authenticator setup, code sign-in, a suspension, reinstatement, payout release, audit log and the 30-minute idle sign-out were checked in a browser on 14 Dec 2026, light and dark.

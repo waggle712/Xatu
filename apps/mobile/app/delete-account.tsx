@@ -14,6 +14,7 @@ import {
   type PendingVerification,
   sendVerificationCode,
   signOutOfFirebase,
+  WrongCodeError,
 } from '../src/features/auth/phone-auth';
 import { requestDeletion, useDeletionStatus, useLegalInfo } from '../src/features/privacy/api';
 import { errorMessage } from '../src/lib/errors';
@@ -27,17 +28,14 @@ const ORDER_BLOCKERS: string[] = [
   'refunds_in_progress',
 ];
 
-type Step =
-  | { kind: 'explain' }
-  | { kind: 'code'; pending: PendingVerification }
-  | { kind: 'done'; dueAt: string };
+type Step = { kind: 'explain' } | { kind: 'code'; pending: PendingVerification };
 
 /**
  * Account deletion (prompt 21): lists what must finish first; otherwise explains the 30-day
  * cooling-off and what is kept, confirms with a fresh SMS code, and signs out.
  */
 export default function DeleteAccountScreen() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const theme = useTheme();
   const user = useSession((s) => s.user);
   const status = useDeletionStatus();
@@ -67,46 +65,22 @@ export default function DeleteAccountScreen() {
     try {
       const token = await step.pending.confirm(code);
       const { dueAt } = await requestDeletion(token);
-      setStep({ kind: 'done', dueAt });
-    } catch (err) {
-      setError(
-        err instanceof Error && err.name === 'WrongCodeError'
-          ? loginErrorMessage(err, t)
-          : errorMessage(err, t),
+      // Every session is already revoked on the server: sign out here at once (clears the
+      // cache, so nothing polls with a dead token), then show the date outside the signed-in
+      // screens.
+      await signOutOfFirebase();
+      await useSession.getState().signOut();
+      setTimeout(
+        () => router.replace({ pathname: '/deletion-scheduled', params: { due: dueAt } } as never),
+        0,
       );
+    } catch (err) {
+      setError(err instanceof WrongCodeError ? loginErrorMessage(err, t) : errorMessage(err, t));
       void status.refetch();
     } finally {
       setBusy(false);
     }
   };
-  // Every session is already revoked on the server; this clears the phone.
-  const finish = async () => {
-    await signOutOfFirebase();
-    await useSession.getState().signOut();
-  };
-
-  if (step.kind === 'done') {
-    const date = new Date(step.dueAt).toLocaleDateString(
-      i18n.language === 'ta' ? 'ta-IN' : 'en-IN',
-      {
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-        timeZone: 'Asia/Kolkata',
-      },
-    );
-    return (
-      <SimplePage
-        title={t('v.privacy.delete.doneTitle')}
-        footer={<Button label={t('v.privacy.delete.ok')} onPress={() => void finish()} />}
-      >
-        <Card tone="sage">
-          <Text accessibilityLiveRegion="polite">{t('v.privacy.delete.done', { date })}</Text>
-        </Card>
-      </SimplePage>
-    );
-  }
-
   const blockers = status.data?.blockers ?? [];
   const footer =
     status.data && blockers.length === 0 ? (
