@@ -19,6 +19,8 @@ function commit(): string {
 
 export default class PrelaunchReport implements Reporter {
   async onTestRunEnd(modules: ReadonlyArray<TestModule>): Promise<void> {
+    // A run that never got to the tests (e.g. the image build failed) keeps the last report.
+    if (modules.length === 0) return;
     const rows = [...modules]
       .sort((a, b) => basename(a.moduleId).localeCompare(basename(b.moduleId)))
       .map((m) => {

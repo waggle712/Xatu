@@ -13,13 +13,13 @@ Measured by pre-launch test 13 (`tests/prelaunch/scenarios/13-restore-and-rollba
 
 <!-- prelaunch-timings:start -->
 
-Last measured 14 Dec 2026, 10:01 am IST on the **local pre-launch stack** (Docker on a laptop, commit `121329f`), not on RDS.
+Last measured 14 Dec 2026, 10:39 am IST on the **local pre-launch stack** (Docker on a laptop, commit `2b1abf3`), not on RDS.
 
-| Step                                                                            | Time  | Notes                                                                                                                   |
-| ------------------------------------------------------------------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------- |
-| Point-in-time restore (base backup + WAL replay to the target, open for writes) | 3.4 s | target 2026-12-14 04:31:40.201294+00                                                                                    |
-| Check the restored copy (marker orders, ledger balanced)                        | 0.4 s | first order present, second absent                                                                                      |
-| API rollback: previous release up and healthy on the current schema             | 2.9 s | previous release origin/feat/admin-console (2076e7a); building that image took 3 s (in production it is already in ECR) |
+| Step                                                                            | Time  | Notes                                                                                                                     |
+| ------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------- |
+| Point-in-time restore (base backup + WAL replay to the target, open for writes) | 2.9 s | target 2026-12-14 05:09:34.493003+00                                                                                      |
+| Check the restored copy (marker orders, ledger balanced)                        | 0.3 s | first order present, second absent                                                                                        |
+| API rollback: previous release up and healthy on the current schema             | 2.4 s | previous release origin/feat/admin-console (2076e7a); building that image took 3.6 s (in production it is already in ECR) |
 
 <!-- prelaunch-timings:end -->
 
