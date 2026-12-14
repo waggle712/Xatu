@@ -20,11 +20,12 @@ const DAY_MS = 86_400_000;
 
 /**
  * The sender's first name as shown to the recipient (SMS and page): letters only (Latin or
- * Tamil), at most 20, so a profile name can't carry links or other text. Else "Someone".
+ * Tamil), apostrophes and hyphens, at most 20, no dots or digits, so a profile name can't
+ * carry a link or a domain. Else "Someone".
  */
 export function safeFirstName(name: string | null | undefined): string {
   const first = (name ?? '').trim().split(/\s+/)[0] ?? '';
-  return /^[\p{L}\p{M}.'-]{1,20}$/u.test(first) ? first : 'Someone';
+  return /^[\p{L}][\p{L}\p{M}'’-]{0,19}$/u.test(first) ? first : 'Someone';
 }
 /** Orders a recipient can still answer for (paid, and making hasn't started). */
 const CLAIMABLE = ['placed', 'accepted'] as const;

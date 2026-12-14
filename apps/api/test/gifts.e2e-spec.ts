@@ -382,6 +382,19 @@ describe('Gift in Trichy (e2e)', () => {
         ],
       })
       .expect(200);
+    // While the gift is on its way, the deletion waits (the maker needs the address).
+    const blocked = await f
+      .http()
+      .post('/me/deletion')
+      .set(f.auth(res.body.accessToken))
+      .send({ firebaseIdToken: idToken });
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error.details.blockers).toEqual([{ kind: 'gifts_on_the_way', count: 1 }]);
+    const page = await request(app.getHttpServer()).get(pathOf(view.gift.shareUrl)).expect(200);
+    const code = /id="code">(\d{6})</.exec(page.text)?.[1];
+    await f.makerAct(m, orderId, 'preparing').expect(200);
+    await f.makerAct(m, orderId, 'ready').expect(200);
+    await f.makerAct(m, orderId, 'complete', { code }).expect(200);
     await f
       .http()
       .post('/me/deletion')
@@ -399,6 +412,9 @@ describe('Gift in Trichy (e2e)', () => {
     expect(safeFirstName('Priya Raman')).toBe('Priya');
     expect(safeFirstName('ப்ரியா')).toBe('ப்ரியா');
     expect(safeFirstName('http://evil.example')).toBe('Someone');
+    expect(safeFirstName('evil.com')).toBe('Someone');
+    expect(safeFirstName('bit.ly')).toBe('Someone');
+    expect(safeFirstName("O'Neil")).toBe("O'Neil");
     expect(safeFirstName(null)).toBe('Someone');
   });
 });

@@ -173,16 +173,6 @@ export class OrdersService {
     // Gift in Trichy (prompt 28): the recipient gives the address later, on the gift page.
     if (input.gift) {
       await this.flags.require('gifts', buyerId);
-      const recent = await this.prisma.giftOrder.count({
-        where: { senderId: buyerId, createdAt: { gt: new Date(Date.now() - 86_400_000) } },
-      });
-      if (recent >= GIFT_MAX_PER_DAY) {
-        throw new AppError(
-          'too_many_gifts',
-          'You have sent a lot of gifts today. Try again tomorrow.',
-          HttpStatus.TOO_MANY_REQUESTS,
-        );
-      }
       if (input.gift.voiceNoteId) {
         await this.media.requireReady(buyerId, input.gift.voiceNoteId, 'gift_voice_note');
       }
@@ -248,6 +238,21 @@ export class OrdersService {
         'Your bag has items from more than one maker.',
         HttpStatus.CONFLICT,
       );
+    }
+    if (input.gift) {
+      // At most GIFT_MAX_PER_DAY gifts a day; the buyer's row lock makes parallel checkouts
+      // count one after another.
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${buyerId}::uuid FOR UPDATE`;
+      const recent = await tx.giftOrder.count({
+        where: { senderId: buyerId, createdAt: { gt: new Date(Date.now() - 86_400_000) } },
+      });
+      if (recent >= GIFT_MAX_PER_DAY) {
+        throw new AppError(
+          'too_many_gifts',
+          'You have sent a lot of gifts today. Try again tomorrow.',
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
     }
     // Festival pre-orders (prompt 27): only while the feature is on, and one day per order.
     const days = new Set(lines.map((l) => l.availableOn));

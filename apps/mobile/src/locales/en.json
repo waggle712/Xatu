@@ -1248,7 +1248,8 @@
           "refunds_in_progress": "Refunds in progress: {{count}}",
           "payout_pending": "Payout still to come: {{amount}}",
           "payouts_held": "Your payouts are on hold. Please contact support.",
-          "staff_access": "You have staff access. Ask a super admin to remove it first."
+          "staff_access": "You have staff access. Ask a super admin to remove it first.",
+          "gifts_on_the_way": "A gift on its way to you: {{count}}. It needs your address until it arrives."
         },
         "seeOrders": "See my orders",
         "whatHappens": "What happens",

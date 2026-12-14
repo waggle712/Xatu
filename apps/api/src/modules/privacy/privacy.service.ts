@@ -361,6 +361,16 @@ export class PrivacyService implements OnModuleInit {
       }),
       db.staffMember.count({ where: { userId, active: true } }),
     ]);
+    // A gift still on its way to this person needs their address until it arrives (prompt 28).
+    const owner = await db.user.findUnique({ where: { id: userId }, select: { phone: true } });
+    const giftsComing = owner
+      ? await db.giftOrder.count({
+          where: {
+            recipientPhoneHash: phoneHash(owner.phone),
+            order: { status: { in: [...OPEN_ORDER_STATUSES] } },
+          },
+        })
+      : 0;
     const out: DeletionBlocker[] = [];
     if (orders) out.push({ kind: 'open_orders', count: orders });
     if (shopOrders) out.push({ kind: 'open_shop_orders', count: shopOrders });
@@ -372,6 +382,7 @@ export class PrivacyService implements OnModuleInit {
       if (shop.payoutsHeldAt) out.push({ kind: 'payouts_held', count: 1 });
     }
     if (staff) out.push({ kind: 'staff_access', count: 1 });
+    if (giftsComing) out.push({ kind: 'gifts_on_the_way', count: giftsComing });
     return out;
   }
 }
@@ -609,7 +620,11 @@ async function wipeTx(
   });
   // Gifts the person received (prompt 28): their name, number and address go from those orders.
   const received = await tx.giftOrder.findMany({
-    where: { recipientPhoneHash: phoneHash(user.phone) },
+    // Only finished ones: blockers() holds the deletion while a gift is still on its way.
+    where: {
+      recipientPhoneHash: phoneHash(user.phone),
+      order: { status: { notIn: [...OPEN_ORDER_STATUSES] } },
+    },
     select: { id: true, orderId: true },
   });
   if (received.length > 0) {
