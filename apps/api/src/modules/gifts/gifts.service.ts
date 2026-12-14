@@ -17,6 +17,15 @@ import { ProfilesService } from '../profiles/profiles.service.js';
 import type { GiftPageInput } from './gift-page.js';
 
 const DAY_MS = 86_400_000;
+
+/**
+ * The sender's first name as shown to the recipient (SMS and page): letters only (Latin or
+ * Tamil), at most 20, so a profile name can't carry links or other text. Else "Someone".
+ */
+export function safeFirstName(name: string | null | undefined): string {
+  const first = (name ?? '').trim().split(/\s+/)[0] ?? '';
+  return /^[\p{L}\p{M}.'-]{1,20}$/u.test(first) ? first : 'Someone';
+}
 /** Orders a recipient can still answer for (paid, and making hasn't started). */
 const CLAIMABLE = ['placed', 'accepted'] as const;
 const CANCELLED = ['cancelled_by_buyer', 'cancelled_by_seller', 'expired', 'refunded'];
@@ -69,7 +78,7 @@ export class GiftsService {
     if (g.status !== 'cancelled' && g.noteGoneAt) return { status: 410 };
     const shop = await this.profiles.shopForOrder(g.order.sellerId);
     const base = {
-      senderName: g.sender.name?.split(' ')[0] || 'Someone',
+      senderName: safeFirstName(g.sender.name),
       shopName:
         shop?.businessName ?? (g.order.sellerSnapshot as { businessName: string }).businessName,
       items: g.order.items.map((i) => `${i.titleSnapshot} × ${i.quantity}`).join(', '),
@@ -208,7 +217,7 @@ export class GiftsService {
         data: { linkSentAt: new Date() },
       });
       if (count !== 1) return;
-      const from = g.sender.name?.split(' ')[0] || 'Someone';
+      const from = safeFirstName(g.sender.name);
       const shop = (g.order.sellerSnapshot as { businessName: string }).businessName;
       await this.notifications.sendText(
         g.recipientPhone,

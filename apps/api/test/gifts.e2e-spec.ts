@@ -1,7 +1,8 @@
 import type { INestApplication } from '@nestjs/common';
 import { LEGAL_VERSIONS } from '@xatu/shared';
 import request from 'supertest';
-import { GiftsService } from '../src/modules/gifts/gifts.service.js';
+import { GiftsService, safeFirstName } from '../src/modules/gifts/gifts.service.js';
+import { PrivacyService } from '../src/modules/privacy/privacy.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { clearRateLimits, createTestApp, type FakeSms } from './support/app.js';
 import { flows } from './support/flows.js';
@@ -354,5 +355,50 @@ describe('Gift in Trichy (e2e)', () => {
     const metrics = await gifts.metrics(30);
     expect(metrics.giftOrders).toBeGreaterThanOrEqual(1);
     expect(metrics.recipientsSignedUp).toBeGreaterThanOrEqual(1);
+  });
+
+  it("the sender's data export never carries the recipient's address", async () => {
+    const { m, sender, orderId, view } = await giftOrder();
+    await f.makerAct(m, orderId, 'accept').expect(200);
+    await claim(view.gift.shareUrl);
+    const exp = await app.get(PrivacyService).export(sender.userId);
+    expect(JSON.stringify(exp)).toContain(orderId);
+    expect(JSON.stringify(exp)).not.toContain('North Car Street');
+  });
+
+  it('a recipient who deletes their account loses their details from gifts sent to them', async () => {
+    const { phone, orderId, m, view } = await giftOrder();
+    await f.makerAct(m, orderId, 'accept').expect(200);
+    await claim(view.gift.shareUrl);
+    const idToken = `ok|gift-erase-${phone}|+91${phone}`;
+    const res = await request(app.getHttpServer())
+      .post('/auth/session')
+      .send({
+        firebaseIdToken: idToken,
+        language: 'ta',
+        consents: [
+          { purpose: 'terms', granted: true, version: LEGAL_VERSIONS.terms },
+          { purpose: 'privacy', granted: true, version: LEGAL_VERSIONS.privacy },
+        ],
+      })
+      .expect(200);
+    await f
+      .http()
+      .post('/me/deletion')
+      .set(f.auth(res.body.accessToken))
+      .send({ firebaseIdToken: idToken })
+      .expect(201);
+    await app.get(PrivacyService).runDue(new Date(Date.now() + 60 * 86_400_000));
+    const g = await prisma.giftOrder.findUniqueOrThrow({ where: { orderId } });
+    expect(g).toMatchObject({ recipientPhone: null, recipientName: 'Recipient' });
+    const o = await prisma.order.findUniqueOrThrow({ where: { id: orderId } });
+    expect(o.addressSnapshot).toBeNull();
+  });
+
+  it('a profile name never reaches the text as anything but a plain first name', () => {
+    expect(safeFirstName('Priya Raman')).toBe('Priya');
+    expect(safeFirstName('ப்ரியா')).toBe('ப்ரியா');
+    expect(safeFirstName('http://evil.example')).toBe('Someone');
+    expect(safeFirstName(null)).toBe('Someone');
   });
 });

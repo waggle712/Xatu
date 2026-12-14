@@ -10,6 +10,8 @@ export const GIFT_CLAIM_HOURS = 72;
 /** The recipient's page (and the note) stays this long after delivery. */
 export const GIFT_NOTE_DAYS = 7;
 export const GIFT_CARD_MAX = 300;
+/** Gift orders one sender may make in 24 hours (each texts someone new). */
+export const GIFT_MAX_PER_DAY = 10;
 
 export const indianMobileSchema = z
   .string()

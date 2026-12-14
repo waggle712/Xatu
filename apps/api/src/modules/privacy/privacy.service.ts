@@ -11,6 +11,7 @@ import { AppError } from '../../common/errors.js';
 import { env } from '../../config/env.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { OutboxRelay } from '../../outbox/outbox.relay.js';
+import { phoneHash } from '../orders/gift-link.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { FirebaseVerifier, InvalidFirebaseTokenError } from '../identity/firebase-verifier.js';
 import { sellerAccountCode } from '../ledger/postings.js';
@@ -83,7 +84,7 @@ export class PrivacyService implements OnModuleInit {
         p.address.findMany({ where: { userId, deletedAt: null } }),
         p.order.findMany({
           where: { buyerId: userId },
-          include: { items: true },
+          include: { items: true, gift: { select: { id: true } } },
           orderBy: { createdAt: 'asc' },
         }),
         p.orderMessage.findMany({ where: { senderId: userId }, orderBy: { createdAt: 'asc' } }),
@@ -142,7 +143,8 @@ export class PrivacyService implements OnModuleInit {
         subtotalPaise: o.subtotalPaise,
         deliveryFeePaise: o.deliveryFeePaise,
         totalPaise: o.totalPaise,
-        deliveryAddress: o.addressSnapshot,
+        // A gift's address is the recipient's, never shown to the sender (prompt 28).
+        deliveryAddress: o.gift ? null : o.addressSnapshot,
         createdAt: o.createdAt,
         completedAt: o.completedAt,
       })),
@@ -411,7 +413,7 @@ async function wipeTx(
   // ── Orders as a buyer: kept for tax and consumer law, then the live copy loses the address.
   const orders = await tx.order.findMany({
     where: { buyerId: userId },
-    include: { items: true, payments: true, refundRequests: true },
+    include: { items: true, payments: true, refundRequests: true, gift: true },
   });
   for (const o of orders) {
     await keep('order', o.id, {
@@ -420,7 +422,7 @@ async function wipeTx(
       fulfilmentMode: o.fulfilmentMode,
       buyer: { phone: user.phone, name: user.name },
       seller: o.sellerSnapshot,
-      deliveryAddress: o.addressSnapshot,
+      deliveryAddress: o.gift ? null : o.addressSnapshot,
       items: o.items.map((i) => ({
         title: i.titleSnapshot,
         quantity: i.quantity,
@@ -605,6 +607,28 @@ async function wipeTx(
     where: { buyerId: userId, status: 'open' },
     data: { status: 'cancelled' },
   });
+  // Gifts the person received (prompt 28): their name, number and address go from those orders.
+  const received = await tx.giftOrder.findMany({
+    where: { recipientPhoneHash: phoneHash(user.phone) },
+    select: { id: true, orderId: true },
+  });
+  if (received.length > 0) {
+    await tx.giftOrder.updateMany({
+      where: { id: { in: received.map((g) => g.id) } },
+      data: {
+        recipientName: 'Recipient',
+        recipientPhone: null,
+        cardText: null,
+        voiceNoteId: null,
+        noteGoneAt: new Date(),
+      },
+    });
+    await tx.order.updateMany({
+      where: { id: { in: received.map((g) => g.orderId) } },
+      data: { addressSnapshot: Prisma.DbNull },
+    });
+  }
+  counts.gifts_received = received.length;
   // Gifts the person sent (prompt 28): the recipient's details, card and note go.
   counts.gifts = (
     await tx.giftOrder.updateMany({

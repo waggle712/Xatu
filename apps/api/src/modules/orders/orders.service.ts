@@ -3,6 +3,7 @@ import {
   canTransitionOrder,
   type CreateOrderRequest,
   GIFT_CLAIM_HOURS,
+  GIFT_MAX_PER_DAY,
   type OrderActor,
   type OrderStatus,
   type OrderView,
@@ -172,6 +173,16 @@ export class OrdersService {
     // Gift in Trichy (prompt 28): the recipient gives the address later, on the gift page.
     if (input.gift) {
       await this.flags.require('gifts', buyerId);
+      const recent = await this.prisma.giftOrder.count({
+        where: { senderId: buyerId, createdAt: { gt: new Date(Date.now() - 86_400_000) } },
+      });
+      if (recent >= GIFT_MAX_PER_DAY) {
+        throw new AppError(
+          'too_many_gifts',
+          'You have sent a lot of gifts today. Try again tomorrow.',
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
       if (input.gift.voiceNoteId) {
         await this.media.requireReady(buyerId, input.gift.voiceNoteId, 'gift_voice_note');
       }
