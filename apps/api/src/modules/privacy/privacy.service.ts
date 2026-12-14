@@ -605,6 +605,19 @@ async function wipeTx(
     where: { buyerId: userId, status: 'open' },
     data: { status: 'cancelled' },
   });
+  // Gifts the person sent (prompt 28): the recipient's details, card and note go.
+  counts.gifts = (
+    await tx.giftOrder.updateMany({
+      where: { senderId: userId, noteGoneAt: null },
+      data: {
+        recipientName: 'Recipient',
+        recipientPhone: null,
+        cardText: null,
+        voiceNoteId: null,
+        noteGoneAt: new Date(),
+      },
+    })
+  ).count;
   counts.custom_requests = (
     await tx.customRequest.updateMany({
       where: { buyerId: userId },

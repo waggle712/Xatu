@@ -1,5 +1,6 @@
 import { ReorderService } from './reorder.service.js';
 import { FlagsModule } from '../flags/flags.module.js';
+import { MediaModule } from '../media/media.module.js';
 import { Module, type OnModuleInit } from '@nestjs/common';
 import { OutboxRelay } from '../../outbox/outbox.relay.js';
 import { IdempotencyInterceptor } from '../../common/idempotency.js';
@@ -20,7 +21,7 @@ import { OrdersService } from './orders.service.js';
  * ProfilesService; never their tables.
  */
 @Module({
-  imports: [FlagsModule, IdentityModule, CatalogModule, ProfilesModule],
+  imports: [FlagsModule, IdentityModule, CatalogModule, ProfilesModule, MediaModule],
   controllers: [OrdersController, SellerOrdersController],
   providers: [
     ReorderService,

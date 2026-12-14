@@ -126,6 +126,10 @@ export const DATA_MAP: Record<Prisma.ModelName, { action: DataAction; why: strin
     action: 'anonymise',
     why: 'Kept for moderation history; the free-text note is cleared.',
   },
+  GiftOrder: {
+    action: 'anonymise',
+    why: "The recipient's name, number, card and voice note go (the sender's order and the keyed phone hash stay); also cleared 7 days after delivery.",
+  },
   FestivalCampaign: { action: 'retain', why: 'Platform festival calendar (no personal data).' },
   PreorderWindow: {
     action: 'retain',

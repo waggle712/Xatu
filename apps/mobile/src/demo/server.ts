@@ -569,7 +569,7 @@ function sellerView(o: OrderView, buyer: string): SellerOrderView {
             ? ['complete', 'cancel']
             : [];
   void buyer;
-  const { pickupCode: _c, pickupPlace: _p, canCancel: _x, expiresAt: _e, ...rest } = o;
+  const { pickupCode: _c, pickupPlace: _p, canCancel: _x, expiresAt: _e, gift: _g, ...rest } = o;
   return { ...rest, deliveryPincode: o.address?.pincode ?? null, actions };
 }
 

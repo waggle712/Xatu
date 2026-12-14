@@ -321,6 +321,34 @@ export const NOTIFICATION_TEMPLATES = {
       body: 'அருகிலுள்ளவர்கள் இந்த நேரத்தில் புதியதைத் தேடுகிறார்கள்.',
     },
   },
+  // Gift in Trichy (prompt 28).
+  gift_claimed_for_buyer: {
+    en: { title: '{name} chose a delivery time', body: 'Your gift from {shop} arrives {slot}.' },
+    ta: {
+      title: '{name} டெலிவரி நேரத்தைத் தேர்ந்தெடுத்தார்',
+      body: '{shop} கடையிலிருந்து உங்கள் பரிசு {slot} வரும்.',
+    },
+  },
+  gift_claimed_for_seller: {
+    en: {
+      title: 'Gift {code}: address is in',
+      body: 'Deliver {slot}. You can start making it now.',
+    },
+    ta: {
+      title: 'பரிசு {code}: முகவரி வந்துவிட்டது',
+      body: '{slot} டெலிவரி செய்யுங்கள். இப்போது செய்யத் தொடங்கலாம்.',
+    },
+  },
+  gift_unclaimed_for_buyer: {
+    en: {
+      title: '{name} did not choose a time',
+      body: 'We cancelled the gift and are refunding you in full.',
+    },
+    ta: {
+      title: '{name} நேரத்தைத் தேர்ந்தெடுக்கவில்லை',
+      body: 'பரிசை ரத்து செய்தோம். முழுத் தொகையும் திருப்பித் தரப்படும்.',
+    },
+  },
   // Festival pre-orders (prompt 27).
   preorder_reminder: {
     en: {

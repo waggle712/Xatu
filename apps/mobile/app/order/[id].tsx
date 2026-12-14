@@ -59,6 +59,7 @@ import {
   PickupPlaceCard,
   useSlotText,
 } from '../../src/features/fulfilment/parts';
+import { GiftStatusCard } from '../../src/features/gifts/GiftStatusCard';
 import { registerForPush } from '../../src/features/notifications/push';
 import { useCancelOrder, useOrder, useSetCartItem } from '../../src/features/orders/api';
 import { useMyReviews } from '../../src/features/trust/api';
@@ -514,6 +515,8 @@ function OrderDetails({ order, autoPay }: { order: OrderView; autoPay: boolean }
       </Card>
 
       <TrustActions order={order} />
+
+      {order.gift ? <GiftStatusCard gift={order.gift} /> : null}
 
       {order.address ? (
         <Card style={{ gap: theme.space[1] }}>

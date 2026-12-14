@@ -2,6 +2,7 @@ import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import {
   canTransitionOrder,
   type CreateOrderRequest,
+  GIFT_CLAIM_HOURS,
   type OrderActor,
   type OrderStatus,
   type OrderView,
@@ -17,6 +18,7 @@ import { AppError } from '../../common/errors.js';
 import { paiseToNumber } from '../../common/money.js';
 import {
   type Address as AddressRow,
+  type GiftOrder,
   type Order,
   type OrderItem,
   Prisma,
@@ -27,6 +29,8 @@ import { FlagsService } from '../flags/flags.service.js';
 import { AddressesService } from '../identity/addresses.service.js';
 import { type OrderingShop, ProfilesService } from '../profiles/profiles.service.js';
 import { CartService } from './cart.service.js';
+import { giftLink, phoneHash } from './gift-link.js';
+import { MediaService } from '../media/media.service.js';
 import {
   newCodeNonce,
   PICKUP_CODE_MAX_ATTEMPTS,
@@ -39,7 +43,8 @@ import { APP_NAME } from '@xatu/config/brand';
 import { assertRequiredConsents } from '../privacy/consents.js';
 
 type Tx = Prisma.TransactionClient;
-type OrderRow = Order & { items: OrderItem[] };
+type OrderRow = Order & { items: OrderItem[]; gift: GiftOrder | null };
+const ORDER_INCLUDE = { items: true, gift: true } as const;
 type TimelineRow = { toStatus: OrderStatus; createdAt: Date };
 
 /** Paid and waiting for the maker; the buyer may still cancel (decided 12 Nov 2026). */
@@ -116,6 +121,7 @@ export class OrdersService {
     private readonly cart: CartService,
     private readonly analytics: AnalyticsService,
     private readonly flags: FlagsService,
+    private readonly media: MediaService,
   ) {}
 
   async create(buyerId: string, input: CreateOrderRequest): Promise<OrderView> {
@@ -163,6 +169,13 @@ export class OrdersService {
     }
 
     const preorders = await this.flags.isOn('festival_preorders', buyerId);
+    // Gift in Trichy (prompt 28): the recipient gives the address later, on the gift page.
+    if (input.gift) {
+      await this.flags.require('gifts', buyerId);
+      if (input.gift.voiceNoteId) {
+        await this.media.requireReady(buyerId, input.gift.voiceNoteId, 'gift_voice_note');
+      }
+    }
     for (let attempt = 1; ; attempt++) {
       try {
         const order = await this.prisma.$transaction(
@@ -228,7 +241,7 @@ export class OrdersService {
     // Festival pre-orders (prompt 27): only while the feature is on, and one day per order.
     const days = new Set(lines.map((l) => l.availableOn));
     const scheduledFor = lines[0]?.availableOn ?? null;
-    if (days.size > 1 || (scheduledFor && !preordersOn)) {
+    if (days.size > 1 || (scheduledFor && !preordersOn) || (scheduledFor && input.gift)) {
       throw new AppError(
         'cart_has_problems',
         'Something in your bag is no longer available.',
@@ -293,6 +306,21 @@ export class OrdersService {
         pickupSlotStart: slot?.start ?? null,
         pickupSlotEnd: slot?.end ?? null,
         scheduledFor: scheduledFor ? new Date(`${scheduledFor}T00:00:00Z`) : null,
+        gift: input.gift
+          ? {
+              create: {
+                sender: { connect: { id: buyerId } },
+                recipientName: input.gift.recipientName,
+                recipientPhone: input.gift.recipientPhone,
+                recipientPhoneHash: phoneHash(input.gift.recipientPhone),
+                cardText: input.gift.cardText ?? null,
+                ...(input.gift.voiceNoteId
+                  ? { voiceNote: { connect: { id: input.gift.voiceNoteId } } }
+                  : {}),
+                claimBy: new Date(now.getTime() + GIFT_CLAIM_HOURS * 3_600_000),
+              },
+            }
+          : undefined,
         // Purchase-time copies. The exact pickup spot is not copied: it's shown after acceptance.
         sellerSnapshot: {
           handle: shop.handle,
@@ -329,7 +357,7 @@ export class OrdersService {
           })),
         },
       },
-      include: { items: true },
+      include: ORDER_INCLUDE,
     });
     await this.catalog.holdForOrder(tx, { buyerId, orderId: order.id, expiresAt, lines });
     await this.recordChange(tx, order.id, null, 'awaiting_payment', buyerId, 'order.created', {
@@ -346,7 +374,7 @@ export class OrdersService {
   async list(buyerId: string): Promise<{ items: OrderView[] }> {
     const rows = await this.prisma.order.findMany({
       where: { buyerId },
-      include: { items: true },
+      include: ORDER_INCLUDE,
       orderBy: { createdAt: 'desc' },
       take: 50,
     });
@@ -367,7 +395,7 @@ export class OrdersService {
     return toView(order, {
       timeline: timelines.get(order.id) ?? [],
       pickupCode:
-        accepted && order.pickupCodeNonce && !order.pickupCodeUsedAt
+        accepted && order.pickupCodeNonce && !order.pickupCodeUsedAt && !order.gift
           ? pickupCode(order.id, order.pickupCodeNonce)
           : null,
       pickupPlace: place,
@@ -438,6 +466,34 @@ export class OrdersService {
     );
   }
 
+  /**
+   * Gift in Trichy (prompt 28): nobody claimed the gift in time. Cancelled by the system from
+   * placed or accepted (never once making started), with stock back and a full refund to the
+   * sender. Returns false when the order moved on meanwhile.
+   */
+  async cancelUnclaimedGift(orderId: string): Promise<boolean> {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      include: ORDER_INCLUDE,
+    });
+    if (!order?.gift || !['placed', 'accepted'].includes(order.status)) return false;
+    try {
+      await this.prisma.$transaction(
+        (tx) => this.cancelPaid(tx, order, 'cancelled_by_buyer', 'system', null, 'gift_unclaimed'),
+        TX_OPTIONS,
+      );
+    } catch (err) {
+      if (err instanceof AppError && err.code === 'invalid_order_status') return false;
+      throw err;
+    }
+    this.analytics.capture(order.buyerId, 'order_cancelled', {
+      order_id: order.id,
+      by: 'system',
+      paid: true,
+    });
+    return true;
+  }
+
   // ───────────────────────────── Seller suspension (prompt 20) ─────────────────────────────
 
   /** A maker's orders that are still open, for staff to decide on when suspending. */
@@ -470,7 +526,7 @@ export class OrdersService {
     }
     const order = await tx.order.findUniqueOrThrow({
       where: { id: input.orderId },
-      include: { items: true },
+      include: ORDER_INCLUDE,
     });
     const from = order.status;
     if (from === 'awaiting_payment') {
@@ -557,7 +613,7 @@ export class OrdersService {
         status: { in: SELLER_INBOX[filter] },
         events: { some: { toStatus: 'placed' } },
       },
-      include: { items: true },
+      include: ORDER_INCLUDE,
       orderBy: filter === 'new' ? { respondBy: 'asc' } : { createdAt: 'desc' },
       take: 100,
     });
@@ -675,6 +731,7 @@ export class OrdersService {
 
   async markPreparing(userId: string, orderId: string): Promise<SellerOrderView> {
     const order = await this.sellerOwned(userId, orderId);
+    assertGiftClaimed(order);
     await this.prisma.$transaction((tx) =>
       this.transition(tx, order.id, 'accepted', 'preparing', 'seller', userId),
     );
@@ -684,6 +741,7 @@ export class OrdersService {
   /** Ready for pickup, or out for delivery (local delivery). */
   async markReady(userId: string, orderId: string): Promise<SellerOrderView> {
     const order = await this.sellerOwned(userId, orderId);
+    assertGiftClaimed(order);
     const to = order.fulfilmentMode === 'pickup' ? 'ready_for_pickup' : 'out_for_delivery';
     await this.prisma.$transaction((tx) =>
       this.transition(tx, order.id, 'preparing', to, 'seller', userId),
@@ -792,7 +850,7 @@ export class OrdersService {
 
     const late = await this.prisma.order.findMany({
       where: { status: 'placed', respondBy: { lte: now } },
-      include: { items: true },
+      include: ORDER_INCLUDE,
       orderBy: { respondBy: 'asc' },
       take: limit,
     });
@@ -1069,7 +1127,7 @@ export class OrdersService {
             status: { in: SELLER_VISIBLE },
             events: { some: { toStatus: 'placed' } },
           },
-          include: { items: true },
+          include: ORDER_INCLUDE,
         })
       : null;
     if (!order)
@@ -1322,7 +1380,7 @@ export class OrdersService {
   private async owned(buyerId: string, orderId: string): Promise<OrderRow> {
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, buyerId },
-      include: { items: true },
+      include: ORDER_INCLUDE,
     });
     if (!order)
       throw new AppError('order_not_found', 'This order is not available.', HttpStatus.NOT_FOUND);
@@ -1409,10 +1467,37 @@ function addressOf(o: OrderRow): OrderView['address'] {
     : null;
 }
 
+/** The sender's view of a gift: never the recipient's address or the handover code. */
+function giftView(g: GiftOrder): OrderView['gift'] {
+  return {
+    recipientName: g.recipientName,
+    status: g.status,
+    shareUrl: g.status === 'awaiting_recipient' ? giftLink(g.id) : null,
+    claimBy: g.claimBy.toISOString(),
+    deliverySlot:
+      g.deliverySlotStart && g.deliverySlotEnd
+        ? { start: g.deliverySlotStart.toISOString(), end: g.deliverySlotEnd.toISOString() }
+        : null,
+    hasVoiceNote: !!g.voiceNoteId,
+  };
+}
+
+/** A gift can't be made or sent out before the recipient chose a time and gave the address. */
+function assertGiftClaimed(o: OrderRow): void {
+  if (o.gift && o.gift.status !== 'confirmed') {
+    throw new AppError(
+      'gift_awaiting_recipient',
+      'Wait for the recipient to choose a time and give their address.',
+      HttpStatus.CONFLICT,
+    );
+  }
+}
+
 function toView(o: OrderRow, x: ViewExtras): OrderView {
   return {
     ...baseView(o, x.timeline),
-    address: addressOf(o),
+    address: o.gift ? null : addressOf(o),
+    gift: o.gift ? giftView(o.gift) : null,
     expiresAt: o.status === 'awaiting_payment' && o.expiresAt ? o.expiresAt.toISOString() : null,
     pickupCode: x.pickupCode ?? null,
     pickupPlace: x.pickupPlace ?? null,
@@ -1438,6 +1523,19 @@ function toSellerView(o: OrderRow, timeline: TimelineRow[]): SellerOrderView {
     ...baseView(o, timeline),
     address: accepted ? address : null,
     deliveryPincode: address?.pincode ?? null,
+    gift: o.gift
+      ? {
+          recipientName: o.gift.recipientName,
+          confirmed: o.gift.status === 'confirmed',
+          deliverySlot:
+            o.gift.deliverySlotStart && o.gift.deliverySlotEnd
+              ? {
+                  start: o.gift.deliverySlotStart.toISOString(),
+                  end: o.gift.deliverySlotEnd.toISOString(),
+                }
+              : null,
+        }
+      : null,
     actions,
   };
 }

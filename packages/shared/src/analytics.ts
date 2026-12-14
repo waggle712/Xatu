@@ -36,6 +36,10 @@ export const analyticsEvents = {
     quote_count: z.number().int().positive(),
   }),
   custom_order_placed: z.strictObject({ request_id: id, order_id: id }),
+  /** Gift in Trichy (prompt 28). Fired by the API. */
+  gift_order_placed: z.strictObject({ order_id: id, has_voice_note: z.boolean() }),
+  gift_claimed: z.strictObject({ order_id: id }),
+  gift_recipient_signed_up: z.strictObject({ order_id: id }),
   /** Festival pre-orders (prompt 27). Fired by the API. */
   preorder_window_opened: z.strictObject({
     window_id: id,
