@@ -32,9 +32,10 @@ export function useMyProducts(archived = false) {
  * Opens a product for editing. For a new listing the app made the id; the create call is
  * idempotent, so opening the same id twice (or retrying on a bad network) is safe.
  */
-export function useSellerProduct(id: string, isNew: boolean) {
+export function useSellerProduct(id: string, isNew: boolean, enabled = true) {
   return useQuery({
     queryKey: catalogKeys.own(id),
+    enabled,
     queryFn: () =>
       isNew
         ? apiRequest<SellerProduct>('/seller/products', { method: 'POST', body: { id } })

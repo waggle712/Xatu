@@ -20,3 +20,4 @@ export * from './flags.ts';
 export * from './fresh.ts';
 export * from './engagement.ts';
 export * from './customs.ts';
+export * from './festivals.ts';

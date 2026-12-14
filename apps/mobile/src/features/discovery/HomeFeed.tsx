@@ -31,6 +31,7 @@ import { DEMO_IMAGES, type DemoImageKey } from '../../demo/images';
 import { errorMessage } from '../../lib/errors';
 import { useRefreshByUser } from '../../lib/useRefreshByUser';
 import { useSession } from '../../store/session';
+import { useFestivals } from '../festivals/api';
 import { useServerFlag } from '../flags/api';
 import { FreshRail } from '../fresh/FreshRail';
 import { OrderAgainRow } from '../orders/OrderAgainRow';
@@ -65,7 +66,10 @@ export function HomeFeed() {
   const checkout = useCheckoutEnabled();
   const freshToday = useServerFlag('fresh_today');
   const customRequests = useServerFlag('custom_requests');
+  const festivalsOn = useServerFlag('festival_preorders');
   const signedIn = useSession((s) => s.status === 'signedIn');
+  const festivals = useFestivals(festivalsOn && signedIn);
+  const nextFestival = festivals.data?.find((f) => f.openWindows > 0);
 
   const pages = feed.data?.pages ?? [];
   const items = useMemo(() => pages.flatMap((p) => p.items), [pages]);
@@ -147,6 +151,23 @@ export function HomeFeed() {
 
         {freshToday ? <FreshRail point={location.point} /> : null}
         {checkout ? <OrderAgainRow source="home" /> : null}
+        {festivalsOn && signedIn && nextFestival ? (
+          <View style={{ paddingHorizontal: theme.space[4] }}>
+            <Press
+              accessibilityRole="link"
+              onPress={() => router.push(`/festivals/${nextFestival.slug}` as never)}
+            >
+              <Card tone="coral" style={{ gap: theme.space[1] }}>
+                <Text variant="heading">
+                  {t('festival.banner', {
+                    name: language === 'ta' ? nextFestival.nameTa : nextFestival.nameEn,
+                  })}
+                </Text>
+                <Text>{t('festival.makers', { count: nextFestival.openWindows })}</Text>
+              </Card>
+            </Press>
+          </View>
+        ) : null}
         {customRequests && signedIn ? (
           <View style={{ paddingHorizontal: theme.space[4] }}>
             <Card style={{ gap: theme.space[2] }}>

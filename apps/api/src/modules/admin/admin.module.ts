@@ -21,7 +21,9 @@ import { AdminFlagsController } from './admin-flags.controller.js';
 import { AdminFlagsService } from './admin-flags.service.js';
 import { FlagsModule } from '../flags/flags.module.js';
 import { CustomsModule } from '../customs/customs.module.js';
+import { FestivalsModule } from '../festivals/festivals.module.js';
 import { AdminCustomsController } from './admin-customs.controller.js';
+import { AdminFestivalsController } from './admin-festivals.controller.js';
 import { StaffGuard } from './staff.guard.js';
 import { StaffService } from './staff.service.js';
 
@@ -39,10 +41,12 @@ import { StaffService } from './staff.service.js';
     ProfilesModule,
     CatalogModule,
     CustomsModule,
+    FestivalsModule,
   ],
   controllers: [
     AdminFlagsController,
     AdminCustomsController,
+    AdminFestivalsController,
     AdminAuthController,
     AdminMeController,
     AdminRefundsController,

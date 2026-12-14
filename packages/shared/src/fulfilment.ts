@@ -321,6 +321,27 @@ export const NOTIFICATION_TEMPLATES = {
       body: 'அருகிலுள்ளவர்கள் இந்த நேரத்தில் புதியதைத் தேடுகிறார்கள்.',
     },
   },
+  // Festival pre-orders (prompt 27).
+  preorder_reminder: {
+    en: {
+      title: '{festival} pre-order on {date}',
+      body: '{item} from {shop}: pick it up on {date}.',
+    },
+    ta: {
+      title: '{festival} முன்பதிவு: {date}',
+      body: '{shop} கடையின் {item}: {date} அன்று வாங்கிக்கொள்ளுங்கள்.',
+    },
+  },
+  preorder_reminder_for_seller: {
+    en: {
+      title: '{festival} pre-orders on {date}',
+      body: '{count} to hand over on {date}. Plan your making.',
+    },
+    ta: {
+      title: '{festival} முன்பதிவுகள்: {date}',
+      body: '{date} அன்று {count} கொடுக்க வேண்டும். திட்டமிடுங்கள்.',
+    },
+  },
   // Request a Custom (prompt 26).
   custom_request_for_seller: {
     en: {

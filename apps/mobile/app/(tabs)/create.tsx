@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import {
   ArrowRight,
   BadgeCheck,
+  CalendarHeart,
   Flame,
   Hammer,
   LayoutDashboard,
@@ -43,6 +44,7 @@ export default function CreateScreen() {
   const myShop = useMyShop();
   const freshToday = useServerFlag('fresh_today');
   const customRequests = useServerFlag('custom_requests');
+  const festivalPreorders = useServerFlag('festival_preorders');
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.surface }}>
@@ -85,6 +87,16 @@ export default function CreateScreen() {
                       title: t('fresh.post.entry'),
                       body: t('fresh.post.entryBody'),
                       onPress: () => router.push('/post-batch' as never),
+                    },
+                  ]
+                : []),
+              ...(festivalPreorders && myShop.data.status === 'active'
+                ? [
+                    {
+                      icon: CalendarHeart,
+                      title: t('festival.maker.title'),
+                      body: t('festival.maker.entry'),
+                      onPress: () => router.push('/shop/preorders' as never),
                     },
                   ]
                 : []),

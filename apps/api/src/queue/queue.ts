@@ -20,4 +20,5 @@ export const QUEUES = {
   fresh: 'fresh',
   engagement: 'engagement',
   customs: 'customs',
+  festivals: 'festivals',
 } as const;

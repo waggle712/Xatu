@@ -23,6 +23,7 @@ import {
 } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { CatalogService } from '../catalog/catalog.service.js';
+import { FlagsService } from '../flags/flags.service.js';
 import { AddressesService } from '../identity/addresses.service.js';
 import { type OrderingShop, ProfilesService } from '../profiles/profiles.service.js';
 import { CartService } from './cart.service.js';
@@ -114,6 +115,7 @@ export class OrdersService {
     private readonly addresses: AddressesService,
     private readonly cart: CartService,
     private readonly analytics: AnalyticsService,
+    private readonly flags: FlagsService,
   ) {}
 
   async create(buyerId: string, input: CreateOrderRequest): Promise<OrderView> {
@@ -160,10 +162,11 @@ export class OrdersService {
       );
     }
 
+    const preorders = await this.flags.isOn('festival_preorders', buyerId);
     for (let attempt = 1; ; attempt++) {
       try {
         const order = await this.prisma.$transaction(
-          (tx) => this.createIn(tx, buyerId, input, shop, address),
+          (tx) => this.createIn(tx, buyerId, input, shop, address, preorders),
           TX_OPTIONS,
         );
         // After commit; analytics never affects the order (fire-and-forget).
@@ -192,6 +195,7 @@ export class OrdersService {
     input: CreateOrderRequest,
     shop: OrderingShop,
     address: AddressRow | null,
+    preordersOn = false,
   ): Promise<OrderView> {
     // Under a shared lock on the shop: a suspension committed after the read above still wins.
     if ((await this.profiles.lockShopStatusTx(tx, shop.id)) !== 'active') {
@@ -218,6 +222,16 @@ export class OrdersService {
       throw new AppError(
         'cart_has_problems',
         'Your bag has items from more than one maker.',
+        HttpStatus.CONFLICT,
+      );
+    }
+    // Festival pre-orders (prompt 27): only while the feature is on, and one day per order.
+    const days = new Set(lines.map((l) => l.availableOn));
+    const scheduledFor = lines[0]?.availableOn ?? null;
+    if (days.size > 1 || (scheduledFor && !preordersOn)) {
+      throw new AppError(
+        'cart_has_problems',
+        'Something in your bag is no longer available.',
         HttpStatus.CONFLICT,
       );
     }
@@ -278,6 +292,7 @@ export class OrdersService {
         expiresAt,
         pickupSlotStart: slot?.start ?? null,
         pickupSlotEnd: slot?.end ?? null,
+        scheduledFor: scheduledFor ? new Date(`${scheduledFor}T00:00:00Z`) : null,
         // Purchase-time copies. The exact pickup spot is not copied: it's shown after acceptance.
         sellerSnapshot: {
           handle: shop.handle,
@@ -1368,6 +1383,7 @@ function baseView(o: OrderRow, timeline: TimelineRow[]) {
     deliveryFeePaise: paiseToNumber(o.deliveryFeePaise),
     totalPaise: paiseToNumber(o.totalPaise),
     createdAt: o.createdAt.toISOString(),
+    scheduledFor: o.scheduledFor ? o.scheduledFor.toISOString().slice(0, 10) : null,
     pickupSlot:
       o.pickupSlotStart && o.pickupSlotEnd
         ? { start: o.pickupSlotStart.toISOString(), end: o.pickupSlotEnd.toISOString() }

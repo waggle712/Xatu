@@ -368,6 +368,7 @@ function makeOrder(input: {
     expiresAt: input.status === 'awaiting_payment' ? iso(input.createdAt + 15 * 60_000) : null,
     createdAt: iso(input.createdAt),
     pickupSlot: input.slot,
+    scheduledFor: null,
     respondBy: null,
     timeline: input.timeline,
     pickupCode: null,
@@ -793,6 +794,8 @@ export async function demoRequest(method: Method, rawPath: string, body: Body): 
   }
   if (is('POST', '/auth/logout')) return undefined;
   if (is('GET', '/me')) return requireMe();
+  // Festival pre-orders (prompt 27): off in demo builds; lists are empty.
+  if (is('GET', '/festivals') || is('GET', '/seller/preorder-windows')) return [];
   // Request a Custom (prompt 26): off in demo builds; lists are empty.
   if (is('GET', '/custom-requests') || is('GET', '/seller/custom-requests')) return [];
   // Order again and buyer preferences (prompt 24).

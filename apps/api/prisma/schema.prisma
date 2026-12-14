@@ -124,6 +124,8 @@ enum ProductStatus {
   paused
   archived
   custom
+  /// A festival pre-order item (prompt 27): hidden companion of a product, one per window.
+  preorder
 }
 
 /// Only `live` items are shown to buyers.
@@ -442,9 +444,10 @@ model SellerProfile {
   followers  ShopFollow[]
   kyc        SellerKyc?
 
-  batches       Batch[]
-  quotes        Quote[]
-  customReports CustomRequestReport[]
+  batches         Batch[]
+  quotes          Quote[]
+  preorderWindows PreorderWindow[]
+  customReports   CustomRequestReport[]
 
   @@index([city, status])
   @@index([pincode])
@@ -513,6 +516,8 @@ model Product {
   status           ProductStatus    @default(draft)
   /// For status = custom only: the one buyer who may buy it.
   customForId      String?          @map("custom_for_id") @db.Uuid
+  /// For status = preorder: the only day it can be handed over (pickup slots are on this day).
+  availableOn      DateTime?        @map("available_on") @db.Date
   moderationStatus ModerationStatus @default(pending) @map("moderation_status")
   /// First time the product went live. Set once; used to send product_listed only once.
   publishedAt      DateTime?        @map("published_at")
@@ -527,9 +532,11 @@ model Product {
   reservations InventoryReservation[]
   savedBy      SavedProduct[]
 
-  batches     Batch[]
-  customFor   User?   @relation("CustomFor", fields: [customForId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "products_custom_for_fkey")
-  customQuote Quote?
+  batches         Batch[]
+  customFor       User?            @relation("CustomFor", fields: [customForId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "products_custom_for_fkey")
+  customQuote     Quote?
+  preorderWindow  PreorderWindow?  @relation("PreorderItem")
+  preorderSources PreorderWindow[] @relation("PreorderSource")
 
   @@unique([sellerId, sku])
   @@index([sellerId, status])
@@ -746,6 +753,8 @@ model Order {
   buyerId               String         @map("buyer_id") @db.Uuid
   sellerId              String         @map("seller_id") @db.Uuid
   status                OrderStatus    @default(awaiting_payment)
+  /// Festival pre-orders (prompt 27): the day it's handed over; null for ordinary orders.
+  scheduledFor          DateTime?      @map("scheduled_for") @db.Date
   fulfilmentMode        FulfilmentMode @map("fulfilment_mode")
   subtotalPaise         BigInt         @map("subtotal_paise")
   deliveryFeePaise      BigInt         @default(0) @map("delivery_fee_paise")
@@ -1609,4 +1618,57 @@ model CustomRequestReport {
 
   @@unique([requestId, sellerId])
   @@map("custom_request_reports")
+}
+
+/// Festival Pre-order Calendar (prompt 27). Owned by the festivals module.
+model FestivalCampaign {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  slug            String   @unique
+  nameEn          String   @map("name_en")
+  nameTa          String   @map("name_ta")
+  city            String
+  /// Bundled artwork key (pongal, karthigai_deepam, deepavali, navaratri, generic).
+  banner          String
+  preordersOpenOn DateTime @map("preorders_open_on") @db.Date
+  startsOn        DateTime @map("starts_on") @db.Date
+  endsOn          DateTime @map("ends_on") @db.Date
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  windows PreorderWindow[]
+
+  @@index([city, endsOn])
+  @@map("festival_campaigns")
+}
+
+enum PreorderWindowStatus {
+  open
+  closed
+}
+
+model PreorderWindow {
+  id              String               @id @default(uuid(7)) @db.Uuid
+  campaignId      String               @map("campaign_id") @db.Uuid
+  sellerId        String               @map("seller_id") @db.Uuid
+  sourceProductId String               @map("source_product_id") @db.Uuid
+  sourceVariantId String               @map("source_variant_id") @db.Uuid
+  /// The hidden pre-order item; its stock is the places left.
+  productId       String               @unique @map("product_id") @db.Uuid
+  variantId       String               @unique @map("variant_id") @db.Uuid
+  slotCap         Int                  @map("slot_cap")
+  fulfilmentDate  DateTime             @map("fulfilment_date") @db.Date
+  status          PreorderWindowStatus @default(open)
+  createdAt       DateTime             @default(now()) @map("created_at")
+  updatedAt       DateTime             @updatedAt @map("updated_at")
+
+  campaign      FestivalCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "preorder_windows_campaign_fkey")
+  seller        SellerProfile    @relation(fields: [sellerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "preorder_windows_seller_fkey")
+  sourceProduct Product          @relation("PreorderSource", fields: [sourceProductId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "preorder_windows_source_fkey")
+  product       Product          @relation("PreorderItem", fields: [productId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "preorder_windows_product_fkey")
+
+  @@unique([campaignId, sourceVariantId])
+  @@index([campaignId, status])
+  @@index([sellerId, createdAt])
+  @@map("preorder_windows")
 }

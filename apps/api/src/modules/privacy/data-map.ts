@@ -126,6 +126,11 @@ export const DATA_MAP: Record<Prisma.ModelName, { action: DataAction; why: strin
     action: 'anonymise',
     why: 'Kept for moderation history; the free-text note is cleared.',
   },
+  FestivalCampaign: { action: 'retain', why: 'Platform festival calendar (no personal data).' },
+  PreorderWindow: {
+    action: 'retain',
+    why: "A shop's pre-order window (no personal data); closed when the shop is deleted.",
+  },
   FeatureFlag: {
     action: 'retain',
     why: 'Feature switches; holds only a staff id, kept for the audit.',

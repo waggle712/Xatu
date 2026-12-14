@@ -140,6 +140,13 @@ export class EngagementService {
     }));
   }
 
+  /** A maker opened festival pre-orders on a product people saved (prompt 27). */
+  async onPreorderOpened(m: OutboxMessage, now = new Date()): Promise<void> {
+    await this.wishlistAlert(m, 'wishlist_preorder_open', now, (p) => ({
+      festival: String(p.festival ?? ''),
+    }));
+  }
+
   private async wishlistAlert(
     m: OutboxMessage,
     template: NotificationTemplate,
