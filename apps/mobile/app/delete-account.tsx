@@ -71,6 +71,7 @@ export default function DeleteAccountScreen() {
       // outside the signed-in screens.
       setScheduledDeletion(dueAt);
       await signOutOfFirebase().catch(() => undefined);
+      // signOut drops the tokens before anything that can fail.
       await useSession
         .getState()
         .signOut()
