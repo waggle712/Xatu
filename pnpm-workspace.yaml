@@ -1,6 +1,7 @@
 packages:
   - 'apps/*'
   - 'packages/*'
+  - 'tests/*'
 
 # Expo/Metro resolve workspace packages most reliably with a flat node_modules.
 minimumReleaseAgeExclude:

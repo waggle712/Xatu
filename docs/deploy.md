@@ -241,6 +241,8 @@ Until the admin console (prompt 20), staff roles are granted from the API contai
 - **Bad image:** run `update-express-gateway-service` again with the **previous tag** (images are immutable, so the old tag is exactly what ran before). Because migrations are expand-only, the old image works against the current database.
 - **Bad data or migration:** restore RDS with point-in-time recovery to a new instance, verify it, then switch `DATABASE_URL` to it. Never edit ledger rows by hand; fix money mistakes with reversing entries.
 
+Step by step, with the checks and timings: [docs/runbooks/restore.md](runbooks/restore.md).
+
 ## Checklist before the first real user
 
 - [ ] Staging and prod in separate accounts or VPCs, with separate secrets and Firebase projects
@@ -260,3 +262,9 @@ Until the admin console (prompt 20), staff roles are granted from the API contai
 - **Play Console → Data safety → Account deletion URL:** `https://<api domain>/account-deletion`.
 - **Ship the app update together with the API:** checkout now needs the current terms and privacy consents, and only the new app has the screen to accept them. Older app builds get `consent_required` at checkout.
 - **Not reversible by redeploying:** the migration adds the `closed` seller status and changes the `order_messages` body check. Rolling back the code is safe (old code never writes these), but the enum value stays in the database.
+
+## Pre-launch tests (prompt 22)
+
+- **Gate:** no real money (no `rzp_live_` keys) until all 13 tests in `tests/prelaunch/` pass **on staging**. They ran on the local stack first (`tests/prelaunch/REPORT.md`). `tests/prelaunch/README.md` lists what the staging run needs.
+- **Restore rehearsal:** run `docs/runbooks/restore.md` once on staging, both parts (point-in-time restore to a new RDS instance, and an API rollback to the previous image), and fill in its staging timings.
+- **Shop approval:** a new shop opens when ops approves its KYC in the staff console (audited as `kyc.approve` and `seller.approve`). No separate step, and no database edit.
