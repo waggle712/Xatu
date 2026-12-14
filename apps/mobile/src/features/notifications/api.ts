@@ -38,10 +38,16 @@ export function notificationTarget(n: {
   template: string;
   orderId: string | null;
   productId?: string | null;
+  requestId?: string | null;
 }): string | null {
   // Push data comes from outside the app: only real ids ever become a route.
   const productId = n.productId && UUID.test(n.productId) ? n.productId : null;
   const orderId = n.orderId && UUID.test(n.orderId) ? n.orderId : null;
+  const requestId = n.requestId && UUID.test(n.requestId) ? n.requestId : null;
+  if (requestId && n.template === 'custom_request_for_seller') return `/shop/request/${requestId}`;
+  if (requestId && n.template.startsWith('custom_')) {
+    return n.template.endsWith('_for_seller') ? '/shop/orders' : `/custom/${requestId}`;
+  }
   if (n.template === 'weekly_digest') return '/discover';
   if (n.template === 'seller_batch_reminder_for_seller') return '/post-batch';
   if (n.template === 'seller_daily_summary_for_seller') return '/shop/orders';

@@ -1,9 +1,10 @@
+import { mediaPurposeSchema } from './media.ts';
 import { z } from 'zod';
 import { reportReasonSchema } from './social.ts';
 
 const id = z.string().uuid();
 const fulfilmentMode = z.enum(['courier', 'pickup', 'local_delivery']);
-const mediaPurpose = z.enum(['shop_cover', 'product_photo', 'review_photo', 'dispute_evidence']);
+const mediaPurpose = mediaPurposeSchema;
 const shareTargetType = z.enum(['product', 'shop']);
 const handle = z.string().max(30);
 
@@ -19,6 +20,22 @@ export const analyticsEvents = {
   batch_push_sent: z.strictObject({ batch_id: id, seller_id: id }),
   /** A buyer opened the app from a new-batch push. */
   batch_push_opened: z.strictObject({ batch_id: id }),
+  /** Request a Custom (prompt 26). Fired by the API. */
+  custom_request_created: z.strictObject({
+    request_id: id,
+    has_voice: z.boolean(),
+    has_photo: z.boolean(),
+  }),
+  custom_quote_sent: z.strictObject({
+    request_id: id,
+    seller_id: id,
+    quote_count: z.number().int().positive(),
+  }),
+  custom_quote_accepted: z.strictObject({
+    request_id: id,
+    quote_count: z.number().int().positive(),
+  }),
+  custom_order_placed: z.strictObject({ request_id: id, order_id: id }),
   /** Fresh Today rail shown on Home (prompt 23). */
   fresh_rail_viewed: z.strictObject({ batch_count: z.number().int().nonnegative() }),
   /** A maker posted a batch. Fired by the API. */
@@ -76,7 +93,7 @@ export const analyticsEvents = {
   /** A seller picked or took a photo and the upload began. */
   media_upload_started: z.strictObject({
     purpose: mediaPurpose,
-    source: z.enum(['library', 'camera']),
+    source: z.enum(['library', 'camera', 'recorder']),
     retry: z.boolean(),
   }),
   /** The worker finished the photo and it is ready to show. */

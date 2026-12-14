@@ -6,6 +6,7 @@ import {
   ArrowRight,
   BadgeCheck,
   Flame,
+  Hammer,
   LayoutDashboard,
   MessageCircle,
   PackagePlus,
@@ -41,6 +42,7 @@ export default function CreateScreen() {
   const catalog = useFeatureFlag('catalog');
   const myShop = useMyShop();
   const freshToday = useServerFlag('fresh_today');
+  const customRequests = useServerFlag('custom_requests');
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.surface }}>
@@ -83,6 +85,16 @@ export default function CreateScreen() {
                       title: t('fresh.post.entry'),
                       body: t('fresh.post.entryBody'),
                       onPress: () => router.push('/post-batch' as never),
+                    },
+                  ]
+                : []),
+              ...(customRequests && myShop.data.status === 'active'
+                ? [
+                    {
+                      icon: Hammer,
+                      title: t('custom.maker.entry'),
+                      body: t('custom.maker.subtitle'),
+                      onPress: () => router.push('/shop/requests' as never),
                     },
                   ]
                 : []),

@@ -95,8 +95,14 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
     // Order updates (prompt 17). Android tints the small icon; the "orders" channel is made in code.
     ['expo-notifications', { color: '#0B3D24' }],
-    // New-order chime in the maker's order list. No recording, so no microphone permission.
-    ['expo-audio', { microphonePermission: false }],
+    // New-order chime; voice notes buyers choose to record for custom requests and gifts.
+    [
+      'expo-audio',
+      {
+        microphonePermission:
+          'The microphone records voice notes you choose to send, like a custom request or a gift message.',
+      },
+    ],
     // Native crash reporting. Source maps upload only when SENTRY_AUTH_TOKEN is set (EAS secrets).
     [
       '@sentry/react-native/expo',

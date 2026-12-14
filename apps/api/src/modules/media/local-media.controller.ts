@@ -48,7 +48,7 @@ export class LocalMediaController {
     }
     try {
       const data = await readFile(localPath(key));
-      res.setHeader('Content-Type', key.endsWith('.png') ? 'image/png' : 'image/jpeg');
+      res.setHeader('Content-Type', typeOf(key));
       res.setHeader('Cache-Control', 'public, max-age=3600');
       res.send(data);
     } catch {
@@ -65,8 +65,13 @@ export class LocalMediaController {
       res.status(404).json({ error: { code: 'not_found', message: 'File not found.' } });
       return;
     }
-    res.setHeader('Content-Type', claims.read.endsWith('.png') ? 'image/png' : 'image/jpeg');
+    res.setHeader('Content-Type', typeOf(claims.read));
     res.setHeader('Cache-Control', 'private, no-store');
     res.send(data);
   }
+}
+
+function typeOf(key: string): string {
+  if (key.endsWith('.m4a')) return 'audio/mp4';
+  return key.endsWith('.png') ? 'image/png' : 'image/jpeg';
 }

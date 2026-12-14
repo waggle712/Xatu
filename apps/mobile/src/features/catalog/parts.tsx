@@ -92,6 +92,7 @@ export function StatusPill({ status }: { status: ProductStatus }) {
     active: theme.colors.sageSoft,
     paused: theme.colors.blush,
     archived: theme.colors.line,
+    custom: theme.colors.sageSoft,
   }[status];
   return (
     <View

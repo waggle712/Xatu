@@ -541,7 +541,11 @@ async function wipeTx(
         status = 'closed', updated_at = now()
       WHERE id = ${shop.id}::uuid`;
     counts.products_archived = (
-      await tx.product.updateMany({ where: { sellerId: shop.id }, data: { status: 'archived' } })
+      await tx.product.updateMany({
+        // One-off items from quotes stay `custom` (they only ever sell to one buyer).
+        where: { sellerId: shop.id, status: { not: 'custom' } },
+        data: { status: 'archived' },
+      })
     ).count;
     // Maker replies on reviews and answers in disputes.
     await tx.review.updateMany({
@@ -550,6 +554,15 @@ async function wipeTx(
     });
     await tx.dispute.updateMany({ where: { sellerId: shop.id }, data: { sellerResponse: null } });
     await tx.shopFollow.deleteMany({ where: { sellerId: shop.id } });
+    // Custom requests (prompt 26): open quotes are withdrawn; report notes cleared.
+    await tx.quote.updateMany({
+      where: { sellerId: shop.id, status: 'sent' },
+      data: { status: 'withdrawn' },
+    });
+    await tx.customRequestReport.updateMany({
+      where: { sellerId: shop.id },
+      data: { note: null },
+    });
   }
 
   // ── Content the person wrote.
@@ -582,6 +595,17 @@ async function wipeTx(
   await tx.deviceToken.deleteMany({ where: { userId } });
   await tx.savedProduct.deleteMany({ where: { userId } });
   await tx.shopFollow.deleteMany({ where: { userId } });
+  // Custom requests (prompt 26): the words and the point go; open ones are cancelled.
+  await tx.customRequest.updateMany({
+    where: { buyerId: userId, status: 'open' },
+    data: { status: 'cancelled' },
+  });
+  counts.custom_requests = (
+    await tx.customRequest.updateMany({
+      where: { buyerId: userId },
+      data: { text: '', lat: 0, lng: 0 },
+    })
+  ).count;
   await tx.cartItem.deleteMany({ where: { cart: { userId } } });
   await tx.cart.deleteMany({ where: { userId } });
   await tx.idempotencyRecord.deleteMany({ where: { userId } });

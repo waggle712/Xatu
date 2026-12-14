@@ -381,7 +381,8 @@
       "draft": "Draft",
       "active": "Live",
       "paused": "Paused",
-      "archived": "Archived"
+      "archived": "Archived",
+      "custom": "Made to order"
     },
     "inStock": "{{count}} in stock",
     "soldOut": "Sold out",
@@ -1326,5 +1327,118 @@
     "digest": "New near you, every Friday",
     "digestBody": "One notice on Friday evening about new things from makers near you.",
     "digestNeedsLocation": "Set your location first, so we know what's near you."
+  },
+  "custom": {
+    "unavailable": "Custom requests aren't open yet.",
+    "voiceOnly": "(Voice note)",
+    "quotes_one": "{{count}} quote",
+    "quotes_other": "{{count}} quotes",
+    "budgetLine": "{{min}}–{{max}} · needed by {{date}}",
+    "readyBy": "Ready by {{date}}",
+    "notNow": "Not now",
+    "keep": "Keep it",
+    "status": {
+      "open": "Open",
+      "accepted": "Chosen",
+      "expired": "Closed",
+      "cancelled": "Cancelled",
+      "removed": "Taken down"
+    },
+    "quoteStatus": {
+      "sent": "Sent",
+      "accepted": "Chosen",
+      "declined": "Not chosen",
+      "withdrawn": "Withdrawn",
+      "expired": "Closed"
+    },
+    "voice": {
+      "record": "Record a voice note",
+      "stop": "Stop ({{seconds}} / {{max}} s)",
+      "saving": "Saving your voice note…",
+      "remove": "Remove",
+      "play": "Play voice note {{seconds}}s",
+      "pause": "Pause",
+      "denied": "Allow the microphone in Settings to record.",
+      "tooLong": "Keep it under {{seconds}} seconds and try again.",
+      "failed": "Couldn't save the voice note. Try again."
+    },
+    "home": {
+      "title": "Need something made?",
+      "body": "Tell nearby makers in Tamil or English. Up to 5 send a price within 48 hours.",
+      "cta": "Request a custom"
+    },
+    "new": {
+      "title": "Request a custom",
+      "subtitle": "Nearby makers see what you need and send a price.",
+      "cta": "New request",
+      "category": "What kind of thing?",
+      "voiceTitle": "Say it in Tamil or English",
+      "voiceBody": "A voice note up to {{seconds}} seconds. Makers hear it; nobody sees your name or number.",
+      "text": "Or write it",
+      "textHint": "For example: a Pongal pot painted with our family name, 2 litres",
+      "photo": "A reference photo (optional)",
+      "photoAdd": "Add a photo",
+      "photoChange": "Change photo",
+      "budget": "Your budget",
+      "range": "₹{{min}}–₹{{max}}",
+      "neededBy": "Needed in",
+      "inDays_one": "{{count}} day",
+      "inDays_other": "{{count}} days",
+      "needsLocation": "Set your location so nearby makers can see your request.",
+      "setLocation": "Set location",
+      "send": "Send to nearby makers",
+      "privacy": "Makers see your words, voice note, photo, budget and rough area, never your name, phone or address. The request closes in 48 hours."
+    },
+    "mine": {
+      "title": "My custom requests",
+      "subtitle": "Quotes from makers near you.",
+      "none": "No requests yet",
+      "noneBody": "Ask nearby makers to make something just for you."
+    },
+    "detail": {
+      "title": "Your request",
+      "closes": "Open for quotes until {{time}}",
+      "waiting": "Waiting for makers to reply. You'll get a notice for each quote.",
+      "noQuotes": "No quotes came in.",
+      "viewOrder": "View your order",
+      "toCheckout": "Go to checkout",
+      "cancel": "Close this request",
+      "cancelTitle": "Close this request?",
+      "cancelBody": "Makers can't send more quotes, and the ones you have are declined."
+    },
+    "accept": {
+      "title": "Choose {{shop}}?",
+      "body": "{{price}}, ready by {{date}}. It goes in your bag and you pay at checkout.",
+      "cta": "Choose this quote",
+      "failed": "Couldn't choose this quote"
+    },
+    "maker": {
+      "title": "Requests near you",
+      "subtitle": "Buyers nearby asking for something made. Send one quote each.",
+      "entry": "Custom requests near you",
+      "none": "No requests right now",
+      "noneBody": "We'll tell you when someone nearby asks for something in your category.",
+      "km_one": "{{count}} km away",
+      "km_other": "{{count}} km away",
+      "voice": "Voice note",
+      "quoted": "You quoted",
+      "one": "Custom request",
+      "yourQuote": "Your quote",
+      "full": "This request already has 5 quotes.",
+      "sendTitle": "Send a quote",
+      "price": "Your price",
+      "readyIn": "Ready in",
+      "note": "A note for the buyer (optional)",
+      "send": "Send quote"
+    },
+    "report": {
+      "cta": "Report this request",
+      "title": "What's wrong?",
+      "body": "It leaves your list. Three reports take it down.",
+      "spam": "Spam",
+      "abusive": "Abusive",
+      "not_allowed": "Not allowed to sell",
+      "other": "Something else"
+    }
   }
 }

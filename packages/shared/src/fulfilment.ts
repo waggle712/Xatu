@@ -321,6 +321,34 @@ export const NOTIFICATION_TEMPLATES = {
       body: 'அருகிலுள்ளவர்கள் இந்த நேரத்தில் புதியதைத் தேடுகிறார்கள்.',
     },
   },
+  // Request a Custom (prompt 26).
+  custom_request_for_seller: {
+    en: {
+      title: 'Someone nearby wants {category} made',
+      body: 'Budget {budget}. Send a quote within 48 hours.',
+    },
+    ta: {
+      title: 'அருகில் ஒருவர் {category} செய்து கேட்கிறார்',
+      body: 'பட்ஜெட் {budget}. 48 மணி நேரத்துக்குள் விலை அனுப்புங்கள்.',
+    },
+  },
+  custom_quote_for_buyer: {
+    en: { title: '{shop} sent a quote: {price}', body: 'Open your request to compare and choose.' },
+    ta: {
+      title: '{shop} விலை அனுப்பினார்: {price}',
+      body: 'ஒப்பிட்டுத் தேர்ந்தெடுக்க உங்கள் கோரிக்கையைத் திறக்கவும்.',
+    },
+  },
+  custom_quote_accepted_for_seller: {
+    en: {
+      title: 'Your quote was chosen: {price}',
+      body: 'The order comes to you once the buyer pays.',
+    },
+    ta: {
+      title: 'உங்கள் விலை தேர்ந்தெடுக்கப்பட்டது: {price}',
+      body: 'வாங்குபவர் பணம் செலுத்தியதும் ஆர்டர் உங்களுக்கு வரும்.',
+    },
+  },
   // The message text is never put in a push or SMS (lock screens); the app shows it.
   chat_message: {
     en: { title: 'New message about order {code}', body: `Open ${APP_NAME} to read and reply.` },
@@ -366,6 +394,8 @@ export const notificationViewSchema = z.object({
   orderId: z.string().uuid().nullable(),
   /** Marketing notices open a product (prompts 24–25). */
   productId: z.string().uuid().nullable().optional(),
+  /** Custom requests (prompt 26): the request a tap opens. */
+  requestId: z.string().uuid().nullable().optional(),
   read: z.boolean(),
   createdAt: z.string(),
 });

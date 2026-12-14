@@ -21,6 +21,7 @@ const NAV: { href: string; label: string; route: AdminRoute }[] = [
   { href: '/reconciliation', label: 'Reconciliation', route: 'GET /admin/reconciliation' },
   { href: '/commission', label: 'Commission', route: 'GET /admin/commission' },
   { href: '/flags', label: 'Features and kill switches', route: 'GET /admin/flags' },
+  { href: '/growth', label: 'Growth features', route: 'GET /admin/custom-requests/metrics' },
   { href: '/audit', label: 'Audit log', route: 'GET /admin/audit' },
 ];
 

@@ -143,6 +143,17 @@ export class MediaService implements OnModuleDestroy {
     return assets;
   }
 
+  /**
+   * A short-lived link to one private ready file (a request's voice note or photo), for a caller
+   * that already checked the person may see it. Null if it isn't ready or isn't private.
+   */
+  async privateUrl(mediaId: string | null, expiresInSeconds = 600): Promise<string | null> {
+    if (!mediaId) return null;
+    const a = await this.prisma.mediaAsset.findUnique({ where: { id: mediaId } });
+    if (!a || a.status !== 'ready' || !a.storageKey?.startsWith('private/')) return null;
+    return this.storage.createReadUrl(a.storageKey, expiresInSeconds);
+  }
+
   /** Ready images by id, for other modules that store media ids (product photos). */
   async imagesFor(mediaIds: string[]): Promise<Map<string, Image>> {
     if (mediaIds.length === 0) return new Map();

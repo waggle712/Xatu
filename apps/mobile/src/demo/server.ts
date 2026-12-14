@@ -793,6 +793,8 @@ export async function demoRequest(method: Method, rawPath: string, body: Body): 
   }
   if (is('POST', '/auth/logout')) return undefined;
   if (is('GET', '/me')) return requireMe();
+  // Request a Custom (prompt 26): off in demo builds; lists are empty.
+  if (is('GET', '/custom-requests') || is('GET', '/seller/custom-requests')) return [];
   // Order again and buyer preferences (prompt 24).
   if (is('GET', '/me/order-again')) return [];
   if (is('GET', '/me/preferences'))

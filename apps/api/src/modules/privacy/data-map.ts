@@ -114,6 +114,18 @@ export const DATA_MAP: Record<Prisma.ModelName, { action: DataAction; why: strin
   ReconciliationItem: { action: 'retain', why: 'Finance checks (provider ids and amounts).' },
   ReconciliationIssue: { action: 'retain', why: 'Finance checks (ids and amounts).' },
   Batch: { action: 'retain', why: "A shop's batch (no personal data); goes with the shop." },
+  CustomRequest: {
+    action: 'anonymise',
+    why: "Quotes and orders point to it; the buyer's words and rounded point are cleared, open ones cancelled. The voice note and photo go with the person's media.",
+  },
+  Quote: {
+    action: 'retain',
+    why: "A maker's price and date; open quotes are withdrawn with the shop.",
+  },
+  CustomRequestReport: {
+    action: 'anonymise',
+    why: 'Kept for moderation history; the free-text note is cleared.',
+  },
   FeatureFlag: {
     action: 'retain',
     why: 'Feature switches; holds only a staff id, kept for the audit.',

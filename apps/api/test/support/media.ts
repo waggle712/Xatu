@@ -51,3 +51,41 @@ export async function pendingPhoto(app: INestApplication, token: string): Promis
     .expect(201);
   return res.body.mediaId as string;
 }
+
+/** Uploads a fake .m4a voice note of `durationMs` and waits until it's ready or rejected. */
+export async function voiceNote(
+  app: INestApplication,
+  token: string,
+  durationMs: number,
+  purpose: MediaPurpose = 'request_voice_note',
+): Promise<{ mediaId: string; status: string; rejectReason: string | null }> {
+  const { fakeM4a } = await import('../../src/modules/media/audio-processor.js');
+  const http = () => request(app.getHttpServer());
+  const body = fakeM4a(durationMs);
+  const ticket = await http()
+    .post('/media/uploads')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ purpose, contentType: 'audio/mp4', byteSize: body.length })
+    .expect(201);
+  const { mediaId, uploadUrl } = ticket.body as { mediaId: string; uploadUrl: string };
+  await http()
+    .put(new URL(uploadUrl).pathname)
+    .set('Content-Type', 'audio/mp4')
+    .send(body)
+    .expect(200);
+  await http()
+    .post(`/media/${mediaId}/complete`)
+    .set('Authorization', `Bearer ${token}`)
+    .expect(200);
+  for (let i = 0; i < 100; i++) {
+    const res = await http()
+      .get(`/media/${mediaId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    if (res.body.status === 'ready' || res.body.status === 'rejected') {
+      return { mediaId, status: res.body.status, rejectReason: res.body.rejectReason };
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('Voice note never finished processing');
+}

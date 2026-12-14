@@ -33,7 +33,10 @@ export class CartService {
     if (!cart || cart.items.length === 0) return emptyCart();
     const [shop, variants] = await Promise.all([
       this.profiles.shopForOrder(cart.sellerId),
-      this.catalog.variantsForCart(cart.items.map((i) => i.variantId)),
+      this.catalog.variantsForCart(
+        cart.items.map((i) => i.variantId),
+        userId,
+      ),
     ]);
     const lines: CartLine[] = cart.items.map((item) =>
       toLine(item, variants.get(item.variantId), shop),
@@ -52,7 +55,7 @@ export class CartService {
       await this.dropIfEmpty(userId);
       return this.get(userId);
     }
-    const found = await this.catalog.publicVariantSeller(variantId);
+    const found = await this.catalog.publicVariantSeller(variantId, userId);
     if (!found) {
       throw new AppError(
         'product_not_found',

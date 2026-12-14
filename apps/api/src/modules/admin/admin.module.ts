@@ -20,6 +20,8 @@ import { AdminRefundsService } from './admin-refunds.service.js';
 import { AdminFlagsController } from './admin-flags.controller.js';
 import { AdminFlagsService } from './admin-flags.service.js';
 import { FlagsModule } from '../flags/flags.module.js';
+import { CustomsModule } from '../customs/customs.module.js';
+import { AdminCustomsController } from './admin-customs.controller.js';
 import { StaffGuard } from './staff.guard.js';
 import { StaffService } from './staff.service.js';
 
@@ -36,9 +38,11 @@ import { StaffService } from './staff.service.js';
     LedgerModule,
     ProfilesModule,
     CatalogModule,
+    CustomsModule,
   ],
   controllers: [
     AdminFlagsController,
+    AdminCustomsController,
     AdminAuthController,
     AdminMeController,
     AdminRefundsController,
