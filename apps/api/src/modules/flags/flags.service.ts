@@ -21,12 +21,7 @@ export class FlagsService {
 
   /** Whether `key` is on for this person (or for everyone, without a person). */
   async isOn(key: FlagKey, userId?: string | null): Promise<boolean> {
-    const row = (await this.rows()).get(key);
-    if (!row) return flagDefault(key);
-    if (!row.enabled) return false;
-    if (row.rolloutPercent >= 100) return true;
-    if (!userId) return false;
-    return bucket(key, userId) < row.rolloutPercent;
+    return evaluate(key, (await this.rows()).get(key), userId);
   }
 
   /** Throws 404 feature_off when `key` is off, so routes of an unreleased feature look absent. */
@@ -43,9 +38,9 @@ export class FlagsService {
     // Read fresh, not from the 15 s cache: a kill switch must stop every API process at once.
     const row = await this.prisma.featureFlag.findUnique({
       where: { key },
-      select: { enabled: true },
+      select: { key: true, enabled: true, rolloutPercent: true },
     });
-    if (!(row ? row.enabled : flagDefault(key))) {
+    if (!evaluate(key, row ?? undefined, null)) {
       throw new AppError(
         'temporarily_unavailable',
         'This is paused for a short while. Please try again later.',
@@ -74,6 +69,15 @@ export class FlagsService {
     this.cache = { at: Date.now(), rows: new Map(rows.map((r) => [r.key, r])) };
     return this.cache.rows;
   }
+}
+
+/** THE flag rule, for cached and fresh reads alike. Partial rollouts are off without a person. */
+function evaluate(key: FlagKey, row: Row | undefined, userId?: string | null): boolean {
+  if (!row) return flagDefault(key);
+  if (!row.enabled) return false;
+  if (row.rolloutPercent >= 100) return true;
+  if (!userId) return false;
+  return bucket(key, userId) < row.rolloutPercent;
 }
 
 /** A stable 0–99 bucket per person and flag, so a rollout percentage keeps the same people. */
