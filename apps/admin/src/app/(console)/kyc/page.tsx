@@ -81,6 +81,11 @@ export default function Kyc() {
                 all={false}
                 onChange={(v) => setDecision(v as 'approve' | 'reject')}
               />
+              {decision === 'approve' ? (
+                <p className="muted">
+                  Approving also opens the shop if it is still waiting for review.
+                </p>
+              ) : null}
             </ActionForm>
           ) : null
         }

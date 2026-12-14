@@ -473,6 +473,33 @@ export class ProfilesService {
     return { before, after };
   }
 
+  /**
+   * Opens a shop that is waiting for review (kyc_pending → active) when staff approve its KYC:
+   * one review covers both (owner decision, 14 Dec 2026). Any other status is left alone, so an
+   * approval never reopens a paused, suspended or closed shop. Inside the caller's transaction;
+   * returns null when nothing changed.
+   */
+  async approveWaitingShopTx(
+    tx: Tx,
+    sellerId: string,
+  ): Promise<{ before: SellerProfile; after: SellerProfile } | null> {
+    const before = await this.lockShop(tx, sellerId);
+    if (before.status !== 'kyc_pending' || !canTransitionSeller(before.status, 'active', 'admin')) {
+      return null;
+    }
+    const after = await tx.sellerProfile.update({
+      where: { id: sellerId },
+      data: { status: 'active' },
+    });
+    await this.outbox(tx, 'profiles.shop_status_changed', sellerId, {
+      sellerId,
+      from: before.status,
+      to: 'active',
+      actor: 'admin',
+    });
+    return { before, after };
+  }
+
   /** Holds or releases a maker's payouts (staff, inside the caller's transaction). */
   async staffSetPayoutHoldTx(
     tx: Tx,
