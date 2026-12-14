@@ -29,6 +29,10 @@ const linkHost = (() => {
   }
 })();
 
+// EAS (prompt 30): the project id from `eas init`, set in the EAS environment and in .env.
+// Without it, over-the-air updates are off and the app runs the JavaScript it was built with.
+const easProjectId = process.env.EAS_PROJECT_ID ?? '';
+
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: APP_NAME,
@@ -38,6 +42,17 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   icon: './assets/images/icon.png',
   scheme: APP_SCHEME,
   userInterfaceStyle: 'automatic',
+  // An update only reaches builds of the same app version (native code can't change over the air).
+  runtimeVersion: { policy: 'appVersion' },
+  updates: easProjectId
+    ? {
+        url: `https://u.expo.dev/${easProjectId}`,
+        enabled: true,
+        checkAutomatically: 'ON_LOAD',
+        // Start with what's on the phone; a new update applies at the next launch.
+        fallbackToCacheTimeout: 0,
+      }
+    : { enabled: false },
   ios: {
     bundleIdentifier: BUNDLE_ID,
     supportsTablet: false,
@@ -137,5 +152,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     /** 'firebase' when the native Firebase files are present, otherwise 'dev' (API AUTH_DEV_BYPASS). */
     authMode: hasFirebase ? 'firebase' : 'dev',
     googleMapsConfigured: googleMapsAndroidKey !== '',
+    ...(easProjectId ? { eas: { projectId: easProjectId } } : {}),
   },
 });

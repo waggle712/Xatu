@@ -85,3 +85,38 @@ App settings: no autocapture, no session replay, no app-lifecycle events, geo-IP
 ### Pilot targets these events measure
 
 Sellers signed up (20), products listed (100), buyer sign-ups (150) and real orders (20) in the first 30 days.
+
+## Launch dashboard
+
+The **Pilot launch** dashboard in PostHog (prompt 30) is defined in code,
+`apps/api/src/analytics/launch-dashboard.ts`, and its test fails if it ever names an event the
+app and API don't send. Create or update it (safe to run again):
+
+```bash
+POSTHOG_PERSONAL_API_KEY=phx_... POSTHOG_PROJECT_ID=<id> pnpm --filter api launch:dashboard
+```
+
+| Insight                     | What it shows                                                                                                                     |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Weekly repeat buyers        | Per week: buyers with a verified payment, how many had paid in an earlier week, and the share.                                    |
+| Pilot funnel (14 days)      | `buyer_signed_up` → `product_viewed` → `cart_item_added` → `order_created` → `payment_started` → `order_paid` → `order_delivered` |
+| Paid orders per day         | Verified payments only. A sudden drop: [payment outage](runbooks/payment-outage.md).                                              |
+| Supply: makers and listings | `seller_signed_up` and `product_listed` per week.                                                                                 |
+| Checkout problems           | `order_failed` by reason code.                                                                                                    |
+
+"Repeat buyer" means paid in an earlier week, by our user id (PostHog never gets a phone
+number). `order_paid` comes from the server after verification, so it counts real payments,
+never the app's success screen.
+
+### Crash-free target (≥ 99.5%)
+
+Sentry release health counts sessions automatically in the app (`xatu@<version>` releases). Before
+promoting a build from the internal beta to production:
+
+```bash
+SENTRY_AUTH_TOKEN=... SENTRY_ORG=... SENTRY_PROJECT=... \
+  pnpm --filter api launch:crash-free -- xatu@0.1.0 7 500
+```
+
+It exits 0 only with at least 500 sessions in the last 7 days and crash-free sessions ≥ 99.5%.
+See [release.md](release.md).
