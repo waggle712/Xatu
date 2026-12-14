@@ -27,9 +27,8 @@ changes native code, so an update can never land on a build that lacks what it n
    `npx expo-updates codesigning:generate --key-output-directory ../../../varor-keys --certificate-output-directory certs --certificate-validity-duration-years 10 --certificate-common-name "Varor"`.
    Commit `apps/mobile/certs/certificate.pem` (public). Keep the private key **outside the repo**
    (password manager / the release machine only). Every `eas update` then needs
-   `--private-key-path <path to private-key.pem>`. The app turns signing on by itself when the
-   certificate file exists; builds made before that accept unsigned updates, so do this before
-   the first store build.
+   `--private-key-path <path to private-key.pem>`. Over-the-air updates are **off** in any build made
+   without the certificate (it fails closed), so do this before the first beta or store build.
 5. Store listings and privacy answers: [`store/listing.md`](store/listing.md),
    [`store/privacy-labels.md`](store/privacy-labels.md).
 

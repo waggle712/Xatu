@@ -39,8 +39,8 @@ const easProjectId = (() => {
   return id;
 })();
 // Update signing: the public certificate lives in the repo, the private key never does (it signs
-// updates on the release machine). With the certificate present, the app refuses any update not
-// signed with that key. Make them with `npx expo-updates codesigning:generate` (docs/release.md).
+// updates on the release machine). Updates are enabled only with the certificate present, and
+// the app then refuses any update not signed with that key. Make them with `npx expo-updates codesigning:generate` (docs/release.md).
 const updatesCert = resolve(__dirname, 'certs/certificate.pem');
 const hasUpdatesCert = existsSync(updatesCert);
 
@@ -55,21 +55,20 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   userInterfaceStyle: 'automatic',
   // An update only reaches builds of the same app version (native code can't change over the air).
   runtimeVersion: { policy: 'appVersion' },
-  updates: easProjectId
-    ? {
-        url: `https://u.expo.dev/${easProjectId}`,
-        enabled: true,
-        checkAutomatically: 'ON_LOAD',
-        // Start with what's on the phone; a new update applies at the next launch.
-        fallbackToCacheTimeout: 0,
-        ...(hasUpdatesCert
-          ? {
-              codeSigningCertificate: './certs/certificate.pem',
-              codeSigningMetadata: { keyid: 'main', alg: 'rsa-v1_5-sha256' },
-            }
-          : {}),
-      }
-    : { enabled: false },
+  // Fail closed: over-the-air updates are on only when updates are signed. Without the
+  // certificate the build accepts no updates at all (fixes ship as a new store build instead).
+  updates:
+    easProjectId && hasUpdatesCert
+      ? {
+          url: `https://u.expo.dev/${easProjectId}`,
+          enabled: true,
+          checkAutomatically: 'ON_LOAD',
+          // Start with what's on the phone; a new update applies at the next launch.
+          fallbackToCacheTimeout: 0,
+          codeSigningCertificate: './certs/certificate.pem',
+          codeSigningMetadata: { keyid: 'main', alg: 'rsa-v1_5-sha256' },
+        }
+      : { enabled: false },
   ios: {
     bundleIdentifier: BUNDLE_ID,
     supportsTablet: false,
