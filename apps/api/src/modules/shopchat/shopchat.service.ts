@@ -205,7 +205,8 @@ export class ShopChatService {
     await this.prisma.chatBlock.upsert({
       where: { sellerId_userId: { sellerId: conv.sellerId, userId: conv.buyerId } },
       create: { sellerId: conv.sellerId, userId: conv.buyerId, blockedBy: role },
-      update: { blockedBy: role },
+      // A buyer's mute never replaces a shop's block (or they could lift it by unblocking).
+      update: role === 'seller' ? { blockedBy: 'seller' } : {},
     });
   }
 

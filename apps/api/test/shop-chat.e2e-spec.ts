@@ -194,6 +194,17 @@ describe('Shop chat (e2e)', () => {
     await send(s.token, conv.id, { body: 'hello?' }).expect(403);
   });
 
+  it("a buyer cannot lift the shop's block by muting then unmuting", async () => {
+    const s = await shop();
+    const buyer = await signInNewUser(app);
+    const conv = (await open(buyer.token, s.handle).expect(200)).body;
+    await http().post(`/conversations/${conv.id}/block`).set(auth(s.token)).expect(204);
+    await http().post(`/conversations/${conv.id}/block`).set(auth(buyer.token)).expect(204);
+    await http().delete(`/conversations/${conv.id}/block`).set(auth(buyer.token)).expect(204);
+    const res = await send(buyer.token, conv.id, { body: 'still there?' }).expect(403);
+    expect(res.body.error?.code ?? res.body.code).toBe('chat_blocked');
+  });
+
   it('suspended shop -> 409 shop_unavailable, history still readable', async () => {
     const s = await shop();
     const buyer = await signInNewUser(app);
