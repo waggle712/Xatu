@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import type { CustomMetrics } from '@xatu/shared';
+import type { CustomMetrics, GiftMetrics } from '@xatu/shared';
 import { apiGet } from '@/lib/client/api';
 
 const DAYS = [7, 30, 90] as const;
@@ -10,11 +10,16 @@ const DAYS = [7, 30, 90] as const;
 export default function Growth() {
   const [days, setDays] = useState<(typeof DAYS)[number]>(30);
   const [custom, setCustom] = useState<CustomMetrics | null>(null);
+  const [gifts, setGifts] = useState<GiftMetrics | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
     setCustom(null);
     setError('');
+    setGifts(null);
+    apiGet<GiftMetrics>(`gifts/metrics?days=${days}`)
+      .then(setGifts)
+      .catch(() => undefined);
     apiGet<CustomMetrics>(`custom-requests/metrics?days=${days}`)
       .then(setCustom)
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not load.'));
@@ -74,6 +79,39 @@ export default function Growth() {
                 <td>
                   {Math.round(custom.quoteToOrderRate * 1000) / 10}% of requests that got a quote
                 </td>
+              </tr>
+            </tbody>
+          </table>
+        )}
+      </section>
+      <section className="card stack">
+        <h2>Gift in Trichy</h2>
+        {!gifts ? (
+          <p className="muted">Loading…</p>
+        ) : gifts.giftOrders === 0 ? (
+          <p className="muted">No paid gift orders yet.</p>
+        ) : (
+          <table>
+            <tbody>
+              <tr>
+                <th scope="row">Paid gift orders</th>
+                <td>{gifts.giftOrders}</td>
+              </tr>
+              <tr>
+                <th scope="row">Recipient chose a time</th>
+                <td>{gifts.confirmed}</td>
+              </tr>
+              <tr>
+                <th scope="row">Not claimed (refunded)</th>
+                <td>{gifts.unclaimed}</td>
+              </tr>
+              <tr>
+                <th scope="row">With a voice note</th>
+                <td>{gifts.withVoiceNote}</td>
+              </tr>
+              <tr>
+                <th scope="row">Recipients who signed up later</th>
+                <td>{gifts.recipientsSignedUp}</td>
               </tr>
             </tbody>
           </table>

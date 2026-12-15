@@ -1248,7 +1248,8 @@
           "refunds_in_progress": "Refunds in progress: {{count}}",
           "payout_pending": "Payout still to come: {{amount}}",
           "payouts_held": "Your payouts are on hold. Please contact support.",
-          "staff_access": "You have staff access. Ask a super admin to remove it first."
+          "staff_access": "You have staff access. Ask a super admin to remove it first.",
+          "gifts_on_the_way": "A gift on its way to you: {{count}}. It needs your address until it arrives."
         },
         "seeOrders": "See my orders",
         "whatHappens": "What happens",
@@ -1486,6 +1487,33 @@
       "open": "Open pre-orders",
       "pickAll": "Choose a festival, a product and an option.",
       "openFailed": "Couldn't open pre-orders"
+    }
+  },
+  "gift": {
+    "title": "Send as a gift",
+    "toggle": "This is a gift for someone in the city",
+    "howItWorks": "We'll text them a link to hear your note, pick a delivery time and give their address. You won't see their address. If they don't answer within 3 days, we cancel and refund you in full.",
+    "name": "Their name",
+    "phone": "Their mobile number",
+    "phoneInvalid": "Enter a 10-digit mobile number",
+    "card": "Write a card (optional if you record a note)",
+    "voiceTitle": "Or record a voice note (up to {{seconds}} seconds)",
+    "fillFirst": "Add their name, number, and a card or voice note",
+    "forName": "Gift for {{name}}",
+    "status": {
+      "awaiting_recipient": "Waiting for them",
+      "confirmed": "Time chosen",
+      "cancelled": "Cancelled"
+    },
+    "arrives": "Arrives {{slot}}",
+    "waiting": "We've texted them a link. You can also send it yourself.",
+    "shareLink": "Send the link on WhatsApp",
+    "shareMessage": "{{name}}, I sent you a gift! Open this to hear my note and choose when it comes: {{url}}",
+    "privacy": "Only the maker sees their address.",
+    "maker": {
+      "waiting": "Gift for {{name}}: waiting for them to choose a time and give the address. You can accept now; start making it once they answer.",
+      "deliverAt": "Gift for {{name}}. Deliver {{slot}}. They'll show you a 6-digit code.",
+      "note": "A gift: the recipient will give you the code at delivery."
     }
   }
 }

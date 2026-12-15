@@ -72,6 +72,8 @@ export const deletionBlockerSchema = z.object({
     'payout_pending',
     'payouts_held',
     'staff_access',
+    /** Gift in Trichy (prompt 28): a gift on its way to this person. */
+    'gifts_on_the_way',
   ]),
   count: z.number().int().nonnegative(),
   /** For payout_pending: paise still to be paid out to the maker. */

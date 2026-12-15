@@ -44,6 +44,9 @@ describe('analytics events', () => {
         'custom_order_placed',
         'preorder_window_opened',
         'preorder_placed',
+        'gift_order_placed',
+        'gift_claimed',
+        'gift_recipient_signed_up',
       ].sort(),
     );
   });

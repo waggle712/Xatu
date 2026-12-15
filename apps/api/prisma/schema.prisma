@@ -297,6 +297,7 @@ model User {
   staffMember        StaffMember?
   grievances         Grievance[]
   deletions          AccountDeletion[]
+  giftsSent          GiftOrder[]
 
   @@map("users")
 }
@@ -661,6 +662,7 @@ model MediaAsset {
   batches           Batch[]
   requestVoiceNotes CustomRequest[] @relation("RequestVoice")
   requestPhotos     CustomRequest[] @relation("RequestPhoto")
+  giftNotes         GiftOrder[]
 
   @@index([ownerId, createdAt])
   @@index([status, createdAt])
@@ -797,6 +799,7 @@ model Order {
   refundRequests RefundRequest[]
   messages       OrderMessage[]
   dispute        Dispute?
+  gift           GiftOrder?
 
   @@index([buyerId, createdAt])
   @@index([status, respondBy])
@@ -1671,4 +1674,44 @@ model PreorderWindow {
   @@index([campaignId, status])
   @@index([sellerId, createdAt])
   @@map("preorder_windows")
+}
+
+enum GiftStatus {
+  awaiting_recipient
+  confirmed
+  cancelled
+}
+
+/// Gift in Trichy (prompt 28). Owned by the orders module. The recipient's address goes on the
+/// order (for the maker); the sender's views never show it.
+model GiftOrder {
+  id                  String     @id @default(uuid(7)) @db.Uuid
+  orderId             String     @unique @map("order_id") @db.Uuid
+  senderId            String     @map("sender_id") @db.Uuid
+  recipientName       String     @map("recipient_name")
+  /// Cleared 7 days after delivery (or cancellation); the hash stays for the sign-up count.
+  recipientPhone      String?    @map("recipient_phone")
+  recipientPhoneHash  String     @map("recipient_phone_hash")
+  cardText            String?    @map("card_text")
+  voiceNoteId         String?    @map("voice_note_id") @db.Uuid
+  status              GiftStatus @default(awaiting_recipient)
+  claimBy             DateTime   @map("claim_by")
+  deliverySlotStart   DateTime?  @map("delivery_slot_start")
+  deliverySlotEnd     DateTime?  @map("delivery_slot_end")
+  claimedAt           DateTime?  @map("claimed_at")
+  linkSentAt          DateTime?  @map("link_sent_at")
+  /// The note and page are gone after this (7 days after delivery, or on cancellation).
+  noteGoneAt          DateTime?  @map("note_gone_at")
+  recipientSignedUpAt DateTime?  @map("recipient_signed_up_at")
+  createdAt           DateTime   @default(now()) @map("created_at")
+  updatedAt           DateTime   @updatedAt @map("updated_at")
+
+  order     Order       @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "gift_orders_order_fkey")
+  sender    User        @relation(fields: [senderId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "gift_orders_sender_fkey")
+  voiceNote MediaAsset? @relation(fields: [voiceNoteId], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "gift_orders_voice_note_fkey")
+
+  @@index([status, claimBy])
+  @@index([recipientPhoneHash])
+  @@index([senderId, createdAt])
+  @@map("gift_orders")
 }

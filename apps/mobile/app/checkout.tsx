@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Bike,
   Building2,
+  Gift,
   CheckCircle2,
   Circle,
   CreditCard,
@@ -24,7 +25,10 @@ import { EmptyState, ErrorState, OfflineBanner } from '../src/components/States'
 import { Steps } from '../src/components/Steps';
 import { BrandHeader, Card, Divider, Skeleton } from '../src/components/varor';
 import { XImage } from '../src/components/XImage';
+import { useServerFlag } from '../src/features/flags/api';
 import { SlotPicker } from '../src/features/fulfilment/parts';
+import { type GiftDraft, GiftForm, validPhone } from '../src/features/gifts/GiftForm';
+import { useVoiceNote } from '../src/features/media/useVoiceNote';
 import {
   useAddresses,
   useCart,
@@ -51,6 +55,15 @@ export default function CheckoutScreen() {
   const [mode, setMode] = useState<OrderMode | null>(null);
   const [addressId, setAddressId] = useState<string | null>(null);
   const [slot, setSlot] = useState<string | null>(null);
+  // Gift in Trichy (prompt 28).
+  const giftsOn = useServerFlag('gifts');
+  const [asGift, setAsGift] = useState(false);
+  const [gift, setGift] = useState<GiftDraft>({
+    recipientName: '',
+    recipientPhone: '',
+    cardText: '',
+  });
+  const voice = useVoiceNote('gift_voice_note');
 
   const options = cart.data?.options ?? [];
   const slots = cart.data?.pickupSlots ?? [];
@@ -94,9 +107,17 @@ export default function CheckoutScreen() {
     return shell(<EmptyState title={t('bag.empty')} body={t('bag.emptyBody')} />);
 
   const chosen = options.find((o) => o.mode === mode) ?? options[0]!;
-  const needsAddress = chosen.mode === 'local_delivery';
+  const canGift = giftsOn && chosen.mode === 'local_delivery';
+  const isGift = canGift && asGift;
+  const needsAddress = chosen.mode === 'local_delivery' && !isGift;
   const needsSlot = chosen.mode === 'pickup';
-  const ready = needsAddress ? !!addressId : !!slot;
+  const giftReady =
+    gift.recipientName.trim().length > 0 &&
+    validPhone(gift.recipientPhone) &&
+    (gift.cardText.trim().length > 0 || !!voice.mediaId) &&
+    !voice.recording &&
+    !['uploading', 'processing'].includes(voice.upload.step);
+  const ready = isGift ? giftReady : needsAddress ? !!addressId : !!slot;
   const count = cart.data.lines.reduce((n, l) => n + l.quantity, 0);
 
   const submit = () =>
@@ -104,6 +125,16 @@ export default function CheckoutScreen() {
       {
         fulfilmentMode: chosen.mode,
         ...(needsAddress && addressId ? { addressId } : {}),
+        ...(isGift
+          ? {
+              gift: {
+                recipientName: gift.recipientName.trim(),
+                recipientPhone: gift.recipientPhone,
+                ...(gift.cardText.trim() ? { cardText: gift.cardText.trim() } : {}),
+                ...(voice.mediaId ? { voiceNoteId: voice.mediaId } : {}),
+              },
+            }
+          : {}),
         ...(needsSlot && slot ? { pickupSlotStart: slot } : {}),
         expectedTotalPaise: chosen.totalPaise,
       },
@@ -219,6 +250,37 @@ export default function CheckoutScreen() {
               })}
             </Text>
             <SlotPicker slots={slots} value={slot} onChange={setSlot} />
+          </Section>
+        ) : null}
+
+        {canGift ? (
+          <Section icon={<Gift size={20} color={theme.colors.brand} />} title={t('gift.title')}>
+            <Pressable
+              accessibilityRole="switch"
+              accessibilityState={{ checked: asGift }}
+              onPress={() => setAsGift(!asGift)}
+              style={{
+                minHeight: 56,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: theme.space[3],
+                padding: theme.space[3],
+                borderRadius: theme.radius.md,
+                borderWidth: asGift ? 1.5 : 1,
+                borderColor: asGift ? theme.colors.brand : theme.colors.line,
+                backgroundColor: asGift ? theme.colors.sageSoft : theme.colors.surfaceRaised,
+              }}
+            >
+              {asGift ? (
+                <CheckCircle2 size={22} color={theme.colors.brand} />
+              ) : (
+                <Circle size={22} color={theme.colors.taupe} />
+              )}
+              <Text variant="label" style={{ flex: 1 }}>
+                {t('gift.toggle')}
+              </Text>
+            </Pressable>
+            {asGift ? <GiftForm draft={gift} onChange={setGift} voice={voice} /> : null}
           </Section>
         ) : null}
 
@@ -370,7 +432,11 @@ export default function CheckoutScreen() {
       >
         {!ready ? (
           <Text variant="caption" color="inkMuted" style={{ textAlign: 'center' }}>
-            {needsSlot ? t('v.checkout.pickSlotFirst') : t('v.checkout.addAddressFirst')}
+            {isGift
+              ? t('gift.fillFirst')
+              : needsSlot
+                ? t('v.checkout.pickSlotFirst')
+                : t('v.checkout.addAddressFirst')}
           </Text>
         ) : null}
         <Button

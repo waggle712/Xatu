@@ -4,6 +4,7 @@ import { FreshModule } from './fresh/fresh.module.js';
 import { EngagementModule } from './engagement/engagement.module.js';
 import { CustomsModule } from './customs/customs.module.js';
 import { FestivalsModule } from './festivals/festivals.module.js';
+import { GiftsModule } from './gifts/gifts.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { ContentModule } from './content/content.module.js';
 import { IdentityModule } from './identity/identity.module.js';
@@ -38,4 +39,5 @@ export const domainModules = [
   EngagementModule,
   CustomsModule,
   FestivalsModule,
+  GiftsModule,
 ];

@@ -129,11 +129,23 @@ function Details({ order }: { order: SellerOrderView }) {
               .filter(Boolean)
               .join(', ')}
           </Text>
+        ) : order.gift && !order.gift.confirmed ? (
+          <Text>{t('gift.maker.waiting', { name: order.gift.recipientName })}</Text>
         ) : (
           <Text>
             {t('sellerOrder.addressAfterAccept', { pincode: order.deliveryPincode ?? '' })}
           </Text>
         )}
+        {order.gift ? (
+          <Text variant="caption" color="inkMuted">
+            {order.gift.deliverySlot
+              ? t('gift.maker.deliverAt', {
+                  name: order.gift.recipientName,
+                  slot: slotText(order.gift.deliverySlot),
+                })
+              : t('gift.maker.note')}
+          </Text>
+        ) : null}
       </View>
 
       <View style={{ gap: theme.space[2] }}>

@@ -51,6 +51,14 @@ describe('order state machine', () => {
     }
   });
 
+  it('an unclaimed gift is cancelled by the system before making starts, never after (prompt 28)', () => {
+    expect(canTransitionOrder('placed', 'cancelled_by_buyer', 'system')).toBe(true);
+    expect(canTransitionOrder('accepted', 'cancelled_by_buyer', 'system')).toBe(true);
+    expect(canTransitionOrder('accepted', 'cancelled_by_buyer', 'buyer')).toBe(false);
+    expect(canTransitionOrder('preparing', 'cancelled_by_buyer', 'system')).toBe(false);
+    expect(canTransitionOrder('out_for_delivery', 'cancelled_by_buyer', 'system')).toBe(false);
+  });
+
   it('only the payment system moves an order to placed (never the buyer or seller)', () => {
     expect(canTransitionOrder('awaiting_payment', 'placed', 'system')).toBe(true);
     expect(canTransitionOrder('awaiting_payment', 'placed', 'buyer')).toBe(false);

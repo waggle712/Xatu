@@ -125,6 +125,7 @@ export const ADMIN_ROUTE_ROLES = {
   // Request a Custom metrics (prompt 26)
   'GET /admin/custom-requests/metrics': ALL,
   'GET /admin/festivals': ALL,
+  'GET /admin/gifts/metrics': ALL,
   'GET /admin/festivals/metrics': ALL,
   'POST /admin/festivals': ['admin', 'super_admin'],
 } as const satisfies Record<string, readonly StaffRole[]>;

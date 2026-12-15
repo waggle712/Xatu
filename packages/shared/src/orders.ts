@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { giftInputSchema, giftViewSchema } from './gifts.ts';
 import { imageSchema } from './media.ts';
 
 // ───────────────────────────── Order state machine ─────────────────────────────
@@ -39,12 +40,15 @@ const T: Partial<Record<OrderStatus, Partial<Record<OrderStatus, OrderActor[]>>>
     accepted: ['seller'],
     // system: seller didn't respond in time; admin: seller suspended, staff chose a full refund.
     cancelled_by_seller: ['seller', 'system', 'admin'],
-    cancelled_by_buyer: ['buyer'],
+    // system: a gift nobody claimed in time (prompt 28); refunded in full to the sender.
+    cancelled_by_buyer: ['buyer', 'system'],
     in_dispute: ['buyer', 'admin'],
   },
   accepted: {
     preparing: ['seller'],
     cancelled_by_seller: ['seller', 'admin'],
+    // An unclaimed gift (prompt 28). The maker can't start making one until it's claimed.
+    cancelled_by_buyer: ['system'],
     in_dispute: ['buyer', 'admin'],
   },
   preparing: {
@@ -259,14 +263,26 @@ export const createOrderSchema = z
   .strictObject({
     fulfilmentMode: orderModeSchema,
     addressId: z.string().uuid().optional(),
+    /** Gift in Trichy (prompt 28): local delivery to someone else, who gives the address later. */
+    gift: giftInputSchema.optional(),
     /** Start of the chosen pickup slot (ISO); required for pickup, one of the cart's slots. */
     pickupSlotStart: z.iso.datetime({ offset: true }).optional(),
     /** The total the buyer saw. If the server's total differs, the order is refused (price_changed). */
     expectedTotalPaise: z.number().int().nonnegative(),
   })
-  .refine((o) => (o.fulfilmentMode === 'local_delivery') === (o.addressId !== undefined), {
-    message: 'Local delivery needs an address; pickup takes none',
+  .refine(
+    (o) =>
+      (o.fulfilmentMode === 'local_delivery') ===
+      (o.addressId !== undefined || o.gift !== undefined),
+    { message: 'Local delivery needs an address; pickup takes none', path: ['addressId'] },
+  )
+  .refine((o) => !(o.addressId && o.gift), {
+    message: "A gift's address comes from the recipient",
     path: ['addressId'],
+  })
+  .refine((o) => !o.gift || o.fulfilmentMode === 'local_delivery', {
+    message: 'Gifts are delivered',
+    path: ['gift'],
   })
   .refine((o) => (o.fulfilmentMode === 'pickup') === (o.pickupSlotStart !== undefined), {
     message: 'Pickup needs a pickup slot; local delivery takes none',
@@ -322,6 +338,8 @@ export const orderViewSchema = z.object({
   pickupPlace: z.object({ addressLine: z.string(), landmark: z.string().nullable() }).nullable(),
   /** The buyer may cancel (unpaid, or paid and not yet accepted). */
   canCancel: z.boolean(),
+  /** Gift in Trichy (prompt 28): the gift, for the sender. `address` is then always null. */
+  gift: giftViewSchema.nullable().optional(),
 });
 export type OrderView = z.infer<typeof orderViewSchema>;
 
@@ -330,8 +348,17 @@ export type OrderView = z.infer<typeof orderViewSchema>;
  * only once they accepted a local-delivery order; before that just the pincode, to decide.
  */
 export const sellerOrderViewSchema = orderViewSchema
-  .omit({ pickupCode: true, pickupPlace: true, canCancel: true, expiresAt: true })
+  .omit({ pickupCode: true, pickupPlace: true, canCancel: true, expiresAt: true, gift: true })
   .extend({
+    /** A gift (prompt 28): who it's for and whether they chose a time yet. */
+    gift: z
+      .object({
+        recipientName: z.string(),
+        confirmed: z.boolean(),
+        deliverySlot: z.object({ start: z.string(), end: z.string() }).nullable(),
+      })
+      .nullable()
+      .optional(),
     deliveryPincode: z.string().nullable(),
     /** Next moves the maker can make now. */
     actions: z.array(z.enum(['accept', 'reject', 'preparing', 'ready', 'complete', 'cancel'])),

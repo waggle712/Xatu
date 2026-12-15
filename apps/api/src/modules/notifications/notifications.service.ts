@@ -324,6 +324,14 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
    * A notice about the person's own account or shop that isn't urgent (seller nudges, prompt
    * 25): no marketing consent needed, but it waits out quiet hours. One per dedupe key.
    */
+  /**
+   * A text message to a number that may not have an account (a gift's recipient, prompt 28).
+   * Transactional, at the sender's request; the caller checks the feature and the purpose.
+   */
+  async sendText(phone: string, text: string): Promise<void> {
+    await this.sms.send(phone, text);
+  }
+
   async sendService(input: {
     userId: string;
     template: NotificationTemplate;
