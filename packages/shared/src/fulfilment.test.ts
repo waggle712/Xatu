@@ -98,10 +98,15 @@ describe('chat masking', () => {
       'upi lakshmi.k@okicici',
       'mail me at lakshmi@example.com',
       'whatsapp wa.me/919876543210',
+      'call 9 8 4 4 1 2 3 4 5 6',
+      'pay to name@okaxis',
+      'wa.me/919844123456',
+      '௯௮௪௪௧௨௩௪௫௬',
     ]) {
       const masked = maskContacts(text);
       expect(masked, text).not.toMatch(/\d{5}/);
       expect(masked, text).not.toMatch(/@[a-z]/i);
+      expect(masked, text).not.toMatch(/[௦-௯]{5}/);
       expect(masked, text).toContain('•••');
     }
   });
@@ -140,5 +145,13 @@ describe('notification templates', () => {
     expect(() => renderNotification('order_new_for_seller', 'ta', { code: 'XT-1' })).toThrow(
       /total/,
     );
+  });
+});
+
+describe('shop chat notification', () => {
+  it('renders in Tamil without placeholders or message content', () => {
+    const r = renderNotification('shop_chat_message', 'ta', { shop: 'X' });
+    expect(`${r.title} ${r.body}`).not.toContain('{');
+    expect(`${r.title} ${r.body}`).toContain('X');
   });
 });

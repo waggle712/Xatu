@@ -100,7 +100,7 @@ export function maskContacts(text: string): string {
   return text
     .replace(/wa\.me\/\+?\d+/gi, `wa.me/${MASK}`)
     .replace(/[\w.+-]+@[\w.-]+/g, MASK) // UPI ids and emails
-    .replace(/(?:\+?91[\s.-]?|\b0)?\b\d(?:[\s.-]?\d){9,}\b/g, MASK);
+    .replace(/(?:\+?91[\s.-]?|(?<![\d௦-௯])0)?(?<![\d௦-௯])[\d௦-௯](?:[\s.-]?[\d௦-௯]){9,}(?![\d௦-௯])/g, MASK); // incl. Tamil digits
 }
 
 export const MAX_CHAT_MESSAGE = 1_000;
@@ -429,6 +429,14 @@ export const NOTIFICATION_TEMPLATES = {
     ta: {
       title: 'ஆர்டர் {code} பற்றிய புதிய செய்தி',
       body: `படித்துப் பதிலளிக்க ${APP_NAME}-ஐத் திறக்கவும்.`,
+    },
+  },
+  // Shop chat (pre-order enquiries): the message text is never put in a push.
+  shop_chat_message: {
+    en: { title: 'New message from {shop}', body: 'Open the app to read and reply.' },
+    ta: {
+      title: '{shop} கடையிலிருந்து புதிய செய்தி',
+      body: 'படித்துப் பதிலளிக்க செயலியைத் திறக்கவும்.',
     },
   },
 } satisfies Record<string, { en: Template; ta: Template }>;

@@ -23,3 +23,4 @@ export * from './customs.ts';
 export * from './festivals.ts';
 export * from './gifts.ts';
 export * from './groups.ts';
+export * from './shopchat.ts';
