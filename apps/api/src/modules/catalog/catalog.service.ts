@@ -150,7 +150,7 @@ export class CatalogService {
     const rows = await this.prisma.product.findMany({
       where: {
         sellerId: shop.id,
-        status: archived ? 'archived' : { notIn: ['archived', 'custom'] },
+        status: archived ? 'archived' : { notIn: ['archived', 'custom', 'preorder'] },
       },
       include: withChildren,
       orderBy: { updatedAt: 'desc' },
@@ -515,8 +515,22 @@ export class CatalogService {
     if (variantIds.length === 0) return new Map();
     const variants = await this.prisma.productVariant.findMany({
       where: { id: { in: variantIds }, deletedAt: null },
-      include: { product: { include: { media: { orderBy: { position: 'asc' }, take: 1 } } } },
+      include: {
+        product: {
+          include: {
+            media: { orderBy: { position: 'asc' }, take: 1 },
+            // A festival pre-order item shows its source product's photo (prompt 27).
+            preorderWindow: {
+              select: {
+                sourceProduct: { select: { media: { orderBy: { position: 'asc' }, take: 1 } } },
+              },
+            },
+          },
+        },
+      },
     });
+    const firstMedia = (v: (typeof variants)[number]) =>
+      v.product.media[0] ?? v.product.preorderWindow?.sourceProduct.media[0];
     const sellers = await this.profiles.publicSellers([
       ...new Set(variants.map((v) => v.product.sellerId)),
     ]);
@@ -525,12 +539,14 @@ export class CatalogService {
         this.prisma,
         variants.map((v) => v.id),
       ),
-      this.media.imagesFor(variants.flatMap((v) => v.product.media.map((m) => m.mediaId))),
+      this.media.imagesFor(
+        variants.flatMap((v) => (firstMedia(v) ? [firstMedia(v)!.mediaId] : [])),
+      ),
     ]);
     return new Map(
       variants.map((v) => {
         const p = v.product;
-        const first = p.media[0];
+        const first = firstMedia(v);
         return [
           v.id,
           {
@@ -547,6 +563,7 @@ export class CatalogService {
             photo: (first && images.get(first.mediaId)) ?? null,
             public: isBuyableBy(p, buyerId) && !!p.title && sellers.has(p.sellerId),
             leadTimeDays: leadDays(p),
+            availableOn: ymdOrNull(p.availableOn),
           },
         ];
       }),
@@ -557,14 +574,16 @@ export class CatalogService {
   async publicVariantSeller(
     variantId: string,
     buyerId: string | null = null,
-  ): Promise<{ sellerId: string; productId: string } | null> {
+  ): Promise<{ sellerId: string; productId: string; availableOn: string | null } | null> {
     const v = await this.prisma.productVariant.findFirst({
       where: { id: variantId, deletedAt: null },
-      select: { productId: true, product: { select: { sellerId: true } } },
+      select: { productId: true, product: { select: { sellerId: true, availableOn: true } } },
     });
     if (!v) return null;
     const sellerId = await this.publicProductSellerId(v.productId, buyerId);
-    return sellerId ? { sellerId, productId: v.productId } : null;
+    return sellerId
+      ? { sellerId, productId: v.productId, availableOn: ymdOrNull(v.product.availableOn) }
+      : null;
   }
 
   /**
@@ -635,6 +654,7 @@ export class CatalogService {
         quantity: line.quantity,
         fulfilmentModes: product.fulfilmentModes,
         leadTimeDays: leadDays(product),
+        availableOn: ymdOrNull(product.availableOn),
       });
     }
     if (short.length > 0) {
@@ -1003,6 +1023,74 @@ export class CatalogService {
    * A one-off item for an accepted quote (prompt 26): sold only to `buyerId`, one unit, at the
    * quoted price, made to order by the quoted date. Never listed and not editable in the catalog.
    */
+  /**
+   * Festival pre-orders (prompt 27): the hidden item a window sells. A copy of the source
+   * product's title and price at opening; its stock is the slot cap, so the usual locks and
+   * holds keep the cap even under a rush. Pickup only, on `availableOn`.
+   */
+  async createPreorderTx(
+    tx: Tx,
+    input: {
+      sellerId: string;
+      sourceProductId: string;
+      sourceVariantId: string;
+      slotCap: number;
+      availableOn: string;
+    },
+  ): Promise<{ productId: string; variantId: string; pricePaise: bigint }> {
+    const src = await tx.product.findFirst({
+      where: {
+        id: input.sourceProductId,
+        sellerId: input.sellerId,
+        status: 'active',
+        moderationStatus: 'live',
+        title: { not: null },
+      },
+      include: { variants: { where: { id: input.sourceVariantId, deletedAt: null } } },
+    });
+    const variant = src?.variants[0];
+    if (!src || !variant) {
+      throw new AppError(
+        'product_not_found',
+        'Choose one of your live products.',
+        HttpStatus.NOT_FOUND,
+      );
+    }
+    const label = [src.title, variant.label].filter(Boolean).join(' · ');
+    const labelTa = src.titleTa
+      ? [src.titleTa, variant.labelTa ?? variant.label].filter(Boolean).join(' · ')
+      : null;
+    const product = await tx.product.create({
+      data: {
+        sellerId: input.sellerId,
+        categoryId: src.categoryId,
+        title: label,
+        titleTa: labelTa,
+        description: src.description,
+        descriptionTa: src.descriptionTa,
+        status: 'preorder',
+        availableOn: new Date(`${input.availableOn}T00:00:00Z`),
+        moderationStatus: 'live',
+        madeToOrder: false,
+        fulfilmentModes: ['pickup'],
+        publishedAt: new Date(),
+        variants: { create: { pricePaise: variant.pricePaise, stock: input.slotCap } },
+      },
+      include: { variants: true },
+    });
+    const variantId = product.variants[0]!.id;
+    await tx.stockMovement.create({
+      data: {
+        variantId,
+        delta: input.slotCap,
+        stockAfter: input.slotCap,
+        reason: 'listing_created',
+        actorId: null,
+      },
+    });
+    return { productId: product.id, variantId, pricePaise: variant.pricePaise };
+  }
+
   async createCustomTx(
     tx: Tx,
     input: {
@@ -1201,7 +1289,8 @@ export class CatalogService {
       include: withChildren,
     });
     // One-off items from accepted quotes aren't edited in the catalog: the price was agreed.
-    if (!product || product.status === 'custom') {
+    // Festival pre-order items (prompt 27) are managed from their window, not the catalog.
+    if (!product || product.status === 'custom' || product.status === 'preorder') {
       throw new AppError('product_not_found', 'Product not found.', HttpStatus.NOT_FOUND);
     }
     const shop = await this.profiles.ownerShop(userId);
@@ -1307,6 +1396,8 @@ export interface CartVariant {
   public: boolean;
   /** Made to order: days before it can be picked up (0 when in stock). */
   leadTimeDays: number;
+  /** Festival pre-order item (prompt 27): the only pickup day, YYYY-MM-DD (IST); else null. */
+  availableOn: string | null;
 }
 
 export interface ReservedLine {
@@ -1322,6 +1413,12 @@ export interface ReservedLine {
   quantity: number;
   fulfilmentModes: FulfilmentMode[];
   leadTimeDays: number;
+  availableOn: string | null;
+}
+
+/** A @db.Date column as YYYY-MM-DD (Prisma gives it as UTC midnight). */
+function ymdOrNull(d: Date | null): string | null {
+  return d ? d.toISOString().slice(0, 10) : null;
 }
 
 function encodeSavedCursor(row: { createdAt: Date; productId: string }): string {

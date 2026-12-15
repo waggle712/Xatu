@@ -310,6 +310,8 @@ export const orderViewSchema = z.object({
   expiresAt: z.string().nullable(),
   createdAt: z.string(),
   pickupSlot: z.object({ start: z.string(), end: z.string() }).nullable(),
+  /** Festival pre-orders (prompt 27): the day it's handed over (YYYY-MM-DD, IST); else null. */
+  scheduledFor: z.string().nullable().optional(),
   /** The maker must accept or reject by then (paid orders waiting for the maker). */
   respondBy: z.string().nullable(),
   /** Every status change, oldest first (the Order design's progress list). */

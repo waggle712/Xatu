@@ -44,6 +44,9 @@ export function notificationTarget(n: {
   const productId = n.productId && UUID.test(n.productId) ? n.productId : null;
   const orderId = n.orderId && UUID.test(n.orderId) ? n.orderId : null;
   const requestId = n.requestId && UUID.test(n.requestId) ? n.requestId : null;
+  // Festival pre-order reminders (prompt 27): the buyer's orders, the maker's pre-orders.
+  if (n.template === 'preorder_reminder') return '/orders';
+  if (n.template === 'preorder_reminder_for_seller') return '/shop/preorders';
   if (requestId && n.template === 'custom_request_for_seller') return `/shop/request/${requestId}`;
   if (requestId && n.template.startsWith('custom_')) {
     return n.template.endsWith('_for_seller') ? '/shop/orders' : `/custom/${requestId}`;

@@ -16,7 +16,14 @@ export type FulfilmentMode = z.infer<typeof fulfilmentModeSchema>;
 // ───────────────────────────── Status ─────────────────────────────
 
 /** `custom`: a one-off item from an accepted quote (prompt 26), sold to one buyer, never listed. */
-export const productStatusSchema = z.enum(['draft', 'active', 'paused', 'archived', 'custom']);
+export const productStatusSchema = z.enum([
+  'draft',
+  'active',
+  'paused',
+  'archived',
+  'custom',
+  'preorder',
+]);
 export type ProductStatus = z.infer<typeof productStatusSchema>;
 export const moderationStatusSchema = z.enum(['pending', 'live', 'held', 'removed']);
 export type ModerationStatus = z.infer<typeof moderationStatusSchema>;
@@ -33,6 +40,7 @@ const PRODUCT_TRANSITIONS: Record<ProductStatus, Partial<Record<ProductStatus, P
   archived: { draft: ['owner'] },
   // One-off items only ever sell (or sit unsold); nobody moves them.
   custom: {},
+  preorder: {},
 };
 
 export function canTransitionProduct(
@@ -68,6 +76,8 @@ export function isBuyableBy(
   if (p.status === 'custom') {
     return !!buyerId && p.customForId === buyerId && p.moderationStatus === 'live';
   }
+  // A festival pre-order item (prompt 27): anyone may buy while its window is open.
+  if (p.status === 'preorder') return p.moderationStatus === 'live';
   return isProductPublic(p);
 }
 

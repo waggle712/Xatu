@@ -554,6 +554,11 @@ async function wipeTx(
     });
     await tx.dispute.updateMany({ where: { sellerId: shop.id }, data: { sellerResponse: null } });
     await tx.shopFollow.deleteMany({ where: { sellerId: shop.id } });
+    // Festival pre-orders (prompt 27): open windows close (their items were archived above).
+    await tx.preorderWindow.updateMany({
+      where: { sellerId: shop.id, status: 'open' },
+      data: { status: 'closed' },
+    });
     // Custom requests (prompt 26): open quotes are withdrawn; report notes cleared.
     await tx.quote.updateMany({
       where: { sellerId: shop.id, status: 'sent' },

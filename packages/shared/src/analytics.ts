@@ -36,6 +36,13 @@ export const analyticsEvents = {
     quote_count: z.number().int().positive(),
   }),
   custom_order_placed: z.strictObject({ request_id: id, order_id: id }),
+  /** Festival pre-orders (prompt 27). Fired by the API. */
+  preorder_window_opened: z.strictObject({
+    window_id: id,
+    campaign: z.string().max(60),
+    slot_cap: z.number().int().positive(),
+  }),
+  preorder_placed: z.strictObject({ window_id: id, order_id: id, campaign: z.string().max(60) }),
   /** Fresh Today rail shown on Home (prompt 23). */
   fresh_rail_viewed: z.strictObject({ batch_count: z.number().int().nonnegative() }),
   /** A maker posted a batch. Fired by the API. */

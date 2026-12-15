@@ -124,6 +124,9 @@ export const ADMIN_ROUTE_ROLES = {
   'POST /admin/flags/:key': ['ops', 'admin', 'super_admin'],
   // Request a Custom metrics (prompt 26)
   'GET /admin/custom-requests/metrics': ALL,
+  'GET /admin/festivals': ALL,
+  'GET /admin/festivals/metrics': ALL,
+  'POST /admin/festivals': ['admin', 'super_admin'],
 } as const satisfies Record<string, readonly StaffRole[]>;
 export type AdminRoute = keyof typeof ADMIN_ROUTE_ROLES;
 

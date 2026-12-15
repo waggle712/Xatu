@@ -14,17 +14,53 @@ function hasHours(hours: OpeningHours): boolean {
   return Object.values(hours).some((ranges) => (ranges?.length ?? 0) > 0);
 }
 
-/** The pickup slots a buyer may choose for these lines from this shop. The server's only source. */
+const IST_YMD = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Kolkata',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+/** "YYYY-MM-DD" of an instant in IST. */
+export const istYmd = (d: Date): string => IST_YMD.format(d);
+
+/** Whole days from IST day `from` to `to` (both YYYY-MM-DD). */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}
+
+/**
+ * The pickup slots a buyer may choose for these lines from this shop. The server's only source.
+ * Festival pre-order lines (prompt 27) carry `availableOn`: slots are then only on that IST day,
+ * and lines for different days never share a slot (none are offered).
+ */
 export function slotsFor(
   hours: OpeningHours,
-  lines: { leadTimeDays: number }[],
+  lines: { leadTimeDays: number; availableOn?: string | null }[],
   now = new Date(),
 ): PickupSlot[] {
-  return pickupSlots({
-    hours: hasHours(hours) ? hours : DEFAULT_PICKUP_HOURS,
-    now,
-    leadTimeDays: Math.max(0, ...lines.map((l) => l.leadTimeDays)),
-  });
+  const open = hasHours(hours) ? hours : DEFAULT_PICKUP_HOURS;
+  const days = new Set(lines.map((l) => l.availableOn ?? null));
+  if (days.size > 1) return [];
+  const day = [...days][0] ?? null;
+  if (!day) {
+    return pickupSlots({
+      hours: open,
+      now,
+      leadTimeDays: Math.max(0, ...lines.map((l) => l.leadTimeDays)),
+    });
+  }
+  const lead = daysBetween(istYmd(now), day);
+  if (lead < 0) return [];
+  return pickupSlots({ hours: open, now, leadTimeDays: lead }).filter(
+    (t) => istYmd(t.start) === day,
+  );
+}
+
+/** Whether a shop gives pickup slots on this IST day (its hours, or the default hours). */
+export function opensOn(hours: OpeningHours, ymd: string): boolean {
+  const open = hasHours(hours) ? hours : DEFAULT_PICKUP_HOURS;
+  const weekday = WEEKDAYS[(new Date(`${ymd}T12:00:00Z`).getUTCDay() + 6) % 7]!;
+  return (open[weekday]?.length ?? 0) > 0;
 }
 
 // ───────────────────────────── Pickup / handover code ─────────────────────────────

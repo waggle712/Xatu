@@ -382,7 +382,8 @@
       "active": "Live",
       "paused": "Paused",
       "archived": "Archived",
-      "custom": "Made to order"
+      "custom": "Made to order",
+      "preorder": "Festival pre-order"
     },
     "inStock": "{{count}} in stock",
     "soldOut": "Sold out",
@@ -1439,6 +1440,52 @@
       "abusive": "Abusive",
       "not_allowed": "Not allowed to sell",
       "other": "Something else"
+    }
+  },
+  "festival": {
+    "title": "Festival pre-orders",
+    "subtitle": "Book festival treats and gifts from local makers. Pay now, pick up on the day.",
+    "unavailable": "Festival pre-orders are not open yet.",
+    "none": "No festivals coming up",
+    "noneBody": "We'll show Pongal, Karthigai Deepam, Deepavali and more here when makers open pre-orders.",
+    "dates": "{{start}} – {{end}}",
+    "makers_one": "{{count}} maker taking pre-orders",
+    "makers_other": "{{count}} makers taking pre-orders",
+    "soon": "Pre-orders opening soon",
+    "howItWorks": "You pay the full price now. The maker keeps your place and hands it over on the day shown. If the maker cancels, you get a full refund.",
+    "noPreorders": "No pre-orders yet",
+    "noPreordersBody": "Makers are getting ready. Check back soon.",
+    "pickupOn": "Pick up {{date}}",
+    "left_one": "{{count}} place left",
+    "left_other": "{{count}} places left",
+    "full": "Fully booked",
+    "preorder": "Pre-order",
+    "newBagTitle": "Start a new bag?",
+    "newBagBody": "A festival pre-order is bought on its own. Your bag will be emptied.",
+    "banner": "{{name}} pre-orders are open",
+    "maker": {
+      "title": "Festival pre-orders",
+      "subtitle": "Take paid orders ahead of a festival, with a cap you choose.",
+      "entry": "Open pre-orders for Pongal and other festivals",
+      "mine": "Your pre-orders",
+      "noneYet": "You haven't opened any yet.",
+      "sold": "{{sold}} of {{cap}} booked",
+      "close": "Stop pre-orders",
+      "closeTitle": "Stop taking pre-orders?",
+      "closeBody": "Paid pre-orders stay. Nobody new can book.",
+      "closed": "Closed",
+      "openTitle": "Open pre-orders",
+      "which": "Which festival?",
+      "product": "Which product?",
+      "noProducts": "You need a live product first.",
+      "standard": "Standard",
+      "cap": "How many can you make?",
+      "capRange": "Pick a number from 1 to {{max}}.",
+      "daysAhead": "Hand over in how many days?",
+      "payNote": "Buyers pay in full at checkout. You're paid after you hand over, like any order.",
+      "open": "Open pre-orders",
+      "pickAll": "Choose a festival, a product and an option.",
+      "openFailed": "Couldn't open pre-orders"
     }
   }
 }

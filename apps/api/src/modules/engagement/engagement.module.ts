@@ -28,5 +28,6 @@ export class EngagementModule implements OnModuleInit {
     this.relay.on('order.completed', (m) => this.engagement.onOrderCompleted(m));
     this.relay.on('catalog.back_in_stock', (m) => this.engagement.onBackInStock(m));
     this.relay.on('catalog.price_dropped', (m) => this.engagement.onPriceDropped(m));
+    this.relay.on('festival.preorder_opened', (m) => this.engagement.onPreorderOpened(m));
   }
 }

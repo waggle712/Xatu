@@ -10,6 +10,7 @@ import { AppError } from '../../common/errors.js';
 import { paiseToNumber } from '../../common/money.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { type CartVariant, CatalogService } from '../catalog/catalog.service.js';
+import { FlagsService } from '../flags/flags.service.js';
 import { type OrderingShop, ProfilesService } from '../profiles/profiles.service.js';
 import { slotsFor } from './pickup.js';
 
@@ -23,6 +24,7 @@ export class CartService {
     private readonly prisma: PrismaService,
     private readonly catalog: CatalogService,
     private readonly profiles: ProfilesService,
+    private readonly flags: FlagsService,
   ) {}
 
   async get(userId: string): Promise<Cart> {
@@ -56,6 +58,14 @@ export class CartService {
       return this.get(userId);
     }
     const found = await this.catalog.publicVariantSeller(variantId, userId);
+    // Festival pre-order items (prompt 27) sell only while the feature is on.
+    if (found?.availableOn && !(await this.flags.isOn('festival_preorders', userId))) {
+      throw new AppError(
+        'product_not_found',
+        'This product is not available.',
+        HttpStatus.NOT_FOUND,
+      );
+    }
     if (!found) {
       throw new AppError(
         'product_not_found',
@@ -74,8 +84,29 @@ export class CartService {
       );
     }
 
+    // A pre-order goes alone in the bag: one pickup day per order (prompt 27).
+    const others = await this.prisma.cartItem.findMany({
+      where: { cart: { userId, sellerId: shop.id }, variantId: { not: variantId } },
+      select: { variantId: true },
+    });
+    const otherDays = await this.catalog.variantsForCart(others.map((o) => o.variantId));
+    const mixed = others.some(
+      (o) => (otherDays.get(o.variantId)?.availableOn ?? null) !== found.availableOn,
+    );
+    if (mixed && !replaceCart) {
+      throw new AppError(
+        'cart_preorder_mixed',
+        'A festival pre-order is bought on its own. Start a new bag?',
+        HttpStatus.CONFLICT,
+      );
+    }
+
     await this.prisma.$transaction(async (tx) => {
       let cart = await tx.cart.findUnique({ where: { userId }, include: { items: true } });
+      if (cart && mixed) {
+        await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
+        cart = { ...cart, items: [] };
+      }
       if (cart && cart.sellerId !== shop.id && cart.items.length > 0) {
         if (!replaceCart) {
           const current = await this.profiles.shopForOrder(cart.sellerId);
@@ -166,7 +197,10 @@ export class CartService {
     const slots = modes.includes('pickup')
       ? slotsFor(
           shop.openingHours,
-          ok.map((l) => ({ leadTimeDays: variants.get(l.variantId)?.leadTimeDays ?? 0 })),
+          ok.map((l) => ({
+            leadTimeDays: variants.get(l.variantId)?.leadTimeDays ?? 0,
+            availableOn: variants.get(l.variantId)?.availableOn ?? null,
+          })),
         )
       : [];
     return {
