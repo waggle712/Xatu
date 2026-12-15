@@ -193,3 +193,51 @@ h1{font-family:Georgia,"Noto Serif Tamil",serif;font-size:1.6rem;line-height:1.2
 .primary{background:var(--action);color:var(--on-action)}
 .secondary{border:1px solid var(--line);background:var(--raised);color:var(--ink)}
 `;
+
+/**
+ * The grievance officer page (Consumer Protection (E-Commerce) Rules 2020, prompt 19). Script
+ * free, like the previews. Until the owner fills in the officer's details, says so plainly.
+ */
+export function grievanceOfficerHtml(o: {
+  name: string;
+  designation: string;
+  email: string;
+  phone: string;
+  address: string;
+  configured: boolean;
+}): string {
+  const row = (label: string, ta: string, value: string) =>
+    `<p><strong>${label}</strong> · <span lang="ta">${ta}</span><br>${escapeHtml(value)}</p>`;
+  const details = o.configured
+    ? [
+        row('Name', 'பெயர்', `${o.name}, ${o.designation}`),
+        row('Email', 'மின்னஞ்சல்', o.email),
+        row('Phone', 'தொலைபேசி', o.phone),
+        row('Address', 'முகவரி', o.address),
+      ].join('\n      ')
+    : `<p>The grievance officer's details will be published here before launch.</p>
+      <p lang="ta">குறை தீர்க்கும் அலுவலரின் விவரங்கள் தொடங்குவதற்கு முன் இங்கே வெளியிடப்படும்.</p>`;
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Grievance officer · ${escapeHtml(APP_NAME)}</title>
+    <style>${STYLE}</style>
+  </head>
+  <body>
+    <main>
+      <h1>Grievance officer</h1>
+      <p class="story" lang="ta">குறை தீர்க்கும் அலுவலர்</p>
+      ${details}
+      <p>Raise a grievance from the app (Profile → Help → Raise a grievance). We acknowledge every grievance within 48 hours and resolve it within one month.</p>
+      <p lang="ta">செயலியில் இருந்து புகார் அளிக்கலாம் (சுயவிவரம் → உதவி → புகார் அளி). ஒவ்வொரு புகாரையும் 48 மணி நேரத்திற்குள் ஏற்று, ஒரு மாதத்திற்குள் தீர்வு காண்போம்.</p>
+      <div class="actions">
+        <a class="primary" href="${APP_SCHEME}://grievance">Open ${escapeHtml(APP_NAME)}</a>
+      </div>
+    </main>
+  </body>
+</html>
+`;
+}

@@ -23,20 +23,21 @@ import { HexAvatar } from '../../src/components/HexAvatar';
 import { EmptyState, ErrorState, OfflineBanner } from '../../src/components/States';
 import { BrandHeader, Card, Rise, Skeleton, Tag } from '../../src/components/varor';
 import { XImage } from '../../src/components/XImage';
-import { DEMO_MODE } from '../../src/demo/config';
 import { makerExtras } from '../../src/demo/extras';
 import { demoImage } from '../../src/demo/fixtures';
 import { useShopProducts } from '../../src/features/catalog/api';
 import { distanceText } from '../../src/features/discovery/FeedParts';
 import { TileGrid } from '../../src/features/discovery/ProductTile';
 import { useBagCount, useCheckoutEnabled } from '../../src/features/orders/api';
-import { usePublicShop } from '../../src/features/shop/api';
+import { useMyShop, usePublicShop } from '../../src/features/shop/api';
 import { FollowButton, ReportLink, ShareButton } from '../../src/features/social/SocialButtons';
 import { track, useFeatureFlag } from '../../src/lib/analytics';
 import { errorMessage } from '../../src/lib/errors';
 import { consumeLink } from '../../src/lib/pendingLink';
 import { useRefreshByUser } from '../../src/lib/useRefreshByUser';
 import { useSession } from '../../src/store/session';
+import { useShopReviews } from '../../src/features/trust/api';
+import { ReviewList } from '../../src/features/trust/parts';
 
 type Tab = 'products' | 'reviews' | 'about';
 
@@ -140,6 +141,7 @@ function ShopProfile({ shop }: { shop: PublicShop }) {
   const [tab, setTab] = useState<Tab>('products');
   const [sort, setSort] = useState<'popular' | 'priceLow' | 'priceHigh'>('popular');
   const x = makerExtras(shop.handle);
+  const rating = useShopReviews(shop.handle).data?.summary;
   const products = useShopProducts(shop.handle, catalog);
   const story =
     (language === 'ta' ? (shop.storyTa ?? shop.storyEn) : (shop.storyEn ?? shop.storyTa)) ?? '';
@@ -155,12 +157,12 @@ function ShopProfile({ shop }: { shop: PublicShop }) {
   const logo = x?.logo ? demoImage(x.logo) : null;
 
   const stats = [
-    ...(x
+    ...(rating && rating.average !== null
       ? [
           {
             icon: Star,
-            value: x.rating.toFixed(1),
-            label: t('v.store.reviews', { count: x.reviews }),
+            value: rating.average.toFixed(1),
+            label: t('v.store.reviews', { count: rating.count }),
           },
         ]
       : []),
@@ -406,7 +408,7 @@ function ShopProfile({ shop }: { shop: PublicShop }) {
             </>
           )
         ) : tab === 'reviews' ? (
-          <Reviews rating={x?.rating ?? null} count={x?.reviews ?? 0} />
+          <ShopReviews handle={shop.handle} />
         ) : (
           <About shop={shop} />
         )}
@@ -416,61 +418,11 @@ function ShopProfile({ shop }: { shop: PublicShop }) {
   );
 }
 
-/** Real reviews arrive with prompt 19; the demo shows clearly-labelled sample reviews. */
-function Reviews({ rating, count }: { rating: number | null; count: number }) {
-  const { t } = useTranslation();
-  const theme = useTheme();
-  if (!DEMO_MODE || rating === null) {
-    return <EmptyState title={t('shop.public.noReviews')} body={t('shop.public.noReviewsBody')} />;
-  }
-  const samples = [
-    { name: 'Lakshmi R.', stars: 5, text: t('v.store.sample1') },
-    { name: 'Arun K.', stars: 5, text: t('v.store.sample2') },
-    { name: 'Divya M.', stars: 4, text: t('v.store.sample3') },
-  ];
-  return (
-    <View style={{ gap: theme.space[3] }}>
-      <Card tone="sage" style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[4] }}>
-        <Text variant="display">{rating.toFixed(1)}</Text>
-        <View style={{ gap: 2, flex: 1 }}>
-          <View style={{ flexDirection: 'row', gap: 2 }}>
-            {[1, 2, 3, 4, 5].map((i) => (
-              <Star
-                key={i}
-                size={16}
-                color={theme.colors.brand}
-                fill={i <= Math.round(rating) ? theme.colors.brand : 'transparent'}
-              />
-            ))}
-          </View>
-          <Text variant="caption" color="inkMuted">
-            {t('v.store.reviews', { count })}
-          </Text>
-        </View>
-      </Card>
-      <Text variant="caption" color="inkMuted">
-        {t('v.store.sampleNote')}
-      </Text>
-      {samples.map((r) => (
-        <Card key={r.name} style={{ gap: theme.space[1] }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Text variant="label">{r.name}</Text>
-            <View style={{ flexDirection: 'row', gap: 1 }}>
-              {[1, 2, 3, 4, 5].map((i) => (
-                <Star
-                  key={i}
-                  size={13}
-                  color={theme.colors.gold}
-                  fill={i <= r.stars ? theme.colors.gold : 'transparent'}
-                />
-              ))}
-            </View>
-          </View>
-          <Text color="inkMuted">{r.text}</Text>
-        </Card>
-      ))}
-    </View>
-  );
+/** Real reviews (prompt 19). The shop's own maker can reply to each one once. */
+function ShopReviews({ handle }: { handle: string }) {
+  const reviews = useShopReviews(handle);
+  const mine = useMyShop();
+  return <ReviewList page={reviews.data} canReply={mine.data?.handle === handle} />;
 }
 
 function About({ shop }: { shop: PublicShop }) {

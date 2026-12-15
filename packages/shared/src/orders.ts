@@ -70,7 +70,8 @@ const T: Partial<Record<OrderStatus, Partial<Record<OrderStatus, OrderActor[]>>>
   in_dispute: {
     refunded: ['admin'],
     partially_refunded: ['admin'],
-    completed: ['admin'],
+    // Ops decided no refund, or the buyer withdrew the dispute.
+    completed: ['admin', 'buyer'],
   },
 };
 
@@ -272,6 +273,8 @@ export const createOrderSchema = z
 export type CreateOrderRequest = z.infer<typeof createOrderSchema>;
 
 export const orderItemViewSchema = z.object({
+  /** The order item (reviews are per item, prompt 19). */
+  id: z.string().uuid(),
   productId: z.string().uuid(),
   variantId: z.string().uuid(),
   title: z.string(),

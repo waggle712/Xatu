@@ -113,8 +113,9 @@ async function main(): Promise<void> {
   for (const [position, c] of categories.entries()) {
     await prisma.category.upsert({
       where: { slug: c.slug },
-      update: { nameEn: c.nameEn, nameTa: c.nameTa, position },
-      create: { ...c, position },
+      // Food needs an FSSAI number in KYC (prompt 19).
+      update: { nameEn: c.nameEn, nameTa: c.nameTa, position, requiresFssai: c.slug === 'cakes' },
+      create: { ...c, position, requiresFssai: c.slug === 'cakes' },
     });
   }
 
@@ -171,6 +172,27 @@ async function main(): Promise<void> {
         localDelivery: s.localDelivery,
         verificationStatus: 'verified',
         verifiedAt: new Date(),
+      },
+    });
+    // Sample makers are KYC-approved (fake provider token) so payouts and the badge work locally.
+    // The reviewer is the maker's own account here; in real use it's always a staff member.
+    await prisma.sellerKyc.upsert({
+      where: { sellerId: profile.id },
+      update: {},
+      create: {
+        sellerId: profile.id,
+        status: 'approved',
+        legalName: s.name,
+        panLast4: '234F',
+        panVerified: true,
+        bankToken: `fake_ba_seed_${s.handle}`,
+        bankLast4: '0001',
+        bankIfsc: 'SBIN0001234',
+        fssaiNumber: category.requiresFssai ? '12345678901234' : null,
+        fssaiValidUntil: category.requiresFssai ? new Date('2028-03-31T00:00:00Z') : null,
+        submittedAt: new Date(),
+        reviewedAt: new Date(),
+        reviewerId: user.id,
       },
     });
     await prisma.$executeRaw`

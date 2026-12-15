@@ -96,6 +96,8 @@ describe('order state machine', () => {
     expect(canTransitionOrder('in_dispute', 'completed', 'admin')).toBe(true);
     expect(canTransitionOrder('awaiting_payment', 'in_dispute', 'buyer')).toBe(false);
     expect(canTransitionOrder('in_dispute', 'refunded', 'seller')).toBe(false);
+    expect(canTransitionOrder('in_dispute', 'completed', 'buyer')).toBe(true);
+    expect(canTransitionOrder('in_dispute', 'completed', 'seller')).toBe(false);
   });
 
   it('terminal states go nowhere, and nothing skips steps or goes backwards', () => {

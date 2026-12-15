@@ -149,7 +149,8 @@ export class MediaService implements OnModuleDestroy {
       !asset.storageKey ||
       !asset.width ||
       !asset.height ||
-      !asset.blurhash
+      !asset.blurhash ||
+      asset.storageKey.startsWith('private/') // private evidence never gets a public URL
     )
       return null;
     return {
@@ -159,6 +160,30 @@ export class MediaService implements OnModuleDestroy {
       blurhash: asset.blurhash,
       urls: this.variants.urls(asset.storageKey),
     };
+  }
+
+  /**
+   * Private photos (dispute evidence) as short-lived signed links. Callers must have checked
+   * that the viewer is on the case (buyer, seller or staff) before calling this.
+   */
+  async privateImages(mediaIds: string[], expiresInSeconds = 600): Promise<Image[]> {
+    if (mediaIds.length === 0) return [];
+    const rows = await this.prisma.mediaAsset.findMany({ where: { id: { in: mediaIds } } });
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const images: Image[] = [];
+    for (const id of mediaIds) {
+      const a = byId.get(id);
+      if (!a || a.status !== 'ready' || !a.storageKey?.startsWith('private/')) continue;
+      const url = await this.storage.createReadUrl(a.storageKey, expiresInSeconds);
+      images.push({
+        id: a.id,
+        width: a.width ?? 0,
+        height: a.height ?? 0,
+        blurhash: a.blurhash ?? '',
+        urls: { thumb: url, card: url, full: url },
+      });
+    }
+    return images;
   }
 
   private toView(asset: MediaAssetRow): MediaAsset {

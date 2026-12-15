@@ -24,6 +24,6 @@ import { StaffService } from './staff.service.js';
     RateLimitGuard,
     IdempotencyInterceptor,
   ],
-  exports: [StaffService, StaffGuard],
+  exports: [StaffService, StaffGuard, AdminRefundsService],
 })
 export class AdminModule {}

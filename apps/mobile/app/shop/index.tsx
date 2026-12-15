@@ -3,6 +3,7 @@ import { formatPaise, type MyShop } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
 import {
+  BadgeCheck,
   CalendarClock,
   ChevronRight,
   Eye,
@@ -38,6 +39,7 @@ import { useMyShop, useShopAction } from '../../src/features/shop/api';
 import { useFeatureFlag } from '../../src/lib/analytics';
 import { errorMessage } from '../../src/lib/errors';
 import { useRefreshByUser } from '../../src/lib/useRefreshByUser';
+import { useKyc } from '../../src/features/trust/api';
 
 const DETAILS = ['category', 'story'];
 const LOCATION = ['area', 'pickup_address', 'location'];
@@ -100,6 +102,7 @@ function ShopDashboard({ shop }: { shop: MyShop }) {
   const active = useSellerOrders('active');
   const done = useSellerOrders('done');
   const products = useMyProducts();
+  const kyc = useKyc();
   const sales = (done.data ?? [])
     .filter((o) => o.status === 'completed')
     .reduce((n, o) => n + o.totalPaise, 0);
@@ -155,6 +158,14 @@ function ShopDashboard({ shop }: { shop: MyShop }) {
             label: t('shop.sections.hours'),
             onPress: () => router.push('/shop/hours'),
             done: !missing.includes('opening_hours'),
+          },
+          {
+            icon: BadgeCheck,
+            label: t(
+              kyc.data?.status === 'approved' ? 'v.trust.kyc.cardVerified' : 'v.trust.kyc.card',
+            ),
+            onPress: () => router.push('/shop/kyc' as never),
+            done: kyc.data?.status === 'approved',
           },
         ]
       : []),

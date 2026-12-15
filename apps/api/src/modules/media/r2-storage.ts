@@ -37,6 +37,12 @@ export class R2Storage implements MediaStorage {
     return { url, headers: { 'Content-Type': input.contentType } };
   }
 
+  async createReadUrl(key: string, expiresInSeconds: number): Promise<string> {
+    return getSignedUrl(this.s3, new GetObjectCommand({ Bucket: env.R2_BUCKET, Key: key }), {
+      expiresIn: expiresInSeconds,
+    });
+  }
+
   async read(key: string): Promise<Buffer | null> {
     try {
       const res = await this.s3.send(new GetObjectCommand({ Bucket: env.R2_BUCKET, Key: key }));
@@ -54,7 +60,9 @@ export class R2Storage implements MediaStorage {
         Key: key,
         Body: body,
         ContentType: contentType,
-        CacheControl: 'public, max-age=31536000, immutable',
+        CacheControl: key.startsWith('private/')
+          ? 'private, no-store'
+          : 'public, max-age=31536000, immutable',
       }),
     );
   }

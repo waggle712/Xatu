@@ -33,6 +33,7 @@ import {
 } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { MediaService } from '../media/media.service.js';
+import { KycService } from '../profiles/kyc.service.js';
 import { type OwnerShop, ProfilesService } from '../profiles/profiles.service.js';
 import { APP_NAME } from '@xatu/config/brand';
 
@@ -58,7 +59,33 @@ export class CatalogService {
     private readonly profiles: ProfilesService,
     private readonly media: MediaService,
     private readonly analytics: AnalyticsService,
+    private readonly kyc: KycService,
   ) {}
+
+  private async requiresFssai(categoryId: string): Promise<boolean> {
+    const c = await this.prisma.category.findUnique({
+      where: { id: categoryId },
+      select: { requiresFssai: true },
+    });
+    return c?.requiresFssai ?? false;
+  }
+
+  /**
+   * Staff (reports queue, prompt 19): hide a listing from buyers at once. Never undone by the
+   * seller; the admin console can restore it (prompt 20).
+   */
+  async holdProduct(productId: string): Promise<{ before: string; after: string } | null> {
+    const p = await this.prisma.product.findUnique({
+      where: { id: productId },
+      select: { moderationStatus: true },
+    });
+    if (!p) return null;
+    await this.prisma.product.update({
+      where: { id: productId },
+      data: { moderationStatus: 'held' },
+    });
+    return { before: p.moderationStatus, after: 'held' };
+  }
 
   // ───────────────────────────── Seller ─────────────────────────────
 
@@ -706,6 +733,16 @@ export class CatalogService {
         `A ${product.status} product cannot be made live this way.`,
         HttpStatus.CONFLICT,
       );
+    }
+    // Food needs an FSSAI number in the maker's KYC (prompt 19), whatever the shop's category.
+    if (product.categoryId && (await this.requiresFssai(product.categoryId))) {
+      if (!(await this.kyc.hasFssai(shop.id))) {
+        throw new AppError(
+          'fssai_required',
+          'Food can go live once your verification (with your FSSAI number) is approved. See Shop → Verification.',
+          HttpStatus.UNPROCESSABLE_ENTITY,
+        );
+      }
     }
     const notOffered = product.fulfilmentModes.filter((m) => !shop.offeredModes.includes(m));
     if (notOffered.length > 0) {

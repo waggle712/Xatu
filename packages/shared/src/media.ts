@@ -6,8 +6,22 @@ export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 export const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 export type ImageContentType = (typeof ALLOWED_IMAGE_TYPES)[number];
 
-export const mediaPurposeSchema = z.enum(['shop_cover', 'product_photo']);
+export const mediaPurposeSchema = z.enum([
+  'shop_cover',
+  'product_photo',
+  'review_photo',
+  'dispute_evidence',
+]);
 export type MediaPurpose = z.infer<typeof mediaPurposeSchema>;
+
+/**
+ * Photos only the people on a case may see (dispute evidence). Stored under a private prefix,
+ * never given public CDN variants; shown through short-lived signed links after an access check.
+ */
+export const PRIVATE_MEDIA_PURPOSES: readonly MediaPurpose[] = ['dispute_evidence'];
+export function isPrivateMediaPurpose(purpose: MediaPurpose): boolean {
+  return PRIVATE_MEDIA_PURPOSES.includes(purpose);
+}
 
 export const mediaStatusSchema = z.enum(['pending', 'processing', 'ready', 'rejected']);
 export type MediaStatus = z.infer<typeof mediaStatusSchema>;

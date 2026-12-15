@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import type { MediaPurpose } from '@xatu/shared';
 import sharp from 'sharp';
 import request from 'supertest';
 
@@ -6,7 +7,7 @@ import request from 'supertest';
 export async function readyPhoto(
   app: INestApplication,
   token: string,
-  purpose: 'product_photo' | 'shop_cover' = 'product_photo',
+  purpose: MediaPurpose = 'product_photo',
 ): Promise<string> {
   const http = () => request(app.getHttpServer());
   const body = await sharp({

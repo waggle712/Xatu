@@ -49,6 +49,50 @@ enum SellerStatus {
 enum MediaPurpose {
   shop_cover
   product_photo
+  review_photo
+  dispute_evidence
+}
+
+/// Seller KYC (prompt 19): not_started → submitted → in_review → approved / rejected; approved → expired.
+enum KycStatus {
+  not_started
+  submitted
+  in_review
+  approved
+  rejected
+  expired
+}
+
+enum DisputeStatus {
+  awaiting_seller
+  under_review
+  resolved_refund
+  resolved_no_refund
+  withdrawn
+}
+
+enum DisputeReason {
+  not_as_described
+  damaged
+  missing_items
+  not_received
+  quality
+  other
+}
+
+enum GrievanceStatus {
+  open
+  acknowledged
+  resolved
+}
+
+enum GrievanceCategory {
+  order
+  payment_refund
+  seller
+  account_privacy
+  content
+  other
 }
 
 /// pending (ticket issued) → processing (worker) → ready | rejected
@@ -228,6 +272,7 @@ model User {
   savedProducts      SavedProduct[]
   follows            ShopFollow[]
   staffMember        StaffMember?
+  grievances         Grievance[]
 
   @@map("users")
 }
@@ -328,6 +373,7 @@ model SellerProfile {
   orders     Order[]      @relation("SellerOrders")
   reviews    Review[]
   followers  ShopFollow[]
+  kyc        SellerKyc?
 
   @@index([city, status])
   @@index([pincode])
@@ -356,14 +402,16 @@ model ShopFollow {
 // ───────────────────────────── Catalog ─────────────────────────────
 
 model Category {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  slug      String   @unique
-  nameEn    String   @map("name_en")
-  nameTa    String   @map("name_ta")
-  parentId  String?  @map("parent_id") @db.Uuid
-  position  Int      @default(0)
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  id            String   @id @default(uuid(7)) @db.Uuid
+  slug          String   @unique
+  nameEn        String   @map("name_en")
+  nameTa        String   @map("name_ta")
+  parentId      String?  @map("parent_id") @db.Uuid
+  position      Int      @default(0)
+  /// Food categories: makers must give an FSSAI number in KYC.
+  requiresFssai Boolean  @default(false) @map("requires_fssai")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
 
   parent   Category?       @relation("CategoryTree", fields: [parentId], references: [id])
   children Category[]      @relation("CategoryTree")
@@ -653,6 +701,7 @@ model Order {
   reservations   InventoryReservation[]
   refundRequests RefundRequest[]
   messages       OrderMessage[]
+  dispute        Dispute?
 
   @@index([buyerId, createdAt])
   @@index([status, respondBy])
@@ -883,10 +932,16 @@ model Review {
   orderItemId      String           @unique @map("order_item_id") @db.Uuid
   buyerId          String           @map("buyer_id") @db.Uuid
   sellerId         String           @map("seller_id") @db.Uuid
+  /// The product reviewed (from the order item; product pages list by it).
+  productId        String?          @map("product_id") @db.Uuid
   rating           Int
   body             String?
+  /// Ready review_photo media asset ids of the buyer.
   photoKeys        String[]         @default([]) @map("photo_keys")
   moderationStatus ModerationStatus @default(live) @map("moderation_status")
+  /// The maker's one reply.
+  replyBody        String?          @map("reply_body")
+  repliedAt        DateTime?        @map("replied_at")
   createdAt        DateTime         @default(now()) @map("created_at")
   updatedAt        DateTime         @updatedAt @map("updated_at")
 
@@ -895,6 +950,7 @@ model Review {
   seller    SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Restrict)
 
   @@index([sellerId, createdAt])
+  @@index([productId, createdAt])
   @@map("reviews")
 }
 
@@ -918,6 +974,88 @@ model Report {
   @@index([status, createdAt])
   @@index([targetType, targetId])
   @@map("reports")
+}
+
+/// Seller identity and payout details. Never the full PAN or bank account number: only the last
+/// 4 characters, the verified flag and the verification provider's token.
+model SellerKyc {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  sellerId        String    @unique @map("seller_id") @db.Uuid
+  status          KycStatus @default(not_started)
+  legalName       String?   @map("legal_name")
+  panLast4        String?   @map("pan_last4")
+  panVerified     Boolean   @default(false) @map("pan_verified")
+  bankToken       String?   @map("bank_token")
+  bankLast4       String?   @map("bank_last4")
+  bankIfsc        String?   @map("bank_ifsc")
+  fssaiNumber     String?   @map("fssai_number")
+  fssaiValidUntil DateTime? @map("fssai_valid_until") @db.Date
+  rejectionReason String?   @map("rejection_reason")
+  submittedAt     DateTime? @map("submitted_at")
+  reviewedAt      DateTime? @map("reviewed_at")
+  reviewerId      String?   @map("reviewer_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  seller SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+
+  @@index([status, submittedAt])
+  @@map("seller_kyc")
+}
+
+/// A buyer's complaint about a completed order (within 48 hours): evidence, the maker's response,
+/// then an ops decision (refund through a staff refund, or none).
+model Dispute {
+  id                     String        @id @default(uuid(7)) @db.Uuid
+  orderId                String        @unique @map("order_id") @db.Uuid
+  buyerId                String        @map("buyer_id") @db.Uuid
+  sellerId               String        @map("seller_id") @db.Uuid
+  status                 DisputeStatus @default(awaiting_seller)
+  reason                 DisputeReason
+  description            String
+  evidenceMediaIds       String[]      @default([]) @map("evidence_media_ids")
+  sellerResponse         String?       @map("seller_response")
+  sellerEvidenceMediaIds String[]      @default([]) @map("seller_evidence_media_ids")
+  sellerRespondedAt      DateTime?     @map("seller_responded_at")
+  respondBy              DateTime      @map("respond_by")
+  decision               String?
+  decidedById            String?       @map("decided_by_id") @db.Uuid
+  decidedAt              DateTime?     @map("decided_at")
+  refundRequestId        String?       @map("refund_request_id") @db.Uuid
+  refundPaise            BigInt?       @map("refund_paise")
+  createdAt              DateTime      @default(now()) @map("created_at")
+  updatedAt              DateTime      @updatedAt @map("updated_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([status, createdAt])
+  @@index([sellerId, createdAt])
+  @@map("disputes")
+}
+
+/// Grievances to the grievance officer: acknowledged within 48 hours, resolved within a month.
+model Grievance {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  ticket         String            @unique
+  userId         String            @map("user_id") @db.Uuid
+  category       GrievanceCategory
+  description    String
+  orderId        String?           @map("order_id") @db.Uuid
+  status         GrievanceStatus   @default(open)
+  acknowledgeBy  DateTime          @map("acknowledge_by")
+  resolveBy      DateTime          @map("resolve_by")
+  acknowledgedAt DateTime?         @map("acknowledged_at")
+  resolvedAt     DateTime?         @map("resolved_at")
+  resolution     String?
+  handledById    String?           @map("handled_by_id") @db.Uuid
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([status, acknowledgeBy])
+  @@index([userId, createdAt])
+  @@map("grievances")
 }
 
 /// Every sensitive admin action (verification, suspension, refund approval...).

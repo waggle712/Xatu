@@ -1,15 +1,27 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import type { CreateReport, ReportReceipt } from '@xatu/shared';
+import type {
+  CreateReport,
+  ReportQueueItem,
+  ReportReceipt,
+  resolveReportSchema,
+} from '@xatu/shared';
+import type { z } from 'zod';
 import { AppError } from '../../common/errors.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { CatalogService } from '../catalog/catalog.service.js';
+import type { StaffUser } from '../admin/staff.guard.js';
+import { StaffService } from '../admin/staff.service.js';
 import { ProfilesService } from '../profiles/profiles.service.js';
+import { ReviewsService } from './reviews.service.js';
+
+type TargetType = 'product' | 'seller' | 'review';
+type ResolveReport = z.output<typeof resolveReportSchema>;
 
 const OPEN = ['open', 'reviewing'] as const;
 
 /**
- * Reports of listings and shops. Targets are checked through CatalogService and ProfilesService
+ * Reports of listings, shops and reviews, and the staff queue for them (prompt 19). Targets are checked through CatalogService and ProfilesService
  * (never their tables). One open report per reporter and target, enforced by the partial unique
  * index reports_one_open_per_target, so a repeat or a double tap returns the same report.
  * The details text is the reporter's own words: stored for the trust team, treated as data,
@@ -21,7 +33,86 @@ export class ReportsService {
     private readonly prisma: PrismaService,
     private readonly catalog: CatalogService,
     private readonly profiles: ProfilesService,
+    private readonly reviews: ReviewsService,
+    private readonly staff: StaffService,
   ) {}
+
+  // ───────────────────────────── Staff queue ─────────────────────────────
+
+  /** Open reports by default, oldest first, with how many are open on the same target. */
+  async queue(status?: ReportQueueItem['status']): Promise<{ items: ReportQueueItem[] }> {
+    const rows = await this.prisma.report.findMany({
+      where: status ? { status } : { status: { in: [...OPEN] } },
+      orderBy: { createdAt: 'asc' },
+      take: 100,
+    });
+    const counts = await this.prisma.report.groupBy({
+      by: ['targetType', 'targetId'],
+      where: { status: { in: [...OPEN] }, targetId: { in: rows.map((r) => r.targetId) } },
+      _count: { _all: true },
+    });
+    const open = new Map(counts.map((c) => [`${c.targetType}:${c.targetId}`, c._count._all]));
+    return {
+      items: rows.map((r) => ({
+        id: r.id,
+        targetType: r.targetType,
+        targetId: r.targetId,
+        reason: r.reason,
+        details: r.details,
+        status: r.status,
+        resolution: r.resolution,
+        openOnTarget: open.get(`${r.targetType}:${r.targetId}`) ?? 0,
+        createdAt: r.createdAt.toISOString(),
+      })),
+    };
+  }
+
+  /**
+   * Actioned or dismissed, audited. Actioned with holdContent hides the listing or review at once
+   * (a shop is suspended from the admin console, prompt 20). Other open reports on the same
+   * target are closed with it.
+   */
+  async resolve(staff: StaffUser, reportId: string, input: ResolveReport): Promise<void> {
+    const report = await this.prisma.report.findUnique({ where: { id: reportId } });
+    if (!report) {
+      throw new AppError('report_not_found', 'This report is not available.', HttpStatus.NOT_FOUND);
+    }
+    const hold = input.status === 'actioned' && input.holdContent;
+    let held: unknown = null;
+    if (hold && report.targetType === 'product') {
+      held = await this.catalog.holdProduct(report.targetId);
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.report.updateMany({
+        where: {
+          targetType: report.targetType,
+          targetId: report.targetId,
+          status: { in: [...OPEN] },
+        },
+        data: { status: input.status, resolution: input.resolution, handledById: staff.userId },
+      });
+      if (count === 0) {
+        throw new AppError(
+          'report_closed',
+          'This report was already handled.',
+          HttpStatus.CONFLICT,
+        );
+      }
+      if (hold && report.targetType === 'review') {
+        await this.reviews.setModeration(tx, report.targetId, 'held');
+        held = { before: 'live', after: 'held' };
+      }
+      await this.staff.audit(tx, {
+        adminId: staff.userId,
+        action: `report.${input.status}`,
+        targetType: `report_${report.targetType}`,
+        targetId: report.targetId,
+        before: { reportId, status: report.status },
+        after: { status: input.status, closedReports: count, held },
+        reason: input.resolution,
+      });
+    });
+  }
 
   async create(userId: string, input: CreateReport): Promise<ReportReceipt> {
     const target = await this.resolveTarget(userId, input.target);
@@ -66,7 +157,7 @@ export class ReportsService {
 
   private async openReport(
     userId: string,
-    target: { targetType: 'product' | 'seller'; targetId: string },
+    target: { targetType: TargetType; targetId: string },
   ): Promise<string | null> {
     const row = await this.prisma.report.findFirst({
       where: {
@@ -83,7 +174,25 @@ export class ReportsService {
   private async resolveTarget(
     userId: string,
     target: CreateReport['target'],
-  ): Promise<{ targetType: 'product' | 'seller'; targetId: string; sellerId: string }> {
+  ): Promise<{ targetType: TargetType; targetId: string; sellerId: string }> {
+    if (target.type === 'review') {
+      const review = await this.prisma.review.findUnique({ where: { id: target.id } });
+      if (!review || review.moderationStatus !== 'live') {
+        throw new AppError(
+          'review_not_found',
+          'This review is not available.',
+          HttpStatus.NOT_FOUND,
+        );
+      }
+      if (review.buyerId === userId) {
+        throw new AppError(
+          'cannot_report_own',
+          "You can't report your own review.",
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      return { targetType: 'review', targetId: review.id, sellerId: review.sellerId };
+    }
     const sellerId =
       target.type === 'product'
         ? await this.catalog.publicProductSellerId(target.id)

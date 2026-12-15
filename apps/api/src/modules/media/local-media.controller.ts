@@ -3,7 +3,7 @@ import { ApiExcludeController } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { readFile } from 'node:fs/promises';
 import { AppError } from '../../common/errors.js';
-import { localPath, LocalStorage, verifyUploadToken } from './local-storage.js';
+import { localPath, LocalStorage, verifyReadToken, verifyUploadToken } from './local-storage.js';
 
 /**
  * Development and tests only (MEDIA_STORAGE=local): stands in for R2 signed uploads and the CDN.
@@ -38,9 +38,14 @@ export class LocalMediaController {
     return { ok: true };
   }
 
+  /** Like the CDN: only public variants. Uploads and private evidence are never served here. */
   @Get('file/*path')
   async file(@Param('path') path: string | string[], @Res() res: Response): Promise<void> {
     const key = Array.isArray(path) ? path.join('/') : path;
+    if (!key.startsWith('variants/')) {
+      res.status(404).json({ error: { code: 'not_found', message: 'File not found.' } });
+      return;
+    }
     try {
       const data = await readFile(localPath(key));
       res.setHeader('Content-Type', key.endsWith('.png') ? 'image/png' : 'image/jpeg');
@@ -49,5 +54,19 @@ export class LocalMediaController {
     } catch {
       res.status(404).json({ error: { code: 'not_found', message: 'File not found.' } });
     }
+  }
+
+  /** Stands in for a presigned R2 GET of a private object (dispute evidence). */
+  @Get('private/:token')
+  async private(@Param('token') token: string, @Res() res: Response): Promise<void> {
+    const claims = verifyReadToken(token);
+    const data = claims ? await this.storage.read(claims.read) : null;
+    if (!claims || !data) {
+      res.status(404).json({ error: { code: 'not_found', message: 'File not found.' } });
+      return;
+    }
+    res.setHeader('Content-Type', claims.read.endsWith('.png') ? 'image/png' : 'image/jpeg');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(data);
   }
 }

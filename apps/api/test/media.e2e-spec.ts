@@ -98,6 +98,28 @@ describe('Media pipeline (e2e)', () => {
     ).toBe(1);
   });
 
+  it('keeps dispute evidence private: no public URL, only short-lived signed links', async () => {
+    const { token } = await signInNewUser(app);
+    const { ticket, put } = await upload(token, await photo(), { purpose: 'dispute_evidence' });
+    await put().expect(200);
+    await http()
+      .post(`/media/${ticket.mediaId}/complete`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    const ready = await waitFor(token, ticket.mediaId, 'ready');
+    expect(ready.image).toBeNull();
+
+    const row = await prisma.mediaAsset.findUniqueOrThrow({ where: { id: ticket.mediaId } });
+    expect(row.storageKey).toBe(`private/${ticket.mediaId}.jpg`);
+    await http().get(`/media/local/file/${row.storageKey}`).expect(404);
+    await http().get(`/media/local/file/${row.uploadKey}`).expect(404);
+
+    const [signed] = await app.get(MediaService).privateImages([ticket.mediaId], 60);
+    const served = await http().get(new URL(signed!.urls.full).pathname).expect(200);
+    expect(served.headers['cache-control']).toBe('private, no-store');
+    await http().get('/media/local/private/forged.token').expect(404);
+  });
+
   it('completing twice processes once', async () => {
     const { token } = await signInNewUser(app);
     const { ticket, put } = await upload(token, await photo());

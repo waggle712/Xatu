@@ -41,6 +41,27 @@ export function verifyUploadToken(token: string): LocalUploadClaims | null {
   return claims.exp * 1000 > Date.now() ? claims : null;
 }
 
+export interface LocalReadClaims {
+  read: string;
+  exp: number;
+}
+
+export function signReadToken(claims: LocalReadClaims): string {
+  const body = Buffer.from(JSON.stringify(claims)).toString('base64url');
+  const sig = createHmac('sha256', secret).update(`read:${body}`).digest('base64url');
+  return `${body}.${sig}`;
+}
+
+export function verifyReadToken(token: string): LocalReadClaims | null {
+  const [body, sig] = token.split('.');
+  if (!body || !sig) return null;
+  const expected = createHmac('sha256', secret).update(`read:${body}`).digest();
+  const given = Buffer.from(sig, 'base64url');
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+  const claims = JSON.parse(Buffer.from(body, 'base64url').toString()) as LocalReadClaims;
+  return typeof claims.read === 'string' && claims.exp * 1000 > Date.now() ? claims : null;
+}
+
 /** Development and tests: files in MEDIA_LOCAL_DIR, uploads through a signed API route. */
 export class LocalStorage implements MediaStorage {
   async createUploadUrl(input: {
@@ -59,6 +80,14 @@ export class LocalStorage implements MediaStorage {
       url: `${env.PUBLIC_API_URL}/media/local/upload/${token}`,
       headers: { 'Content-Type': input.contentType },
     };
+  }
+
+  async createReadUrl(key: string, expiresInSeconds: number): Promise<string> {
+    const token = signReadToken({
+      read: key,
+      exp: Math.floor(Date.now() / 1000) + expiresInSeconds,
+    });
+    return `${env.PUBLIC_API_URL}/media/local/private/${token}`;
   }
 
   async read(key: string): Promise<Buffer | null> {

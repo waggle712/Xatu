@@ -28,3 +28,78 @@ describe('demo server checkout', () => {
     expect(after.status).toBe('placed');
   });
 });
+
+describe('demo server trust (prompt 19)', () => {
+  async function completedOrder() {
+    await demoRequest('POST', '/auth/session', {
+      firebaseIdToken: `dev|+919876543211|${DEMO_OTP}`,
+    });
+    const list = (await demoRequest('GET', '/orders', undefined)) as Any;
+    const order = list.items.find((o: Any) => o.status === 'completed');
+    const done = order.timeline.find((s: Any) => s.status === 'completed');
+    // Pretend it was handed over an hour ago, inside the 48-hour window.
+    jest.setSystemTime(new Date(done.at).getTime() + 3600_000);
+    return order;
+  }
+
+  it('reviews an item once and shows it in the product reviews', async () => {
+    const order = await completedOrder();
+    const item = order.items[0];
+    const before = (await demoRequest(
+      'GET',
+      `/products/${item.productId}/reviews`,
+      undefined,
+    )) as Any;
+    const review = (await demoRequest('POST', '/reviews', {
+      orderItemId: item.id,
+      rating: 5,
+      body: 'Lovely',
+      photoMediaIds: [],
+    })) as Any;
+    expect(review.rating).toBe(5);
+    await expect(
+      demoRequest('POST', '/reviews', { orderItemId: item.id, rating: 4, photoMediaIds: [] }),
+    ).rejects.toMatchObject({ status: 409 });
+    const mine = (await demoRequest('GET', `/me/reviews?items=${item.id}`, undefined)) as Any;
+    expect(mine.items[0].orderItemId).toBe(item.id);
+    const after = (await demoRequest(
+      'GET',
+      `/products/${item.productId}/reviews`,
+      undefined,
+    )) as Any;
+    expect(after.summary.count).toBe(before.summary.count + 1);
+    expect(after.items[0].id).toBe(review.id);
+  });
+
+  it('opens, then withdraws, a dispute on a completed order', async () => {
+    const order = await completedOrder();
+    await expect(
+      demoRequest('GET', `/orders/${order.id}/dispute`, undefined),
+    ).rejects.toMatchObject({ status: 404 });
+    const d = (await demoRequest('POST', `/orders/${order.id}/dispute`, {
+      reason: 'damaged',
+      description: 'Arrived cracked at the rim.',
+      evidenceMediaIds: [],
+    })) as Any;
+    expect(d.status).toBe('awaiting_seller');
+    expect(((await demoRequest('GET', `/orders/${order.id}`, undefined)) as Any).status).toBe(
+      'in_dispute',
+    );
+    const w = (await demoRequest('POST', `/orders/${order.id}/dispute/withdraw`, {})) as Any;
+    expect(w.status).toBe('withdrawn');
+    expect(((await demoRequest('GET', `/orders/${order.id}`, undefined)) as Any).status).toBe(
+      'completed',
+    );
+  });
+
+  it('raises a grievance with a ticket and deadlines', async () => {
+    await completedOrder();
+    const g = (await demoRequest('POST', '/grievances', {
+      category: 'other',
+      description: 'Something about the app that needs a look.',
+    })) as Any;
+    expect(g.ticket).toMatch(/^GRV-\d{8}-[A-Z0-9]{5}$/);
+    const mine = (await demoRequest('GET', '/me/grievances', undefined)) as Any;
+    expect(mine.items[0].id).toBe(g.id);
+  });
+});

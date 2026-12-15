@@ -14,6 +14,8 @@ export interface MediaStorage {
   read(key: string): Promise<Buffer | null>;
   write(key: string, body: Buffer, contentType: string): Promise<void>;
   delete(key: string): Promise<void>;
+  /** A short-lived URL to read one private object (dispute evidence), after an access check. */
+  createReadUrl(key: string, expiresInSeconds: number): Promise<string>;
 }
 
 /** Builds variant URLs from a storage key at read time and prepares variants when an image is ready. */

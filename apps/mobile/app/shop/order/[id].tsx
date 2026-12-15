@@ -1,7 +1,7 @@
 import { formatPaise, type SellerOrderView } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Check, MessageCircle } from 'lucide-react-native';
+import { AlertTriangle, Check, MessageCircle } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Keyboard, View } from 'react-native';
@@ -158,6 +158,20 @@ function Details({ order }: { order: SellerOrderView }) {
         <Text color="critical" accessibilityLiveRegion="polite">
           {errorMessage(act.error, t)}
         </Text>
+      ) : null}
+
+      {order.status === 'in_dispute' ? (
+        <Button
+          variant="secondary"
+          label={t('v.trust.dispute.viewSeller')}
+          icon={<AlertTriangle size={18} color={theme.colors.brand} />}
+          onPress={() =>
+            router.push({
+              pathname: '/dispute/[id]',
+              params: { id: order.id, as: 'seller' },
+            } as never)
+          }
+        />
       ) : null}
 
       {order.actions.includes('accept') ? (

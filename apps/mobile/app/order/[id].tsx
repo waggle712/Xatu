@@ -1,9 +1,10 @@
-import { formatPaise, type OrderView } from '@xatu/shared';
+import { DISPUTE_WINDOW_HOURS, formatPaise, type OrderView } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
+  AlertTriangle,
   Bike,
   CalendarDays,
   Check,
@@ -18,6 +19,7 @@ import {
   Share2,
   ShoppingBag,
   ShoppingCart,
+  Star,
   Store,
 } from 'lucide-react-native';
 import { useEffect, useMemo } from 'react';
@@ -45,6 +47,7 @@ import {
   Rise,
   Skeleton,
   Skyline,
+  Tag,
 } from '../../src/components/varor';
 import { XImage } from '../../src/components/XImage';
 import { DEMO_IMAGES } from '../../src/demo/images';
@@ -58,6 +61,7 @@ import {
 } from '../../src/features/fulfilment/parts';
 import { registerForPush } from '../../src/features/notifications/push';
 import { useCancelOrder, useOrder, useSetCartItem } from '../../src/features/orders/api';
+import { useMyReviews } from '../../src/features/trust/api';
 import { useOrderPayment } from '../../src/features/payments/api';
 import { PayPanel } from '../../src/features/payments/PayPanel';
 import { ApiRequestError } from '../../src/lib/api';
@@ -509,6 +513,8 @@ function OrderDetails({ order, autoPay }: { order: OrderView; autoPay: boolean }
         </View>
       </Card>
 
+      <TrustActions order={order} />
+
       {order.address ? (
         <Card style={{ gap: theme.space[1] }}>
           <Text variant="label" color="inkMuted">
@@ -777,5 +783,67 @@ function Stepper({
         );
       })}
     </View>
+  );
+}
+
+/** After handover: review each item, and report a problem within the 48-hour window. */
+function TrustActions({ order }: { order: OrderView }) {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const language = useSession((s) => s.language);
+  const done = ['completed', 'partially_refunded', 'in_dispute'].includes(order.status);
+  const reviews = useMyReviews(done ? order.items.map((i) => i.id) : []);
+  if (!done) return null;
+  const completedAt = [...order.timeline].reverse().find((s) => s.status === 'completed')?.at;
+  const inWindow =
+    order.status === 'completed' &&
+    !!completedAt &&
+    Date.now() - new Date(completedAt).getTime() < DISPUTE_WINDOW_HOURS * 3600_000;
+  const reviewed = new Set((reviews.data?.items ?? []).map((r) => r.orderItemId));
+  return (
+    <Card style={{ gap: theme.space[3] }}>
+      {order.status !== 'in_dispute'
+        ? order.items.map((i) => {
+            const title = language === 'ta' ? i.titleTa || i.title : i.title;
+            const isDone = reviewed.has(i.id);
+            return (
+              <View
+                key={i.id}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}
+              >
+                <Text variant="label" numberOfLines={2} style={{ flex: 1 }}>
+                  {title}
+                </Text>
+                {isDone ? (
+                  <Tag label={t('v.trust.review.reviewed')} />
+                ) : (
+                  <Button
+                    size="small"
+                    variant="tonal"
+                    label={t('v.trust.review.write')}
+                    icon={<Star size={16} color={theme.colors.brand} />}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/review',
+                        params: { orderItemId: i.id, title },
+                      } as never)
+                    }
+                  />
+                )}
+              </View>
+            );
+          })
+        : null}
+      {inWindow || order.status === 'in_dispute' ? (
+        <Button
+          variant="secondary"
+          label={t(
+            order.status === 'in_dispute' ? 'v.trust.dispute.view' : 'v.trust.dispute.entry',
+          )}
+          icon={<AlertTriangle size={18} color={theme.colors.brand} />}
+          onPress={() => router.push(`/dispute/${order.id}` as never)}
+        />
+      ) : null}
+    </Card>
   );
 }

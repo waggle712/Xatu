@@ -56,6 +56,8 @@ export const reportTargetSchema = z.discriminatedUnion('type', [
     type: z.literal('shop'),
     handle: z.string().trim().toLowerCase().pipe(handleRefSchema),
   }),
+  // Prompt 19: a review (abusive, fake, or someone's private details).
+  z.strictObject({ type: z.literal('review'), id: z.string().uuid() }),
 ]);
 export type ReportTarget = z.infer<typeof reportTargetSchema>;
 

@@ -30,6 +30,7 @@ import {
   respondBy,
 } from '@xatu/shared';
 import { DEMO_OTP } from './config';
+import { freshTrust, trustRequest } from './trust';
 import {
   categoryBySlug,
   DEMO_CATEGORIES,
@@ -89,6 +90,7 @@ interface State {
   shop: MyShop | null;
   products: SellerProduct[];
   sellerOrders: SellerOrderView[];
+  trust: ReturnType<typeof freshTrust>;
 }
 
 let seq = 0;
@@ -115,6 +117,7 @@ function freshState(): State {
     shop: null,
     products: [],
     sellerOrders: [],
+    trust: freshTrust(),
   };
 }
 
@@ -298,6 +301,7 @@ function itemsFor(lines: { key: string; variant: string; quantity: number }[]): 
     const p = productByKey(l.key);
     const x = p.variants.find((vv) => vv.key === l.variant)!;
     return {
+      id: newId('item'),
       productId: productId(p.key),
       variantId: variantId(p.key, x.key),
       title: p.title,
@@ -581,6 +585,7 @@ function seedSellerOrders(shop: MyShop): void {
       },
       items: [
         {
+          id: uuidFor(`seller-item:${title}`),
           productId: uuidFor(`seller-product:${title}`),
           variantId: uuidFor(`seller-variant:${title}`),
           title,
@@ -772,6 +777,38 @@ export async function demoRequest(method: Method, rawPath: string, body: Body): 
     return me;
   }
 
+  // ── Trust: reviews, disputes, grievances, KYC (prompt 19) ──
+  const trust = trustRequest(state.trust, {
+    method,
+    seg,
+    query: q,
+    body: body ?? undefined,
+    is: (m, pattern) => is(m, pattern),
+    err: (status, code, message) => new DemoError(status, code, message),
+    newId,
+    order: (id) =>
+      state.orders.find((o) => o.view.id === id)?.view ??
+      (state.sellerOrders.find((o) => o.id === id) as unknown as OrderView | undefined) ??
+      null,
+    allOrders: () => state.orders.map((o) => o.view),
+    setOrderStatus: (id, status) => {
+      for (const o of [
+        ...state.orders.map((x) => x.view),
+        ...(state.sellerOrders as unknown as OrderView[]),
+      ]) {
+        if (o.id !== id) continue;
+        o.status = status;
+        o.timeline.push({ status, at: iso(Date.now()) });
+      }
+    },
+    imageUrl: (id) => uploadedImage(id)?.urls.full ?? null,
+    myHandle: () => state.shop?.handle ?? null,
+    myFirstName: () => state.me?.name?.split(' ')[0] ?? 'You',
+    shopIsFood: () =>
+      ['cakes', 'food'].some((slug) => categoryBySlug(slug).id === state.shop?.categoryId),
+  });
+  if (trust) return trust.value;
+
   // ── Catalogue and discovery ──
   if (is('GET', '/categories')) return DEMO_CATEGORIES.map(({ icon: _i, ...c }) => c);
   if (is('GET', '/feed')) {
@@ -930,6 +967,7 @@ export async function demoRequest(method: Method, rawPath: string, body: Body): 
       items: cart.lines.map((l) => {
         const f = findVariant(l.variantId)!;
         return {
+          id: newId('item'),
           productId: l.productId,
           variantId: l.variantId,
           title: l.title,
