@@ -38,7 +38,11 @@ export function Thread({ conversationId }: { conversationId: string }) {
   const [text, setText] = useState('');
   const [photoIds, setPhotoIds] = useState<string[]>([]);
   // Older messages the person asked for, kept apart from the polled latest page.
-  const [earlier, setEarlier] = useState<ShopMessageView[]>([]);
+  // Every message ever loaded (earlier pages, polled latest pages, sent ones), by id. The polled
+  // latest page is a sliding window, so it must be merged, never concatenated.
+  const known = useRef(new Map<string, ShopMessageView>());
+  const [, bump] = useState(0);
+  const newestShown = useRef<string | null>(null);
   const [noMoreEarlier, setNoMoreEarlier] = useState(false);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const [earlierFailed, setEarlierFailed] = useState(false);
@@ -52,7 +56,9 @@ export function Thread({ conversationId }: { conversationId: string }) {
     if (asset) setPhotoIds((ids) => [...ids, asset.id].slice(0, SHOP_CHAT_LIMITS.photosPerMessage));
   };
 
-  const all = [...earlier, ...(thread.data?.items ?? [])];
+  for (const m of thread.data?.items ?? []) known.current.set(m.id, m);
+  // Ids are uuid v7: time ordered.
+  const all = [...known.current.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const canLoadEarlier =
     !noMoreEarlier && (thread.data?.items.length ?? 0) >= MESSAGE_PAGE && all.length > 0;
   const loadEarlier = async () => {
@@ -62,7 +68,8 @@ export function Thread({ conversationId }: { conversationId: string }) {
     setEarlierFailed(false);
     try {
       const older = await fetchEarlier(conversationId, first.id);
-      setEarlier((e) => [...older, ...e]);
+      for (const m of older) known.current.set(m.id, m);
+      bump((n) => n + 1);
       if (older.length < MESSAGE_PAGE) setNoMoreEarlier(true);
     } catch {
       setEarlierFailed(true);
@@ -173,7 +180,14 @@ export function Thread({ conversationId }: { conversationId: string }) {
           <>
             <ScrollView
               ref={scroll}
-              onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}
+              onContentSizeChange={() => {
+                // Only when a newer message arrived; prepending earlier ones keeps the place.
+                const newest = all[all.length - 1]?.id ?? null;
+                if (newest !== newestShown.current) {
+                  newestShown.current = newest;
+                  scroll.current?.scrollToEnd({ animated: false });
+                }
+              }}
               contentContainerStyle={{ padding: theme.space[4], gap: theme.space[2], flexGrow: 1 }}
             >
               {thread.data.conversation.context ? (

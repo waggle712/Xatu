@@ -180,4 +180,27 @@ describe('Thread', () => {
     const s = await wrap(<Thread conversationId="c1" />);
     expect(s.queryByLabelText(i18n.t('shopChat.loadEarlier'))).toBeNull();
   });
+
+  it('keeps every loaded message, in order, when the polled page slides after Load earlier', async () => {
+    const id = (n: number) => `m${String(n).padStart(3, '0')}`;
+    const mk = (from: number, to: number) =>
+      Array.from({ length: to - from + 1 }, (_, i) =>
+        msg({ id: id(from + i), body: `b${id(from + i)}` }),
+      );
+    ready(conv(), mk(100, 199));
+    mockEarlier.mockResolvedValue(mk(0, 99));
+    const s = await wrap(<Thread conversationId="c1" />);
+    await fireEvent.press(s.getByLabelText(i18n.t('shopChat.loadEarlier')));
+    await waitFor(() => expect(s.getByText('bm000')).toBeTruthy());
+    // A new message arrives: the polled latest page is now m101..m200.
+    ready(conv(), mk(101, 200));
+    await s.rerender(
+      <ThemeProvider>
+        <Thread conversationId="c1" />
+      </ThemeProvider>,
+    );
+    const shown = s.getAllByText(/^bm\d{3}$/).map((n) => n.props.children as string);
+    expect(shown).toHaveLength(201);
+    expect(shown).toEqual(Array.from({ length: 201 }, (_, i) => `b${id(i)}`));
+  });
 });
