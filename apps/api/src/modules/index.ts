@@ -17,6 +17,7 @@ import { OrdersModule } from './orders/orders.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
 import { PrivacyModule } from './privacy/privacy.module.js';
 import { ProfilesModule } from './profiles/profiles.module.js';
+import { ShopChatModule } from './shopchat/shopchat.module.js';
 import { SearchModule } from './search/search.module.js';
 import { TrustModule } from './trust/trust.module.js';
 
@@ -42,4 +43,5 @@ export const domainModules = [
   FestivalsModule,
   GiftsModule,
   GroupOrdersModule,
+  ShopChatModule,
 ];

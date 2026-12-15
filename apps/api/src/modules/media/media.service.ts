@@ -143,6 +143,15 @@ export class MediaService implements OnModuleDestroy {
     return assets;
   }
 
+  /** True when every id is an asset this user owns, of `purpose`, and ready (repeats allowed). */
+  async ownsReady(userId: string, mediaIds: string[], purpose: MediaPurpose): Promise<boolean> {
+    const ids = [...new Set(mediaIds)];
+    const count = await this.prisma.mediaAsset.count({
+      where: { id: { in: ids }, ownerId: userId, purpose, status: 'ready' },
+    });
+    return count === ids.length;
+  }
+
   /**
    * A short-lived link to one private ready file (a request's voice note or photo), for a caller
    * that already checked the person may see it. Null if it isn't ready or isn't private.
