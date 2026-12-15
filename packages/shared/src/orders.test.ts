@@ -74,8 +74,13 @@ describe('order state machine', () => {
       'out_for_delivery',
     ] as const) {
       expect(canTransitionOrder(from, 'cancelled_by_seller', 'seller'), from).toBe(true);
+      // Seller suspension (prompt 20): staff may cancel with a full refund before handover.
+      expect(canTransitionOrder(from, 'cancelled_by_seller', 'admin'), from).toBe(true);
     }
     expect(canTransitionOrder('completed', 'cancelled_by_seller', 'seller')).toBe(false);
+    expect(canTransitionOrder('completed', 'cancelled_by_seller', 'admin')).toBe(false);
+    expect(canTransitionOrder('in_dispute', 'cancelled_by_seller', 'admin')).toBe(false);
+    expect(canTransitionOrder('awaiting_payment', 'expired', 'admin')).toBe(true);
     expect(canTransitionOrder('placed', 'cancelled_by_buyer', 'buyer')).toBe(true);
     expect(canTransitionOrder('accepted', 'cancelled_by_buyer', 'buyer')).toBe(false);
   });

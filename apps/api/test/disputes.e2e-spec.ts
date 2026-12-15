@@ -221,8 +221,9 @@ describe('Disputes (e2e)', () => {
     await decide(support.token, d.body.id, { decision: 'no_refund', reason: 'Not enough' }).expect(
       403,
     );
-    for (const token of [o.buyer.token, o.seller.token]) {
-      await http().get('/admin/disputes').set(auth(token)).expect(403);
+    // App tokens are not console sessions.
+    for (const token of [o.buyer.token, o.seller.token, support.appToken]) {
+      await http().get('/admin/disputes').set(auth(token)).expect(401);
     }
   });
 

@@ -2,16 +2,14 @@ import {
   type CanActivate,
   createParamDecorator,
   type ExecutionContext,
-  HttpStatus,
   Injectable,
   SetMetadata,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { StaffRole } from '@xatu/shared';
 import type { Request } from 'express';
-import { AppError } from '../../common/errors.js';
-import { env } from '../../config/env.js';
-import { forbidden, StaffService } from './staff.service.js';
+import { AdminAuthService } from './admin-auth.service.js';
+import { forbidden } from './staff.service.js';
 
 const STAFF_ROLES_KEY = 'xatu:staff-roles';
 /** Which staff roles may call this route (use after AuthGuard). */
@@ -21,41 +19,36 @@ export interface StaffUser {
   userId: string;
   role: StaffRole;
 }
-type StaffRequest = Request & { user?: { id: string }; staff?: StaffUser };
+type StaffRequest = Request & { staff?: StaffUser; adminSessionId?: string };
 
 /**
- * Staff-only routes. CLAUDE.md: admin login needs TOTP, which arrives with the admin console
- * (prompt 20); until then staff routes refuse to work in production.
+ * Staff-only routes. Accepts only an admin session (phone sign-in + authenticator code, see
+ * AdminAuthService), never a plain app access token, and checks the role on every request.
+ * Sets req.user as well, so other guards (rate limits per user) work the same.
  */
-export function staffApiAllowed(nodeEnv: string): boolean {
-  return nodeEnv !== 'production';
-}
-
 @Injectable()
 export class StaffGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
-    private readonly staff: StaffService,
+    private readonly adminAuth: AdminAuthService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    if (!staffApiAllowed(env.NODE_ENV)) {
-      throw new AppError(
-        'staff_mfa_required',
-        'Staff tools need two-step sign-in, which is not set up yet.',
-        HttpStatus.FORBIDDEN,
-      );
-    }
     const req = context.switchToHttp().getRequest<StaffRequest>();
-    const userId = req.user?.id;
-    if (!userId) throw forbidden();
-    const role = await this.staff.roleOf(userId);
+    const header = req.headers.authorization;
+    const token = header?.startsWith('Bearer ') ? header.slice(7) : '';
+    const principal = await this.adminAuth.resolve(
+      token,
+      req.headers['x-admin-background'] === '1',
+    );
     const allowed = this.reflector.getAllAndOverride<StaffRole[] | undefined>(STAFF_ROLES_KEY, [
       context.getHandler(),
       context.getClass(),
     ]);
-    if (!role || (allowed && !allowed.includes(role))) throw forbidden();
-    req.staff = { userId, role };
+    if (allowed && !allowed.includes(principal.staff.role)) throw forbidden();
+    req.user = principal.user;
+    req.staff = { userId: principal.staff.userId, role: principal.staff.role };
+    req.adminSessionId = principal.sessionId;
     return true;
   }
 }
@@ -63,4 +56,10 @@ export class StaffGuard implements CanActivate {
 export const CurrentStaff = createParamDecorator(
   (_data: unknown, ctx: ExecutionContext): StaffUser =>
     ctx.switchToHttp().getRequest<StaffRequest>().staff!,
+);
+
+/** The admin session id (for logout). */
+export const CurrentAdminSession = createParamDecorator(
+  (_data: unknown, ctx: ExecutionContext): string =>
+    ctx.switchToHttp().getRequest<StaffRequest>().adminSessionId!,
 );

@@ -41,10 +41,16 @@ export class FinanceService {
       where: { id: { in: input.batchIds } },
       select: { id: true, sellerId: true },
     });
-    const payout = await this.kyc.payoutDetails([...new Set(asked.map((b) => b.sellerId))]);
+    const sellers = [...new Set(asked.map((b) => b.sellerId))];
+    const payout = await this.kyc.payoutDetails(sellers);
     const blocked = asked.filter((b) => !payout.get(b.sellerId)?.ready).map((b) => b.id);
     if (blocked.length > 0) {
       throw new Error(`KYC not approved for the maker of batch(es): ${blocked.join(', ')}`);
+    }
+    const held = await this.profiles.payoutsHeld(sellers);
+    const onHold = asked.filter((b) => held.has(b.sellerId)).map((b) => b.id);
+    if (onHold.length > 0) {
+      throw new Error(`Payouts are on hold for the maker of batch(es): ${onHold.join(', ')}`);
     }
     let n = 0;
     for (const id of input.batchIds) {
@@ -71,7 +77,9 @@ export class FinanceService {
     });
     // A maker whose KYC lapsed since approval waits (stays approved, not exported).
     const payout = await this.kyc.payoutDetails([...new Set(approved.map((b) => b.sellerId))]);
-    const batches = approved.filter((b) => payout.get(b.sellerId)?.ready);
+    // So does a maker whose payouts were put on hold since (prompt 20).
+    const held = await this.profiles.payoutsHeld([...new Set(approved.map((b) => b.sellerId))]);
+    const batches = approved.filter((b) => payout.get(b.sellerId)?.ready && !held.has(b.sellerId));
     const csv = await this.csvFor(batches);
     for (const before of batches) {
       await this.prisma.$transaction(async (tx) => {
@@ -160,6 +168,9 @@ export class FinanceService {
     const before = await this.prisma.settlementBatch.findUnique({ where: { id: input.batchId } });
     if (!before || before.status !== 'exported') {
       throw new Error('Only batches that were approved and exported can be marked paid');
+    }
+    if ((await this.profiles.payoutsHeld([before.sellerId])).size > 0) {
+      throw new Error('Payouts to this maker are on hold; release the hold before marking paid');
     }
     await this.prisma.$transaction(async (tx) => {
       const after = await tx.settlementBatch.update({

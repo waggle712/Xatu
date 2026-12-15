@@ -434,6 +434,105 @@ export class ProfilesService {
     };
   }
 
+  // ───────────────────────────── Used by the admin console (prompt 20) ─────────────────────────────
+
+  /**
+   * Staff status change inside the caller's transaction, under the shop's row lock: suspend
+   * (also holds payouts) or reinstate. Returns the row before and after, for the audit log.
+   */
+  async staffSetStatusTx(
+    tx: Tx,
+    sellerId: string,
+    to: 'suspended' | 'paused',
+    reason: string,
+  ): Promise<{ before: SellerProfile; after: SellerProfile }> {
+    const before = await this.lockShop(tx, sellerId);
+    if (!canTransitionSeller(before.status, to, 'admin')) {
+      throw new AppError(
+        'invalid_shop_status',
+        `A ${before.status} shop cannot be moved to ${to}.`,
+        HttpStatus.CONFLICT,
+      );
+    }
+    const now = new Date();
+    const after = await tx.sellerProfile.update({
+      where: { id: sellerId },
+      data: {
+        status: to,
+        // Suspending always holds payouts; reinstating leaves the hold for a separate decision.
+        ...(to === 'suspended'
+          ? { payoutsHeldAt: before.payoutsHeldAt ?? now, payoutsHeldReason: reason }
+          : {}),
+      },
+    });
+    await this.outbox(tx, 'profiles.shop_status_changed', sellerId, {
+      sellerId,
+      from: before.status,
+      to,
+    });
+    return { before, after };
+  }
+
+  /** Holds or releases a maker's payouts (staff, inside the caller's transaction). */
+  async staffSetPayoutHoldTx(
+    tx: Tx,
+    sellerId: string,
+    held: boolean,
+    reason: string,
+  ): Promise<{ before: SellerProfile; after: SellerProfile }> {
+    const before = await this.lockShop(tx, sellerId);
+    if (!!before.payoutsHeldAt === held) {
+      throw new AppError(
+        'payout_hold_unchanged',
+        held ? 'Payouts are already on hold.' : 'Payouts are not on hold.',
+        HttpStatus.CONFLICT,
+      );
+    }
+    if (!held && before.status === 'suspended') {
+      throw new AppError(
+        'seller_suspended',
+        'Reinstate the shop before releasing its payouts.',
+        HttpStatus.CONFLICT,
+      );
+    }
+    const after = await tx.sellerProfile.update({
+      where: { id: sellerId },
+      data: held
+        ? { payoutsHeldAt: new Date(), payoutsHeldReason: reason }
+        : { payoutsHeldAt: null, payoutsHeldReason: null },
+    });
+    return { before, after };
+  }
+
+  /**
+   * Checkout and late payments call this under their transaction: a shared lock on the shop
+   * row, so a suspension (which takes the row lock) can't slip in between. Returns its status.
+   */
+  async lockShopStatusTx(tx: Tx, sellerId: string): Promise<SellerStatus | null> {
+    const rows = await tx.$queryRaw<{ status: SellerStatus }[]>`
+      SELECT status FROM seller_profiles WHERE id = ${sellerId}::uuid FOR SHARE`;
+    return rows[0]?.status ?? null;
+  }
+
+  /** Makers whose payouts are on hold, of those given. */
+  async payoutsHeld(sellerIds: string[]): Promise<Set<string>> {
+    if (sellerIds.length === 0) return new Set();
+    const rows = await this.prisma.sellerProfile.findMany({
+      where: { id: { in: sellerIds }, payoutsHeldAt: { not: null } },
+      select: { id: true },
+    });
+    return new Set(rows.map((r) => r.id));
+  }
+
+  private async lockShop(tx: Tx, sellerId: string): Promise<SellerProfile> {
+    const locked = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM seller_profiles WHERE id = ${sellerId}::uuid FOR UPDATE`;
+    if (locked.length === 0) {
+      throw new AppError('shop_not_found', 'No such shop.', HttpStatus.NOT_FOUND);
+    }
+    return tx.sellerProfile.findUniqueOrThrow({ where: { id: sellerId } });
+  }
+
   private async transition(userId: string, shop: SellerProfile, to: SellerStatus): Promise<MyShop> {
     if (!canTransitionSeller(shop.status, to, 'owner')) {
       throw new AppError(
