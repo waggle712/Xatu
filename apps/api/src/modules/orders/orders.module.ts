@@ -31,7 +31,7 @@ import { OrdersService } from './orders.service.js';
     RateLimitGuard,
     IdempotencyInterceptor,
   ],
-  exports: [OrdersService, OrderDeadlines],
+  exports: [OrdersService, OrderDeadlines, CartService],
 })
 export class OrdersModule implements OnModuleInit {
   constructor(

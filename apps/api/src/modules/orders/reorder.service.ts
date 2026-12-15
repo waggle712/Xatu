@@ -76,7 +76,10 @@ export class ReorderService {
     });
     if (!order) throw new AppError('order_not_found', 'Order not found.', HttpStatus.NOT_FOUND);
 
-    const variants = await this.catalog.variantsForCart(order.items.map((i) => i.variantId));
+    const variants = await this.catalog.variantsForCart(
+      order.items.map((i) => i.variantId),
+      userId,
+    );
     const changes: ReorderChange[] = [];
     // A fresh bag: the past order replaces whatever was in it.
     await this.cart.clear(userId);

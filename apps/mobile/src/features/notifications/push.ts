@@ -76,6 +76,7 @@ export function usePushRouting(enabled: boolean): void {
         template: String(data?.template ?? ''),
         orderId: typeof data?.orderId === 'string' ? data.orderId : null,
         productId: typeof data?.productId === 'string' ? data.productId : null,
+        requestId: typeof data?.requestId === 'string' ? data.requestId : null,
       });
       if (typeof data?.batchId === 'string') track('batch_push_opened', { batch_id: data.batchId });
       if (target) setTimeout(() => router.push(target as never), 0);

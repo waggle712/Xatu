@@ -38,6 +38,10 @@ describe('analytics events', () => {
         'reorder_tapped',
         'batch_push_sent',
         'batch_push_opened',
+        'custom_request_created',
+        'custom_quote_sent',
+        'custom_quote_accepted',
+        'custom_order_placed',
       ].sort(),
     );
   });

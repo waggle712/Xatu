@@ -1,5 +1,6 @@
 import { Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
+import { useServerFlag } from '../../src/features/flags/api';
 import {
   Bell,
   ChevronRight,
@@ -15,6 +16,7 @@ import {
   ShieldCheck,
   Store,
   Users,
+  Hammer,
 } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -40,6 +42,7 @@ export default function ProfileScreen() {
   const sellerOnboarding = useFeatureFlag('seller_onboarding');
   const myShop = useMyShop();
   const social = useSocialEnabled();
+  const customRequests = useServerFlag('custom_requests');
   const fulfilment = useFulfilmentEnabled();
   const inbox = useNotifications();
   const orders = useOrders();
@@ -198,6 +201,13 @@ export default function ProfileScreen() {
               icon={Users}
               label={t('social.followingTitle')}
               onPress={() => router.push('/following')}
+            />
+          ) : null}
+          {customRequests ? (
+            <Item
+              icon={Hammer}
+              label={t('custom.mine.title')}
+              onPress={() => router.push('/custom' as never)}
             />
           ) : null}
           <Item

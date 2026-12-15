@@ -329,7 +329,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     template: NotificationTemplate;
     params: Record<string, string>;
     dedupeKey: string;
-    data?: { productId?: string };
+    data?: { productId?: string; requestId?: string };
     now?: Date;
   }): Promise<boolean> {
     renderNotification(input.template, 'en', input.params);
@@ -454,7 +454,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
             notificationId: n.id,
             template: n.template,
             ...(n.orderId ? { orderId: n.orderId } : {}),
-            ...(n.kind === 'marketing' ? marketingData(n.data) : {}),
+            ...tapData(n.data),
           },
         })),
       );
@@ -557,6 +557,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           body: t.body,
           orderId: r.orderId,
           productId: (r.data as { productId?: string } | null)?.productId ?? null,
+          requestId: (r.data as { requestId?: string } | null)?.requestId ?? null,
           read: r.readAt !== null,
           createdAt: r.createdAt.toISOString(),
         };
@@ -573,11 +574,12 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   }
 }
 
-/** Push payload for a marketing notice: where a tap goes. */
-function marketingData(data: unknown): Record<string, string> {
-  const d = (data ?? {}) as { productId?: string; batchId?: string };
+/** Push payload: where a tap goes (product, batch or custom request). */
+function tapData(data: unknown): Record<string, string> {
+  const d = (data ?? {}) as { productId?: string; batchId?: string; requestId?: string };
   return {
     ...(d.productId ? { productId: d.productId } : {}),
     ...(d.batchId ? { batchId: d.batchId } : {}),
+    ...(d.requestId ? { requestId: d.requestId } : {}),
   };
 }

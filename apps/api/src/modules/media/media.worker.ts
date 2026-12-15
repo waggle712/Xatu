@@ -1,4 +1,4 @@
-import { isPrivateMediaPurpose } from '@xatu/shared';
+import { AUDIO_PURPOSES, isAudioPurpose, isPrivateMediaPurpose } from '@xatu/shared';
 import {
   Inject,
   Injectable,
@@ -12,6 +12,7 @@ import type { Redis } from 'ioredis';
 import { env } from '../../config/env.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { bullConnection, QUEUES } from '../../queue/queue.js';
+import { processAudio } from './audio-processor.js';
 import { processImage } from './image-processor.js';
 import type { MediaJob } from './media.service.js';
 import { IMAGE_VARIANTS, type ImageVariants, MEDIA_STORAGE, type MediaStorage } from './storage.js';
@@ -67,6 +68,11 @@ export class MediaWorker implements OnModuleInit, OnModuleDestroy {
       throw new Error(`Upload ${asset.uploadKey} not found`);
     }
 
+    if (isAudioPurpose(asset.purpose)) {
+      await this.finishAudio(asset, upload, AUDIO_PURPOSES[asset.purpose]);
+      return;
+    }
+
     const result = await processImage(upload, asset.declaredType);
     if (!result.ok) {
       await this.reject(asset.id, asset.uploadKey, result.reason);
@@ -91,6 +97,42 @@ export class MediaWorker implements OnModuleInit, OnModuleDestroy {
           width: result.width,
           height: result.height,
           blurhash: result.blurhash,
+          readyAt: new Date(),
+        },
+      });
+      await tx.outboxEvent.create({
+        data: {
+          topic: 'media.ready',
+          aggregateId: asset.id,
+          payload: { mediaId: asset.id, purpose: asset.purpose },
+        },
+      });
+    });
+    await this.storage.delete(asset.uploadKey).catch(() => undefined);
+  }
+
+  /** Voice notes: checked (real .m4a, length within the limit), stored privately, not transcoded. */
+  private async finishAudio(
+    asset: { id: string; uploadKey: string; purpose: string },
+    upload: Buffer,
+    maxSeconds: number,
+  ): Promise<void> {
+    const result = processAudio(upload, maxSeconds);
+    if (!result.ok) {
+      await this.reject(asset.id, asset.uploadKey, result.reason);
+      throw new UnrecoverableError(`Rejected: ${result.reason}`);
+    }
+    const storageKey = `private/${asset.id}.m4a`;
+    await this.storage.write(storageKey, result.body, result.contentType);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.mediaAsset.update({
+        where: { id: asset.id },
+        data: {
+          status: 'ready',
+          storageKey,
+          contentType: result.contentType,
+          byteSize: result.body.length,
+          durationMs: result.durationMs,
           readyAt: new Date(),
         },
       });

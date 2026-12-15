@@ -20,6 +20,8 @@ import {
   type VariantAttributes,
   variantAttributesSchema,
   type VariantInput,
+  isBuyableBy,
+  MAX_LEAD_TIME_DAYS,
 } from '@xatu/shared';
 import { AnalyticsService } from '../../analytics/analytics.service.js';
 import { AppError } from '../../common/errors.js';
@@ -146,7 +148,10 @@ export class CatalogService {
     const shop = await this.profiles.ownerShop(userId);
     if (!shop) return [];
     const rows = await this.prisma.product.findMany({
-      where: { sellerId: shop.id, status: archived ? 'archived' : { not: 'archived' } },
+      where: {
+        sellerId: shop.id,
+        status: archived ? 'archived' : { notIn: ['archived', 'custom'] },
+      },
       include: withChildren,
       orderBy: { updatedAt: 'desc' },
       take: SELLER_LIST_LIMIT,
@@ -476,18 +481,22 @@ export class CatalogService {
    * The seller id of a product buyers can see right now, or null. Used by trust (reports) so it
    * never reads the products table itself.
    */
-  async publicProductSellerId(productId: string): Promise<string | null> {
+  async publicProductSellerId(
+    productId: string,
+    buyerId: string | null = null,
+  ): Promise<string | null> {
     const row = await this.prisma.product.findUnique({
       where: { id: productId },
       select: {
         sellerId: true,
         status: true,
+        customForId: true,
         moderationStatus: true,
         title: true,
         _count: { select: { variants: { where: { deletedAt: null } } } },
       },
     });
-    if (!row || !isProductPublic(row) || !row.title || row._count.variants === 0) return null;
+    if (!row || !isBuyableBy(row, buyerId) || !row.title || row._count.variants === 0) return null;
     const maker = (await this.profiles.publicSellers([row.sellerId])).get(row.sellerId);
     return maker ? row.sellerId : null;
   }
@@ -499,7 +508,10 @@ export class CatalogService {
    * bought right now (stock minus active holds). Lines whose product buyers can't see come back
    * with `public: false`.
    */
-  async variantsForCart(variantIds: string[]): Promise<Map<string, CartVariant>> {
+  async variantsForCart(
+    variantIds: string[],
+    buyerId: string | null = null,
+  ): Promise<Map<string, CartVariant>> {
     if (variantIds.length === 0) return new Map();
     const variants = await this.prisma.productVariant.findMany({
       where: { id: { in: variantIds }, deletedAt: null },
@@ -533,7 +545,7 @@ export class CatalogService {
             available: Math.max(0, v.stock - (held.get(v.id) ?? 0)),
             fulfilmentModes: p.fulfilmentModes,
             photo: (first && images.get(first.mediaId)) ?? null,
-            public: isProductPublic(p) && !!p.title && sellers.has(p.sellerId),
+            public: isBuyableBy(p, buyerId) && !!p.title && sellers.has(p.sellerId),
             leadTimeDays: leadDays(p),
           },
         ];
@@ -544,13 +556,14 @@ export class CatalogService {
   /** The seller of a variant buyers can see right now, or null (for adding to the bag). */
   async publicVariantSeller(
     variantId: string,
+    buyerId: string | null = null,
   ): Promise<{ sellerId: string; productId: string } | null> {
     const v = await this.prisma.productVariant.findFirst({
       where: { id: variantId, deletedAt: null },
       select: { productId: true, product: { select: { sellerId: true } } },
     });
     if (!v) return null;
-    const sellerId = await this.publicProductSellerId(v.productId);
+    const sellerId = await this.publicProductSellerId(v.productId, buyerId);
     return sellerId ? { sellerId, productId: v.productId } : null;
   }
 
@@ -562,7 +575,7 @@ export class CatalogService {
    */
   async reserve(
     tx: Tx,
-    input: { lines: { variantId: string; quantity: number }[] },
+    input: { buyerId: string; lines: { variantId: string; quantity: number }[] },
   ): Promise<ReservedLine[]> {
     const ids = [...new Set(input.lines.map((l) => l.variantId))].sort();
     const locked = await tx.$queryRaw<
@@ -590,7 +603,13 @@ export class CatalogService {
     for (const line of input.lines) {
       const row = byId.get(line.variantId);
       const product = row ? productById.get(row.product_id) : undefined;
-      if (!row || !product || row.deleted_at || !isProductPublic(product) || !product.title) {
+      if (
+        !row ||
+        !product ||
+        row.deleted_at ||
+        !isBuyableBy(product, input.buyerId) ||
+        !product.title
+      ) {
         throw new AppError(
           'cart_has_problems',
           'Something in your bag is no longer available.',
@@ -981,6 +1000,45 @@ export class CatalogService {
   }
 
   /**
+   * A one-off item for an accepted quote (prompt 26): sold only to `buyerId`, one unit, at the
+   * quoted price, made to order by the quoted date. Never listed and not editable in the catalog.
+   */
+  async createCustomTx(
+    tx: Tx,
+    input: {
+      sellerId: string;
+      buyerId: string;
+      categoryId: string;
+      title: string;
+      pricePaise: bigint;
+      leadTimeDays: number;
+      fulfilmentModes: FulfilmentMode[];
+    },
+  ): Promise<{ productId: string; variantId: string }> {
+    const product = await tx.product.create({
+      data: {
+        sellerId: input.sellerId,
+        categoryId: input.categoryId,
+        title: input.title,
+        status: 'custom',
+        customForId: input.buyerId,
+        moderationStatus: 'live',
+        madeToOrder: true,
+        leadTimeDays: Math.min(MAX_LEAD_TIME_DAYS, Math.max(1, input.leadTimeDays)),
+        fulfilmentModes: input.fulfilmentModes,
+        publishedAt: new Date(),
+        variants: { create: { pricePaise: input.pricePaise, stock: 1 } },
+      },
+      include: { variants: true },
+    });
+    const variantId = product.variants[0]!.id;
+    await tx.stockMovement.create({
+      data: { variantId, delta: 1, stockAfter: 1, reason: 'listing_created', actorId: null },
+    });
+    return { productId: product.id, variantId };
+  }
+
+  /**
    * The one place stock changes. Row lock on the variant; compare-and-set against the stock the
    * seller last saw (so an old screen never overwrites a sale or another device's change); never
    * below the units held by active reservations (buyers mid-checkout); and an append-only
@@ -1142,7 +1200,8 @@ export class CatalogService {
       where: { id: productId },
       include: withChildren,
     });
-    if (!product) {
+    // One-off items from accepted quotes aren't edited in the catalog: the price was agreed.
+    if (!product || product.status === 'custom') {
       throw new AppError('product_not_found', 'Product not found.', HttpStatus.NOT_FOUND);
     }
     const shop = await this.profiles.ownerShop(userId);

@@ -213,7 +213,7 @@ export class OrdersService {
 
     const orderId = crypto.randomUUID();
     const expiresAt = new Date(Date.now() + RESERVATION_TTL_MINUTES * 60_000);
-    const lines = await this.catalog.reserve(tx, { lines: bag.lines });
+    const lines = await this.catalog.reserve(tx, { buyerId, lines: bag.lines });
     if (lines.some((l) => l.sellerId !== shop.id)) {
       throw new AppError(
         'cart_has_problems',

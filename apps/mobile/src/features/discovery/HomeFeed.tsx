@@ -1,5 +1,5 @@
 import type { FeedItem } from '@xatu/shared';
-import { Text, useTheme } from '@xatu/ui';
+import { Button, Text, useTheme } from '@xatu/ui';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { ArrowRight, Bell, ChevronDown, MapPin, Search, ShoppingBag } from 'lucide-react-native';
@@ -64,6 +64,8 @@ export function HomeFeed() {
   const bag = useBagCount();
   const checkout = useCheckoutEnabled();
   const freshToday = useServerFlag('fresh_today');
+  const customRequests = useServerFlag('custom_requests');
+  const signedIn = useSession((s) => s.status === 'signedIn');
 
   const pages = feed.data?.pages ?? [];
   const items = useMemo(() => pages.flatMap((p) => p.items), [pages]);
@@ -145,6 +147,19 @@ export function HomeFeed() {
 
         {freshToday ? <FreshRail point={location.point} /> : null}
         {checkout ? <OrderAgainRow source="home" /> : null}
+        {customRequests && signedIn ? (
+          <View style={{ paddingHorizontal: theme.space[4] }}>
+            <Card style={{ gap: theme.space[2] }}>
+              <Text variant="heading">{t('custom.home.title')}</Text>
+              <Text color="inkMuted">{t('custom.home.body')}</Text>
+              <Button
+                variant="tonal"
+                label={t('custom.home.cta')}
+                onPress={() => router.push('/custom/new' as never)}
+              />
+            </Card>
+          </View>
+        ) : null}
 
         <Hero width={contentWidth} />
 

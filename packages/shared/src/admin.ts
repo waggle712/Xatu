@@ -122,6 +122,8 @@ export const ADMIN_ROUTE_ROLES = {
   // Feature flags and kill switches (ops: kill switches only, checked in the API)
   'GET /admin/flags': ALL,
   'POST /admin/flags/:key': ['ops', 'admin', 'super_admin'],
+  // Request a Custom metrics (prompt 26)
+  'GET /admin/custom-requests/metrics': ALL,
 } as const satisfies Record<string, readonly StaffRole[]>;
 export type AdminRoute = keyof typeof ADMIN_ROUTE_ROLES;
 

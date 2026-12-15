@@ -54,6 +54,9 @@ enum MediaPurpose {
   product_photo
   review_photo
   dispute_evidence
+  request_photo
+  request_voice_note
+  gift_voice_note
 }
 
 /// Seller KYC (prompt 19): not_started → submitted → in_review → approved / rejected; approved → expired.
@@ -113,11 +116,14 @@ enum VerificationStatus {
   rejected
 }
 
+/// `custom`: a one-off item made from an accepted quote (prompt 26), sold only to `custom_for_id`
+/// and never listed.
 enum ProductStatus {
   draft
   active
   paused
   archived
+  custom
 }
 
 /// Only `live` items are shown to buyers.
@@ -276,6 +282,8 @@ model User {
   sellerProfile      SellerProfile?
   addresses          Address[]
   ordersAsBuyer      Order[]                @relation("BuyerOrders")
+  customRequests     CustomRequest[]
+  customProducts     Product[]              @relation("CustomFor")
   reservations       InventoryReservation[]
   reviews            Review[]
   reports            Report[]               @relation("Reporter")
@@ -434,7 +442,9 @@ model SellerProfile {
   followers  ShopFollow[]
   kyc        SellerKyc?
 
-  batches Batch[]
+  batches       Batch[]
+  quotes        Quote[]
+  customReports CustomRequestReport[]
 
   @@index([city, status])
   @@index([pincode])
@@ -474,10 +484,11 @@ model Category {
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
-  parent   Category?       @relation("CategoryTree", fields: [parentId], references: [id])
-  children Category[]      @relation("CategoryTree")
-  products Product[]
-  sellers  SellerProfile[]
+  parent         Category?       @relation("CategoryTree", fields: [parentId], references: [id])
+  children       Category[]      @relation("CategoryTree")
+  products       Product[]
+  customRequests CustomRequest[]
+  sellers        SellerProfile[]
 
   @@map("categories")
 }
@@ -500,6 +511,8 @@ model Product {
   attributes       Json             @default("{}")
   fulfilmentModes  FulfilmentMode[] @default([pickup]) @map("fulfilment_modes")
   status           ProductStatus    @default(draft)
+  /// For status = custom only: the one buyer who may buy it.
+  customForId      String?          @map("custom_for_id") @db.Uuid
   moderationStatus ModerationStatus @default(pending) @map("moderation_status")
   /// First time the product went live. Set once; used to send product_listed only once.
   publishedAt      DateTime?        @map("published_at")
@@ -514,7 +527,9 @@ model Product {
   reservations InventoryReservation[]
   savedBy      SavedProduct[]
 
-  batches Batch[]
+  batches     Batch[]
+  customFor   User?   @relation("CustomFor", fields: [customForId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "products_custom_for_fkey")
+  customQuote Quote?
 
   @@unique([sellerId, sku])
   @@index([sellerId, status])
@@ -621,6 +636,8 @@ model MediaAsset {
   contentType   String?      @map("content_type")
   byteSize      Int?         @map("byte_size")
   width         Int?
+  /// Voice notes only: the length read from the file.
+  durationMs    Int?         @map("duration_ms")
   height        Int?
   blurhash      String?
   capturedInApp Boolean      @default(false) @map("captured_in_app")
@@ -634,7 +651,9 @@ model MediaAsset {
   shopCovers SellerProfile[] @relation("ShopCover")
   productUse ProductMedia?
 
-  batches Batch[]
+  batches           Batch[]
+  requestVoiceNotes CustomRequest[] @relation("RequestVoice")
+  requestPhotos     CustomRequest[] @relation("RequestPhoto")
 
   @@index([ownerId, createdAt])
   @@index([status, createdAt])
@@ -1496,4 +1515,98 @@ model Batch {
   @@index([status, closesAt])
   @@index([sellerId, createdAt])
   @@map("batches")
+}
+
+/// Request a Custom (prompt 26). Owned by the customs module.
+enum CustomRequestStatus {
+  open
+  accepted
+  expired
+  cancelled
+  removed
+}
+
+enum QuoteStatus {
+  sent
+  accepted
+  declined
+  withdrawn
+  expired
+}
+
+enum CustomReportReason {
+  spam
+  abusive
+  not_allowed
+  other
+}
+
+model CustomRequest {
+  id              String              @id @default(uuid(7)) @db.Uuid
+  buyerId         String              @map("buyer_id") @db.Uuid
+  categoryId      String              @map("category_id") @db.Uuid
+  text            String?
+  voiceNoteId     String?             @map("voice_note_id") @db.Uuid
+  photoId         String?             @map("photo_id") @db.Uuid
+  budgetMinPaise  BigInt              @map("budget_min_paise")
+  budgetMaxPaise  BigInt              @map("budget_max_paise")
+  neededBy        DateTime            @map("needed_by") @db.Date
+  /// The buyer's point rounded to 2 decimals (~1 km); never an address.
+  lat             Float
+  lng             Float
+  status          CustomRequestStatus @default(open)
+  expiresAt       DateTime            @map("expires_at")
+  acceptedQuoteId String?             @unique @map("accepted_quote_id") @db.Uuid
+  /// Set when checkout made an order from the accepted quote.
+  orderId         String?             @unique @map("order_id") @db.Uuid
+  createdAt       DateTime            @default(now()) @map("created_at")
+  updatedAt       DateTime            @updatedAt @map("updated_at")
+
+  buyer     User                  @relation(fields: [buyerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "custom_requests_buyer_fkey")
+  category  Category              @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "custom_requests_category_fkey")
+  voiceNote MediaAsset?           @relation("RequestVoice", fields: [voiceNoteId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "custom_requests_voice_fkey")
+  photo     MediaAsset?           @relation("RequestPhoto", fields: [photoId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "custom_requests_photo_fkey")
+  quotes    Quote[]
+  reports   CustomRequestReport[]
+
+  @@index([buyerId, status])
+  @@index([status, expiresAt])
+  @@map("custom_requests")
+}
+
+model Quote {
+  id         String      @id @default(uuid(7)) @db.Uuid
+  requestId  String      @map("request_id") @db.Uuid
+  sellerId   String      @map("seller_id") @db.Uuid
+  pricePaise BigInt      @map("price_paise")
+  readyBy    DateTime    @map("ready_by") @db.Date
+  note       String?
+  status     QuoteStatus @default(sent)
+  /// The one-off product made when the buyer accepted this quote.
+  productId  String?     @unique @map("product_id") @db.Uuid
+  createdAt  DateTime    @default(now()) @map("created_at")
+  updatedAt  DateTime    @updatedAt @map("updated_at")
+
+  request CustomRequest @relation(fields: [requestId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "quotes_request_fkey")
+  seller  SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "quotes_seller_fkey")
+  product Product?      @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "quotes_product_fkey")
+
+  @@unique([requestId, sellerId])
+  @@index([sellerId, createdAt])
+  @@map("quotes")
+}
+
+model CustomRequestReport {
+  id        String             @id @default(uuid(7)) @db.Uuid
+  requestId String             @map("request_id") @db.Uuid
+  sellerId  String             @map("seller_id") @db.Uuid
+  reason    CustomReportReason
+  note      String?
+  createdAt DateTime           @default(now()) @map("created_at")
+
+  request CustomRequest @relation(fields: [requestId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "custom_request_reports_request_fkey")
+  seller  SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "custom_request_reports_seller_fkey")
+
+  @@unique([requestId, sellerId])
+  @@map("custom_request_reports")
 }

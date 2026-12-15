@@ -25,6 +25,8 @@ interface Prepared {
   uri: string;
   byteSize: number;
   capturedInApp: boolean;
+  /** Photos are JPEG after compression; voice notes are .m4a (prompts 26 and 28). */
+  contentType: 'image/jpeg' | 'audio/mp4';
 }
 
 type FailReason = Extract<UploadState, { step: 'failed' }>['reason'];
@@ -55,7 +57,8 @@ export function useImageUpload(purpose: MediaPurpose, aspect: [number, number]) 
       };
       track('media_upload_started', {
         purpose,
-        source: file.capturedInApp ? 'camera' : 'library',
+        source:
+          file.contentType === 'audio/mp4' ? 'recorder' : file.capturedInApp ? 'camera' : 'library',
         retry: isRetry,
       });
       try {
@@ -64,9 +67,9 @@ export function useImageUpload(purpose: MediaPurpose, aspect: [number, number]) 
           method: 'POST',
           body: {
             purpose,
-            contentType: 'image/jpeg',
+            contentType: file.contentType,
             byteSize: file.byteSize,
-            capturedInApp: file.capturedInApp,
+            ...(file.contentType === 'image/jpeg' ? { capturedInApp: file.capturedInApp } : {}),
           },
         });
         // Demo builds keep the photo on the phone: nothing is uploaded anywhere.
@@ -174,6 +177,7 @@ export function useImageUpload(purpose: MediaPurpose, aspect: [number, number]) 
         uri: rendered.uri,
         byteSize: info.size,
         capturedInApp: source === 'camera',
+        contentType: 'image/jpeg',
       };
       return send(prepared.current, false);
     },
@@ -190,5 +194,20 @@ export function useImageUpload(purpose: MediaPurpose, aspect: [number, number]) 
     setState({ step: 'idle' });
   }, []);
 
-  return { state, pick, retry, reset };
+  /** Uploads a file already on the phone (a recorded voice note). */
+  const uploadFile = useCallback(
+    async (uri: string, contentType: 'audio/mp4'): Promise<MediaAsset | null> => {
+      cancelled.current = false;
+      const info = await getInfoAsync(uri);
+      if (!info.exists) {
+        setState({ step: 'failed', reason: 'unknown' });
+        return null;
+      }
+      prepared.current = { uri, byteSize: info.size, capturedInApp: true, contentType };
+      return send(prepared.current, false);
+    },
+    [send],
+  );
+
+  return { state, pick, retry, reset, uploadFile };
 }

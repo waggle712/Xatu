@@ -11,6 +11,9 @@ export const mediaPurposeSchema = z.enum([
   'product_photo',
   'review_photo',
   'dispute_evidence',
+  'request_photo',
+  'request_voice_note',
+  'gift_voice_note',
 ]);
 export type MediaPurpose = z.infer<typeof mediaPurposeSchema>;
 
@@ -18,7 +21,24 @@ export type MediaPurpose = z.infer<typeof mediaPurposeSchema>;
  * Photos only the people on a case may see (dispute evidence). Stored under a private prefix,
  * never given public CDN variants; shown through short-lived signed links after an access check.
  */
-export const PRIVATE_MEDIA_PURPOSES: readonly MediaPurpose[] = ['dispute_evidence'];
+export const PRIVATE_MEDIA_PURPOSES: readonly MediaPurpose[] = [
+  'dispute_evidence',
+  'request_photo',
+  'request_voice_note',
+  'gift_voice_note',
+];
+
+/**
+ * Voice notes (prompts 26 and 28): AAC in an MP4 container (.m4a), with the longest length the
+ * server accepts (it reads the real length from the file).
+ */
+export const AUDIO_PURPOSES = { request_voice_note: 60, gift_voice_note: 30 } as const;
+export type AudioPurpose = keyof typeof AUDIO_PURPOSES;
+export function isAudioPurpose(purpose: MediaPurpose): purpose is AudioPurpose {
+  return purpose in AUDIO_PURPOSES;
+}
+export const AUDIO_CONTENT_TYPE = 'audio/mp4';
+export const MAX_AUDIO_BYTES = 3 * 1024 * 1024;
 export function isPrivateMediaPurpose(purpose: MediaPurpose): boolean {
   return PRIVATE_MEDIA_PURPOSES.includes(purpose);
 }
@@ -38,13 +58,22 @@ export function canTransitionMedia(from: MediaStatus, to: MediaStatus): boolean 
 }
 
 /** POST /media/uploads */
-export const createUploadSchema = z.strictObject({
-  purpose: mediaPurposeSchema,
-  contentType: z.enum(ALLOWED_IMAGE_TYPES),
-  byteSize: z.number().int().positive().max(MAX_IMAGE_BYTES),
-  /** Shot with the in-app camera (for the "Captured on Xatu" badge). */
-  capturedInApp: z.boolean().optional(),
-});
+export const createUploadSchema = z
+  .strictObject({
+    purpose: mediaPurposeSchema,
+    contentType: z.enum([...ALLOWED_IMAGE_TYPES, AUDIO_CONTENT_TYPE]),
+    byteSize: z.number().int().positive().max(MAX_IMAGE_BYTES),
+    /** Shot with the in-app camera (for the "Captured on Xatu" badge). */
+    capturedInApp: z.boolean().optional(),
+  })
+  .refine((v) => isAudioPurpose(v.purpose) === (v.contentType === AUDIO_CONTENT_TYPE), {
+    message: 'Voice notes are .m4a audio; everything else is a photo.',
+    path: ['contentType'],
+  })
+  .refine((v) => !isAudioPurpose(v.purpose) || v.byteSize <= MAX_AUDIO_BYTES, {
+    message: 'This voice note is too big.',
+    path: ['byteSize'],
+  });
 export type CreateUploadRequest = z.infer<typeof createUploadSchema>;
 
 /** Where the phone PUTs the file. Short-lived and single-object. */

@@ -15,7 +15,8 @@ export type FulfilmentMode = z.infer<typeof fulfilmentModeSchema>;
 
 // ───────────────────────────── Status ─────────────────────────────
 
-export const productStatusSchema = z.enum(['draft', 'active', 'paused', 'archived']);
+/** `custom`: a one-off item from an accepted quote (prompt 26), sold to one buyer, never listed. */
+export const productStatusSchema = z.enum(['draft', 'active', 'paused', 'archived', 'custom']);
 export type ProductStatus = z.infer<typeof productStatusSchema>;
 export const moderationStatusSchema = z.enum(['pending', 'live', 'held', 'removed']);
 export type ModerationStatus = z.infer<typeof moderationStatusSchema>;
@@ -30,6 +31,8 @@ const PRODUCT_TRANSITIONS: Record<ProductStatus, Partial<Record<ProductStatus, P
   active: { paused: ['owner', 'admin'], archived: ['owner', 'admin'] },
   paused: { active: ['owner'], archived: ['owner', 'admin'] },
   archived: { draft: ['owner'] },
+  // One-off items only ever sell (or sit unsold); nobody moves them.
+  custom: {},
 };
 
 export function canTransitionProduct(
@@ -55,6 +58,17 @@ export function isProductPublic(p: {
   moderationStatus: ModerationStatus;
 }): boolean {
   return p.status === 'active' && p.moderationStatus === 'live';
+}
+
+/** Public, or the one-off item made for this buyer from their accepted quote (prompt 26). */
+export function isBuyableBy(
+  p: { status: ProductStatus; moderationStatus: ModerationStatus; customForId?: string | null },
+  buyerId: string | null,
+): boolean {
+  if (p.status === 'custom') {
+    return !!buyerId && p.customForId === buyerId && p.moderationStatus === 'live';
+  }
+  return isProductPublic(p);
 }
 
 // ───────────────────────────── Inputs ─────────────────────────────

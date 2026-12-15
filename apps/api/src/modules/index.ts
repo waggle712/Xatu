@@ -2,6 +2,7 @@ import { AdminModule } from './admin/admin.module.js';
 import { FlagsModule } from './flags/flags.module.js';
 import { FreshModule } from './fresh/fresh.module.js';
 import { EngagementModule } from './engagement/engagement.module.js';
+import { CustomsModule } from './customs/customs.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { ContentModule } from './content/content.module.js';
 import { IdentityModule } from './identity/identity.module.js';
@@ -34,4 +35,5 @@ export const domainModules = [
   PrivacyModule,
   FreshModule,
   EngagementModule,
+  CustomsModule,
 ];
