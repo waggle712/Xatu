@@ -92,8 +92,8 @@ export const reviewViewSchema = z.object({
   rating: z.number().int(),
   body: z.string().nullable(),
   photos: z.array(z.object({ url: z.string(), width: z.number(), height: z.number() })),
-  /** First name only (privacy). */
-  buyerName: z.string(),
+  /** First name only (privacy); null if unknown or the account was deleted. */
+  buyerName: z.string().nullable(),
   productTitle: z.string(),
   reply: z.object({ body: z.string(), at: z.string() }).nullable(),
   createdAt: z.string(),

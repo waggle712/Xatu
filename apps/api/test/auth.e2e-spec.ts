@@ -19,8 +19,10 @@ class FakeFirebaseVerifier extends FirebaseVerifier {
   async verify(idToken: string): Promise<VerifiedPhoneIdentity> {
     const [kind, uid, phone] = idToken.split('|');
     if (kind !== 'ok' || !uid || !phone) throw new InvalidFirebaseTokenError('bad token');
-    return { firebaseUid: uid, phone };
+    return { firebaseUid: uid, phone, authTime: new Date() };
   }
+
+  async deleteUser(): Promise<void> {}
 }
 
 // Runs against Testcontainers (see test/global-setup.ts).

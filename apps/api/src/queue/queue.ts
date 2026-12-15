@@ -16,4 +16,5 @@ export const QUEUES = {
   orderDeadlines: 'order-deadlines',
   notifications: 'notifications',
   trust: 'trust',
+  privacy: 'privacy',
 } as const;

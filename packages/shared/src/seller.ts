@@ -2,7 +2,14 @@ import { APP_NAME, APP_SCHEME } from '@xatu/config/brand';
 import { z } from 'zod';
 import { imageSchema } from './media.ts';
 
-export const sellerStatusSchema = z.enum(['draft', 'kyc_pending', 'active', 'paused', 'suspended']);
+export const sellerStatusSchema = z.enum([
+  'draft',
+  'kyc_pending',
+  'active',
+  'paused',
+  'suspended',
+  'closed',
+]);
 export type SellerStatus = z.infer<typeof sellerStatusSchema>;
 export type SellerActor = 'owner' | 'admin';
 
@@ -17,6 +24,9 @@ const TRANSITIONS: Record<SellerStatus, Partial<Record<SellerStatus, SellerActor
   paused: { active: ['owner', 'admin'], suspended: ['admin'] },
   // Reinstated as paused (prompt 20): the maker reopens when ready.
   suspended: { active: ['admin'], paused: ['admin'] },
+  // Only account deletion closes a shop, and only cancelling it reopens (as paused); neither
+  // goes through these owner/admin moves (prompt 21).
+  closed: {},
 };
 
 export function canTransitionSeller(

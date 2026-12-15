@@ -206,7 +206,8 @@ export class ReviewsService {
         const i = photos.get(id);
         return i ? [{ url: i.urls.card, width: i.width, height: i.height }] : [];
       }),
-      buyerName: names.get(r.buyerId) ?? 'Buyer',
+      // Null when the buyer has no name or deleted their account; the app shows a generic label.
+      buyerName: names.get(r.buyerId) ?? null,
       productTitle: titles.get(r.orderItemId) ?? '',
       reply:
         r.replyBody && r.repliedAt ? { body: r.replyBody, at: r.repliedAt.toISOString() } : null,

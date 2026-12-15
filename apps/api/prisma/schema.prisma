@@ -44,6 +44,9 @@ enum SellerStatus {
   active
   paused
   suspended
+  /// The owner asked to delete their account (prompt 21): hidden at once, wiped after the
+  /// cooling-off period. Signing in again in that time brings the shop back paused.
+  closed
 }
 
 enum MediaPurpose {
@@ -244,18 +247,21 @@ enum DevicePlatform {
 // ───────────────────────────── Identity ─────────────────────────────
 
 model User {
-  id          String        @id @default(uuid(7)) @db.Uuid
-  firebaseUid String        @unique @map("firebase_uid")
-  phone       String        @unique
-  name        String?
-  language    Language      @default(ta)
-  roles       UserRole[]    @default([buyer])
-  status      AccountStatus @default(active)
-  region      String        @default("IN-TN")
-  city        String?
-  deletedAt   DateTime?     @map("deleted_at")
-  createdAt   DateTime      @default(now()) @map("created_at")
-  updatedAt   DateTime      @updatedAt @map("updated_at")
+  id                  String        @id @default(uuid(7)) @db.Uuid
+  firebaseUid         String        @unique @map("firebase_uid")
+  phone               String        @unique
+  name                String?
+  language            Language      @default(ta)
+  roles               UserRole[]    @default([buyer])
+  status              AccountStatus @default(active)
+  region              String        @default("IN-TN")
+  city                String?
+  deletedAt           DateTime?     @map("deleted_at")
+  /// Set while an account deletion is scheduled: every token is refused until the user signs
+  /// in again (which cancels it) or the data is wiped.
+  deletionRequestedAt DateTime?     @map("deletion_requested_at")
+  createdAt           DateTime      @default(now()) @map("created_at")
+  updatedAt           DateTime      @updatedAt @map("updated_at")
 
   sessions           Session[]
   deviceTokens       DeviceToken[]
@@ -273,6 +279,7 @@ model User {
   follows            ShopFollow[]
   staffMember        StaffMember?
   grievances         Grievance[]
+  deletions          AccountDeletion[]
 
   @@map("users")
 }
@@ -326,6 +333,48 @@ model ConsentRecord {
 
   @@index([userId, purpose])
   @@map("consent_records")
+}
+
+/// Account deletion requests (prompt 21). The row is the proof of what was done and when;
+/// it holds no personal data. One open request per user (partial unique index in SQL).
+model AccountDeletion {
+  id               String        @id @default(uuid(7)) @db.Uuid
+  userId           String        @map("user_id") @db.Uuid
+  requestedAt      DateTime      @default(now()) @map("requested_at")
+  /// Wiped on or after this time (requested + cooling-off), if nothing is still open.
+  dueAt            DateTime      @map("due_at")
+  cancelledAt      DateTime?     @map("cancelled_at")
+  completedAt      DateTime?     @map("completed_at")
+  /// The shop's status before it was closed, so a cancelled request can bring it back.
+  shopStatusBefore SellerStatus? @map("shop_status_before")
+  /// Counts of what the wipe changed per table (no personal data).
+  summary          Json?
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([dueAt])
+  @@map("account_deletions")
+}
+
+/// Order, tax and dispute records of deleted accounts, kept apart from live data for the legal
+/// retention period. Insert-only for the app's database user; purged after `retain_until`
+/// by an operator (docs/privacy-data-map.md).
+model RetainedRecord {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  /// The deleted user (the anonymised users row keeps the same id).
+  subjectId   String   @map("subject_id") @db.Uuid
+  /// order | shop | kyc | dispute | grievance
+  kind        String
+  sourceId    String   @map("source_id")
+  data        Json
+  retainUntil DateTime @map("retain_until") @db.Date
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@unique([kind, sourceId])
+  @@index([retainUntil])
+  @@map("retained_records")
 }
 
 // ───────────────────────────── Profiles ─────────────────────────────
@@ -1161,14 +1210,20 @@ model AdminAuditLog {
 
 /// Written in the same transaction as the state change it describes; a worker publishes it.
 model OutboxEvent {
-  id          String    @id @default(uuid(7)) @db.Uuid
-  topic       String
-  aggregateId String    @map("aggregate_id")
-  payload     Json
-  attempts    Int       @default(0)
-  publishedAt DateTime? @map("published_at")
-  createdAt   DateTime  @default(now()) @map("created_at")
-  updatedAt   DateTime  @updatedAt @map("updated_at")
+  id            String    @id @default(uuid(7)) @db.Uuid
+  topic         String
+  aggregateId   String    @map("aggregate_id")
+  payload       Json
+  attempts      Int       @default(0)
+  /// After a failure: not retried before this time (exponential backoff).
+  nextAttemptAt DateTime? @map("next_attempt_at")
+  /// The last failure, shortened. No personal data goes into handler errors.
+  lastError     String?   @map("last_error")
+  /// Parked after the last attempt; never retried until someone clears it (docs/runbooks).
+  deadAt        DateTime? @map("dead_at")
+  publishedAt   DateTime? @map("published_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
 
   @@index([publishedAt, createdAt])
   @@map("outbox_events")
@@ -1320,6 +1375,8 @@ model OrderMessage {
   senderId   String   @map("sender_id") @db.Uuid
   senderRole String   @map("sender_role")
   body       String
+  /// Emptied because the sender deleted their account (prompt 21); the app shows a placeholder.
+  redactedAt DateTime? @map("redacted_at")
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
 

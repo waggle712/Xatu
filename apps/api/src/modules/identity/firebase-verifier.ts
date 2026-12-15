@@ -7,12 +7,16 @@ export interface VerifiedPhoneIdentity {
   firebaseUid: string;
   /** E.164, e.g. +919876543210. */
   phone: string;
+  /** When the person last entered an SMS code (not when the token was refreshed). */
+  authTime: Date;
 }
 
 /** Verifies a Firebase ID token from the app. Swapped for a fake in tests. */
 export abstract class FirebaseVerifier {
   /** Throws if the token is invalid, expired, revoked, or has no verified phone number. */
   abstract verify(idToken: string): Promise<VerifiedPhoneIdentity>;
+  /** Deletes the Firebase account (account deletion). A missing account counts as done. */
+  abstract deleteUser(firebaseUid: string): Promise<void>;
 }
 
 export class InvalidFirebaseTokenError extends Error {}
@@ -43,7 +47,21 @@ export class FirebaseAdminVerifier extends FirebaseVerifier {
     if (decoded.firebase.sign_in_provider !== 'phone' || !decoded.phone_number) {
       throw new InvalidFirebaseTokenError('Firebase token is not a phone sign-in');
     }
-    return { firebaseUid: decoded.uid, phone: decoded.phone_number };
+    return {
+      firebaseUid: decoded.uid,
+      phone: decoded.phone_number,
+      authTime: new Date(decoded.auth_time * 1000),
+    };
+  }
+
+  /** Needs a service account (Application Default Credentials) on the server. */
+  async deleteUser(firebaseUid: string): Promise<void> {
+    try {
+      await getAuth(this.getApp()).deleteUser(firebaseUid);
+    } catch (err) {
+      if ((err as { code?: string }).code === 'auth/user-not-found') return;
+      throw err;
+    }
   }
 }
 
@@ -68,6 +86,12 @@ export class DevFirebaseVerifier extends FirebaseVerifier {
     if (kind !== 'dev' || !phone || !/^\+91[6-9]\d{9}$/.test(phone) || code !== DEV_OTP_CODE) {
       throw new InvalidFirebaseTokenError('Invalid development sign-in');
     }
-    return { firebaseUid: `dev-${phone}`, phone };
+    return { firebaseUid: `dev-${phone}`, phone, authTime: new Date() };
+  }
+
+  /** Development users exist only in this database; real ones are deleted in Firebase. */
+  async deleteUser(firebaseUid: string): Promise<void> {
+    if (firebaseUid.startsWith('dev-') || firebaseUid.startsWith('seed-')) return;
+    return this.real.deleteUser(firebaseUid);
   }
 }

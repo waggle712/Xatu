@@ -175,7 +175,7 @@ export function notFoundHtml(): string {
 }
 
 // Brand tokens (light and dark). Tap targets are at least 48px; text scales with the browser.
-const STYLE = `
+export const STYLE = `
 :root{--surface:#FCF8F1;--raised:#FFFFFF;--ink:#3A2230;--muted:#6E5A64;--line:#E8DCD3;--action:#E3A62F;--on-action:#3A2230}
 @media (prefers-color-scheme:dark){:root{--surface:#1E1218;--raised:#2B1B24;--ink:#FCF8F1;--muted:#CDBBC3;--line:#3F2C36}}
 *{box-sizing:border-box}

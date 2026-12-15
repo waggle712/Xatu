@@ -32,6 +32,6 @@ import { TokenService } from './token.service.js';
         env.AUTH_DEV_BYPASS ? new DevFirebaseVerifier() : new FirebaseAdminVerifier(),
     },
   ],
-  exports: [AuthGuard, TokenService, IdentityService, AddressesService],
+  exports: [AuthGuard, TokenService, IdentityService, AddressesService, FirebaseVerifier],
 })
 export class IdentityModule {}

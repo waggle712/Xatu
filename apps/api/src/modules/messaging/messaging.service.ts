@@ -102,11 +102,18 @@ export class MessagingService {
   }
 }
 
-function toView(m: { id: string; senderRole: string; body: string; createdAt: Date }): ChatMessage {
+function toView(m: {
+  id: string;
+  senderRole: string;
+  body: string;
+  redactedAt?: Date | null;
+  createdAt: Date;
+}): ChatMessage {
   return {
     id: m.id,
     from: m.senderRole as ChatMessage['from'],
     body: m.body,
+    ...(m.redactedAt ? { removed: true } : {}),
     createdAt: m.createdAt.toISOString(),
   };
 }

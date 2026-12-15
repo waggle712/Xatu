@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { Redis } from 'ioredis';
+import { LEGAL_VERSIONS } from '@xatu/shared';
 import request from 'supertest';
 import { ANALYTICS_CLIENT, type AnalyticsClient } from '../../src/analytics/analytics.service.js';
 import { AppModule } from '../../src/app.module.js';
@@ -23,12 +24,20 @@ import {
   type VerifiedPhoneIdentity,
 } from '../../src/modules/identity/firebase-verifier.js';
 
-/** Accepts tokens shaped "ok|<uid>|<phone>". */
+/** Accepts tokens shaped "ok|<uid>|<phone>" (add "|stale" for a sign-in an hour old). */
 export class FakeFirebaseVerifier extends FirebaseVerifier {
+  /** Firebase users deleted by account deletion. */
+  static readonly deleted: string[] = [];
+
   async verify(idToken: string): Promise<VerifiedPhoneIdentity> {
-    const [kind, uid, phone] = idToken.split('|');
+    const [kind, uid, phone, age] = idToken.split('|');
     if (kind !== 'ok' || !uid || !phone) throw new InvalidFirebaseTokenError('bad token');
-    return { firebaseUid: uid, phone };
+    const authTime = new Date(Date.now() - (age === 'stale' ? 3600_000 : 5_000));
+    return { firebaseUid: uid, phone, authTime };
+  }
+
+  async deleteUser(firebaseUid: string): Promise<void> {
+    FakeFirebaseVerifier.deleted.push(firebaseUid);
   }
 }
 
@@ -106,16 +115,35 @@ export async function clearRateLimits(app: INestApplication): Promise<void> {
 let counter = 0;
 
 /** Signs a brand-new user in and returns their access token and id. */
-export async function signInNewUser(
-  app: INestApplication,
-): Promise<{ token: string; userId: string }> {
+export async function signInNewUser(app: INestApplication): Promise<{
+  token: string;
+  userId: string;
+  refreshToken: string;
+  idToken: string;
+  phone: string;
+}> {
   counter += 1;
   const n = `${Date.now() % 1_000_000}`.padStart(6, '0') + String(counter % 1000).padStart(3, '0');
+  const idToken = `ok|test-user-${n}|+917${n}`;
   const res = await request(app.getHttpServer())
     .post('/auth/session')
-    .send({ firebaseIdToken: `ok|test-user-${n}|+917${n}`, language: 'en' })
+    // Accepts the current terms and privacy policy in the same step, as the app does.
+    .send({
+      firebaseIdToken: idToken,
+      language: 'en',
+      consents: [
+        { purpose: 'terms', granted: true, version: LEGAL_VERSIONS.terms },
+        { purpose: 'privacy', granted: true, version: LEGAL_VERSIONS.privacy },
+      ],
+    })
     .expect(200);
-  return { token: res.body.accessToken as string, userId: res.body.user.id as string };
+  return {
+    token: res.body.accessToken as string,
+    userId: res.body.user.id as string,
+    refreshToken: res.body.refreshToken as string,
+    idToken,
+    phone: `+917${n}`,
+  };
 }
 
 /**

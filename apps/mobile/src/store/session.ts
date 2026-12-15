@@ -6,6 +6,7 @@ import { setLanguage } from '../lib/i18n';
 import { setSentryUser } from '../lib/sentry';
 import { readSecure, writeSecure } from '../lib/secure';
 import { clearPendingLink } from '../lib/pendingLink';
+import { clearScheduledDeletion } from '../features/privacy/scheduled';
 
 type Status = 'loading' | 'signedOut' | 'signedIn';
 
@@ -55,6 +56,7 @@ export const useSession = create<SessionState>((set) => ({
   },
 
   signIn: async (session) => {
+    clearScheduledDeletion(); // a notice left from another account's deletion
     identifyUser(session.user.id, session.user.language);
     setSentryUser(session.user.id);
     await writeSecure('refreshToken', session.refreshToken);
@@ -78,13 +80,17 @@ export const useSession = create<SessionState>((set) => ({
   },
 
   signOut: async () => {
-    clearPendingLink();
-    await clearQueryCache();
-    resetAnalytics();
-    setSentryUser(null);
-    await writeSecure('refreshToken', null);
-    await writeSecure('user', null);
+    // Credentials first: nothing below may leave the phone signed in if it fails.
     set({ status: 'signedOut', user: null, accessToken: null, accessTokenExpiresAt: 0 });
+    try {
+      await writeSecure('refreshToken', null);
+      await writeSecure('user', null);
+    } finally {
+      clearPendingLink();
+      resetAnalytics();
+      setSentryUser(null);
+      await clearQueryCache().catch(() => undefined);
+    }
   },
 
   chooseLanguage: async (language) => {

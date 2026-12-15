@@ -80,7 +80,7 @@ export default function ChatScreen() {
                     <View
                       key={m.id}
                       accessible
-                      accessibilityLabel={`${mine ? t('chat.you') : t(`chat.from.${m.from}`)}: ${m.body}`}
+                      accessibilityLabel={`${mine ? t('chat.you') : t(`chat.from.${m.from}`)}: ${m.removed ? t('v.privacy.messageRemoved') : m.body}`}
                       style={{
                         alignSelf: mine ? 'flex-end' : 'flex-start',
                         maxWidth: '85%',
@@ -92,7 +92,13 @@ export default function ChatScreen() {
                         gap: 2,
                       }}
                     >
-                      <Text>{m.body}</Text>
+                      {m.removed ? (
+                        <Text color="inkMuted" style={{ fontStyle: 'italic' }}>
+                          {t('v.privacy.messageRemoved')}
+                        </Text>
+                      ) : (
+                        <Text>{m.body}</Text>
+                      )}
                       <Text variant="caption" color="inkMuted">
                         {timeOf(new Date(m.createdAt), lang)}
                       </Text>

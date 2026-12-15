@@ -14,3 +14,5 @@ export * from './fulfilment.ts';
 export * from './refunds.ts';
 export * from './trust.ts';
 export * from './admin.ts';
+export * from './privacy.ts';
+export * from './legal.ts';

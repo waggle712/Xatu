@@ -35,6 +35,7 @@ import {
   slotsFor,
 } from './pickup.js';
 import { APP_NAME } from '@xatu/config/brand';
+import { assertRequiredConsents } from '../privacy/consents.js';
 
 type Tx = Prisma.TransactionClient;
 type OrderRow = Order & { items: OrderItem[] };
@@ -118,6 +119,8 @@ export class OrdersService {
   async create(buyerId: string, input: CreateOrderRequest): Promise<OrderView> {
     // Reads that use the shared connection pool happen BEFORE the transaction: inside it, only
     // `tx` may be used, or many buyers queued on one locked row could starve the pool.
+    // The current terms and privacy policy must be accepted before buying (prompt 21).
+    await assertRequiredConsents(this.prisma, buyerId);
     const sellerId = await this.cart.sellerOf(buyerId);
     if (!sellerId) throw new AppError('cart_empty', 'Your bag is empty.', HttpStatus.CONFLICT);
     const shop = await this.profiles.shopForOrder(sellerId);

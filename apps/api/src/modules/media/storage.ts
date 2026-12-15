@@ -23,6 +23,8 @@ export interface ImageVariants {
   urls(storageKey: string): { thumb: string; card: string; full: string };
   /** Makes sure each variant can be served (Cloudflare: warms the transform; local: generates files). */
   register(storageKey: string, original: Buffer): Promise<void>;
+  /** Removes generated sizes (local files); on Cloudflare they expire from the edge cache. */
+  remove(storageKey: string): Promise<void>;
 }
 
 export const MEDIA_STORAGE = Symbol('MEDIA_STORAGE');
