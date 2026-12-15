@@ -1,3 +1,4 @@
+import { Alert } from 'react-native';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import type { ConversationView, ShopMessageView } from '@xatu/shared';
 import { ThemeProvider } from '@xatu/ui';
@@ -24,12 +25,16 @@ jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), canGoBack: () => true, replace: jest.fn() },
 }));
 const mockOpen = jest.fn();
+const mockBlock = jest.fn();
+const mockEarlier = jest.fn();
 const mockThread = jest.fn();
 jest.mock('../api', () => ({
   useOpenConversation: () => ({ mutateAsync: mockOpen, isPending: false }),
   useThread: () => mockThread(),
   useSendShopMessage: () => ({ mutate: jest.fn(), isPending: false, isError: false }),
-  useBlock: () => ({ mutate: jest.fn(), isPending: false }),
+  useBlock: () => ({ mutate: mockBlock, isPending: false }),
+  fetchEarlier: (...a: unknown[]) => mockEarlier(...a),
+  MESSAGE_PAGE: 100,
 }));
 jest.mock('../../media/useImageUpload', () => ({
   useImageUpload: () => ({ state: { step: 'idle' }, pick: jest.fn(), reset: jest.fn() }),
@@ -43,6 +48,7 @@ const conv = (over: Partial<ConversationView> = {}): ConversationView => ({
   lastMessage: null,
   unread: 0,
   blocked: false,
+  blockedByMe: false,
   canSend: true,
   context: null,
   ...over,
@@ -129,5 +135,49 @@ describe('Thread', () => {
     ready(conv({ me: 'seller' }), [msg()]);
     const s = await wrap(<Thread conversationId="c1" />);
     expect(s.getByLabelText(i18n.t('chat.placeholder'))).toBeTruthy();
+  });
+
+  it('offers Block (not Unblock) when only the other side blocked', async () => {
+    ready(conv({ blocked: true, blockedByMe: false, canSend: false }), []);
+    const s = await wrap(<Thread conversationId="c1" />);
+    expect(s.queryByLabelText(i18n.t('shopChat.unblock'))).toBeNull();
+    expect(s.getByLabelText(i18n.t('shopChat.block'))).toBeTruthy();
+    expect(s.getByText(i18n.t('shopChat.blocked'))).toBeTruthy();
+  });
+
+  it('offers Unblock, and lifts the block straight away, when I blocked', async () => {
+    ready(conv({ blocked: true, blockedByMe: true, canSend: false }), []);
+    const s = await wrap(<Thread conversationId="c1" />);
+    expect(s.queryByLabelText(i18n.t('shopChat.block'))).toBeNull();
+    await fireEvent.press(s.getByLabelText(i18n.t('shopChat.unblock')));
+    expect(mockBlock).toHaveBeenCalledWith(false);
+  });
+
+  it('asks before blocking', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    ready(conv(), []);
+    const s = await wrap(<Thread conversationId="c1" />);
+    await fireEvent.press(s.getByLabelText(i18n.t('shopChat.block')));
+    expect(alert).toHaveBeenCalled();
+    expect(mockBlock).not.toHaveBeenCalled();
+  });
+
+  it('loads earlier messages with the oldest id as `before`, and hides the button when done', async () => {
+    const page = Array.from({ length: 100 }, (_, i) =>
+      msg({ id: `m${String(i + 100)}`, body: `late ${i}` }),
+    );
+    ready(conv(), page);
+    mockEarlier.mockResolvedValue([msg({ id: 'm001', body: 'ancient' })]);
+    const s = await wrap(<Thread conversationId="c1" />);
+    await fireEvent.press(s.getByLabelText(i18n.t('shopChat.loadEarlier')));
+    await waitFor(() => expect(s.getByText('ancient')).toBeTruthy());
+    expect(mockEarlier).toHaveBeenCalledWith('c1', 'm100');
+    expect(s.queryByLabelText(i18n.t('shopChat.loadEarlier'))).toBeNull();
+  });
+
+  it('does not offer earlier messages for a short thread', async () => {
+    ready(conv(), [msg()]);
+    const s = await wrap(<Thread conversationId="c1" />);
+    expect(s.queryByLabelText(i18n.t('shopChat.loadEarlier'))).toBeNull();
   });
 });

@@ -15,6 +15,7 @@ import { Screen } from '../src/components/Screen';
 import { ScreenHeader } from '../src/components/ScreenHeader';
 import { EmptyState } from '../src/components/States';
 import { TextField } from '../src/components/TextField';
+import { useServerFlag } from '../src/features/flags/api';
 import { useReport, useSocialEnabled } from '../src/features/social/api';
 import { track } from '../src/lib/analytics';
 import { errorMessage } from '../src/lib/errors';
@@ -33,7 +34,8 @@ export default function ReportScreen() {
   }>();
   const { t } = useTranslation();
   const theme = useTheme();
-  const enabled = useSocialEnabled();
+  const socialEnabled = useSocialEnabled();
+  const shopChat = useServerFlag('shop_chat');
   const parsed = params.productId
     ? parseShareLink(`/p/${params.productId}`)
     : params.handle
@@ -47,6 +49,8 @@ export default function ReportScreen() {
     : parsed && parsed.type !== 'group'
       ? parsed
       : null;
+  // A shop-chat report depends on shop chat alone; listings and shops on social + catalog.
+  const enabled = target?.type === 'conversation' ? shopChat : socialEnabled;
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [details, setDetails] = useState('');
   const [sent, setSent] = useState<null | { already: boolean }>(null);

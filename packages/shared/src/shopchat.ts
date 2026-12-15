@@ -44,7 +44,10 @@ export type ConversationView = {
   me: 'buyer' | 'seller';
   lastMessage: { preview: string; at: string } | null;
   unread: number;
+  /** Either side has blocked. */
   blocked: boolean;
+  /** The signed-in side's own block is set (only that side can lift it). */
+  blockedByMe: boolean;
   canSend: boolean;
   context: { type: 'product' | 'reel'; id: string } | null;
 };

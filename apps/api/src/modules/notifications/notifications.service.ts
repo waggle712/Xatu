@@ -52,6 +52,8 @@ interface Planned {
   userId: string;
   template: NotificationTemplate;
   params: Record<string, string>;
+  /** Where a tap goes (ids only, never message text). */
+  data?: { conversationId: string };
 }
 
 /**
@@ -224,7 +226,12 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     const target = await this.shopChat.pushTarget(conversationId, recipientId);
     if (!target || target.recipientBlocked) return [];
     return [
-      { userId: recipientId, template: 'shop_chat_message', params: { shop: target.shopName } },
+      {
+        userId: recipientId,
+        template: 'shop_chat_message',
+        params: { shop: target.shopName },
+        data: { conversationId },
+      },
     ];
   }
 
@@ -239,6 +246,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
             userId: n.userId,
             template: n.template,
             params: n.params,
+            ...(n.data ? { data: n.data } : {}),
             orderId: orderId ?? null,
             dedupeKey,
           },
@@ -602,10 +610,16 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
 
 /** Push payload: where a tap goes (product, batch or custom request). */
 function tapData(data: unknown): Record<string, string> {
-  const d = (data ?? {}) as { productId?: string; batchId?: string; requestId?: string };
+  const d = (data ?? {}) as {
+    productId?: string;
+    batchId?: string;
+    requestId?: string;
+    conversationId?: string;
+  };
   return {
     ...(d.productId ? { productId: d.productId } : {}),
     ...(d.batchId ? { batchId: d.batchId } : {}),
     ...(d.requestId ? { requestId: d.requestId } : {}),
+    ...(d.conversationId ? { conversationId: d.conversationId } : {}),
   };
 }

@@ -4,6 +4,12 @@ import { apiRequest } from '../../lib/api';
 import { useSession } from '../../store/session';
 import { useServerFlag } from '../flags/api';
 
+/** The server returns at most this many messages a page; a full page means there may be more. */
+export const MESSAGE_PAGE = 100;
+
+/** Route params come from links: only a real id may ever become part of a request path. */
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export interface ThreadPage {
   items: ShopMessageView[];
   conversation: ConversationView;
@@ -54,9 +60,17 @@ export function useShopChatUnread(role: 'buyer' | 'seller'): number {
 export function useThread(id: string) {
   return useQuery({
     queryKey: shopChatKeys.thread(id),
-    queryFn: () => apiRequest<ThreadPage>(`/conversations/${id}/messages`),
+    queryFn: () => apiRequest<ThreadPage>(`/conversations/${encodeURIComponent(id)}/messages`),
     refetchInterval: 10_000,
   });
+}
+
+/** A page of messages older than `before` (oldest first), for "Load earlier messages". */
+export async function fetchEarlier(id: string, before: string): Promise<ShopMessageView[]> {
+  const r = await apiRequest<ThreadPage>(
+    `/conversations/${encodeURIComponent(id)}/messages?before=${encodeURIComponent(before)}`,
+  );
+  return r.items;
 }
 
 export function useOpenConversation() {
@@ -73,7 +87,7 @@ export function useSendShopMessage(id: string) {
   return useMutation({
     // `body` is left out of the request for a photo-only message.
     mutationFn: (m: { body?: string; photoIds?: string[] }) =>
-      apiRequest<ShopMessageView>(`/conversations/${id}/messages`, {
+      apiRequest<ShopMessageView>(`/conversations/${encodeURIComponent(id)}/messages`, {
         method: 'POST',
         body: {
           ...(m.body ? { body: m.body } : {}),
@@ -94,7 +108,9 @@ export function useBlock(id: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (on: boolean) =>
-      apiRequest<void>(`/conversations/${id}/block`, { method: on ? 'POST' : 'DELETE' }),
+      apiRequest<void>(`/conversations/${encodeURIComponent(id)}/block`, {
+        method: on ? 'POST' : 'DELETE',
+      }),
     onSettled: () => qc.invalidateQueries({ queryKey: shopChatKeys.all }),
   });
 }

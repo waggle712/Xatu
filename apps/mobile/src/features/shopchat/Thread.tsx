@@ -1,5 +1,5 @@
 import { SHOP_CHAT_LIMITS, type ShopMessageView } from '@xatu/shared';
-import { Text, useTheme } from '@xatu/ui';
+import { Button, Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
 import { Ban, Flag, ImagePlus, ShoppingBag, X } from 'lucide-react-native';
 import { type ComponentRef, useRef, useState } from 'react';
@@ -17,7 +17,7 @@ import { timeOf } from '../fulfilment/format';
 import { useImageUpload } from '../media/useImageUpload';
 import { Composer } from '../messaging/Composer';
 import { MessageBubble } from '../messaging/MessageBubble';
-import { useBlock, useSendShopMessage, useThread } from './api';
+import { fetchEarlier, MESSAGE_PAGE, useBlock, useSendShopMessage, useThread } from './api';
 
 const SQUARE: [number, number] = [1, 1];
 
@@ -37,6 +37,11 @@ export function Thread({ conversationId }: { conversationId: string }) {
   const upload = useImageUpload('chat_photo', SQUARE);
   const [text, setText] = useState('');
   const [photoIds, setPhotoIds] = useState<string[]>([]);
+  // Older messages the person asked for, kept apart from the polled latest page.
+  const [earlier, setEarlier] = useState<ShopMessageView[]>([]);
+  const [noMoreEarlier, setNoMoreEarlier] = useState(false);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
+  const [earlierFailed, setEarlierFailed] = useState(false);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const gone = thread.error instanceof ApiRequestError && thread.error.status === 404;
   const conv = thread.data?.conversation;
@@ -45,6 +50,25 @@ export function Thread({ conversationId }: { conversationId: string }) {
   const addPhoto = async () => {
     const asset = await upload.pick('library');
     if (asset) setPhotoIds((ids) => [...ids, asset.id].slice(0, SHOP_CHAT_LIMITS.photosPerMessage));
+  };
+
+  const all = [...earlier, ...(thread.data?.items ?? [])];
+  const canLoadEarlier =
+    !noMoreEarlier && (thread.data?.items.length ?? 0) >= MESSAGE_PAGE && all.length > 0;
+  const loadEarlier = async () => {
+    const first = all[0];
+    if (!first || loadingEarlier) return;
+    setLoadingEarlier(true);
+    setEarlierFailed(false);
+    try {
+      const older = await fetchEarlier(conversationId, first.id);
+      setEarlier((e) => [...older, ...e]);
+      if (older.length < MESSAGE_PAGE) setNoMoreEarlier(true);
+    } catch {
+      setEarlierFailed(true);
+    } finally {
+      setLoadingEarlier(false);
+    }
   };
 
   const submit = () => {
@@ -64,7 +88,8 @@ export function Thread({ conversationId }: { conversationId: string }) {
 
   const toggleBlock = () => {
     if (!conv) return;
-    if (conv.blocked) {
+    // Only the side that blocked can lift it.
+    if (conv.blockedByMe) {
       block.mutate(false);
       return;
     }
@@ -107,7 +132,7 @@ export function Thread({ conversationId }: { conversationId: string }) {
             {conv ? (
               <>
                 <IconButton
-                  label={t(conv.blocked ? 'shopChat.unblock' : 'shopChat.block')}
+                  label={t(conv.blockedByMe ? 'shopChat.unblock' : 'shopChat.block')}
                   icon={<Ban size={22} strokeWidth={1.9} color={theme.colors.ink} />}
                   onPress={toggleBlock}
                 />
@@ -154,7 +179,23 @@ export function Thread({ conversationId }: { conversationId: string }) {
               {thread.data.conversation.context ? (
                 <ContextCard context={thread.data.conversation.context} />
               ) : null}
-              {thread.data.items.length === 0 ? (
+              {canLoadEarlier ? (
+                <>
+                  <Button
+                    variant="tonal"
+                    label={t('shopChat.loadEarlier')}
+                    accessibilityLabel={t('shopChat.loadEarlier')}
+                    loading={loadingEarlier}
+                    onPress={() => void loadEarlier()}
+                  />
+                  {earlierFailed ? (
+                    <Text variant="caption" color="critical" accessibilityLiveRegion="polite">
+                      {t('shopChat.loadEarlierFailed')}
+                    </Text>
+                  ) : null}
+                </>
+              ) : null}
+              {all.length === 0 ? (
                 <EmptyState
                   title={t('shopChat.emptyTitle')}
                   body={t(
@@ -164,7 +205,7 @@ export function Thread({ conversationId }: { conversationId: string }) {
                   )}
                 />
               ) : (
-                thread.data.items.map((m) => {
+                all.map((m) => {
                   const mine = m.from === thread.data.conversation.me;
                   return (
                     <MessageBubble

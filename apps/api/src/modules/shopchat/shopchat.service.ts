@@ -346,9 +346,14 @@ export class ShopChatService {
     );
     const blocks = await this.prisma.chatBlock.findMany({
       where: { OR: rows.map((r) => ({ sellerId: r.sellerId, userId: r.buyerId })) },
-      select: { sellerId: true, userId: true },
+      select: { sellerId: true, userId: true, blockedBySeller: true, blockedByBuyer: true },
     });
     const blocked = new Set(blocks.map((b) => `${b.sellerId}:${b.userId}`));
+    const mine = new Set(
+      blocks
+        .filter((b) => (role === 'seller' ? b.blockedBySeller : b.blockedByBuyer))
+        .map((b) => `${b.sellerId}:${b.userId}`),
+    );
     const out: ConversationView[] = [];
     for (const r of rows) {
       const shop = shops.get(r.sellerId);
@@ -380,6 +385,7 @@ export class ShopChatService {
         lastMessage: last ? { preview: preview(last), at: last.createdAt.toISOString() } : null,
         unread,
         blocked: isBlocked,
+        blockedByMe: mine.has(`${r.sellerId}:${r.buyerId}`),
         canSend: !isBlocked && shop.isPublic,
         context:
           r.contextType === 'product' || r.contextType === 'reel'

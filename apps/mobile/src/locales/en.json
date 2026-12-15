@@ -1618,6 +1618,8 @@
     "noMessages": "No messages yet",
     "unreadCount": "{{count}} unread",
     "offTitle": "Messages aren't available",
-    "offBody": "Please check back later."
+    "offBody": "Please check back later.",
+    "loadEarlier": "Load earlier messages",
+    "loadEarlierFailed": "Couldn't load earlier messages. Try again."
   }
 }

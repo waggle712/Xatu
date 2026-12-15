@@ -192,7 +192,16 @@ describe('Shop chat (e2e)', () => {
       .get(`/conversations/${conv.id}/messages`)
       .set(auth(buyer.token))
       .expect(200);
-    expect(view.body.conversation).toMatchObject({ blocked: true, canSend: false });
+    expect(view.body.conversation).toMatchObject({
+      blocked: true,
+      blockedByMe: false,
+      canSend: false,
+    });
+    const sellerView = await http()
+      .get(`/conversations/${conv.id}/messages`)
+      .set(auth(s.token))
+      .expect(200);
+    expect(sellerView.body.conversation).toMatchObject({ blocked: true, blockedByMe: true });
     // The buyer cannot lift the shop's block.
     await http().delete(`/conversations/${conv.id}/block`).set(auth(buyer.token)).expect(204);
     await send(buyer.token, conv.id, { body: 'third' }).expect(403);
@@ -328,6 +337,7 @@ describe('Shop chat (e2e)', () => {
     const sent = push.sent.filter((m) => m.to === sellerPush);
     expect(sent).toHaveLength(1);
     expect(JSON.stringify(sent)).not.toContain('blue jug');
+    expect(sent[0]!.data).toMatchObject({ template: 'shop_chat_message', conversationId: conv.id });
   });
 
   it('no notification to a recipient who has blocked the sender', async () => {
