@@ -1,6 +1,7 @@
 import { type Image as XatuImage, pickVariant } from '@xatu/shared';
 import { useTheme } from '@xatu/ui';
 import { Image } from 'expo-image';
+import { demoImageSource } from '../demo/fixtures';
 import { useState } from 'react';
 import {
   type LayoutChangeEvent,
@@ -33,6 +34,8 @@ export function XImage({ image, aspectRatio, style, accessibilityLabel, borderRa
   const onLayout = (e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width));
   const uri =
     image && width > 0 && !failed ? image.urls[pickVariant(width, PixelRatio.get())] : undefined;
+  // Demo builds: demo://name is a picture bundled with the app (no size to wait for).
+  const bundled = image ? demoImageSource(image.urls.card) : null;
 
   return (
     <View
@@ -53,7 +56,7 @@ export function XImage({ image, aspectRatio, style, accessibilityLabel, borderRa
       {image ? (
         <Image
           style={{ width: '100%', height: '100%' }}
-          source={uri ? { uri } : { blurhash: image.blurhash }}
+          source={bundled ?? (uri ? { uri } : { blurhash: image.blurhash })}
           placeholder={{ blurhash: image.blurhash }}
           contentFit="cover"
           transition={200}

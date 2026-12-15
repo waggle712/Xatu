@@ -4,9 +4,11 @@ import { router } from 'expo-router';
 import { Minus, Plus, ShoppingBag } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { Alert, Pressable, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import { toast } from '../../components/Toast';
 import { track } from '../../lib/analytics';
 import { errorMessage } from '../../lib/errors';
-import { otherSellerOf, useBagCount, useCheckoutEnabled, useSetCartItem } from './api';
+import { otherSellerOf, useBagCount, useCart, useCheckoutEnabled, useSetCartItem } from './api';
 
 /** "Add to bag" on the product page. Asks before replacing a bag from another maker. */
 export function AddToBagButton({
@@ -31,10 +33,12 @@ export function AddToBagButton({
         onSuccess: (cart) => {
           const qty = cart.lines.find((l) => l.variantId === variantId)?.quantity ?? 1;
           track('cart_item_added', { product_id: productId, quantity: qty });
-          Alert.alert(t('bag.added'), undefined, [
-            { text: t('bag.keepShopping'), style: 'cancel' },
-            { text: t('bag.view'), onPress: () => router.push('/bag') },
-          ]);
+          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+            () => undefined,
+          );
+          toast(t('bag.added'), {
+            action: { label: t('bag.view'), onPress: () => router.push('/bag') },
+          });
         },
         onError: (err) => {
           const other = otherSellerOf(err);
@@ -163,7 +167,7 @@ export function OrderStatusPill({ status, seller }: { status: OrderStatus; selle
   const theme = useTheme();
   const tone =
     status === 'completed'
-      ? { bg: theme.colors.sageSoft, fg: 'ink' as const }
+      ? { bg: theme.colors.sageSoft, fg: 'sage' as const }
       : [
             'expired',
             'cancelled_by_buyer',
@@ -171,8 +175,10 @@ export function OrderStatusPill({ status, seller }: { status: OrderStatus; selle
             'refunded',
             'partially_refunded',
           ].includes(status)
-        ? { bg: theme.colors.surfaceWarm, fg: 'inkMuted' as const }
-        : { bg: theme.colors.blush, fg: 'ink' as const };
+        ? { bg: theme.colors.coralSoft, fg: 'critical' as const }
+        : status === 'awaiting_payment'
+          ? { bg: theme.colors.surfaceWarm, fg: 'goldText' as const }
+          : { bg: theme.colors.sageSoft, fg: 'brand' as const };
   return (
     <View
       style={{
@@ -183,7 +189,12 @@ export function OrderStatusPill({ status, seller }: { status: OrderStatus; selle
         backgroundColor: tone.bg,
       }}
     >
-      <Text variant="label" color={tone.fg}>
+      <Text
+        variant="caption"
+        color={tone.fg}
+        style={{ fontFamily: 'HindMadurai_600SemiBold' }}
+        numberOfLines={1}
+      >
         {seller && ['placed', 'cancelled_by_buyer', 'cancelled_by_seller'].includes(status)
           ? t(`sellerOrderStatus.${status}`)
           : t(`orderStatus.${status}`)}
@@ -219,4 +230,56 @@ export function MoneyRow({
       <Text variant={strong ? 'price' : 'label'}>{formatPaise(paise)}</Text>
     </View>
   );
+}
+
+/**
+ * "Add" on a product card: adds the cheapest option (or opens the product when it has options),
+ * with the same "another maker" question as the product page.
+ */
+export function useQuickAdd() {
+  const { t } = useTranslation();
+  const setItem = useSetCartItem();
+  const cart = useCart();
+  const add = (productId: string, variantId: string, replaceCart = false) =>
+    setItem.mutate(
+      {
+        variantId,
+        // The API sets the quantity; adding again means one more.
+        quantity: replaceCart
+          ? 1
+          : (cart.data?.lines.find((l) => l.variantId === variantId)?.quantity ?? 0) + 1,
+        replaceCart,
+      },
+      {
+        onSuccess: () => {
+          track('cart_item_added', { product_id: productId, quantity: 1 });
+          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+            () => undefined,
+          );
+          toast(t('bag.added'), {
+            action: { label: t('bag.view'), onPress: () => router.push('/bag') },
+          });
+        },
+        onError: (err) => {
+          const other = otherSellerOf(err);
+          if (other) {
+            Alert.alert(
+              t('bag.otherMakerTitle'),
+              t('bag.otherMakerBody', { name: other.businessName }),
+              [
+                { text: t('bag.keepBag'), style: 'cancel' },
+                {
+                  text: t('bag.startNew'),
+                  style: 'destructive',
+                  onPress: () => add(productId, variantId, true),
+                },
+              ],
+            );
+          } else {
+            Alert.alert(t('bag.addFailed'), errorMessage(err, t));
+          }
+        },
+      },
+    );
+  return { add, pending: setItem.isPending ? setItem.variables?.variantId : null };
 }

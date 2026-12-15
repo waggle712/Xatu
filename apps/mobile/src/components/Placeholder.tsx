@@ -1,9 +1,9 @@
 import { Text, useTheme } from '@xatu/ui';
 import type { ReactNode } from 'react';
-import { View } from 'react-native';
 import { Screen } from './Screen';
+import { Card, Rise } from './varor';
 
-/** Simple tab screen used until each feature is built. */
+/** Simple page: a large title and one card of text with optional actions. */
 export function Placeholder({
   title,
   body,
@@ -16,20 +16,15 @@ export function Placeholder({
   const theme = useTheme();
   return (
     <Screen>
-      <Text variant="title" accessibilityRole="header">
+      <Text variant="display" color="brand" accessibilityRole="header">
         {title}
       </Text>
-      <View
-        style={{
-          backgroundColor: theme.colors.surfaceWarm,
-          borderRadius: theme.radius.lg,
-          padding: theme.space[6],
-          gap: theme.space[4],
-        }}
-      >
-        <Text color="inkMuted">{body}</Text>
-        {children}
-      </View>
+      <Rise index={0}>
+        <Card tone="sage" style={{ padding: theme.space[6], gap: theme.space[4] }}>
+          <Text color="inkMuted">{body}</Text>
+          {children}
+        </Card>
+      </Rise>
     </Screen>
   );
 }

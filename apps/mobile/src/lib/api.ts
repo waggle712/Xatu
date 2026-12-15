@@ -1,5 +1,7 @@
 import { apiErrorSchema, type AuthSession } from '@xatu/shared';
 import { useSession } from '../store/session';
+import { DEMO_MODE } from '../demo/config';
+import { DemoError, demoRequest } from '../demo/server';
 import { API_URL } from './config';
 import { readSecure } from './secure';
 
@@ -31,6 +33,20 @@ async function rawRequest<T>(
   options: RequestOptions,
   accessToken?: string | null,
 ): Promise<T> {
+  // UI testing builds: answered by the in-app demo backend (no server, no real money).
+  if (DEMO_MODE) {
+    try {
+      return (await demoRequest(
+        options.method ?? 'GET',
+        path,
+        options.body as Record<string, unknown> | undefined,
+      )) as T;
+    } catch (err) {
+      if (err instanceof DemoError)
+        throw new ApiRequestError(err.status, err.code, err.message, err.details);
+      throw err;
+    }
+  }
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {

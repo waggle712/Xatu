@@ -5,6 +5,7 @@ import {
   type FeatureFlag,
   parseAnalyticsEvent,
 } from '@xatu/shared';
+import { DEMO_MODE } from '../demo/config';
 import PostHog, { useFeatureFlag as usePostHogFlag } from 'posthog-react-native';
 
 const apiKey = process.env.EXPO_PUBLIC_POSTHOG_KEY ?? '';
@@ -66,12 +67,15 @@ const devOverrides = new Set(
 );
 
 /** Typed feature flag. Off by default, and always off without PostHog (except dev overrides). */
-export const useFeatureFlag: (flag: FeatureFlag) => boolean = posthog
-  ? (flag) => {
-      const value = usePostHogFlag(FEATURE_FLAGS[flag].key, posthog ?? undefined);
-      if (devOverrides.has(flag)) return true;
-      return value === undefined
-        ? FEATURE_FLAGS[flag].default
-        : value === true || typeof value === 'string';
-    }
-  : (flag) => devOverrides.has(flag) || FEATURE_FLAGS[flag].default;
+export const useFeatureFlag: (flag: FeatureFlag) => boolean = DEMO_MODE
+  ? // UI testing builds show every feature (demo data only, no real orders or money).
+    () => true
+  : posthog
+    ? (flag) => {
+        const value = usePostHogFlag(FEATURE_FLAGS[flag].key, posthog ?? undefined);
+        if (devOverrides.has(flag)) return true;
+        return value === undefined
+          ? FEATURE_FLAGS[flag].default
+          : value === true || typeof value === 'string';
+      }
+    : (flag) => devOverrides.has(flag) || FEATURE_FLAGS[flag].default;

@@ -5,6 +5,9 @@ import { router } from 'expo-router';
 import { Flag, Heart, Share2 } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { Alert, Platform, Pressable, Share, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import Animated from 'react-native-reanimated';
+import { usePop } from '../../components/varor';
 import { track } from '../../lib/analytics';
 import { WEB_URL } from '../../lib/config';
 import { errorMessage } from '../../lib/errors';
@@ -39,6 +42,7 @@ export function SaveButton({
   const enabled = useSocialEnabled();
   const saved = useIsSaved(productId);
   const toggle = useToggleSave(productId);
+  const heart = usePop();
   if (!enabled) return null;
 
   const onPress = () => {
@@ -61,25 +65,38 @@ export function SaveButton({
       accessibilityLabel={t(saved ? 'social.unsaveLabel' : 'social.saveLabel', { title })}
       accessibilityState={{ selected: saved }}
       hitSlop={4}
-      onPress={onPress}
-      style={({ pressed }) => ({
+      onPress={() => {
+        if (!saved) heart.pop();
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+        onPress();
+      }}
+      style={{
         width: 48,
         height: 48,
         alignItems: 'center',
         justifyContent: 'center',
-        borderRadius: 24,
-        backgroundColor: overlay ? theme.colors.surfaceRaised : 'transparent',
-        borderWidth: overlay ? 1 : 0,
-        borderColor: theme.colors.line,
-        opacity: pressed ? 0.8 : 1,
-      })}
+      }}
     >
-      <Heart
-        size={24}
-        strokeWidth={1.75}
-        color={saved ? theme.colors.brand : theme.colors.ink}
-        fill={saved ? theme.colors.brand : 'transparent'}
-      />
+      <Animated.View
+        style={[
+          {
+            width: overlay ? 36 : 48,
+            height: overlay ? 36 : 48,
+            borderRadius: 24,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: overlay ? theme.colors.surfaceRaised : 'transparent',
+          },
+          heart.style,
+        ]}
+      >
+        <Heart
+          size={overlay ? 20 : 24}
+          strokeWidth={1.9}
+          color={saved ? theme.colors.coral : theme.colors.ink}
+          fill={saved ? theme.colors.coral : 'transparent'}
+        />
+      </Animated.View>
     </Pressable>
   );
 }

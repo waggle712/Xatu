@@ -7,6 +7,10 @@ const KEYS = {
   language: 'xatu.language',
   /** This device's Expo push token, so sign-out can remove it from the account. */
   pushToken: 'xatu.pushToken',
+  /** 'light' | 'dark' | 'system' (Settings → Appearance). */
+  appearance: 'xatu.appearance',
+  /** Set once the intro slides were seen on this phone. */
+  onboarded: 'xatu.onboarded',
 } as const;
 type Key = keyof typeof KEYS;
 

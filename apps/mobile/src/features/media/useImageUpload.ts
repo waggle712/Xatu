@@ -1,5 +1,7 @@
 import type { MediaAsset, MediaPurpose, UploadTicket } from '@xatu/shared';
 import { createUploadTask, FileSystemUploadType, getInfoAsync } from 'expo-file-system/legacy';
+import { DEMO_MODE } from '../../demo/config';
+import { demoRegisterUpload } from '../../demo/server';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useRef, useState } from 'react';
@@ -67,22 +69,34 @@ export function useImageUpload(purpose: MediaPurpose, aspect: [number, number]) 
             capturedInApp: file.capturedInApp,
           },
         });
-        const task = createUploadTask(
-          ticket.uploadUrl,
-          file.uri,
-          {
-            httpMethod: 'PUT',
-            uploadType: FileSystemUploadType.BINARY_CONTENT,
-            headers: ticket.headers,
-          },
-          ({ totalBytesSent, totalBytesExpectedToSend }) => {
-            if (totalBytesExpectedToSend > 0)
-              setState({ step: 'uploading', progress: totalBytesSent / totalBytesExpectedToSend });
-          },
-        );
-        const result = await task.uploadAsync();
-        if (!result || result.status < 200 || result.status >= 300)
-          throw new Error(`Upload failed (${result?.status ?? 'no response'})`);
+        // Demo builds keep the photo on the phone: nothing is uploaded anywhere.
+        if (DEMO_MODE) {
+          setState({ step: 'uploading', progress: 1 });
+          demoRegisterUpload(ticket.mediaId, file.uri);
+        }
+        const task = DEMO_MODE
+          ? null
+          : createUploadTask(
+              ticket.uploadUrl,
+              file.uri,
+              {
+                httpMethod: 'PUT',
+                uploadType: FileSystemUploadType.BINARY_CONTENT,
+                headers: ticket.headers,
+              },
+              ({ totalBytesSent, totalBytesExpectedToSend }) => {
+                if (totalBytesExpectedToSend > 0)
+                  setState({
+                    step: 'uploading',
+                    progress: totalBytesSent / totalBytesExpectedToSend,
+                  });
+              },
+            );
+        if (task) {
+          const result = await task.uploadAsync();
+          if (!result || result.status < 200 || result.status >= 300)
+            throw new Error(`Upload failed (${result?.status ?? 'no response'})`);
+        }
 
         setState({ step: 'processing' });
         let asset = await apiRequest<MediaAsset>(`/media/${ticket.mediaId}/complete`, {

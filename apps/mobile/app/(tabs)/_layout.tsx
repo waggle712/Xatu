@@ -7,7 +7,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="home" />
       <Tabs.Screen name="discover" />
       <Tabs.Screen name="create" />
-      <Tabs.Screen name="orders" />
+      <Tabs.Screen name="wishlist" />
       <Tabs.Screen name="profile" />
     </Tabs>
   );

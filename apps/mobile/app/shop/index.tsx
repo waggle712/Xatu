@@ -1,17 +1,40 @@
 import { APP_NAME } from '@xatu/config/brand';
-import type { MyShop } from '@xatu/shared';
+import { formatPaise, type MyShop } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
+import {
+  CalendarClock,
+  ChevronRight,
+  Eye,
+  IndianRupee,
+  type LucideIcon,
+  MapPin,
+  Package,
+  PackagePlus,
+  ShoppingBag,
+  Store,
+  Wallet,
+} from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { SectionRow } from '../../src/components/Rows';
-import { CoverPhotoEditor } from '../../src/features/media/CoverPhotoEditor';
-import { ScreenHeader } from '../../src/components/ScreenHeader';
-import { EmptyState, ErrorState, LoadingState, OfflineBanner } from '../../src/components/States';
-import { useMyShop, useShopAction } from '../../src/features/shop/api';
-import { SellerProductList } from '../../src/features/catalog/ProductLists';
+import { HexAvatar } from '../../src/components/HexAvatar';
+import { EmptyState, ErrorState, OfflineBanner } from '../../src/components/States';
+import {
+  BrandHeader,
+  Card,
+  IconBubble,
+  Press,
+  Rise,
+  Skeleton,
+  Tag,
+} from '../../src/components/varor';
+import { SellerProductList, startNewProduct } from '../../src/features/catalog/ProductLists';
+import { useMyProducts } from '../../src/features/catalog/api';
 import { useFulfilmentEnabled, useSellerOrders } from '../../src/features/fulfilment/api';
+import { CoverPhotoEditor } from '../../src/features/media/CoverPhotoEditor';
+import { OrderStatusPill } from '../../src/features/orders/parts';
+import { useMyShop, useShopAction } from '../../src/features/shop/api';
 import { useFeatureFlag } from '../../src/lib/analytics';
 import { errorMessage } from '../../src/lib/errors';
 import { useRefreshByUser } from '../../src/lib/useRefreshByUser';
@@ -19,6 +42,7 @@ import { useRefreshByUser } from '../../src/lib/useRefreshByUser';
 const DETAILS = ['category', 'story'];
 const LOCATION = ['area', 'pickup_address', 'location'];
 
+/** Maker dashboard: shop status, today's numbers, quick actions, new orders and products. */
 export default function MyShopScreen() {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -30,14 +54,19 @@ export default function MyShopScreen() {
       edges={['top', 'bottom']}
       style={{ flex: 1, backgroundColor: theme.colors.surface }}
     >
+      <View style={{ paddingHorizontal: theme.space[4] }}>
+        <BrandHeader />
+      </View>
       <ScrollView
         contentContainerStyle={{ padding: theme.space[4], gap: theme.space[4], flexGrow: 1 }}
         refreshControl={<RefreshControl {...pull} />}
       >
-        <ScreenHeader title={t('shop.my')} />
         <OfflineBanner />
         {query.isPending ? (
-          <LoadingState />
+          <>
+            <Skeleton height={140} radius={24} />
+            <Skeleton height={90} radius={20} />
+          </>
         ) : query.isError ? (
           <ErrorState message={errorMessage(query.error, t)} onRetry={() => void query.refetch()} />
         ) : !query.data ? (
@@ -66,88 +95,221 @@ function ShopDashboard({ shop }: { shop: MyShop }) {
   const editable = shop.status !== 'suspended';
   const catalog = useFeatureFlag('catalog');
   const fulfilment = useFulfilmentEnabled();
-  const newOrders = useSellerOrders('new');
-  const statusColors = {
-    draft: theme.colors.surfaceWarm,
-    kyc_pending: theme.colors.surfaceWarm,
-    active: theme.colors.sageSoft,
-    paused: theme.colors.blush,
-    suspended: theme.colors.surfaceWarm,
-  } as const;
+  const live = shop.status !== 'draft' && shop.status !== 'kyc_pending';
+  const fresh = useSellerOrders('new');
+  const active = useSellerOrders('active');
+  const done = useSellerOrders('done');
+  const products = useMyProducts();
+  const sales = (done.data ?? [])
+    .filter((o) => o.status === 'completed')
+    .reduce((n, o) => n + o.totalPaise, 0);
+  const liveProducts = (products.data ?? []).filter((p) => p.status === 'active').length;
+  const statusTone =
+    shop.status === 'active' ? 'sage' : shop.status === 'suspended' ? 'coral' : 'warm';
+
+  const stats: { icon: LucideIcon; label: string; value: string; to?: string }[] = [
+    {
+      icon: ShoppingBag,
+      label: t('v.maker.newOrders'),
+      value: String(fresh.data?.length ?? 0),
+      to: '/shop/orders',
+    },
+    {
+      icon: Package,
+      label: t('v.maker.inProgress'),
+      value: String(active.data?.length ?? 0),
+      to: '/shop/orders',
+    },
+    { icon: IndianRupee, label: t('v.maker.sales'), value: formatPaise(sales) },
+    { icon: Store, label: t('v.maker.liveProducts'), value: String(liveProducts) },
+  ];
+  const actions: { icon: LucideIcon; label: string; onPress: () => void; done?: boolean }[] = [
+    ...(catalog && editable
+      ? [{ icon: PackagePlus, label: t('catalog.addProduct'), onPress: startNewProduct }]
+      : []),
+    ...(fulfilment && live
+      ? [
+          {
+            icon: ShoppingBag,
+            label: t('sellerOrders.title'),
+            onPress: () => router.push('/shop/orders' as never),
+          },
+        ]
+      : []),
+    ...(editable
+      ? [
+          {
+            icon: Store,
+            label: t('shop.sections.details'),
+            onPress: () => router.push('/shop/details'),
+            done: !missing.some((m) => DETAILS.includes(m)),
+          },
+          {
+            icon: MapPin,
+            label: t('shop.sections.location'),
+            onPress: () => router.push('/shop/location'),
+            done: !missing.some((m) => LOCATION.includes(m)),
+          },
+          {
+            icon: CalendarClock,
+            label: t('shop.sections.hours'),
+            onPress: () => router.push('/shop/hours'),
+            done: !missing.includes('opening_hours'),
+          },
+        ]
+      : []),
+    ...(shop.status === 'active' || shop.status === 'paused'
+      ? [
+          {
+            icon: Eye,
+            label: t('shop.viewPublic'),
+            onPress: () => router.push(`/s/${shop.handle}`),
+          },
+        ]
+      : []),
+  ];
 
   return (
     <View style={{ gap: theme.space[4], flexGrow: 1 }}>
-      <View style={{ gap: theme.space[1] }}>
-        <Text variant="title">{shop.businessName}</Text>
-        <Text variant="label" color="inkMuted">
-          @{shop.handle}
+      <View style={{ gap: 2 }}>
+        <Text variant="display" accessibilityRole="header">
+          {t('v.maker.title')}
         </Text>
+        <Text color="inkMuted">{t('v.maker.subtitle')}</Text>
       </View>
 
-      <View
-        accessibilityRole="summary"
-        style={{
-          padding: theme.space[4],
-          borderRadius: theme.radius.md,
-          backgroundColor: statusColors[shop.status],
-        }}
-      >
-        <Text
-          color={
-            shop.status === 'active' ? 'sage' : shop.status === 'suspended' ? 'critical' : 'ink'
-          }
+      <Rise>
+        <Card tone={statusTone} style={{ gap: theme.space[3] }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
+            <HexAvatar name={shop.businessName} size={56} />
+            <View style={{ flex: 1 }}>
+              <Text variant="title" numberOfLines={1}>
+                {shop.businessName}
+              </Text>
+              <Text variant="caption" color="inkMuted">
+                @{shop.handle}
+              </Text>
+            </View>
+            <Tag
+              tone={shop.status === 'active' ? 'brand' : 'warm'}
+              label={t(`v.maker.status.${shop.status}`)}
+            />
+          </View>
+          <Text variant="caption" color={shop.status === 'suspended' ? 'critical' : 'inkMuted'}>
+            {t(`shop.status.${shop.status}`, { app: APP_NAME })}
+          </Text>
+        </Card>
+      </Rise>
+
+      {live ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[3] }}>
+          {stats.map((s, i) => (
+            <Rise key={s.label} index={i} style={{ width: '47.5%', flexGrow: 1 }}>
+              <Card
+                onPress={s.to ? () => router.push(s.to as never) : undefined}
+                accessibilityLabel={`${s.label}: ${s.value}`}
+                style={{ gap: theme.space[1] }}
+              >
+                <IconBubble size={40}>
+                  <s.icon size={20} color={theme.colors.brand} />
+                </IconBubble>
+                <Text variant="title">{s.value}</Text>
+                <Text variant="caption" color="inkMuted">
+                  {s.label}
+                </Text>
+              </Card>
+            </Rise>
+          ))}
+        </View>
+      ) : null}
+
+      {missing.length > 0 ? (
+        <Card tone="coral" style={{ gap: theme.space[1] }}>
+          <Text variant="label">{t('shop.checklist.title')}</Text>
+          <Text variant="caption" color="inkMuted">
+            {missing.map((m) => t(`shop.checklist.${m}`)).join(' · ')}
+          </Text>
+        </Card>
+      ) : null}
+
+      <View style={{ gap: theme.space[2] }}>
+        <Text variant="title">{t('v.maker.quick')}</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[3] }}>
+          {actions.map((a) => (
+            <Press
+              key={a.label}
+              accessibilityRole="button"
+              accessibilityLabel={a.label}
+              onPress={a.onPress}
+              style={{
+                width: 100,
+                flexGrow: 1,
+                minHeight: 96,
+                padding: theme.space[3],
+                gap: theme.space[2],
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderRadius: theme.radius.md,
+                backgroundColor: theme.colors.surfaceRaised,
+                borderWidth: 1,
+                borderColor: a.done === false ? theme.colors.coral : theme.colors.line,
+              }}
+            >
+              <a.icon size={24} color={theme.colors.brand} />
+              <Text
+                variant="caption"
+                style={{ textAlign: 'center', fontFamily: 'HindMadurai_600SemiBold' }}
+                numberOfLines={2}
+              >
+                {a.label}
+              </Text>
+            </Press>
+          ))}
+        </View>
+      </View>
+
+      {fulfilment && live && (fresh.data?.length ?? 0) > 0 ? (
+        <View style={{ gap: theme.space[2] }}>
+          <Text variant="title">{t('v.maker.needsReply')}</Text>
+          {fresh.data!.slice(0, 3).map((o) => (
+            <Card
+              key={o.id}
+              onPress={() => router.push(`/shop/order/${o.id}` as never)}
+              accessibilityLabel={`${o.code}, ${formatPaise(o.totalPaise)}`}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}
+            >
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text variant="label">
+                  {o.items.map((i) => `${i.quantity} × ${i.title}`).join(', ')}
+                </Text>
+                <Text variant="caption" color="inkMuted">
+                  {o.code} · {formatPaise(o.totalPaise)}
+                </Text>
+              </View>
+              <OrderStatusPill status={o.status} seller />
+              <ChevronRight size={18} color={theme.colors.inkMuted} />
+            </Card>
+          ))}
+        </View>
+      ) : null}
+
+      {live ? (
+        <Card
+          tone="sage"
+          style={{ flexDirection: 'row', gap: theme.space[3], alignItems: 'center' }}
         >
-          {t(`shop.status.${shop.status}`, { app: APP_NAME })}
-        </Text>
-      </View>
-
-      {fulfilment && shop.status !== 'draft' && shop.status !== 'kyc_pending' ? (
-        <SectionRow
-          label={
-            newOrders.data?.length
-              ? t('sellerOrders.rowWithNew', { count: newOrders.data.length })
-              : t('sellerOrders.title')
-          }
-          onPress={() => router.push('/shop/orders' as never)}
-        />
+          <Wallet size={24} color={theme.colors.brand} />
+          <View style={{ flex: 1 }}>
+            <Text variant="label">{t('v.maker.payoutsTitle')}</Text>
+            <Text variant="caption" color="inkMuted">
+              {t('v.maker.payoutsBody')}
+            </Text>
+          </View>
+        </Card>
       ) : null}
 
       {editable ? <CoverPhotoEditor shop={shop} /> : null}
-
-      {missing.length > 0 ? (
-        <View style={{ gap: theme.space[2] }}>
-          <Text variant="label" color="inkMuted">
-            {t('shop.checklist.title')}
-          </Text>
-          <Text>{missing.map((m) => t(`shop.checklist.${m}`)).join(' · ')}</Text>
-        </View>
-      ) : null}
-
-      {editable ? (
-        <View style={{ gap: theme.space[2] }}>
-          <SectionRow
-            label={t('shop.sections.details')}
-            done={!missing.some((m) => DETAILS.includes(m))}
-            onPress={() => router.push('/shop/details')}
-          />
-          <SectionRow
-            label={t('shop.sections.location')}
-            done={!missing.some((m) => LOCATION.includes(m))}
-            onPress={() => router.push('/shop/location')}
-          />
-          <SectionRow
-            label={t('shop.sections.hours')}
-            done={!missing.includes('opening_hours')}
-            onPress={() => router.push('/shop/hours')}
-          />
-        </View>
-      ) : null}
-
       {catalog && shop.status !== 'suspended' ? <SellerProductList /> : null}
-
-      {shop.status === 'active' || shop.status === 'paused' ? (
-        <SectionRow label={t('shop.viewPublic')} onPress={() => router.push(`/s/${shop.handle}`)} />
-      ) : null}
 
       {error ? (
         <Text variant="label" color="critical" accessibilityLiveRegion="polite">

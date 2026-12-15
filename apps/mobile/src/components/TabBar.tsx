@@ -1,24 +1,37 @@
-import { lightColors, Text, useTheme } from '@xatu/ui';
+import { APP_NAME } from '@xatu/config/brand';
+import { Text, useTheme } from '@xatu/ui';
+import * as Haptics from 'expo-haptics';
 import type { BottomTabBarProps } from 'expo-router/tabs';
-import { Home, type LucideIcon, Package, Plus, Search, User } from 'lucide-react-native';
+import { Compass, Heart, Home, type LucideIcon, Store, User } from 'lucide-react-native';
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Polygon } from 'react-native-svg';
+
+/** The five visible tabs, in order. Only these routes live in the tab bar. */
+export const VISIBLE_TABS = ['home', 'discover', 'create', 'wishlist', 'profile'] as const;
 
 const ICONS: Record<string, LucideIcon> = {
   home: Home,
-  discover: Search,
-  orders: Package,
+  discover: Compass,
+  wishlist: Heart,
   profile: User,
 };
 
-/** Home, Discover, Create (marigold hive), Orders, Profile. 64px plus the safe area. */
+/** Home, Discover, Sell on Varor (raised green circle), Wishlist, Profile. */
 export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const theme = useTheme();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const c = theme.colors;
+  const routes = state.routes.filter((r) => (VISIBLE_TABS as readonly string[]).includes(r.name));
+  const focusedName = state.routes[state.index]?.name;
 
   return (
     <View
@@ -28,21 +41,28 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
           backgroundColor: c.surfaceRaised,
           borderTopColor: c.line,
           paddingBottom: insets.bottom,
-          height: 64 + insets.bottom,
+          height: 68 + insets.bottom,
+          ...theme.shadowCard,
+          shadowOffset: { width: 0, height: -4 },
+          shadowOpacity: theme.scheme === 'dark' ? 0 : 0.06,
         },
       ]}
       accessibilityRole="tablist"
     >
-      {state.routes.map((route, index) => {
-        const focused = state.index === index;
+      {routes.map((route) => {
+        const focused = route.name === focusedName;
         const onPress = () => {
           const event = emitter.emit({
             type: 'tabPress',
             target: route.key,
             canPreventDefault: true,
           });
-          if (!focused && !event.defaultPrevented) navigateToTab(route.key);
+          if (!focused && !event.defaultPrevented) {
+            void Haptics.selectionAsync().catch(() => undefined);
+            navigateToTab(route.key);
+          }
         };
+        const label = t(`tabs.${route.name}`, { app: APP_NAME });
 
         if (route.name === 'create') {
           return (
@@ -50,60 +70,131 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
               key={route.key}
               accessibilityRole="tab"
               accessibilityState={{ selected: focused }}
-              accessibilityLabel={t('a11y.create')}
+              accessibilityLabel={label}
               onPress={onPress}
               style={styles.item}
             >
-              <View style={styles.hive}>
-                <Svg width={52} height={52} viewBox="0 0 52 52" style={StyleSheet.absoluteFill}>
-                  <Polygon
-                    points="26,3 46,14.5 46,37.5 26,49 6,37.5 6,14.5"
-                    fill={lightColors.marigold}
-                    stroke={lightColors.marigold}
-                    strokeWidth={4}
-                    strokeLinejoin="round"
-                  />
-                </Svg>
-                <Plus size={26} strokeWidth={2.25} color={c.onMarigold} />
+              <View
+                style={[
+                  styles.sell,
+                  {
+                    backgroundColor: c.marigold,
+                    borderColor: c.surfaceRaised,
+                    ...theme.shadowCard,
+                    shadowOpacity: 0.25,
+                  },
+                ]}
+              >
+                <Store size={26} strokeWidth={1.9} color={c.onMarigold} />
               </View>
+              <Text
+                variant="caption"
+                maxFontSizeMultiplier={1.2}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.7}
+                style={{
+                  color: focused ? c.brand : c.ink,
+                  fontFamily: 'HindMadurai_600SemiBold',
+                  marginTop: 2,
+                }}
+              >
+                {label}
+              </Text>
             </Pressable>
           );
         }
 
-        const Icon = ICONS[route.name] ?? Home;
-        const color = focused ? c.brand : c.inkMuted;
-        const label = t(`tabs.${route.name}`);
         return (
-          <Pressable
+          <TabItem
             key={route.key}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: focused }}
-            accessibilityLabel={label}
+            name={route.name}
+            label={label}
+            focused={focused}
             onPress={onPress}
-            style={styles.item}
-          >
-            <Icon size={24} strokeWidth={1.75} color={color} />
-            <Text
-              variant="caption"
-              // Tab labels scale a little; past that the bar would truncate them (as iOS tab bars do).
-              maxFontSizeMultiplier={1.3}
-              style={{
-                color,
-                fontFamily: focused ? 'HindMadurai_600SemiBold' : 'HindMadurai_500Medium',
-              }}
-              numberOfLines={1}
-            >
-              {label}
-            </Text>
-          </Pressable>
+          />
         );
       })}
     </View>
   );
 }
 
+function TabItem({
+  name,
+  label,
+  focused,
+  onPress,
+}: {
+  name: string;
+  label: string;
+  focused: boolean;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  const c = theme.colors;
+  const reduced = useReducedMotion();
+  const Icon = ICONS[name] ?? Home;
+  const on = useSharedValue(focused ? 1 : 0);
+  useEffect(() => {
+    on.value = reduced
+      ? focused
+        ? 1
+        : 0
+      : withSpring(focused ? 1 : 0, { damping: 15, stiffness: 220 });
+  }, [focused, on, reduced]);
+  const bubble = useAnimatedStyle(() => ({
+    opacity: on.value,
+    transform: [{ scale: 0.6 + on.value * 0.4 }],
+  }));
+  const color = focused ? c.onMarigold : c.ink;
+  return (
+    <Pressable
+      accessibilityRole="tab"
+      accessibilityState={{ selected: focused }}
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={styles.item}
+    >
+      <View style={styles.iconWrap}>
+        <Animated.View
+          style={[StyleSheet.absoluteFill, styles.bubble, { backgroundColor: c.marigold }, bubble]}
+        />
+        <Icon size={20} strokeWidth={focused ? 2.2 : 1.8} color={color} />
+      </View>
+      <Text
+        variant="caption"
+        maxFontSizeMultiplier={1.2}
+        style={{
+          color: focused ? c.brand : c.inkMuted,
+          fontFamily: focused ? 'HindMadurai_600SemiBold' : 'HindMadurai_500Medium',
+        }}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.7}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth },
-  item: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 56 },
-  hive: { width: 52, height: 52, alignItems: 'center', justifyContent: 'center' },
+  bar: {
+    flexDirection: 'row',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+  },
+  item: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: 56 },
+  iconWrap: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  bubble: { borderRadius: 18 },
+  sell: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    borderWidth: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: -26,
+  },
 });

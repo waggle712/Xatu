@@ -1,6 +1,7 @@
 import { APP_NAME } from '@xatu/config/brand';
 import * as Sentry from '@sentry/react-native';
 import type { StartPayment } from '@xatu/shared';
+import { DEMO_MODE } from '../../demo/config';
 
 export type CheckoutResult = 'closed_after_success' | 'cancelled' | 'failed';
 
@@ -13,6 +14,11 @@ export async function openRazorpayCheckout(
   start: StartPayment,
   opts: { phone?: string; colour: string; description: string },
 ): Promise<CheckoutResult> {
+  // UI testing builds: a pretend sheet, nothing is charged (and no Razorpay keys are needed).
+  if (DEMO_MODE) {
+    const { openDemoPaymentSheet } = await import('./DemoPaymentSheet');
+    return openDemoPaymentSheet(start);
+  }
   try {
     // Loaded lazily so screens and tests don't need the native module until Pay is tapped. A
     // broken native build fails here and is reported, instead of failing silently.
