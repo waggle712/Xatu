@@ -939,7 +939,19 @@ export class CatalogService {
         position,
       };
       if (input.id) {
+        const old = await tx.productVariant.findUniqueOrThrow({
+          where: { id: input.id },
+          select: { pricePaise: true },
+        });
         await tx.productVariant.update({ where: { id: input.id }, data: fields });
+        if (fields.pricePaise < old.pricePaise) {
+          await this.outbox(tx, 'catalog.price_dropped', productId, {
+            productId,
+            variantId: input.id,
+            oldPricePaise: paiseToNumber(old.pricePaise),
+            newPricePaise: paiseToNumber(fields.pricePaise),
+          });
+        }
         // Only a stock the seller actually changed is written, and only from the value they saw.
         if (input.stockBefore !== undefined && input.stock !== input.stockBefore) {
           await this.setStockLocked(
@@ -1010,6 +1022,17 @@ export class CatalogService {
     await tx.stockMovement.create({
       data: { variantId, delta: stock - before, stockAfter: stock, reason, actorId },
     });
+    if (before === 0 && stock > 0) {
+      // Wishlist alerts (prompt 25): people who saved it may hear it's back.
+      const v = await tx.productVariant.findUniqueOrThrow({
+        where: { id: variantId },
+        select: { productId: true },
+      });
+      await this.outbox(tx, 'catalog.back_in_stock', v.productId, {
+        productId: v.productId,
+        variantId,
+      });
+    }
   }
 
   /**

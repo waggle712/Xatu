@@ -268,6 +268,59 @@ export const NOTIFICATION_TEMPLATES = {
       body: 'இன்று {count} செய்யப்பட்டது. ஆர்டர் செய்யத் தட்டுங்கள்.',
     },
   },
+  wishlist_back_in_stock: {
+    en: { title: '{item} is back', body: 'Something you saved from {shop} is in stock again.' },
+    ta: {
+      title: '{item} மீண்டும் வந்துவிட்டது',
+      body: '{shop} கடையில் நீங்கள் சேமித்தது மீண்டும் கிடைக்கிறது.',
+    },
+  },
+  wishlist_price_drop: {
+    en: {
+      title: '{item} is now {price}',
+      body: 'A price drop on something you saved from {shop}.',
+    },
+    ta: {
+      title: '{item} இப்போது {price}',
+      body: '{shop} கடையில் நீங்கள் சேமித்ததன் விலை குறைந்தது.',
+    },
+  },
+  wishlist_preorder_open: {
+    en: { title: 'Pre-orders open: {item}', body: '{shop} is taking pre-orders for {festival}.' },
+    ta: {
+      title: 'முன்பதிவு திறந்தது: {item}',
+      body: '{festival}க்கு {shop} முன்பதிவு எடுக்கிறது.',
+    },
+  },
+  weekly_digest: {
+    en: {
+      title: 'New near you this week',
+      body: '{count} new things from makers near you. Take a look.',
+    },
+    ta: {
+      title: 'இந்த வாரம் உங்கள் அருகே புதிது',
+      body: 'அருகிலுள்ள தயாரிப்பாளர்களிடமிருந்து {count} புதியவை. பாருங்கள்.',
+    },
+  },
+  // Seller nudges (prompt 25): about their own shop; quiet hours apply, no marketing consent needed.
+  seller_daily_summary_for_seller: {
+    en: { title: 'Today: {count} orders, {total}', body: 'Open your shop to see them.' },
+    ta: { title: 'இன்று: {count} ஆர்டர்கள், {total}', body: 'பார்க்க உங்கள் கடையைத் திறக்கவும்.' },
+  },
+  seller_low_stock_for_seller: {
+    en: { title: 'Only {count} left: {item}', body: 'Add stock so buyers can keep ordering.' },
+    ta: {
+      title: '{count} மட்டுமே மீதம்: {item}',
+      body: 'வாங்குபவர்கள் தொடர்ந்து ஆர்டர் செய்ய இருப்பைச் சேர்க்கவும்.',
+    },
+  },
+  seller_batch_reminder_for_seller: {
+    en: { title: "Post today's batch?", body: 'Buyers nearby look for fresh batches around now.' },
+    ta: {
+      title: 'இன்றைய தயாரிப்பைப் பதிவிடலாமா?',
+      body: 'அருகிலுள்ளவர்கள் இந்த நேரத்தில் புதியதைத் தேடுகிறார்கள்.',
+    },
+  },
   // The message text is never put in a push or SMS (lock screens); the app shows it.
   chat_message: {
     en: { title: 'New message about order {code}', body: `Open ${APP_NAME} to read and reply.` },

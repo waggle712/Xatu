@@ -27,3 +27,29 @@ export function useAutoFollow() {
     toggle: () => set.mutate(!enabled),
   };
 }
+
+/** Friday "New near you this week" digest (prompt 25): opt-in, with the rounded point. */
+export function useWeeklyDigest(point: { lat: number; lng: number } | null) {
+  const signedIn = useSession((s) => s.status === 'signedIn');
+  const qc = useQueryClient();
+  const prefs = useQuery({
+    queryKey: ['prefs'],
+    enabled: signedIn,
+    queryFn: () => apiRequest<BuyerPreferences>('/me/preferences'),
+  });
+  const set = useMutation({
+    mutationFn: (enabled: boolean) =>
+      apiRequest<BuyerPreferences>('/me/preferences/weekly-digest', {
+        method: 'PUT',
+        body: enabled && point ? { enabled, lat: point.lat, lng: point.lng } : { enabled: false },
+      }),
+    onSuccess: (p) => qc.setQueryData(['prefs'], p),
+  });
+  const enabled = prefs.data?.weeklyDigest ?? false;
+  return {
+    available: !!prefs.data,
+    enabled,
+    needsLocation: !enabled && !point,
+    toggle: () => set.mutate(!enabled),
+  };
+}

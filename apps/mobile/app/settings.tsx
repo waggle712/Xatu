@@ -17,7 +17,9 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 import { SimplePage } from '../src/components/SimplePage';
 import { Card, Divider, IconBubble } from '../src/components/varor';
-import { useAutoFollow } from '../src/features/engagement/api';
+import { useBuyerLocation } from '../src/features/discovery/useBuyerLocation';
+import { useAutoFollow, useWeeklyDigest } from '../src/features/engagement/api';
+import { useServerFlag } from '../src/features/flags/api';
 import { type PushSetup, registerForPush } from '../src/features/notifications/push';
 import { type AppearanceChoice, useAppearance } from '../src/lib/appearance';
 import { useSession } from '../src/store/session';
@@ -25,6 +27,9 @@ import { useSession } from '../src/store/session';
 /** Language, appearance, notifications and legal pages. */
 export default function SettingsScreen() {
   const autoFollow = useAutoFollow();
+  const digestOn = useServerFlag('weekly_digest');
+  const location = useBuyerLocation();
+  const digest = useWeeklyDigest(location.point);
   const { t } = useTranslation();
   const theme = useTheme();
   const language = useSession((s) => s.language);
@@ -110,6 +115,23 @@ export default function SettingsScreen() {
               value={autoFollow.enabled}
               onChange={autoFollow.toggle}
               accessibilityLabel={t('prefs.autoFollow')}
+            />
+          </View>
+        ) : null}
+        {digestOn && digest.available ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
+            <View style={{ flex: 1 }}>
+              <Text variant="label">{t('prefs.digest')}</Text>
+              <Text variant="caption" color="inkMuted">
+                {digest.needsLocation ? t('prefs.digestNeedsLocation') : t('prefs.digestBody')}
+              </Text>
+            </View>
+            <Toggle
+              value={digest.enabled}
+              onChange={() =>
+                digest.needsLocation ? router.push('/location' as never) : digest.toggle()
+              }
+              accessibilityLabel={t('prefs.digest')}
             />
           </View>
         ) : null}

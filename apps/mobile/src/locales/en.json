@@ -1322,6 +1322,9 @@
   },
   "prefs": {
     "autoFollow": "Follow makers after my first order",
-    "autoFollowBody": "We follow a maker for you after your first completed order with them, so you hear when they bake again."
+    "autoFollowBody": "We follow a maker for you after your first completed order with them, so you hear when they bake again.",
+    "digest": "New near you, every Friday",
+    "digestBody": "One notice on Friday evening about new things from makers near you.",
+    "digestNeedsLocation": "Set your location first, so we know what's near you."
   }
 }

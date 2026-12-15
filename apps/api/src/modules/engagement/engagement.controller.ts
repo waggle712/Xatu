@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Put, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { autoFollowSchema, type BuyerPreferences } from '@xatu/shared';
+import { autoFollowSchema, type BuyerPreferences, weeklyDigestSchema } from '@xatu/shared';
 import type { z } from 'zod';
 import { RateLimit, RateLimitGuard } from '../../common/rate-limit.js';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
@@ -29,5 +29,15 @@ export class EngagementController {
     @Body(new ZodValidationPipe(autoFollowSchema)) body: z.output<typeof autoFollowSchema>,
   ): Promise<BuyerPreferences> {
     return this.engagement.setAutoFollow(user.id, body.enabled);
+  }
+
+  @Put('weekly-digest')
+  @RateLimit({ name: 'prefs:write', limit: 30, windowSeconds: 60, perUser: true })
+  @ApiOperation({ summary: 'Opt in or out of the Friday "New near you" digest' })
+  setWeeklyDigest(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodValidationPipe(weeklyDigestSchema)) body: z.output<typeof weeklyDigestSchema>,
+  ): Promise<BuyerPreferences> {
+    return this.engagement.setWeeklyDigest(user.id, body);
   }
 }

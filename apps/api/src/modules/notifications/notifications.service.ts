@@ -320,6 +320,44 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /**
+   * A notice about the person's own account or shop that isn't urgent (seller nudges, prompt
+   * 25): no marketing consent needed, but it waits out quiet hours. One per dedupe key.
+   */
+  async sendService(input: {
+    userId: string;
+    template: NotificationTemplate;
+    params: Record<string, string>;
+    dedupeKey: string;
+    data?: { productId?: string };
+    now?: Date;
+  }): Promise<boolean> {
+    renderNotification(input.template, 'en', input.params);
+    const sendAt = afterQuietHours(input.now ?? new Date());
+    try {
+      const deliveryId = await this.prisma.$transaction(async (tx) => {
+        const row = await tx.notification.create({
+          data: {
+            userId: input.userId,
+            template: input.template,
+            params: input.params,
+            data: input.data ?? Prisma.JsonNull,
+            dedupeKey: input.dedupeKey,
+          },
+        });
+        const d = await tx.notificationDelivery.create({
+          data: { notificationId: row.id, channel: 'push', notBefore: sendAt },
+        });
+        return d.id;
+      });
+      await this.enqueue(deliveryId, Math.max(0, sendAt.getTime() - Date.now()));
+      return true;
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return false;
+      throw err;
+    }
+  }
+
   private async enqueue(deliveryId: string, delayMs = 0): Promise<void> {
     if (!this.queue) return; // no workers in this process (API container, tests)
     try {
@@ -486,17 +524,10 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   async inbox(userId: string): Promise<{ items: NotificationView[]; unread: number }> {
     const [rows, unread, contact] = await Promise.all([
       this.prisma.notification.findMany({
-        // A marketing push still waiting out quiet hours isn't in the inbox yet.
+        // A notice still waiting out quiet hours isn't in the inbox yet.
         where: {
           userId,
-          OR: [
-            { kind: 'transactional' },
-            {
-              deliveries: {
-                some: { OR: [{ notBefore: null }, { notBefore: { lte: new Date() } }] },
-              },
-            },
-          ],
+          deliveries: { none: { notBefore: { gt: new Date() } } },
         },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: 100,
@@ -505,14 +536,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         where: {
           userId,
           readAt: null,
-          OR: [
-            { kind: 'transactional' },
-            {
-              deliveries: {
-                some: { OR: [{ notBefore: null }, { notBefore: { lte: new Date() } }] },
-              },
-            },
-          ],
+          deliveries: { none: { notBefore: { gt: new Date() } } },
         },
       }),
       this.identity.contact(userId),
