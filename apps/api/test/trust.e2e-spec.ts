@@ -97,6 +97,102 @@ describe('Trust: KYC, reviews, reports, grievances (e2e)', () => {
     expect(idem).not.toContain(ACCOUNT);
   });
 
+  it('KYC: approving a waiting shop opens it (one review), audited; rejecting keeps it waiting', async () => {
+    const shop = await f.shop();
+    await prisma.sellerProfile.update({ where: { id: shop.id }, data: { status: 'kyc_pending' } });
+    const ops = await f.staff('ops');
+    await submitKyc(shop.token).expect(200);
+    await decideKyc(ops.token, shop.id, { decision: 'reject', reason: 'Blurry PAN' }).expect(200);
+    expect((await prisma.sellerProfile.findUniqueOrThrow({ where: { id: shop.id } })).status).toBe(
+      'kyc_pending',
+    );
+    await f.http().get(`/shops/${shop.handle}`).expect(404);
+
+    await submitKyc(shop.token).expect(200);
+    await decideKyc(ops.token, shop.id, { decision: 'approve', note: 'All good' }).expect(200);
+    const opened = await f.http().get(`/shops/${shop.handle}`).expect(200);
+    expect(opened.body).toMatchObject({ verified: true });
+    expect((await prisma.sellerProfile.findUniqueOrThrow({ where: { id: shop.id } })).status).toBe(
+      'active',
+    );
+    const audits = await prisma.adminAuditLog.findMany({
+      where: { targetType: 'seller', targetId: shop.id, action: 'seller.approve' },
+    });
+    expect(audits).toHaveLength(1);
+    expect(audits[0]).toMatchObject({
+      adminId: ops.userId,
+      before: { status: 'kyc_pending' },
+      after: { status: 'active' },
+    });
+    const changes = await prisma.outboxEvent.findMany({
+      where: { topic: 'profiles.shop_status_changed', aggregateId: shop.id },
+    });
+    expect(changes.map((c) => c.payload)).toContainEqual(
+      expect.objectContaining({ from: 'kyc_pending', to: 'active', actor: 'admin' }),
+    );
+  });
+
+  it('KYC approved before the shop is submitted: submitting opens the shop at once', async () => {
+    const owner = await f.user();
+    const res = await f
+      .http()
+      .post('/sellers')
+      .set(f.auth(owner.token))
+      .send({ businessName: 'Early KYC', handle: `early_${Date.now().toString(36)}`, categoryId })
+      .expect(201);
+    const sellerId = res.body.id as string;
+    await submitKyc(owner.token).expect(200);
+    const ops = await f.staff('ops');
+    await decideKyc(ops.token, sellerId, { decision: 'approve', note: 'All good' }).expect(200);
+    // Still a draft: approving the KYC doesn't open an unfinished shop.
+    expect((await prisma.sellerProfile.findUniqueOrThrow({ where: { id: sellerId } })).status).toBe(
+      'draft',
+    );
+
+    await f
+      .http()
+      .patch(`/sellers/${sellerId}`)
+      .set(f.auth(owner.token))
+      .send({
+        storyEn: 'Potter.',
+        storyTa: 'குயவர்.',
+        areaName: 'Woraiyur',
+        city: 'Trichy',
+        pincode: '620003',
+        location: { lat: 10.828512, lng: 78.679534 },
+        pickupAddressLine: '12, Kumaran Street',
+        pickupLandmark: 'Temple tank',
+        openingHours: { mon: [{ open: '09:00', close: '18:00' }] },
+      })
+      .expect(200);
+    const submitted = await f
+      .http()
+      .post(`/sellers/${sellerId}/submit`)
+      .set(f.auth(owner.token))
+      .expect(200);
+    expect(submitted.body.status).toBe('active');
+    const changes = await prisma.outboxEvent.findMany({
+      where: { topic: 'profiles.shop_status_changed', aggregateId: sellerId },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(changes.map((c) => c.payload)).toEqual([
+      expect.objectContaining({ from: 'draft', to: 'kyc_pending', actor: 'owner' }),
+      expect.objectContaining({ from: 'kyc_pending', to: 'active', actor: 'kyc_approved' }),
+    ]);
+  });
+
+  it('KYC: approving the KYC of a paused or suspended shop never reopens it', async () => {
+    for (const status of ['paused', 'suspended'] as const) {
+      const shop = await f.shop();
+      await submitKyc(shop.token).expect(200);
+      await prisma.sellerProfile.update({ where: { id: shop.id }, data: { status } });
+      const ops = await f.staff('ops');
+      await decideKyc(ops.token, shop.id, { decision: 'approve', note: 'All good' }).expect(200);
+      const row = await prisma.sellerProfile.findUniqueOrThrow({ where: { id: shop.id } });
+      expect(row.status).toBe(status);
+    }
+  });
+
   it('KYC: rejection needs a reason, keeps the badge off, and the maker can send again', async () => {
     const shop = await f.shop();
     await submitKyc(shop.token).expect(200);

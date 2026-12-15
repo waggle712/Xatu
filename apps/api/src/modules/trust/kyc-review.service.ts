@@ -6,12 +6,14 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import type { StaffUser } from '../admin/staff.guard.js';
 import { StaffService } from '../admin/staff.service.js';
 import { KycService, kycAuditView, toView } from '../profiles/kyc.service.js';
+import { ProfilesService } from '../profiles/profiles.service.js';
 
 type KycDecision = z.output<typeof kycDecisionSchema>;
 
 /**
  * Staff side of seller KYC (prompt 19): the queue and approve / reject, audited. Approving gives
- * the Verified maker badge and lets payouts through; the bank token never leaves the server.
+ * the Verified maker badge and lets payouts through, and opens a shop that is still waiting for
+ * review (one review covers both); the bank token never leaves the server.
  */
 @Injectable()
 export class KycReviewService {
@@ -19,6 +21,7 @@ export class KycReviewService {
     private readonly prisma: PrismaService,
     private readonly kyc: KycService,
     private readonly staff: StaffService,
+    private readonly profiles: ProfilesService,
   ) {}
 
   async queue(status?: KycStatus): Promise<{ items: KycQueueItem[] }> {
@@ -63,6 +66,21 @@ export class KycReviewService {
         after: kycAuditView(after),
         reason: input.decision === 'approve' ? input.note : input.reason,
       });
+      if (input.decision === 'approve') {
+        const opened = await this.profiles.approveWaitingShopTx(tx, sellerId);
+        if (opened) {
+          const shopView = (s: typeof opened.before) => ({ id: s.id, status: s.status });
+          await this.staff.audit(tx, {
+            adminId: staff.userId,
+            action: 'seller.approve',
+            targetType: 'seller',
+            targetId: sellerId,
+            before: shopView(opened.before),
+            after: shopView(opened.after),
+            reason: input.note,
+          });
+        }
+      }
       return toView(after, !!after.fssaiNumber);
     });
   }

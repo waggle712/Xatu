@@ -1,0 +1,23 @@
+{
+  "name": "@xatu/prelaunch",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prelaunch": "vitest run",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/pg": "8.23.1",
+    "@xatu/config": "workspace:*",
+    "@xatu/shared": "workspace:*",
+    "eslint": "^10.14.0",
+    "pg": "8.23.1",
+    "prettier": "^3.9.10",
+    "sharp": "^0.35.5",
+    "typescript": "~6.0.2",
+    "vitest": "^4.1.12"
+  }
+}

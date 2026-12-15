@@ -1,0 +1,176 @@
+# The local pre-launch stack: the same API image that staging runs, as two containers (API and
+# worker, like the two ECS services), with Postgres keeping a WAL archive for point-in-time
+# restore, Redis, and fake Razorpay / Expo push servers. Started and stopped by stack.ts; every
+# secret below is generated per run and passed in from there, so none is stored in the repo.
+#
+# Differences from staging (on purpose, local only): NODE_ENV=development so the dev sign-in
+# (AUTH_DEV_BYPASS) and local photo storage work without Firebase or R2.
+name: xatu-prelaunch
+
+x-api-env: &api-env
+  NODE_ENV: development
+  PORT: '3000'
+  DATABASE_URL: postgresql://xatu_api:${APP_DB_PASSWORD}@postgres:5432/xatu
+  REDIS_URL: redis://redis:6379
+  FIREBASE_PROJECT_ID: xatu-prelaunch
+  JWT_SECRET: ${JWT_SECRET}
+  AUTH_DEV_BYPASS: 'true'
+  MEDIA_STORAGE: local
+  MEDIA_LOCAL_DIR: /media
+  PUBLIC_API_URL: http://localhost:3300
+  PUBLIC_WEB_URL: https://links.prelaunch.test
+  RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID}
+  RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET}
+  RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET}
+  RAZORPAY_API_URL: http://fakes:4599
+  EXPO_PUSH_URL: http://fakes:4599/--/api/v2/push/send
+  STAFF_MFA_KEY: ${STAFF_MFA_KEY}
+  PICKUP_CODE_SECRET: ${PICKUP_CODE_SECRET}
+
+services:
+  postgres:
+    image: imresamu/postgis:16-3.5
+    environment:
+      POSTGRES_USER: xatu
+      POSTGRES_PASSWORD: ${OWNER_DB_PASSWORD}
+      POSTGRES_DB: xatu
+    # The archive volume starts out owned by root; Postgres runs as `postgres` and must write it.
+    entrypoint:
+      - bash
+      - -c
+      - chown postgres:postgres /archive && exec docker-entrypoint.sh "$$@"
+      - --
+    # WAL archiving, as RDS does for point-in-time recovery. archive_timeout keeps the archive
+    # at most a few seconds behind, so a restore target just in the past is always covered.
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_command=test ! -f /archive/%f && cp %p /archive/%f
+      - -c
+      - archive_timeout=5
+    ports:
+      - '${PRELAUNCH_PG_PORT:-5445}:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - archive:/archive
+      - backups:/backups
+      - ../../../infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U xatu -d xatu']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - '${PRELAUNCH_REDIS_PORT:-6391}:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  fakes:
+    image: node:24-slim
+    command: ['node', '/stack/fakes.mjs']
+    environment:
+      API_URL: http://api:3000
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET}
+      FIXTURES_DIR: /fixtures
+    ports:
+      - '${PRELAUNCH_FAKES_PORT:-4599}:4599'
+    volumes:
+      - ./fakes.mjs:/stack/fakes.mjs:ro
+      - ../../../apps/api/test/fixtures/razorpay:/fixtures:ro
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4599/_fake/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # One-off: `docker compose run --rm migrate` (as the database owner).
+  migrate:
+    image: xatu-api-migrate:prelaunch
+    profiles: [tools]
+    environment:
+      DATABASE_URL: postgresql://xatu:${OWNER_DB_PASSWORD}@postgres:5432/xatu
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    image: ${API_IMAGE:-xatu-api:prelaunch}
+    # Root only so the shared local photo volume is writable; staging uses R2 and the node user.
+    user: '0'
+    environment:
+      <<: *api-env
+      RUN_WORKERS: 'false'
+    ports:
+      - '${PRELAUNCH_API_PORT:-3300}:3000'
+    volumes:
+      - media:/media
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      fakes: { condition: service_healthy }
+
+  worker:
+    image: ${API_IMAGE:-xatu-api:prelaunch}
+    user: '0'
+    command: ['node', 'dist/src/worker.js']
+    environment:
+      <<: *api-env
+      RUN_WORKERS: 'true'
+    volumes:
+      - media:/media
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      disable: true
+
+  # Test 13: the previous release, started against today's database to prove a rollback works.
+  api-rollback:
+    image: xatu-api:rollback
+    profiles: [rollback]
+    user: '0'
+    environment:
+      <<: *api-env
+      RUN_WORKERS: 'false'
+    ports:
+      - '${PRELAUNCH_ROLLBACK_PORT:-3301}:3000'
+    volumes:
+      - media:/media
+
+  # Test 13: a new database restored from the base backup plus the WAL archive, up to a time.
+  postgres-restore:
+    image: imresamu/postgis:16-3.5
+    profiles: [restore]
+    entrypoint: ['bash', '/stack/restore-entry.sh']
+    environment:
+      RESTORE_TARGET_TIME: ${RESTORE_TARGET_TIME:-}
+      PGDATA: /var/lib/postgresql/restored
+    ports:
+      - '${PRELAUNCH_RESTORE_PORT:-5446}:5432'
+    volumes:
+      - archive:/archive:ro
+      - backups:/backups:ro
+      - ./restore-entry.sh:/stack/restore-entry.sh:ro
+
+volumes:
+  pgdata:
+  archive:
+  backups:
+  media:
