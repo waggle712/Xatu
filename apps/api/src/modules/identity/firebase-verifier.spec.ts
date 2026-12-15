@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import {
   DevFirebaseVerifier,
   FirebaseAdminVerifier,
@@ -30,6 +31,18 @@ describe('DevFirebaseVerifier', () => {
     'ok|x|y',
   ])('rejects %s', async (token) => {
     await expect(dev.verify(token)).rejects.toBeInstanceOf(InvalidFirebaseTokenError);
+  });
+
+  it('passes real Firebase ID tokens to the real verifier (Firebase test numbers on a laptop)', async () => {
+    const identity = { firebaseUid: 'uid-1', phone: '+919000000099' };
+    const real = {
+      verify: vi.fn().mockResolvedValue(identity),
+    } as unknown as FirebaseAdminVerifier;
+    const withReal = new DevFirebaseVerifier(real);
+    await expect(withReal.verify('eyJhbGciOi.real.token')).resolves.toEqual(identity);
+    expect(real.verify).toHaveBeenCalledWith('eyJhbGciOi.real.token');
+    await withReal.verify('dev|+919876543210|123456');
+    expect(real.verify).toHaveBeenCalledTimes(1);
   });
 });
 

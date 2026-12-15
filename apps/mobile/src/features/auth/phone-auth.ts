@@ -1,4 +1,4 @@
-import { AUTH_MODE } from '../../lib/config';
+import { AUTH_MODE, FIREBASE_TEST_NUMBERS_ONLY } from '../../lib/config';
 
 /** A code was sent; confirm() returns a Firebase ID token for POST /auth/session. */
 export interface PendingVerification {
@@ -19,7 +19,9 @@ export async function sendVerificationCode(phoneE164: string): Promise<PendingVe
 
   // Loaded lazily so development builds without Firebase files never touch the native module.
   const { getAuth, signInWithPhoneNumber } = await import('@react-native-firebase/auth');
-  const confirmation = await signInWithPhoneNumber(getAuth(), phoneE164);
+  const auth = getAuth();
+  if (FIREBASE_TEST_NUMBERS_ONLY) auth.settings.appVerificationDisabledForTesting = true;
+  const confirmation = await signInWithPhoneNumber(auth, phoneE164);
   return {
     confirm: async (code) => {
       try {
