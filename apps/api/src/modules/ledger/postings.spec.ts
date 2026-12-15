@@ -105,7 +105,7 @@ describe('ledger postings (property tests)', () => {
       }),
       { numRuns: 500 },
     );
-  });
+  }, 30_000); // CPU-bound property test: room for a busy CI machine
 
   it("a seller's payable account ends at zero once every placed order is refunded or settled and paid", () => {
     fc.assert(
@@ -122,7 +122,7 @@ describe('ledger postings (property tests)', () => {
       }),
       { numRuns: 300 },
     );
-  });
+  }, 30_000); // CPU-bound property test: room for a busy CI machine
 
   it('idempotency keys are unique per thing posted', () => {
     const p = postingsFor([

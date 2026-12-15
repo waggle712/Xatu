@@ -20,6 +20,11 @@ export interface RateLimitOptions {
   windowSeconds: number;
   /** Also count separately per value of this route param (e.g. 'id' = per product). */
   perParam?: string;
+  /**
+   * Count per signed-in user instead of per IP (mobile carriers put many people behind one IP).
+   * Needs AuthGuard to run first.
+   */
+  perUser?: boolean;
 }
 
 const RATE_LIMIT = 'xatu:rate-limit';
@@ -47,7 +52,10 @@ export class RateLimitGuard implements CanActivate {
     const res = context.switchToHttp().getResponse<Response>();
     const window = Math.floor(Date.now() / 1000 / options.windowSeconds);
     const scope = options.perParam ? `${String(req.params?.[options.perParam] ?? '')}:` : '';
-    const key = `${RATE_LIMIT_KEY_PREFIX}${options.name}:${req.ip ?? 'unknown'}:${scope}${window}`;
+    const who = options.perUser
+      ? `u:${(req as Request & { user?: { id: string } }).user?.id ?? req.ip ?? 'unknown'}`
+      : (req.ip ?? 'unknown');
+    const key = `${RATE_LIMIT_KEY_PREFIX}${options.name}:${who}:${scope}${window}`;
 
     const [[, count]] = (await this.redis
       .multi()

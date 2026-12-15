@@ -6,6 +6,8 @@ import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { SectionRow } from '../../src/components/Rows';
 import { Screen } from '../../src/components/Screen';
+import { useFulfilmentEnabled } from '../../src/features/fulfilment/api';
+import { useNotifications } from '../../src/features/notifications/api';
 import { useMyShop } from '../../src/features/shop/api';
 import { useSocialEnabled } from '../../src/features/social/api';
 import { useFeatureFlag } from '../../src/lib/analytics';
@@ -23,6 +25,9 @@ export default function ProfileScreen() {
   const sellerOnboarding = useFeatureFlag('seller_onboarding');
   const myShop = useMyShop();
   const social = useSocialEnabled();
+  const fulfilment = useFulfilmentEnabled();
+  const inbox = useNotifications();
+  const unread = inbox.data?.unread ?? 0;
 
   return (
     <Screen>
@@ -44,6 +49,17 @@ export default function ProfileScreen() {
         </Text>
         <Text variant="heading">{user ? formatIndianPhone(user.phone) : ''}</Text>
       </View>
+
+      {fulfilment ? (
+        <SectionRow
+          label={
+            unread > 0
+              ? t('notifications.rowWithUnread', { count: unread })
+              : t('notifications.title')
+          }
+          onPress={() => router.push('/notifications' as never)}
+        />
+      ) : null}
 
       {social ? (
         <>

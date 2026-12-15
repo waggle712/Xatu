@@ -13,4 +13,6 @@ export const QUEUES = {
   razorpayWebhooks: 'razorpay-webhooks',
   paymentsPoller: 'payments-poller',
   ledgerNightly: 'ledger-nightly',
+  orderDeadlines: 'order-deadlines',
+  notifications: 'notifications',
 } as const;

@@ -7,7 +7,9 @@ import { IdentityModule } from '../identity/identity.module.js';
 import { ProfilesModule } from '../profiles/profiles.module.js';
 import { CartService } from './cart.service.js';
 import { OrdersController } from './orders.controller.js';
+import { OrderDeadlines } from './orders.deadlines.js';
 import { OrdersExpiry } from './orders.expiry.js';
+import { SellerOrdersController } from './seller-orders.controller.js';
 import { OrdersService } from './orders.service.js';
 
 /**
@@ -17,9 +19,16 @@ import { OrdersService } from './orders.service.js';
  */
 @Module({
   imports: [IdentityModule, CatalogModule, ProfilesModule],
-  controllers: [OrdersController],
-  providers: [CartService, OrdersService, OrdersExpiry, RateLimitGuard, IdempotencyInterceptor],
-  exports: [OrdersService],
+  controllers: [OrdersController, SellerOrdersController],
+  providers: [
+    CartService,
+    OrdersService,
+    OrdersExpiry,
+    OrderDeadlines,
+    RateLimitGuard,
+    IdempotencyInterceptor,
+  ],
+  exports: [OrdersService, OrderDeadlines],
 })
 export class OrdersModule implements OnModuleInit {
   constructor(

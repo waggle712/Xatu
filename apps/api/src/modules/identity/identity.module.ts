@@ -4,6 +4,7 @@ import { AddressesController } from './addresses.controller.js';
 import { AddressesService } from './addresses.service.js';
 import { AuthController } from './auth.controller.js';
 import { AuthGuard } from './auth.guard.js';
+import { DevicesController } from './devices.controller.js';
 import { env } from '../../config/env.js';
 import {
   DevFirebaseVerifier,
@@ -18,7 +19,7 @@ import { TokenService } from './token.service.js';
  * exported AuthGuard; they never read the users or sessions tables directly.
  */
 @Module({
-  controllers: [AuthController, AddressesController],
+  controllers: [AuthController, AddressesController, DevicesController],
   providers: [
     IdentityService,
     AddressesService,

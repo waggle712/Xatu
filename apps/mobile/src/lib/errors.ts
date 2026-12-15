@@ -54,6 +54,11 @@ const KNOWN_CODES = [
   'payments_unavailable',
   'already_paid',
   'payment_not_found',
+  'pickup_slot_unavailable',
+  'pickup_code_wrong',
+  'pickup_code_locked',
+  'reply_deadline_passed',
+  'chat_closed',
 ] as const;
 
 /** Any error → a short message in the person's language. Never shows raw server text. */

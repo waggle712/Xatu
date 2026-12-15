@@ -1,8 +1,18 @@
 import { Module } from '@nestjs/common';
+import { RateLimitGuard } from '../../common/rate-limit.js';
+import { IdentityModule } from '../identity/identity.module.js';
+import { OrdersModule } from '../orders/orders.module.js';
+import { MessagingController } from './messaging.controller.js';
+import { MessagingService } from './messaging.service.js';
 
 /**
- * messaging module. Owns its own tables; other modules call its exported service, never its tables.
- * Empty for now.
+ * Messaging: order chat between buyer and maker (masked). Owns order_messages; reads orders
+ * only through OrdersService.
  */
-@Module({})
+@Module({
+  imports: [IdentityModule, OrdersModule],
+  controllers: [MessagingController],
+  providers: [MessagingService, RateLimitGuard],
+  exports: [MessagingService],
+})
 export class MessagingModule {}

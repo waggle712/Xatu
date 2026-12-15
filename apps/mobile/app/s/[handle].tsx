@@ -16,12 +16,14 @@ import { track, useFeatureFlag } from '../../src/lib/analytics';
 import { errorMessage } from '../../src/lib/errors';
 import { consumeLink } from '../../src/lib/pendingLink';
 import { useSession } from '../../src/store/session';
+import { useRefreshByUser } from '../../src/lib/useRefreshByUser';
 
 export default function PublicShopScreen() {
   const { handle } = useLocalSearchParams<{ handle: string }>();
   const { t } = useTranslation();
   const theme = useTheme();
   const query = usePublicShop(handle);
+  const pull = useRefreshByUser(query.refetch);
   useEffect(() => {
     const link = consumeLink(`/s/${handle}`);
     if (link) track('share_link_opened', { target_type: 'shop', signed_in: !link.afterSignIn });
@@ -34,9 +36,7 @@ export default function PublicShopScreen() {
     >
       <ScrollView
         contentContainerStyle={{ padding: theme.space[4], gap: theme.space[4] }}
-        refreshControl={
-          <RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />
-        }
+        refreshControl={<RefreshControl {...pull} />}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
           <BackButton />

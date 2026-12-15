@@ -14,6 +14,7 @@ import {
   useCheckoutEnabled,
   usePlaceOrder,
 } from '../src/features/orders/api';
+import { SlotPicker } from '../src/features/fulfilment/parts';
 import { MoneyRow } from '../src/features/orders/parts';
 import { track } from '../src/lib/analytics';
 import { ApiRequestError, NetworkError } from '../src/lib/api';
@@ -33,8 +34,14 @@ export default function CheckoutScreen() {
   const place = usePlaceOrder();
   const [mode, setMode] = useState<OrderMode | null>(null);
   const [addressId, setAddressId] = useState<string | null>(null);
+  const [slot, setSlot] = useState<string | null>(null);
 
   const options = cart.data?.options ?? [];
+  const slots = cart.data?.pickupSlots ?? [];
+  // A slot that is no longer offered (time moved on, or the bag changed) is dropped.
+  useEffect(() => {
+    if (slot && !slots.some((s) => s.start === slot)) setSlot(null);
+  }, [slot, slots]);
   useEffect(() => {
     if (!mode && options.length > 0) setMode(options[0]!.mode);
   }, [mode, options]);
@@ -75,13 +82,15 @@ export default function CheckoutScreen() {
 
   const chosen = options.find((o) => o.mode === mode) ?? options[0]!;
   const needsAddress = chosen.mode === 'local_delivery';
-  const ready = !needsAddress || !!addressId;
+  const needsSlot = chosen.mode === 'pickup';
+  const ready = needsAddress ? !!addressId : !!slot;
 
   const submit = () =>
     place.mutate(
       {
         fulfilmentMode: chosen.mode,
         ...(needsAddress && addressId ? { addressId } : {}),
+        ...(needsSlot && slot ? { pickupSlotStart: slot } : {}),
         expectedTotalPaise: chosen.totalPaise,
       },
       {
@@ -96,6 +105,7 @@ export default function CheckoutScreen() {
                     'price_changed',
                     'cart_has_problems',
                     'shop_not_accepting',
+                    'pickup_slot_unavailable',
                   ].includes(err.code)
                 ? (err.code as 'out_of_stock')
                 : 'other';
@@ -157,6 +167,15 @@ export default function CheckoutScreen() {
           );
         })}
       </View>
+
+      {needsSlot ? (
+        <View style={{ gap: theme.space[2] }}>
+          <Text variant="heading" accessibilityRole="header">
+            {t('fulfil.pickWhen')}
+          </Text>
+          <SlotPicker slots={slots} value={slot} onChange={setSlot} />
+        </View>
+      ) : null}
 
       {needsAddress ? (
         <View style={{ gap: theme.space[2] }} accessibilityRole="radiogroup">

@@ -17,6 +17,8 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { useFulfilmentEnabled } from '../src/features/fulfilment/api';
+import { registerForPush, usePushRouting } from '../src/features/notifications/push';
 import { setupOnlineManager } from '../src/lib/network';
 import { takePendingLink } from '../src/lib/pendingLink';
 import {
@@ -88,6 +90,13 @@ function RootStack({ signedIn }: { signedIn: boolean }) {
     }
     wasSignedIn.current = signedIn;
   }, [signedIn]);
+  // Order updates: re-register this device's token quietly (never prompts here) and open the
+  // order a tapped notification is about.
+  const fulfilment = useFulfilmentEnabled();
+  useEffect(() => {
+    if (signedIn && fulfilment) void registerForPush(false);
+  }, [signedIn, fulfilment]);
+  usePushRouting(signedIn && fulfilment);
   return (
     <>
       <StatusBar style={theme.scheme === 'dark' ? 'light' : 'dark'} />
@@ -109,6 +118,8 @@ function RootStack({ signedIn }: { signedIn: boolean }) {
           <Stack.Screen name="checkout" />
           <Stack.Screen name="address-new" />
           <Stack.Screen name="order/[id]" />
+          <Stack.Screen name="chat/[id]" />
+          <Stack.Screen name="notifications" />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="(auth)" />

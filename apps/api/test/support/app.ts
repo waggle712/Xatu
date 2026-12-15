@@ -10,6 +10,14 @@ import { REDIS } from '../../src/redis/redis.module.js';
 import { RAZORPAY_CLIENT } from '../../src/modules/payments/razorpay.client.js';
 import { FakeRazorpay } from './razorpay.js';
 import {
+  PUSH_PROVIDER,
+  type PushMessage,
+  type PushProvider,
+  type PushResult,
+  SMS_PROVIDER,
+  type SmsProvider,
+} from '../../src/modules/notifications/providers.js';
+import {
   FirebaseVerifier,
   InvalidFirebaseTokenError,
   type VerifiedPhoneIdentity,
@@ -24,6 +32,30 @@ export class FakeFirebaseVerifier extends FirebaseVerifier {
   }
 }
 
+/** Records pushes; `down` makes every call fail (outage); `dead` tokens report DeviceNotRegistered. */
+export class FakePush implements PushProvider {
+  sent: PushMessage[] = [];
+  down = false;
+  dead = new Set<string>();
+  async send(messages: PushMessage[]): Promise<PushResult[]> {
+    if (this.down) throw new Error('push provider down');
+    return messages.map((m) => {
+      if (this.dead.has(m.to)) return { ok: false, error: 'DeviceNotRegistered', deadToken: true };
+      this.sent.push(m);
+      return { ok: true };
+    });
+  }
+}
+
+export class FakeSms implements SmsProvider {
+  sent: { phone: string; text: string }[] = [];
+  down = false;
+  async send(phone: string, text: string): Promise<void> {
+    if (this.down) throw new Error('sms provider down');
+    this.sent.push({ phone, text });
+  }
+}
+
 export interface RecordedEvent {
   distinctId: string;
   event: string;
@@ -35,8 +67,12 @@ export async function createTestApp(): Promise<{
   app: INestApplication;
   events: RecordedEvent[];
   razorpay: FakeRazorpay;
+  push: FakePush;
+  sms: FakeSms;
 }> {
   const razorpay = new FakeRazorpay();
+  const push = new FakePush();
+  const sms = new FakeSms();
   const events: RecordedEvent[] = [];
   const analytics: AnalyticsClient = {
     capture: (e) => void events.push(e),
@@ -49,11 +85,15 @@ export async function createTestApp(): Promise<{
     .useValue(analytics)
     .overrideProvider(RAZORPAY_CLIENT)
     .useValue(razorpay)
+    .overrideProvider(PUSH_PROVIDER)
+    .useValue(push)
+    .overrideProvider(SMS_PROVIDER)
+    .useValue(sms)
     .compile();
   const app = moduleRef.createNestApplication({ rawBody: true });
   configureApp(app);
   await app.init();
-  return { app, events, razorpay };
+  return { app, events, razorpay, push, sms };
 }
 
 /** Clears rate-limit counters, since every test request comes from the same IP. */

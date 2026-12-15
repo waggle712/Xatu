@@ -140,6 +140,45 @@ export class IdentityService {
     });
   }
 
+  // ── Devices (push tokens) ──
+
+  /** Ties this device's push token to the user (a token that moved to another account moves). */
+  async registerPushToken(userId: string, token: string, platform: 'android' | 'ios') {
+    await this.prisma.deviceToken.upsert({
+      where: { expoToken: token },
+      create: { userId, expoToken: token, platform },
+      update: { userId, platform },
+    });
+  }
+
+  /** On sign-out: only the caller's own token is removed. */
+  async removePushToken(userId: string, token: string): Promise<void> {
+    await this.prisma.deviceToken.deleteMany({ where: { userId, expoToken: token } });
+  }
+
+  /** For notifications. */
+  async pushTokensFor(userId: string): Promise<string[]> {
+    const rows = await this.prisma.deviceToken.findMany({
+      where: { userId },
+      select: { expoToken: true },
+    });
+    return rows.map((r) => r.expoToken);
+  }
+
+  /** Expo said the app was uninstalled or the token is dead (DeviceNotRegistered). */
+  async dropPushToken(token: string): Promise<void> {
+    await this.prisma.deviceToken.deleteMany({ where: { expoToken: token } });
+  }
+
+  /** For notifications: reading language and the phone number for SMS fallback. */
+  async contact(userId: string): Promise<{ language: 'ta' | 'en'; phone: string } | null> {
+    const u = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { language: true, phone: true },
+    });
+    return u ? { language: u.language === 'en' ? 'en' : 'ta', phone: u.phone } : null;
+  }
+
   async getMe(userId: string): Promise<Me> {
     return toMe(await this.loadUser(userId));
   }

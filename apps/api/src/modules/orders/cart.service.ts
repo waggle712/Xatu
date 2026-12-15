@@ -11,6 +11,7 @@ import { paiseToNumber } from '../../common/money.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { type CartVariant, CatalogService } from '../catalog/catalog.service.js';
 import { type OrderingShop, ProfilesService } from '../profiles/profiles.service.js';
+import { slotsFor } from './pickup.js';
 
 /**
  * The buyer's bag: one maker at a time, prices always from the server. The bag holds no stock;
@@ -147,7 +148,7 @@ export class CartService {
   /** Totals for each way the bag can be fulfilled (offered by the shop and by every item). */
   private quote(lines: CartLine[], variants: Map<string, CartVariant>, shop: OrderingShop | null) {
     const ok = lines.filter((l) => l.problem === null);
-    if (!shop || ok.length === 0) return { subtotalPaise: 0, options: [] };
+    if (!shop || ok.length === 0) return { subtotalPaise: 0, options: [], pickupSlots: [] };
     const priced = ok.map((l) => ({
       unitPricePaise: BigInt(l.unitPricePaise),
       quantity: l.quantity,
@@ -159,8 +160,15 @@ export class CartService {
         shop.offeredModes.includes(m) &&
         ok.every((l) => variants.get(l.variantId)?.fulfilmentModes.includes(m)),
     );
+    const slots = modes.includes('pickup')
+      ? slotsFor(
+          shop.openingHours,
+          ok.map((l) => ({ leadTimeDays: variants.get(l.variantId)?.leadTimeDays ?? 0 })),
+        )
+      : [];
     return {
       subtotalPaise: paiseToNumber(subtotal),
+      pickupSlots: slots.map((t) => ({ start: t.start.toISOString(), end: t.end.toISOString() })),
       options: modes.map((mode) => {
         const fee = mode === 'local_delivery' ? shop.localDeliveryFeePaise : 0n;
         return {
@@ -174,7 +182,7 @@ export class CartService {
 }
 
 function emptyCart(): Cart {
-  return { seller: null, lines: [], subtotalPaise: 0, options: [] };
+  return { seller: null, lines: [], subtotalPaise: 0, options: [], pickupSlots: [] };
 }
 
 export function sellerView(shop: OrderingShop) {

@@ -10,6 +10,7 @@ import { WebhookProcessor } from '../src/modules/payments/webhook.processor.js';
 import { OutboxRelay } from '../src/outbox/outbox.relay.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { clearRateLimits, createTestApp, signInNewUser } from './support/app.js';
+import { withSlot } from './support/orders.js';
 import { type FakeRazorpay, sign, webhookBody } from './support/razorpay.js';
 
 // Prompt 16: the ledger. The app runs as a login user in the xatu_app role (see global-setup),
@@ -92,7 +93,7 @@ describe('Ledger, refunds, settlements and reconciliation (e2e)', () => {
       .post('/orders')
       .set(auth(buyer.token))
       .set(key())
-      .send({ fulfilmentMode: 'pickup', expectedTotalPaise: price })
+      .send(withSlot({ fulfilmentMode: 'pickup', expectedTotalPaise: price }))
       .expect(201);
     const start = await http()
       .post(`/orders/${order.body.id}/pay`)

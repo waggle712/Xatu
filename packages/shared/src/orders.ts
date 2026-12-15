@@ -185,6 +185,8 @@ export const cartSchema = z.object({
     .nullable(),
   lines: z.array(cartLineSchema),
   subtotalPaise: z.number().int(),
+  /** Pickup slots the buyer can choose (shop hours, lead time, next 3 open days within 14). */
+  pickupSlots: z.array(z.object({ start: z.string(), end: z.string() })),
   /** Ways this bag can be fulfilled (offered by the shop and every item), with the total for each. */
   options: z.array(
     z.object({
@@ -242,12 +244,18 @@ export const createOrderSchema = z
   .strictObject({
     fulfilmentMode: orderModeSchema,
     addressId: z.string().uuid().optional(),
+    /** Start of the chosen pickup slot (ISO); required for pickup, one of the cart's slots. */
+    pickupSlotStart: z.iso.datetime({ offset: true }).optional(),
     /** The total the buyer saw. If the server's total differs, the order is refused (price_changed). */
     expectedTotalPaise: z.number().int().nonnegative(),
   })
   .refine((o) => (o.fulfilmentMode === 'local_delivery') === (o.addressId !== undefined), {
     message: 'Local delivery needs an address; pickup takes none',
     path: ['addressId'],
+  })
+  .refine((o) => (o.fulfilmentMode === 'pickup') === (o.pickupSlotStart !== undefined), {
+    message: 'Pickup needs a pickup slot; local delivery takes none',
+    path: ['pickupSlotStart'],
   });
 export type CreateOrderRequest = z.infer<typeof createOrderSchema>;
 
@@ -282,5 +290,34 @@ export const orderViewSchema = z.object({
   /** When an unpaid order stops holding stock. */
   expiresAt: z.string().nullable(),
   createdAt: z.string(),
+  pickupSlot: z.object({ start: z.string(), end: z.string() }).nullable(),
+  /** The maker must accept or reject by then (paid orders waiting for the maker). */
+  respondBy: z.string().nullable(),
+  /** Every status change, oldest first (the Order design's progress list). */
+  timeline: z.array(z.object({ status: orderStatusSchema, at: z.string() })),
+  /** Buyer only, once the maker accepted and until it's used: shown at pickup / handover. */
+  pickupCode: z.string().nullable(),
+  /** Buyer only, once the maker accepted: the exact pickup place. */
+  pickupPlace: z.object({ addressLine: z.string(), landmark: z.string().nullable() }).nullable(),
+  /** The buyer may cancel (unpaid, or paid and not yet accepted). */
+  canCancel: z.boolean(),
 });
 export type OrderView = z.infer<typeof orderViewSchema>;
+
+/**
+ * What a maker sees. The delivery address (with the phone number the buyer gave for delivery)
+ * only once they accepted a local-delivery order; before that just the pincode, to decide.
+ */
+export const sellerOrderViewSchema = orderViewSchema
+  .omit({ pickupCode: true, pickupPlace: true, canCancel: true, expiresAt: true })
+  .extend({
+    deliveryPincode: z.string().nullable(),
+    /** Next moves the maker can make now. */
+    actions: z.array(z.enum(['accept', 'reject', 'preparing', 'ready', 'complete'])),
+  });
+export type SellerOrderView = z.infer<typeof sellerOrderViewSchema>;
+
+export const rejectOrderSchema = z.strictObject({
+  reason: z.enum(['out_of_stock', 'cannot_make_in_time', 'shop_closed', 'other']),
+});
+export const completeOrderSchema = z.strictObject({ code: z.string().regex(/^\d{6}$/) });

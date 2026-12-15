@@ -48,6 +48,7 @@ describe('AUTH_DEV_BYPASS', () => {
     R2_SECRET_ACCESS_KEY: 'secret',
     R2_BUCKET: 'bucket',
     MEDIA_PUBLIC_BASE_URL: 'https://img.example.in',
+    PICKUP_CODE_SECRET: 'p'.repeat(48),
   };
 
   it('can never be enabled in production', () => {
@@ -64,6 +65,14 @@ describe('AUTH_DEV_BYPASS', () => {
       /MEDIA_STORAGE=r2 needs R2_ACCOUNT_ID/,
     );
     expect(loadEnv({ ...base, ...r2, NODE_ENV: 'production' }).MEDIA_STORAGE).toBe('r2');
+  });
+
+  it('production needs its own pickup-code secret (never derived from JWT_SECRET)', () => {
+    const { PICKUP_CODE_SECRET: _omit, ...withoutSecret } = r2;
+    expect(() => loadEnv({ ...base, ...withoutSecret, NODE_ENV: 'production' })).toThrow(
+      /PICKUP_CODE_SECRET is required in production/,
+    );
+    expect(() => loadEnv({ ...base, PICKUP_CODE_SECRET: 'short' })).toThrow(/PICKUP_CODE_SECRET/);
   });
 
   it('defaults to off', () => {

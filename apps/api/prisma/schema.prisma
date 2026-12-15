@@ -588,30 +588,44 @@ model InventoryReservation {
 }
 
 model Order {
-  id               String         @id @default(uuid(7)) @db.Uuid
+  id                    String         @id @default(uuid(7)) @db.Uuid
   /// Short human code shown to buyers and sellers, e.g. XT-2041.
-  code             String         @unique
-  buyerId          String         @map("buyer_id") @db.Uuid
-  sellerId         String         @map("seller_id") @db.Uuid
-  status           OrderStatus    @default(awaiting_payment)
-  fulfilmentMode   FulfilmentMode @map("fulfilment_mode")
-  subtotalPaise    BigInt         @map("subtotal_paise")
-  deliveryFeePaise BigInt         @default(0) @map("delivery_fee_paise")
+  code                  String         @unique
+  buyerId               String         @map("buyer_id") @db.Uuid
+  sellerId              String         @map("seller_id") @db.Uuid
+  status                OrderStatus    @default(awaiting_payment)
+  fulfilmentMode        FulfilmentMode @map("fulfilment_mode")
+  subtotalPaise         BigInt         @map("subtotal_paise")
+  deliveryFeePaise      BigInt         @default(0) @map("delivery_fee_paise")
   /// Commission over all items (seller-side; never added to what the buyer pays).
-  commissionPaise  BigInt         @default(0) @map("commission_paise")
+  commissionPaise       BigInt         @default(0) @map("commission_paise")
+  /// Pickup slot chosen at checkout (pickup orders).
+  pickupSlotStart       DateTime?      @map("pickup_slot_start")
+  pickupSlotEnd         DateTime?      @map("pickup_slot_end")
+  /// The maker must accept or reject by this time (set when the order is placed), else auto-cancel.
+  respondBy             DateTime?      @map("respond_by")
+  sellerRemindedAt      DateTime?      @map("seller_reminded_at")
+  sellerFinalRemindedAt DateTime?      @map("seller_final_reminded_at")
+  acceptedAt            DateTime?      @map("accepted_at")
+  /// Pickup / handover code: never stored. code = keyed hash of (order id, nonce); only a keyed
+  /// hash of the code is kept. Single use; 5 wrong tries lock it.
+  pickupCodeNonce       String?        @map("pickup_code_nonce")
+  pickupCodeHash        String?        @map("pickup_code_hash")
+  pickupCodeAttempts    Int            @default(0) @map("pickup_code_attempts")
+  pickupCodeUsedAt      DateTime?      @map("pickup_code_used_at")
   /// When the order reached `completed` (pickup or delivery done). Settlement starts 48h later.
-  completedAt      DateTime?      @map("completed_at")
+  completedAt           DateTime?      @map("completed_at")
   /// Unpaid orders stop holding stock at this time (awaiting_payment only).
-  expiresAt        DateTime?      @map("expires_at")
-  totalPaise       BigInt         @map("total_paise")
+  expiresAt             DateTime?      @map("expires_at")
+  totalPaise            BigInt         @map("total_paise")
   /// Copy of the delivery address at purchase time (null for pickup).
-  addressSnapshot  Json?          @map("address_snapshot")
+  addressSnapshot       Json?          @map("address_snapshot")
   /// Copy of seller name, handle and pickup place at purchase time.
-  sellerSnapshot   Json           @map("seller_snapshot")
-  region           String         @default("IN-TN")
-  city             String?
-  createdAt        DateTime       @default(now()) @map("created_at")
-  updatedAt        DateTime       @updatedAt @map("updated_at")
+  sellerSnapshot        Json           @map("seller_snapshot")
+  region                String         @default("IN-TN")
+  city                  String?
+  createdAt             DateTime       @default(now()) @map("created_at")
+  updatedAt             DateTime       @updatedAt @map("updated_at")
 
   buyer          User                   @relation("BuyerOrders", fields: [buyerId], references: [id], onDelete: Restrict)
   seller         SellerProfile          @relation("SellerOrders", fields: [sellerId], references: [id], onDelete: Restrict)
@@ -620,8 +634,10 @@ model Order {
   payments       Payment[]
   reservations   InventoryReservation[]
   refundRequests RefundRequest[]
+  messages       OrderMessage[]
 
   @@index([buyerId, createdAt])
+  @@index([status, respondBy])
   @@index([sellerId, status])
   @@index([status, expiresAt])
   @@map("orders")
@@ -1055,4 +1071,60 @@ model ReconciliationIssue {
 
   @@unique([kind, entityId])
   @@map("reconciliation_issues")
+}
+
+// ───────────────────────────── Messaging and notifications ─────────────────────────────
+
+/// Order chat between the order's buyer and seller. Contact details are masked before storing.
+model OrderMessage {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  orderId    String   @map("order_id") @db.Uuid
+  senderId   String   @map("sender_id") @db.Uuid
+  senderRole String   @map("sender_role")
+  body       String
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([orderId, createdAt])
+  @@map("order_messages")
+}
+
+/// In-app inbox entry. Rendered in the reader's language from the template and params.
+model Notification {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  template  String
+  params    Json
+  orderId   String?   @map("order_id") @db.Uuid
+  /// Makes at-least-once delivery from the outbox create one notification: event:user:template.
+  dedupeKey String    @unique @map("dedupe_key")
+  readAt    DateTime? @map("read_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  deliveries NotificationDelivery[]
+
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+/// One attempt channel (push, then SMS fallback for critical ones). Failures never touch orders.
+model NotificationDelivery {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  notificationId String    @map("notification_id") @db.Uuid
+  channel        String
+  status         String    @default("pending")
+  attempts       Int       @default(0)
+  lastError      String?   @map("last_error")
+  sentAt         DateTime? @map("sent_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@unique([notificationId, channel])
+  @@index([status, updatedAt])
+  @@map("notification_deliveries")
 }

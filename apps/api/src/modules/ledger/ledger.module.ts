@@ -13,7 +13,7 @@ import { SettlementsService } from './settlements.service.js';
  * Ledger: the append-only double-entry ledger, dated finance rates, seller settlements and the
  * nightly reconciliation with Razorpay. Owns ledger_*, finance_rates, settlement_* and
  * reconciliation_* tables. Learns about money from the outbox (payment.verified, order.placed,
- * payment.refunded) and reads orders and payments only through their services.
+ * order.cancelled_*, payment.refunded) and reads orders and payments only through their services.
  */
 @Module({
   imports: [OrdersModule, PaymentsModule, ProfilesModule],
@@ -35,6 +35,11 @@ export class LedgerModule implements OnModuleInit {
     this.relay.on('order.placed', (m) =>
       this.ledger.onOrderPlaced(m.aggregateId).then(() => undefined),
     );
+    for (const topic of ['order.cancelled_by_buyer', 'order.cancelled_by_seller']) {
+      this.relay.on(topic, (m) =>
+        this.ledger.onOrderCancelled(m.aggregateId).then(() => undefined),
+      );
+    }
     this.relay.on('payment.refunded', (m) =>
       this.ledger
         .onPaymentRefunded(m.payload as { refundId: string; amountPaise: number })

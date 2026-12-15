@@ -4,3 +4,4 @@ docs/screens/
 **/migrations/**
 apps/mobile/ios/
 apps/mobile/android/
+apps/mobile/expo-env.d.ts

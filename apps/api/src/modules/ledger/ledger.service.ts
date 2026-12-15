@@ -9,6 +9,7 @@ import {
   type Posting,
   receiptPosting,
   refundPosting,
+  reversalPosting,
   sellerAccountCode,
 } from './postings.js';
 
@@ -98,6 +99,29 @@ export class LedgerService {
     );
   }
 
+  /**
+   * order.cancelled_by_buyer / order.cancelled_by_seller: a paid order was cancelled before
+   * handover, so the seller is owed nothing. The allocation is posted first if it's missing (the
+   * relay may deliver the cancel before order.placed was handled), then reversed, in one
+   * transaction. Unpaid orders never had an allocation: nothing to do.
+   */
+  async onOrderCancelled(orderId: string): Promise<boolean> {
+    if (!(await this.orders.wasPlaced(orderId))) return false;
+    const order = (await this.orders.ledgerFacts([orderId])).get(orderId);
+    if (!order) return false;
+    const sellerAccount = sellerAccountCode(order.sellerId);
+    return this.prisma.$transaction(async (tx) => {
+      await this.post(
+        allocationPosting({ orderId, sellerAccount, totalPaise: order.totalPaise }),
+        tx,
+      );
+      return this.post(
+        reversalPosting({ orderId, sellerAccount, totalPaise: order.totalPaise }),
+        tx,
+      );
+    });
+  }
+
   /** payment.refunded: Razorpay sent the money back to the buyer. */
   onPaymentRefunded(p: { refundId: string; amountPaise: number }) {
     return this.post(refundPosting({ refundId: p.refundId, amountPaise: BigInt(p.amountPaise) }));
@@ -117,6 +141,9 @@ export class LedgerService {
     }
     for (const orderId of await this.orders.placedOrderIds()) {
       if (await this.onOrderPlaced(orderId)) posted += 1;
+    }
+    for (const orderId of await this.orders.cancelledAfterPlacedIds()) {
+      if (await this.onOrderCancelled(orderId)) posted += 1;
     }
     for (const r of await this.payments.completedRefunds()) {
       if (await this.post(refundPosting({ refundId: r.id, amountPaise: r.amountPaise })))

@@ -5,6 +5,8 @@ const KEYS = {
   refreshToken: 'xatu.refreshToken',
   user: 'xatu.user',
   language: 'xatu.language',
+  /** This device's Expo push token, so sign-out can remove it from the account. */
+  pushToken: 'xatu.pushToken',
 } as const;
 type Key = keyof typeof KEYS;
 

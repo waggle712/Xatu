@@ -11,6 +11,7 @@ import {
   type RecordedEvent,
   signInNewUser,
 } from './support/app.js';
+import { withSlot } from './support/orders.js';
 import { type FakeRazorpay, sign, webhookBody } from './support/razorpay.js';
 
 // Prompt 15: payments are verified ONLY by a signature-checked webhook or a server-side fetch.
@@ -96,7 +97,7 @@ describe('Payments and Razorpay webhooks (e2e)', () => {
       .post('/orders')
       .set(auth(buyer.token))
       .set(key())
-      .send({ fulfilmentMode: 'pickup', expectedTotalPaise: 45_000 * qty })
+      .send(withSlot({ fulfilmentMode: 'pickup', expectedTotalPaise: 45_000 * qty }))
       .expect(201);
     return { buyer, variantId, orderId: order.body.id as string, total: 45_000 * qty };
   }
@@ -481,7 +482,7 @@ describe('Payments and Razorpay webhooks (e2e)', () => {
       .post('/orders')
       .set(auth(otherBuyer.token))
       .set(key())
-      .send({ fulfilmentMode: 'pickup', expectedTotalPaise: 45_000 })
+      .send(withSlot({ fulfilmentMode: 'pickup', expectedTotalPaise: 45_000 }))
       .expect(201);
     const otherStart = await startPayment({ buyer: otherBuyer, orderId: other.body.id });
     const otherPaid = razorpay.attempt(otherStart.providerOrderId, 'captured');

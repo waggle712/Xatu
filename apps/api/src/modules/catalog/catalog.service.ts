@@ -485,6 +485,7 @@ export class CatalogService {
             fulfilmentModes: p.fulfilmentModes,
             photo: (first && images.get(first.mediaId)) ?? null,
             public: isProductPublic(p) && !!p.title && sellers.has(p.sellerId),
+            leadTimeDays: leadDays(p),
           },
         ];
       }),
@@ -565,6 +566,7 @@ export class CatalogService {
         unitPricePaise: row.price_paise,
         quantity: line.quantity,
         fulfilmentModes: product.fulfilmentModes,
+        leadTimeDays: leadDays(product),
       });
     }
     if (short.length > 0) {
@@ -642,6 +644,36 @@ export class CatalogService {
       data: { status: 'committed' },
     });
     return true;
+  }
+
+  /**
+   * A paid order was cancelled before handover (buyer, maker, or no reply in time): the units
+   * sold to it go back on sale, inside the caller's transaction, under row locks in id order.
+   * Safe to call once per order (the caller's compare-and-set on the order guarantees that).
+   */
+  async restockForOrder(
+    tx: Tx,
+    input: { orderId: string; lines: { variantId: string; quantity: number }[] },
+  ): Promise<void> {
+    const need = new Map<string, number>();
+    for (const l of input.lines) need.set(l.variantId, (need.get(l.variantId) ?? 0) + l.quantity);
+    const ids = [...need.keys()].sort();
+    const locked = await tx.$queryRaw<{ id: string; stock: number }[]>`
+      SELECT id, stock FROM product_variants WHERE id = ANY(${ids}::uuid[]) ORDER BY id FOR UPDATE`;
+    for (const row of locked) {
+      const qty = need.get(row.id)!;
+      const stockAfter = row.stock + qty;
+      await tx.productVariant.update({ where: { id: row.id }, data: { stock: stockAfter } });
+      await tx.stockMovement.create({
+        data: {
+          variantId: row.id,
+          delta: qty,
+          stockAfter,
+          reason: 'order_cancelled',
+          actorId: null,
+        },
+      });
+    }
   }
 
   /** Ends an order's active holds (cancelled → released, timed out → expired). */
@@ -1072,6 +1104,8 @@ export interface CartVariant {
   fulfilmentModes: FulfilmentMode[];
   photo: Image | null;
   public: boolean;
+  /** Made to order: days before it can be picked up (0 when in stock). */
+  leadTimeDays: number;
 }
 
 export interface ReservedLine {
@@ -1086,6 +1120,7 @@ export interface ReservedLine {
   unitPricePaise: bigint;
   quantity: number;
   fulfilmentModes: FulfilmentMode[];
+  leadTimeDays: number;
 }
 
 function encodeSavedCursor(row: { createdAt: Date; productId: string }): string {
@@ -1121,4 +1156,9 @@ function readiness(row: ProductRow) {
     leadTimeDays: row.leadTimeDays,
     fulfilmentModes: row.fulfilmentModes,
   };
+}
+
+/** Days a made-to-order product needs before pickup (0 for ready stock). */
+function leadDays(p: { madeToOrder: boolean; leadTimeDays: number | null }): number {
+  return p.madeToOrder ? Math.max(0, p.leadTimeDays ?? 0) : 0;
 }

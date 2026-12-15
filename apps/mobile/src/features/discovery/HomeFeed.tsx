@@ -21,6 +21,7 @@ import {
 } from './FeedParts';
 import { BagButton } from '../orders/parts';
 import { useBuyerLocation } from './useBuyerLocation';
+import { useRefreshByUser } from '../../lib/useRefreshByUser';
 
 /** Home feed (Feed design). Behind the `discovery` flag. */
 export function HomeFeed() {
@@ -32,6 +33,7 @@ export function HomeFeed() {
   const [category, setCategory] = useState<string | null>(null);
   const [mode, setMode] = useState<'list' | 'map'>('list');
   const feed = useFeed(location.point, category);
+  const pull = useRefreshByUser(feed.refetch);
 
   const pages = feed.data?.pages ?? [];
   const items = useMemo(() => pages.flatMap((p) => p.items), [pages]);
@@ -131,9 +133,7 @@ export function HomeFeed() {
           if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage();
         }}
         ListFooterComponent={feed.isFetchingNextPage ? <LoadingState lines={1} /> : null}
-        refreshControl={
-          <RefreshControl refreshing={feed.isRefetching} onRefresh={() => void feed.refetch()} />
-        }
+        refreshControl={<RefreshControl {...pull} />}
       />
     </SafeAreaView>
   );
