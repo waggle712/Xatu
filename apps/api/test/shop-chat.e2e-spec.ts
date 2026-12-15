@@ -417,7 +417,29 @@ describe('Shop chat (e2e)', () => {
     const buyer = await signInNewUser(app);
     const p1 = await product(s.id);
     const p2 = await product(s.id);
-    const reel = crypto.randomUUID();
+    const owner = await prisma.sellerProfile.findUniqueOrThrow({
+      where: { id: s.id },
+      select: { userId: true },
+    });
+    const media = (purpose: 'reel_video' | 'reel_cover') =>
+      prisma.mediaAsset.create({
+        data: {
+          ownerId: owner.userId,
+          purpose,
+          status: 'ready',
+          uploadKey: `up-${crypto.randomUUID()}`,
+          declaredType: purpose === 'reel_video' ? 'video/mp4' : 'image/jpeg',
+          declaredBytes: 1000,
+        },
+      });
+    const { id: reel } = await prisma.reel.create({
+      data: {
+        sellerId: s.id,
+        videoMediaId: (await media('reel_video')).id,
+        coverMediaId: (await media('reel_cover')).id,
+        durationMs: 15000,
+      },
+    });
     const a = await http()
       .post('/conversations')
       .set(auth(buyer.token))

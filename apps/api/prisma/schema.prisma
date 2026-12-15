@@ -58,6 +58,8 @@ enum MediaPurpose {
   request_voice_note
   gift_voice_note
   chat_photo
+  reel_video
+  reel_cover
 }
 
 /// Seller KYC (prompt 19): not_started → submitted → in_review → approved / rejected; approved → expired.
@@ -236,6 +238,7 @@ enum ReportTargetType {
   product
   review
   conversation
+  reel
 }
 
 enum ReportStatus {
@@ -305,6 +308,7 @@ model User {
   giftsSent          GiftOrder[]
   groupsOrganised    GroupOrder[]
   groupMemberships   GroupOrderMember[]
+  reelLikes          ReelLike[]
 
   @@map("users")
 }
@@ -459,6 +463,7 @@ model SellerProfile {
   preorderWindows PreorderWindow[]
   customReports   CustomRequestReport[]
   groupOrders     GroupOrder[]
+  reels           Reel[]
 
   @@index([city, status])
   @@index([pincode])
@@ -470,13 +475,15 @@ model SellerProfile {
 
 /// A buyer following a maker. Owned by profiles.
 model ShopFollow {
-  userId    String   @map("user_id") @db.Uuid
-  sellerId  String   @map("seller_id") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  userId       String   @map("user_id") @db.Uuid
+  sellerId     String   @map("seller_id") @db.Uuid
+  sourceReelId String?  @map("source_reel_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
 
-  user   User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  seller SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  seller     SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  sourceReel Reel?         @relation(fields: [sourceReelId], references: [id], onDelete: SetNull)
 
   @@id([userId, sellerId])
   @@index([userId, createdAt])
@@ -542,6 +549,7 @@ model Product {
   orderItems   OrderItem[]
   reservations InventoryReservation[]
   savedBy      SavedProduct[]
+  reelProducts ReelProduct[]
 
   batches         Batch[]
   customFor       User?            @relation("CustomFor", fields: [customForId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "products_custom_for_fkey")
@@ -668,6 +676,8 @@ model MediaAsset {
   owner      User            @relation(fields: [ownerId], references: [id], onDelete: Restrict)
   shopCovers SellerProfile[] @relation("ShopCover")
   productUse ProductMedia?
+  reelVideo  Reel?           @relation("ReelVideo")
+  reelCover  Reel?           @relation("ReelCover")
 
   batches           Batch[]
   requestVoiceNotes CustomRequest[] @relation("RequestVoice")
@@ -1795,9 +1805,10 @@ model ShopConversation {
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @updatedAt @map("updated_at")
 
-  buyer    User          @relation("ConversationBuyer", fields: [buyerId], references: [id], onDelete: Restrict)
-  seller   SellerProfile @relation("ConversationSeller", fields: [sellerId], references: [id], onDelete: Restrict)
-  messages ShopMessage[]
+  buyer      User          @relation("ConversationBuyer", fields: [buyerId], references: [id], onDelete: Restrict)
+  seller     SellerProfile @relation("ConversationSeller", fields: [sellerId], references: [id], onDelete: Restrict)
+  sourceReel Reel?         @relation(fields: [sourceReelId], references: [id], onDelete: SetNull)
+  messages   ShopMessage[]
 
   @@unique([buyerId, sellerId])
   @@index([sellerId, lastMessageAt])
@@ -1837,4 +1848,90 @@ model ChatBlock {
 
   @@id([sellerId, userId])
   @@map("chat_blocks")
+}
+
+// ───────────────────────────── Reels ─────────────────────────────
+
+model Reel {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  sellerId         String           @map("seller_id") @db.Uuid
+  videoMediaId     String           @unique @map("video_media_id") @db.Uuid
+  coverMediaId     String           @unique @map("cover_media_id") @db.Uuid
+  caption          String           @default("")
+  durationMs       Int              @map("duration_ms")
+  moderationStatus ModerationStatus @default(live) @map("moderation_status")
+  heldReason       String?          @map("held_reason")
+  viewCount        Int              @default(0) @map("view_count")
+  likeCount        Int              @default(0) @map("like_count")
+  productTapCount  Int              @default(0) @map("product_tap_count")
+  deletedAt        DateTime?        @map("deleted_at")
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+
+  seller        SellerProfile      @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+  video         MediaAsset         @relation("ReelVideo", fields: [videoMediaId], references: [id], onDelete: Restrict)
+  cover         MediaAsset         @relation("ReelCover", fields: [coverMediaId], references: [id], onDelete: Restrict)
+  products      ReelProduct[]
+  likes         ReelLike[]
+  watches       ReelWatch[]
+  edits         ReelEdit[]
+  follows       ShopFollow[]
+  conversations ShopConversation[]
+
+  @@index([sellerId, createdAt])
+  @@index([moderationStatus, createdAt])
+  @@map("reels")
+}
+
+model ReelProduct {
+  reelId    String @map("reel_id") @db.Uuid
+  productId String @map("product_id") @db.Uuid
+  position  Int
+
+  reel    Reel    @relation(fields: [reelId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([reelId, productId])
+  @@map("reel_products")
+}
+
+model ReelLike {
+  userId    String   @map("user_id") @db.Uuid
+  reelId    String   @map("reel_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reel Reel @relation(fields: [reelId], references: [id], onDelete: Cascade)
+
+  @@id([userId, reelId])
+  @@index([reelId])
+  @@map("reel_likes")
+}
+
+/// One row per viewer per reel per IST day. viewerKey is 'u:<userId>' or 'd:<deviceId>'.
+model ReelWatch {
+  reelId     String   @map("reel_id") @db.Uuid
+  viewerKey  String   @map("viewer_key")
+  day        DateTime @db.Date
+  completed  Boolean  @default(false)
+  lastSeenAt DateTime @map("last_seen_at")
+
+  reel Reel @relation(fields: [reelId], references: [id], onDelete: Cascade)
+
+  @@id([reelId, viewerKey, day])
+  @@index([viewerKey, lastSeenAt])
+  @@map("reel_views")
+}
+
+model ReelEdit {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  reelId    String   @map("reel_id") @db.Uuid
+  before    Json
+  after     Json
+  createdAt DateTime @default(now()) @map("created_at")
+
+  reel Reel @relation(fields: [reelId], references: [id], onDelete: Cascade)
+
+  @@index([reelId, createdAt])
+  @@map("reel_edits")
 }

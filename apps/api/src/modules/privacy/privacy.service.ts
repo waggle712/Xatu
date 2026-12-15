@@ -649,6 +649,8 @@ async function wipeTx(
   await tx.deviceToken.deleteMany({ where: { userId } });
   await tx.savedProduct.deleteMany({ where: { userId } });
   await tx.shopFollow.deleteMany({ where: { userId } });
+  await tx.reelLike.deleteMany({ where: { userId } });
+  await tx.reelWatch.deleteMany({ where: { viewerKey: `u:${userId}` } });
   // Custom requests (prompt 26): the words and the point go; open ones are cancelled.
   await tx.customRequest.updateMany({
     where: { buyerId: userId, status: 'open' },
