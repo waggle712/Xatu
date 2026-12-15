@@ -10,6 +10,7 @@ export const PAYMENT_STATUSES = [
   'failed',
   'expired',
   'refund_pending',
+  'partially_refunded',
   'refunded',
   'disputed',
   'reversed',
@@ -28,11 +29,13 @@ const T: Partial<Record<PaymentStatus, PaymentStatus[]>> = {
   pending: ['verified', 'failed', 'expired'],
   failed: ['verified'],
   expired: ['verified'],
-  verified: ['settlement_eligible', 'refund_pending', 'disputed'],
+  verified: ['settlement_eligible', 'refund_pending', 'partially_refunded', 'refunded', 'disputed'],
   settlement_eligible: ['settled', 'refund_pending', 'disputed'],
   settled: ['refund_pending', 'disputed', 'reversed'],
   disputed: ['refund_pending', 'reversed', 'settlement_eligible'],
-  refund_pending: ['refunded'],
+  refund_pending: ['refunded', 'partially_refunded'],
+  // Staff refunds (prompt 18): part of the money back, possibly more later.
+  partially_refunded: ['partially_refunded', 'refunded', 'refund_pending'],
 };
 
 export function canTransitionPayment(from: PaymentStatus, to: PaymentStatus): boolean {
@@ -61,5 +64,7 @@ export const paymentViewSchema = z.object({
   orderId: z.string().uuid(),
   status: paymentStatusSchema,
   amountPaise: z.number().int(),
+  /** Money already back with the buyer (completed refunds). */
+  refundedPaise: z.number().int(),
 });
 export type PaymentView = z.infer<typeof paymentViewSchema>;

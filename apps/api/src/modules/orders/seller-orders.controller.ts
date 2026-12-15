@@ -11,7 +11,12 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { completeOrderSchema, rejectOrderSchema, type SellerOrderView } from '@xatu/shared';
+import {
+  completeOrderSchema,
+  rejectOrderSchema,
+  sellerCancelSchema,
+  type SellerOrderView,
+} from '@xatu/shared';
 import { z } from 'zod';
 import { Idempotent, IdempotencyInterceptor } from '../../common/idempotency.js';
 import { RateLimit, RateLimitGuard } from '../../common/rate-limit.js';
@@ -75,6 +80,19 @@ export class SellerOrdersController {
     @Body(new ZodValidationPipe(rejectOrderSchema)) body: z.output<typeof rejectOrderSchema>,
   ) {
     return this.orders.reject(user.id, id, body.reason);
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(200)
+  @Idempotent('seller-orders:cancel')
+  @ApiHeader(idempotencyHeader)
+  @ApiOperation({ summary: "Can't complete an accepted order after all: full automatic refund" })
+  cancel(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(sellerCancelSchema)) body: z.output<typeof sellerCancelSchema>,
+  ) {
+    return this.orders.sellerCancel(user.id, id, body.reason);
   }
 
   @Post(':id/preparing')

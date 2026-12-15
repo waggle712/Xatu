@@ -94,7 +94,8 @@ function OrderDetails({ order }: { order: OrderView }) {
           </View>
         </View>
       ) : null}
-      {payment.data?.status === 'refund_pending' || payment.data?.status === 'refunded' ? (
+      {payment.data &&
+      ['refund_pending', 'refunded', 'partially_refunded'].includes(payment.data.status) ? (
         <View
           style={{
             padding: theme.space[4],
@@ -104,10 +105,15 @@ function OrderDetails({ order }: { order: OrderView }) {
           }}
         >
           <Text variant="label">
-            {t(payment.data.status === 'refunded' ? 'pay.refundedTitle' : 'pay.refundTitle')}
+            {payment.data.status === 'refund_pending'
+              ? t('pay.refundTitle')
+              : t(
+                  payment.data.status === 'refunded' ? 'pay.refundedAmount' : 'pay.partlyRefunded',
+                  { amount: formatPaise(payment.data.refundedPaise) },
+                )}
           </Text>
           <Text variant="caption" color="inkMuted">
-            {t('pay.refundBody')}
+            {t(payment.data.status === 'refund_pending' ? 'pay.refundBody' : 'pay.refundDoneBody')}
           </Text>
         </View>
       ) : order.status === 'expired' ? (

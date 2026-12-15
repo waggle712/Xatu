@@ -2,9 +2,10 @@ import { Injectable, Logger } from '@nestjs/common';
 import * as Sentry from '@sentry/nestjs';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { OrdersService } from '../orders/orders.service.js';
+import { PaymentsService } from '../payments/payments.service.js';
 import { LedgerService } from './ledger.service.js';
 import { deductionsPosting, sellerAccountCode } from './postings.js';
-import { pickRate, type SettlementLine, settlementLine } from './settlement-math.js';
+import { netOfRefunds, pickRate, type SettlementLine, settlementLine } from './settlement-math.js';
 
 /** Orders settle 48 hours after completion (the dispute window). */
 export const DISPUTE_WINDOW_MS = 48 * 60 * 60_000;
@@ -29,6 +30,7 @@ export class SettlementsService {
     private readonly prisma: PrismaService,
     private readonly orders: OrdersService,
     private readonly ledger: LedgerService,
+    private readonly payments: PaymentsService,
   ) {}
 
   /** Safe to run any number of times: an order already in a batch is never added again. */
@@ -52,6 +54,8 @@ export class SettlementsService {
     }
     if (pending.length === 0) return 0;
     const facts = await this.orders.ledgerFacts(pending);
+    // Staff refunds (prompt 18): settle what is left; wait while a refund is still open.
+    const refunds = await this.payments.refundTotals(pending);
     const rates = await this.prisma.financeRate.findMany();
     const bySeller = new Map<
       string,
@@ -61,30 +65,35 @@ export class SettlementsService {
         at: Date;
         itemsPaise: bigint;
         deliveryPaise: bigint;
+        refundedPaise: bigint;
         r: { tcsBps: number; tdsBps: number; commissionGstBps: number };
       }[]
     >();
     for (const order of facts.values()) {
       const at = order.completedAt!;
+      const refund = refunds.get(order.id) ?? { completedPaise: 0n, open: false };
+      if (refund.open) continue; // settles after the refund is decided (a later night)
       try {
+        const net = netOfRefunds({
+          itemsPaise: order.subtotalPaise,
+          deliveryPaise: order.deliveryFeePaise,
+          commissionPaise: order.commissionPaise,
+          refundedPaise: refund.completedPaise,
+        });
         const r = {
           tcsBps: pickRate(rates, 'tcs', at),
           tdsBps: pickRate(rates, 'tds', at),
           commissionGstBps: pickRate(rates, 'commission_gst', at),
         };
-        const line = settlementLine({
-          itemsPaise: order.subtotalPaise,
-          deliveryPaise: order.deliveryFeePaise,
-          commissionPaise: order.commissionPaise,
-          rates: r,
-        });
+        const line = settlementLine({ ...net, rates: r });
         const list = bySeller.get(order.sellerId) ?? [];
         list.push({
           orderId: order.id,
           line,
           at,
-          itemsPaise: order.subtotalPaise,
-          deliveryPaise: order.deliveryFeePaise,
+          itemsPaise: net.itemsPaise,
+          deliveryPaise: net.deliveryPaise,
+          refundedPaise: refund.completedPaise,
           r,
         });
         bySeller.set(order.sellerId, list);
@@ -120,7 +129,22 @@ export class SettlementsService {
           }));
         if (batch.status !== 'pending_approval') return; // approved already: these wait for tomorrow
         const sum = { gross: 0n, commission: 0n, gst: 0n, tcs: 0n, tds: 0n, net: 0n };
-        for (const { orderId, line, at, itemsPaise, deliveryPaise, r } of list) {
+        for (const { orderId, line, at, itemsPaise, deliveryPaise, refundedPaise, r } of list) {
+          // Under the order's row lock (the same lock staff refunds take): if a refund came in
+          // since the facts were read, leave the order for the next night.
+          const locked = await this.orders.lockForMoney(tx, orderId);
+          const now = (await this.payments.refundTotals([orderId], tx)).get(orderId) ?? {
+            completedPaise: 0n,
+            open: false,
+          };
+          if (
+            !locked ||
+            !['completed', 'partially_refunded'].includes(locked.status) ||
+            now.open ||
+            now.completedPaise !== refundedPaise
+          ) {
+            continue;
+          }
           const { count } = await tx.settlementLine.createMany({
             data: {
               batchId: batch.id,

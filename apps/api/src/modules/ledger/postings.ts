@@ -110,6 +110,26 @@ export function reversalPosting(i: { orderId: string; sellerAccount: string; tot
   });
 }
 
+/**
+ * A staff refund (prompt 18) Razorpay confirmed: the seller is owed that much less. Its own key
+ * per refund, never the whole-order `allocation_reversal:<orderId>` (cancelled orders), and staff
+ * refunds only happen after handover while cancels only happen before it, so the two can't both
+ * reverse the same money.
+ */
+export function refundReversalPosting(i: {
+  refundId: string;
+  sellerAccount: string;
+  amountPaise: bigint;
+}) {
+  return build({
+    idempotencyKey: `refund_reversal:${i.refundId}`,
+    kind: 'seller_payable_refund',
+    referenceId: i.refundId,
+    description: 'Staff refund: owed to seller reduced',
+    entries: [dr(i.sellerAccount, i.amountPaise), cr(ACCOUNTS.customerReceipts, i.amountPaise)],
+  });
+}
+
 /** A refund Razorpay confirmed as processed: the money left our Razorpay balance. */
 export function refundPosting(i: { refundId: string; amountPaise: bigint }) {
   return build({

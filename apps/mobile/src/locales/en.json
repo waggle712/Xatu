@@ -560,7 +560,10 @@
     "failed": "The payment didn't go through. Try again or use another UPI app.",
     "refundTitle": "Your money is coming back",
     "refundedTitle": "Refunded",
-    "refundBody": "This payment couldn't be used for the order, so it will be refunded to how you paid. We'll update this when it's done."
+    "refundBody": "This payment couldn't be used for the order, so it will be refunded to how you paid. We'll update this when it's done.",
+    "refundedAmount": "{{amount}} refunded",
+    "partlyRefunded": "{{amount}} refunded (part of this order)",
+    "refundDoneBody": "The money went back to how you paid. Banks can take 5 to 7 working days to show it."
   },
   "fulfil": {
     "today": "Today",
@@ -579,7 +582,9 @@
       "ready_for_pickup": "Ready to collect",
       "out_for_delivery": "On its way",
       "completed": "Collected",
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "refunded": "Refunded",
+      "partially_refunded": "Partly refunded"
     },
     "slotHint": "Your slot: {{slot}}",
     "afterCode": "After the code is entered",
@@ -644,7 +649,9 @@
   "sellerOrderStatus": {
     "placed": "New · paid",
     "cancelled_by_buyer": "Cancelled by the buyer",
-    "cancelled_by_seller": "Cancelled"
+    "cancelled_by_seller": "Cancelled",
+    "refunded": "Refunded",
+    "partially_refunded": "Partly refunded"
   },
   "sellerOrder": {
     "accept": "Accept order",
@@ -669,6 +676,15 @@
     "codeWrong_one": "That code doesn't match. {{count}} try left.",
     "codeWrong_other": "That code doesn't match. {{count}} tries left.",
     "complete": "Confirm handover",
-    "you": "you"
+    "you": "you",
+    "cancel": "Cancel this order",
+    "cancelTitle": "Can't complete this order?",
+    "cancelBody": "The buyer gets a full refund automatically and the items go back on sale. Cancelling often can affect your shop.",
+    "cancelReasons": {
+      "out_of_stock": "Ran out of stock",
+      "damaged": "Item got damaged",
+      "cannot_make_in_time": "Can't make it in time",
+      "other": "Another reason"
+    }
   }
 }

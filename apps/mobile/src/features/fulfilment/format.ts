@@ -62,7 +62,9 @@ export type StepKey =
   | 'ready_for_pickup'
   | 'out_for_delivery'
   | 'completed'
-  | 'cancelled';
+  | 'cancelled'
+  | 'refunded'
+  | 'partially_refunded';
 export interface Step {
   key: StepKey;
   at: string | null;
@@ -96,6 +98,20 @@ export function orderSteps(order: {
     order.fulfilmentMode === 'pickup' ? 'ready_for_pickup' : 'out_for_delivery',
     'completed',
   ];
+  // Collected, then refunded in full or in part by staff: not a cancelled order.
+  if (
+    (order.status === 'refunded' || order.status === 'partially_refunded') &&
+    at.has('completed')
+  ) {
+    const refundedAt =
+      [...order.timeline].reverse().find((t) => t.status === order.status)?.at ?? null;
+    return [
+      ...flow
+        .filter((k) => at.has(k))
+        .map((k) => ({ key: k, at: at.get(k)!, state: 'done' as const })),
+      { key: order.status, at: refundedAt, state: 'current' as const },
+    ];
+  }
   if (CLOSED.includes(order.status)) {
     const closedAt =
       [...order.timeline].reverse().find((t) => CLOSED.includes(t.status))?.at ?? null;

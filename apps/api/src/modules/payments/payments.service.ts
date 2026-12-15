@@ -125,11 +125,16 @@ export class PaymentsService {
       );
     }
     const fresh = await this.prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
+    const refunded = await this.prisma.refundRequest.aggregate({
+      where: { paymentId, status: 'completed' },
+      _sum: { amountPaise: true },
+    });
     return {
       id: fresh.id,
       orderId: fresh.orderId,
       status: fresh.status,
       amountPaise: paiseToNumber(fresh.amountPaise),
+      refundedPaise: paiseToNumber(refunded._sum.amountPaise ?? 0n),
     };
   }
 
@@ -209,7 +214,9 @@ export class PaymentsService {
     orderId: string;
     paymentId: string;
     reason: string;
+    kind?: 'order_cancelled' | 'never_placed';
   }): Promise<void> {
+    const kind = input.kind ?? kindFromReason(input.reason);
     await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.payment.updateMany({
         where: { id: input.paymentId, status: 'verified' },
@@ -217,10 +224,64 @@ export class PaymentsService {
       });
       if (count === 1) {
         await tx.outboxEvent.create({
-          data: { topic: 'payment.refund_pending', aggregateId: input.paymentId, payload: input },
+          data: {
+            topic: 'payment.refund_pending',
+            aggregateId: input.paymentId,
+            payload: { ...input, kind },
+          },
         });
       }
     });
+  }
+
+  // ── For staff refunds and settlement (prompt 18) ──
+
+  /**
+   * Locks a payment row (FOR UPDATE) inside the caller's transaction and returns how much of it
+   * is spoken for: `committed` = every refund not rejected or failed (requested, approved,
+   * processing, completed), `completed` = already back with the buyer.
+   */
+  async lockForRefund(tx: Prisma.TransactionClient, paymentId: string) {
+    const rows = await tx.$queryRaw<{ id: string; status: string; amount_paise: bigint }[]>`
+      SELECT id, status, amount_paise FROM payments WHERE id = ${paymentId}::uuid FOR UPDATE`;
+    const p = rows[0];
+    if (!p) return null;
+    const refunds = await tx.refundRequest.findMany({
+      where: { paymentId, status: { notIn: ['rejected', 'failed'] } },
+      select: { amountPaise: true, status: true },
+    });
+    const sum = (f: (r: { status: string }) => boolean) =>
+      refunds.filter(f).reduce((n, r) => n + r.amountPaise, 0n);
+    return {
+      id: p.id,
+      status: p.status,
+      amountPaise: p.amount_paise,
+      committedPaise: sum(() => true),
+      completedPaise: sum((r) => r.status === 'completed'),
+      open: refunds.some((r) => r.status !== 'completed'),
+    };
+  }
+
+  /**
+   * Per order: refunds already back with the buyer, and whether any refund is still open
+   * (requested, approved or processing). Settlement holds orders with an open refund.
+   */
+  async refundTotals(
+    orderIds: string[],
+    tx: Prisma.TransactionClient = this.prisma,
+  ): Promise<Map<string, { completedPaise: bigint; open: boolean }>> {
+    const rows = await tx.refundRequest.findMany({
+      where: { orderId: { in: orderIds }, status: { notIn: ['rejected', 'failed'] } },
+      select: { orderId: true, amountPaise: true, status: true },
+    });
+    const out = new Map<string, { completedPaise: bigint; open: boolean }>();
+    for (const r of rows) {
+      const t = out.get(r.orderId) ?? { completedPaise: 0n, open: false };
+      if (r.status === 'completed') t.completedPaise += r.amountPaise;
+      else t.open = true;
+      out.set(r.orderId, t);
+    }
+    return out;
   }
 
   /** Open payments to look at with Razorpay (no webhook yet, or the order is over). */
@@ -289,6 +350,7 @@ export class PaymentsService {
             'settlement_eligible',
             'settled',
             'refund_pending',
+            'partially_refunded',
             'refunded',
             'disputed',
           ],
@@ -315,7 +377,14 @@ export class PaymentsService {
   async completedRefunds() {
     return this.prisma.refundRequest.findMany({
       where: { status: 'completed' },
-      select: { id: true, paymentId: true, amountPaise: true, providerRefundId: true },
+      select: {
+        id: true,
+        paymentId: true,
+        orderId: true,
+        kind: true,
+        amountPaise: true,
+        providerRefundId: true,
+      },
     });
   }
 
@@ -328,4 +397,14 @@ export class PaymentsService {
 
 function notFound(): AppError {
   return new AppError('payment_not_found', 'This payment is not available.', HttpStatus.NOT_FOUND);
+}
+
+/** Refund requests from before refund kinds existed carry only a reason. */
+export function kindFromReason(reason: string): 'order_cancelled' | 'never_placed' {
+  return reason === 'buyer_cancelled' ||
+    reason === 'no_reply_in_time' ||
+    reason.startsWith('seller_rejected:') ||
+    reason.startsWith('seller_cancelled:')
+    ? 'order_cancelled'
+    : 'never_placed';
 }

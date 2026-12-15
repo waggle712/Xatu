@@ -48,11 +48,23 @@ const T: Partial<Record<OrderStatus, Partial<Record<OrderStatus, OrderActor[]>>>
   preparing: {
     ready_for_pickup: ['seller'],
     out_for_delivery: ['seller'],
+    // The maker can't complete it after all (prompt 18): full automatic refund.
+    cancelled_by_seller: ['seller'],
     in_dispute: ['buyer', 'admin'],
   },
-  ready_for_pickup: { completed: ['seller', 'system'], in_dispute: ['buyer', 'admin'] },
-  out_for_delivery: { completed: ['seller', 'system'], in_dispute: ['buyer', 'admin'] },
-  completed: { in_dispute: ['buyer', 'admin'] },
+  ready_for_pickup: {
+    completed: ['seller', 'system'],
+    cancelled_by_seller: ['seller'],
+    in_dispute: ['buyer', 'admin'],
+  },
+  out_for_delivery: {
+    completed: ['seller', 'system'],
+    cancelled_by_seller: ['seller'],
+    in_dispute: ['buyer', 'admin'],
+  },
+  // Staff refunds after handover (prompt 18).
+  completed: { in_dispute: ['buyer', 'admin'], refunded: ['admin'], partially_refunded: ['admin'] },
+  partially_refunded: { partially_refunded: ['admin'], refunded: ['admin'] },
   // A late payment (captured after the hold ran out) places the order if stock is still there.
   expired: { placed: ['system'] },
   in_dispute: {
@@ -313,7 +325,7 @@ export const sellerOrderViewSchema = orderViewSchema
   .extend({
     deliveryPincode: z.string().nullable(),
     /** Next moves the maker can make now. */
-    actions: z.array(z.enum(['accept', 'reject', 'preparing', 'ready', 'complete'])),
+    actions: z.array(z.enum(['accept', 'reject', 'preparing', 'ready', 'complete', 'cancel'])),
   });
 export type SellerOrderView = z.infer<typeof sellerOrderViewSchema>;
 

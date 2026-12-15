@@ -65,3 +65,26 @@ export function settlementLine(input: {
     netPaise,
   };
 }
+
+/**
+ * What is left of an order to settle after staff refunds (prompt 18). The refund comes off the
+ * items first, then the delivery fee (a full refund clears both); commission shrinks in step
+ * with the items, rounded half up. Integers only; the parts always add up to total − refunded.
+ */
+export function netOfRefunds(input: {
+  itemsPaise: bigint;
+  deliveryPaise: bigint;
+  commissionPaise: bigint;
+  refundedPaise: bigint;
+}): { itemsPaise: bigint; deliveryPaise: bigint; commissionPaise: bigint } {
+  const { itemsPaise, deliveryPaise, commissionPaise, refundedPaise } = input;
+  if (refundedPaise < 0n || refundedPaise > itemsPaise + deliveryPaise) {
+    throw new Error('Refunds exceed what was paid for the order');
+  }
+  const fromItems = refundedPaise < itemsPaise ? refundedPaise : itemsPaise;
+  const netItems = itemsPaise - fromItems;
+  const netDelivery = deliveryPaise - (refundedPaise - fromItems);
+  const netCommission =
+    itemsPaise === 0n ? 0n : (commissionPaise * netItems * 2n + itemsPaise) / (itemsPaise * 2n);
+  return { itemsPaise: netItems, deliveryPaise: netDelivery, commissionPaise: netCommission };
+}

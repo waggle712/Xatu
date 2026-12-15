@@ -114,9 +114,26 @@ enum PaymentStatus {
   failed
   expired
   refund_pending
+  partially_refunded
   refunded
   disputed
   reversed
+}
+
+/// Why a refund exists; decides its ledger reversal (see REFUND_KINDS in @xatu/shared).
+enum RefundKind {
+  order_cancelled
+  never_placed
+  staff
+}
+
+/// Staff roles (prompt 18; the admin console and TOTP come in prompt 20).
+enum StaffRole {
+  support
+  ops
+  finance
+  admin
+  super_admin
 }
 
 enum RefundStatus {
@@ -210,6 +227,7 @@ model User {
   mediaAssets        MediaAsset[]
   savedProducts      SavedProduct[]
   follows            ShopFollow[]
+  staffMember        StaffMember?
 
   @@map("users")
 }
@@ -748,6 +766,7 @@ model RefundRequest {
   amountPaise      BigInt       @map("amount_paise")
   reason           String
   status           RefundStatus @default(requested)
+  kind             RefundKind
   providerRefundId String?      @unique @map("provider_refund_id")
   /// Null for automatic (system) refunds.
   requestedById    String?      @map("requested_by_id") @db.Uuid
@@ -902,6 +921,21 @@ model Report {
 }
 
 /// Every sensitive admin action (verification, suspension, refund approval...).
+/// A user who works for the platform. Granted by CLI (audited) until the admin console exists.
+model StaffMember {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  userId      String    @unique @map("user_id") @db.Uuid
+  role        StaffRole
+  active      Boolean   @default(true)
+  grantedById String?   @map("granted_by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@map("staff_members")
+}
+
 model AdminAuditLog {
   id         String   @id @default(uuid(7)) @db.Uuid
   adminId    String   @map("admin_id") @db.Uuid

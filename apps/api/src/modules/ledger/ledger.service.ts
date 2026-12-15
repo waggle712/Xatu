@@ -9,6 +9,7 @@ import {
   type Posting,
   receiptPosting,
   refundPosting,
+  refundReversalPosting,
   reversalPosting,
   sellerAccountCode,
 } from './postings.js';
@@ -122,9 +123,42 @@ export class LedgerService {
     });
   }
 
-  /** payment.refunded: Razorpay sent the money back to the buyer. */
-  onPaymentRefunded(p: { refundId: string; amountPaise: number }) {
-    return this.post(refundPosting({ refundId: p.refundId, amountPaise: BigInt(p.amountPaise) }));
+  /**
+   * payment.refunded: Razorpay sent the money back to the buyer. A staff refund (prompt 18) also
+   * reduces what the seller is owed by exactly its amount, in the same transaction (posting the
+   * order's seller payable first if its handler hasn't run yet). Cancelled-order refunds are
+   * covered by the whole-order reversal; never-placed ones had no seller payable.
+   */
+  async onPaymentRefunded(p: {
+    refundId: string;
+    amountPaise: number;
+    orderId?: string;
+    kind?: string;
+  }): Promise<boolean> {
+    const amountPaise = BigInt(p.amountPaise);
+    if (p.kind !== 'staff' || !p.orderId) {
+      return this.post(refundPosting({ refundId: p.refundId, amountPaise }));
+    }
+    const order = (await this.orders.ledgerFacts([p.orderId])).get(p.orderId);
+    if (!order) throw new Error(`Staff refund ${p.refundId} for unknown order ${p.orderId}`);
+    const sellerAccount = sellerAccountCode(order.sellerId);
+    return this.prisma.$transaction(async (tx) => {
+      await this.post(
+        allocationPosting({ orderId: order.id, sellerAccount, totalPaise: order.totalPaise }),
+        tx,
+      );
+      const reversed = await this.post(
+        refundReversalPosting({ refundId: p.refundId, sellerAccount, amountPaise }),
+        tx,
+      );
+      const refunded = await this.post(refundPosting({ refundId: p.refundId, amountPaise }), tx);
+      return reversed || refunded;
+    });
+  }
+
+  /** For staff refunds: an order that already has a settlement line can't be refunded here. */
+  async isSettled(tx: Tx, orderId: string): Promise<boolean> {
+    return (await tx.settlementLine.count({ where: { orderId } })) > 0;
   }
 
   /**
@@ -146,8 +180,13 @@ export class LedgerService {
       if (await this.onOrderCancelled(orderId)) posted += 1;
     }
     for (const r of await this.payments.completedRefunds()) {
-      if (await this.post(refundPosting({ refundId: r.id, amountPaise: r.amountPaise })))
-        posted += 1;
+      const done = await this.onPaymentRefunded({
+        refundId: r.id,
+        amountPaise: Number(r.amountPaise),
+        orderId: r.orderId,
+        kind: r.kind,
+      });
+      if (done) posted += 1;
     }
     if (posted > 0) this.logger.warn(`Ledger backfill posted ${posted} missing transaction(s)`);
     return posted;

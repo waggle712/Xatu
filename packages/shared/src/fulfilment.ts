@@ -173,6 +173,16 @@ export const NOTIFICATION_TEMPLATES = {
       body: 'தயாரிப்பாளரால் ஏற்க முடியவில்லை. உங்கள் பணம் திருப்பித் தரப்படும்.',
     },
   },
+  order_cancelled_by_seller_for_buyer: {
+    en: {
+      title: 'Order {code} was cancelled',
+      body: "{shop} can't complete it after all. Your money will be refunded in full.",
+    },
+    ta: {
+      title: 'ஆர்டர் {code} ரத்து செய்யப்பட்டது',
+      body: '{shop} இதை முடிக்க முடியவில்லை. உங்கள் முழுப் பணமும் திருப்பித் தரப்படும்.',
+    },
+  },
   order_auto_cancelled_for_seller: {
     en: {
       title: 'Order {code} was cancelled',
@@ -228,6 +238,7 @@ export const CRITICAL_TEMPLATES: ReadonlySet<NotificationTemplate> = new Set([
   'order_new_for_seller',
   'order_reminder_for_seller',
   'order_rejected_for_buyer',
+  'order_cancelled_by_seller_for_buyer',
   'refund_processed_for_buyer',
 ]);
 

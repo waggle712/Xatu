@@ -48,7 +48,11 @@ export type SellerAction =
   | { action: 'preparing' }
   | { action: 'ready' }
   | { action: 'reject'; reason: 'out_of_stock' | 'cannot_make_in_time' | 'shop_closed' | 'other' }
-  | { action: 'complete'; code: string };
+  | { action: 'complete'; code: string }
+  | {
+      action: 'cancel';
+      reason: 'out_of_stock' | 'cannot_make_in_time' | 'shop_closed' | 'damaged' | 'other';
+    };
 
 /**
  * One Idempotency-Key per attempt: a network retry reuses it, and any final answer from the
@@ -61,7 +65,7 @@ export function useSellerAction(id: string) {
   return useMutation({
     mutationFn: (a: SellerAction) => {
       const body =
-        a.action === 'reject'
+        a.action === 'reject' || a.action === 'cancel'
           ? { reason: a.reason }
           : a.action === 'complete'
             ? { code: a.code }

@@ -46,5 +46,7 @@ export class PaymentsModule implements OnModuleInit {
     this.relay.on('payment.refund_pending', (m) =>
       this.refunds.onRefundPending(m.payload as { paymentId: string; reason: string }),
     );
+    // Staff refunds (prompt 18): sent once approved, after the approving transaction commits.
+    this.relay.on('refund.approved', (m) => this.refunds.sendById(m.aggregateId));
   }
 }

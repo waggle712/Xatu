@@ -1,3 +1,4 @@
+import { AdminModule } from './admin/admin.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { ContentModule } from './content/content.module.js';
 import { IdentityModule } from './identity/identity.module.js';
@@ -23,5 +24,6 @@ export const domainModules = [
   TrustModule,
   MessagingModule,
   NotificationsModule,
+  AdminModule,
   SearchModule,
 ];

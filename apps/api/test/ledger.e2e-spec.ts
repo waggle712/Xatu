@@ -554,6 +554,7 @@ describe('Ledger, refunds, settlements and reconciliation (e2e)', () => {
         paymentId: o.paymentId,
         amountPaise: 10_000n,
         reason: 'test',
+        kind: 'never_placed',
         status: 'completed',
         providerRefundId: `rfnd_t${Date.now()}`,
       },
