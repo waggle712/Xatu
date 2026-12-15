@@ -203,4 +203,18 @@ describe('Thread', () => {
     expect(shown).toHaveLength(201);
     expect(shown).toEqual(Array.from({ length: 201 }, (_, i) => `b${id(i)}`));
   });
+
+  it('shows none of conversation A when the screen is reused for conversation B', async () => {
+    ready(conv({ id: 'a' }), [msg({ id: 'm1', body: 'from A' })]);
+    const s = await wrap(<Thread conversationId="a" />);
+    expect(s.getByText('from A')).toBeTruthy();
+    ready(conv({ id: 'b' }), [msg({ id: 'm2', body: 'from B' })]);
+    await s.rerender(
+      <ThemeProvider>
+        <Thread conversationId="b" />
+      </ThemeProvider>,
+    );
+    expect(s.queryByText('from A')).toBeNull();
+    expect(s.getByText('from B')).toBeTruthy();
+  });
 });

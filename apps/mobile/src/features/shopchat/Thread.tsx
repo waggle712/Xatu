@@ -28,6 +28,12 @@ const SQUARE: [number, number] = [1, 1];
  * "Ask the seller"); the shop owner only replies here.
  */
 export function Thread({ conversationId }: { conversationId: string }) {
+  // Keyed by id: opening another conversation in the same screen starts with clean state
+  // (loaded messages, "no more earlier", scroll position).
+  return <ThreadBody key={conversationId} conversationId={conversationId} />;
+}
+
+function ThreadBody({ conversationId }: { conversationId: string }) {
   const { t } = useTranslation();
   const theme = useTheme();
   const lang = useSession((s) => s.language);

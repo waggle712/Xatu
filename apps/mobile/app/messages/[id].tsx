@@ -22,5 +22,5 @@ export default function MessageThreadScreen() {
         />
       </SafeAreaView>
     );
-  return <Thread conversationId={id} />;
+  return <Thread key={id} conversationId={id} />;
 }
