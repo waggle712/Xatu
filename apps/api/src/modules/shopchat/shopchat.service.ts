@@ -15,6 +15,7 @@ import { type ChatShop, ProfilesService } from '../profiles/profiles.service.js'
 
 const INBOX_PAGE = 30;
 const MESSAGE_PAGE = 100;
+const STAFF_MESSAGES = 200;
 const PREVIEW_CHARS = 80;
 const IST_OFFSET_MS = 5.5 * 60 * 60_000;
 
@@ -228,9 +229,67 @@ export class ShopChatService {
     try {
       await this.access(userId, conversationId);
       return true;
-    } catch {
-      return false;
+    } catch (e) {
+      // Only "not in this conversation" is a no; a database or other failure must not look like one.
+      if (e instanceof AppError && e.code === 'conversation_not_found') return false;
+      throw e;
     }
+  }
+
+  /**
+   * What staff see when they open a reported conversation (the whole thread, newest 200 messages,
+   * oldest first). Read-only: never marks anything read. The caller audits the view.
+   */
+  async forStaff(
+    conversationId: string,
+  ): Promise<{ conversation: ConversationView; messages: ShopMessageView[] }> {
+    const conv = await this.prisma.shopConversation.findUnique({
+      where: { id: conversationId },
+      include: { buyer: { select: { name: true, deletedAt: true } } },
+    });
+    const shop = conv ? (await this.profiles.chatShops([conv.sellerId])).get(conv.sellerId) : null;
+    if (!conv || !shop) {
+      throw new AppError(
+        'conversation_not_found',
+        'This conversation is not available.',
+        HttpStatus.NOT_FOUND,
+      );
+    }
+    const rows = await this.prisma.shopMessage.findMany({
+      where: { conversationId },
+      orderBy: { id: 'desc' },
+      take: STAFF_MESSAGES,
+    });
+    const [conversation] = await this.views([conv], 'seller', new Map([[shop.id, shop]]));
+    return {
+      conversation: conversation!,
+      messages: await Promise.all(rows.reverse().map((m) => this.messageView(m))),
+    };
+  }
+
+  /**
+   * For the push of a new message: the shop's name, and whether the recipient has blocked the
+   * sender (a shop that blocked the buyer, or a buyer who muted the shop) so nothing is sent.
+   * Null when the conversation or shop is gone.
+   */
+  async pushTarget(
+    conversationId: string,
+    recipientId: string,
+  ): Promise<{ shopName: string; recipientBlocked: boolean } | null> {
+    const conv = await this.prisma.shopConversation.findUnique({
+      where: { id: conversationId },
+      select: { buyerId: true, sellerId: true },
+    });
+    const shop = conv ? (await this.profiles.chatShops([conv.sellerId])).get(conv.sellerId) : null;
+    if (!conv || !shop) return null;
+    const recipientRole: Role | null =
+      recipientId === conv.buyerId ? 'buyer' : recipientId === shop.ownerUserId ? 'seller' : null;
+    if (!recipientRole) return null;
+    const block = await this.prisma.chatBlock.findUnique({
+      where: { sellerId_userId: { sellerId: conv.sellerId, userId: conv.buyerId } },
+      select: { blockedBy: true },
+    });
+    return { shopName: shop.businessName, recipientBlocked: block?.blockedBy === recipientRole };
   }
 
   // ───────────────────────────── private ─────────────────────────────

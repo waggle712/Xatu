@@ -106,6 +106,12 @@ describe('social analytics', () => {
     ).toEqual({ target: { type: 'conversation', id: productId }, reason: 'scam' });
   });
 
+  it('accepts a conversation as the report target (ids and enums only)', () => {
+    expect(
+      parseAnalyticsEvent('report_submitted', { target_type: 'conversation', reason: 'scam' }),
+    ).toEqual({ target_type: 'conversation', reason: 'scam' });
+  });
+
   it('never carries report details or free text', () => {
     expect(() =>
       parseAnalyticsEvent('report_submitted', {

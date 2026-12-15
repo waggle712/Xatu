@@ -1,14 +1,23 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { FlagsService } from '../src/modules/flags/flags.service.js';
+import { NotificationsService } from '../src/modules/notifications/notifications.service.js';
+import { OutboxRelay } from '../src/outbox/outbox.relay.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
-import { clearRateLimits, createTestApp, signInNewUser } from './support/app.js';
+import {
+  clearRateLimits,
+  createTestApp,
+  type FakePush,
+  signInNewUser,
+  staffSession,
+} from './support/app.js';
 import { readyPhoto } from './support/media.js';
 
 // Pre-order buyer <-> shop chat (shop_chat flag).
 describe('Shop chat (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let push: FakePush;
   let categoryId: string;
   const http = () => request(app.getHttpServer());
   const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
@@ -30,7 +39,7 @@ describe('Shop chat (e2e)', () => {
   }
 
   beforeAll(async () => {
-    ({ app } = await createTestApp());
+    ({ app, push } = await createTestApp());
     prisma = app.get(PrismaService);
     const c = await prisma.category.upsert({
       where: { slug: 'terracotta' },
@@ -253,6 +262,152 @@ describe('Shop chat (e2e)', () => {
       .set(auth(s.token))
       .expect(200);
     expect(seen.body.items[0].photos).toHaveLength(1);
+  });
+
+  // ───────────────────────────── Push, reports, staff view ─────────────────────────────
+
+  async function deliver() {
+    await app.get(OutboxRelay).drain();
+    await app.get(NotificationsService).sendPendingNow();
+  }
+  const pushToken = async (token: string) => {
+    const t = `ExponentPushToken[${crypto.randomUUID().replaceAll('-', '')}]`;
+    await http()
+      .put('/me/push-token')
+      .set(auth(token))
+      .send({ token: t, platform: 'android' })
+      .expect(204);
+    return t;
+  };
+  async function staffToken() {
+    const u = await signInNewUser(app);
+    await prisma.staffMember.create({ data: { userId: u.userId, role: 'support' } });
+    return { ...u, admin: await staffSession(app, u.token) };
+  }
+  const report = (token: string, id: string) =>
+    http()
+      .post('/reports')
+      .set(auth(token))
+      .send({ target: { type: 'conversation', id }, reason: 'offensive' });
+
+  it('shop_chat.message -> one notification to the recipient, never the text', async () => {
+    const s = await shop();
+    const buyer = await signInNewUser(app);
+    const sellerPush = await pushToken(s.token);
+    const conv = (await open(buyer.token, s.handle).expect(200)).body;
+    await send(buyer.token, conv.id, { body: 'Is the blue jug available' }).expect(201);
+    await deliver();
+    const rows = await prisma.notification.findMany({
+      where: { userId: s.userId, template: 'shop_chat_message' },
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.params).toEqual({ shop: `Chat Maker ${n}` });
+    expect(await prisma.notification.count({ where: { userId: buyer.userId } })).toBe(0);
+    const sent = push.sent.filter((m) => m.to === sellerPush);
+    expect(sent).toHaveLength(1);
+    expect(JSON.stringify(sent)).not.toContain('blue jug');
+  });
+
+  it('no notification to a recipient who has blocked the sender', async () => {
+    const s = await shop();
+    const buyer = await signInNewUser(app);
+    const conv = (await open(buyer.token, s.handle).expect(200)).body;
+    // The shop blocks the buyer after the buyer's message is sent but before it is delivered.
+    await send(buyer.token, conv.id, { body: 'hello' }).expect(201);
+    await http().post(`/conversations/${conv.id}/block`).set(auth(s.token)).expect(204);
+    await deliver();
+    expect(await prisma.notification.count({ where: { userId: s.userId } })).toBe(0);
+    // And a buyer who muted the shop hears nothing about the shop's reply.
+    const s2 = await shop();
+    const conv2 = (await open(buyer.token, s2.handle).expect(200)).body;
+    await send(buyer.token, conv2.id, { body: 'hi' }).expect(201);
+    await send(s2.token, conv2.id, { body: 'reply' }).expect(201);
+    await http().post(`/conversations/${conv2.id}/block`).set(auth(buyer.token)).expect(204);
+    await deliver();
+    expect(
+      await prisma.notification.count({
+        where: { userId: buyer.userId, template: 'shop_chat_message' },
+      }),
+    ).toBe(0);
+  });
+
+  it('buyer reports a conversation -> it is in the staff queue; staff reads it with an audit row', async () => {
+    const s = await shop();
+    const buyer = await signInNewUser(app);
+    const conv = (await open(buyer.token, s.handle).expect(200)).body;
+    await send(buyer.token, conv.id, { body: 'first words' }).expect(201);
+    await send(s.token, conv.id, { body: 'second words' }).expect(201);
+    const rep = await report(buyer.token, conv.id).expect(201);
+    const stranger = await signInNewUser(app);
+    await report(stranger.token, conv.id).expect(404);
+
+    const staff = await staffToken();
+    const queue = await http().get('/admin/reports').set(auth(staff.admin)).expect(200);
+    expect(queue.body.items.find((i: { id: string }) => i.id === rep.body.id)).toMatchObject({
+      targetType: 'conversation',
+      targetId: conv.id,
+    });
+    await http()
+      .get(`/admin/reports/${rep.body.id}/conversation`)
+      .set(auth(buyer.token))
+      .expect(401);
+
+    const view = await http()
+      .get(`/admin/reports/${rep.body.id}/conversation`)
+      .set(auth(staff.admin))
+      .expect(200);
+    expect(view.body.conversation.id).toBe(conv.id);
+    expect(view.body.messages.map((m: { body: string }) => m.body)).toEqual([
+      'first words',
+      'second words',
+    ]);
+    const audits = await prisma.adminAuditLog.findMany({
+      where: { action: 'conversation.viewed', targetId: conv.id },
+    });
+    expect(audits).toHaveLength(1);
+    expect(audits[0]).toMatchObject({ adminId: staff.userId, reason: rep.body.id });
+    expect(JSON.stringify(audits)).not.toContain('first words');
+    // Reading it as staff never marks it read for either side.
+    const mine = await http().get('/conversations?role=buyer').set(auth(buyer.token)).expect(200);
+    expect(mine.body.items[0].unread).toBe(1);
+  });
+
+  it('staff opening an id that is not a conversation report -> 404, no audit', async () => {
+    const s = await shop();
+    const buyer = await signInNewUser(app);
+    const conv = (await open(buyer.token, s.handle).expect(200)).body;
+    await send(buyer.token, conv.id, { body: 'hello' }).expect(201);
+    const staff = await staffToken();
+    await http().get(`/admin/reports/${conv.id}/conversation`).set(auth(staff.admin)).expect(404);
+    // A report on something else is no way in either.
+    const other = await report(buyer.token, conv.id).expect(201);
+    await prisma.report.update({ where: { id: other.body.id }, data: { targetType: 'seller' } });
+    await http()
+      .get(`/admin/reports/${other.body.id}/conversation`)
+      .set(auth(staff.admin))
+      .expect(404);
+    expect(
+      await prisma.adminAuditLog.count({
+        where: { action: 'conversation.viewed', targetId: conv.id },
+      }),
+    ).toBe(0);
+  });
+
+  it('a shop reporting a buyer is never counted as a report against the shop', async () => {
+    const s = await shop();
+    const buyer = await signInNewUser(app);
+    const conv = (await open(buyer.token, s.handle).expect(200)).body;
+    await send(buyer.token, conv.id, { body: 'rude words' }).expect(201);
+    const byShop = await report(s.token, conv.id).expect(201);
+    const byBuyer = await report(buyer.token, conv.id).expect(201);
+    const payload = async (reportId: string) =>
+      (
+        await prisma.outboxEvent.findFirstOrThrow({
+          where: { topic: 'report.created', payload: { path: ['reportId'], equals: reportId } },
+        })
+      ).payload as Record<string, unknown>;
+    expect((await payload(byShop.body.id)).sellerId).toBeNull();
+    expect((await payload(byBuyer.body.id)).sellerId).toBe(s.id);
   });
 
   it('flag off -> 404 feature_off', async () => {

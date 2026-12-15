@@ -1,3 +1,4 @@
+import { ShopChatModule } from '../shopchat/shopchat.module.js';
 import { Module } from '@nestjs/common';
 import { RateLimitGuard } from '../../common/rate-limit.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
@@ -35,6 +36,7 @@ import { TrustJobs } from './trust.jobs.js';
     MediaModule,
     LedgerModule,
     AdminModule,
+    ShopChatModule,
   ],
   controllers: [
     ReportsController,

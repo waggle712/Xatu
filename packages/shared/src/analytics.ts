@@ -6,6 +6,8 @@ const id = z.string().uuid();
 const fulfilmentMode = z.enum(['courier', 'pickup', 'local_delivery']);
 const mediaPurpose = mediaPurposeSchema;
 const shareTargetType = z.enum(['product', 'shop']);
+/** What a report can be about (a review is reported as itself; the app sends its own kind). */
+const reportTargetType = z.enum(['product', 'shop', 'review', 'conversation']);
 const handle = z.string().max(30);
 
 /**
@@ -190,7 +192,7 @@ export const analyticsEvents = {
   share_link_opened: z.strictObject({ target_type: shareTargetType, signed_in: z.boolean() }),
   /** A report was sent. Only the reason; the details text never goes to analytics. */
   report_submitted: z.strictObject({
-    target_type: shareTargetType,
+    target_type: reportTargetType,
     reason: reportReasonSchema,
   }),
 } as const;

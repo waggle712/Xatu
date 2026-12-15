@@ -1,9 +1,11 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type {
+  ConversationView,
   CreateReport,
   ReportQueueItem,
   ReportReceipt,
   resolveReportSchema,
+  ShopMessageView,
 } from '@xatu/shared';
 import type { z } from 'zod';
 import { AppError } from '../../common/errors.js';
@@ -13,6 +15,7 @@ import { CatalogService } from '../catalog/catalog.service.js';
 import type { StaffUser } from '../admin/staff.guard.js';
 import { StaffService } from '../admin/staff.service.js';
 import { ProfilesService } from '../profiles/profiles.service.js';
+import { ShopChatService } from '../shopchat/shopchat.service.js';
 import { ReviewsService } from './reviews.service.js';
 
 type TargetType = 'product' | 'seller' | 'review' | 'conversation';
@@ -35,6 +38,7 @@ export class ReportsService {
     private readonly profiles: ProfilesService,
     private readonly reviews: ReviewsService,
     private readonly staff: StaffService,
+    private readonly shopChat: ShopChatService,
   ) {}
 
   // ───────────────────────────── Staff queue ─────────────────────────────
@@ -114,6 +118,33 @@ export class ReportsService {
     });
   }
 
+  /**
+   * Staff open a reported conversation, only through a report on it. Every read is audited
+   * (conversation.viewed, reason = the report id); message text never goes into the audit row.
+   */
+  async conversationForStaff(
+    staff: StaffUser,
+    reportId: string,
+  ): Promise<{ conversation: ConversationView; messages: ShopMessageView[] }> {
+    const report = await this.prisma.report.findUnique({ where: { id: reportId } });
+    if (!report || report.targetType !== 'conversation') {
+      throw new AppError('report_not_found', 'This report is not available.', HttpStatus.NOT_FOUND);
+    }
+    const view = await this.shopChat.forStaff(report.targetId);
+    await this.prisma.$transaction((tx) =>
+      this.staff.audit(tx, {
+        adminId: staff.userId,
+        action: 'conversation.viewed',
+        targetType: 'shop_conversation',
+        targetId: report.targetId,
+        before: null,
+        after: { reportId, messages: view.messages.length },
+        reason: reportId,
+      }),
+    );
+    return view;
+  }
+
   async create(userId: string, input: CreateReport): Promise<ReportReceipt> {
     const target = await this.resolveTarget(userId, input.target);
     const existing = await this.openReport(userId, target);
@@ -174,7 +205,7 @@ export class ReportsService {
   private async resolveTarget(
     userId: string,
     target: CreateReport['target'],
-  ): Promise<{ targetType: TargetType; targetId: string; sellerId: string }> {
+  ): Promise<{ targetType: TargetType; targetId: string; sellerId: string | null }> {
     if (target.type === 'review') {
       const review = await this.prisma.review.findUnique({ where: { id: target.id } });
       if (!review || review.moderationStatus !== 'live') {
@@ -206,7 +237,13 @@ export class ReportsService {
           HttpStatus.NOT_FOUND,
         );
       }
-      return { targetType: 'conversation', targetId: convo.id, sellerId: convo.sellerId };
+      // A shop reporting a buyer's conversation is not a report about the shop: no seller is
+      // attributed then (the outbox sellerId is what trust counts read).
+      return {
+        targetType: 'conversation',
+        targetId: convo.id,
+        sellerId: convo.seller.userId === userId ? null : convo.sellerId,
+      };
     }
     const sellerId =
       target.type === 'product'

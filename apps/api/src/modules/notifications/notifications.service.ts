@@ -29,6 +29,7 @@ import { FlagsService } from '../flags/flags.service.js';
 import { IdentityService } from '../identity/identity.service.js';
 import { allows } from '../privacy/consents.js';
 import { OrdersService } from '../orders/orders.service.js';
+import { ShopChatService } from '../shopchat/shopchat.service.js';
 import { PUSH_PROVIDER, type PushProvider, SMS_PROVIDER, type SmsProvider } from './providers.js';
 
 const MAX_ATTEMPTS = 5;
@@ -74,6 +75,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly identity: IdentityService,
     private readonly orders: OrdersService,
+    private readonly shopChat: ShopChatService,
     private readonly flags: FlagsService,
     @Inject(PUSH_PROVIDER) private readonly push: PushProvider,
     @Inject(SMS_PROVIDER) private readonly sms: SmsProvider,
@@ -127,6 +129,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async plan(m: OutboxMessage): Promise<Planned[]> {
+    if (m.topic === 'shop_chat.message') return this.planShopChat(m);
     const orderId = (m.payload.orderId as string | undefined) ?? m.aggregateId;
     const p = await this.orders.participants(orderId);
     if (!p) return [];
@@ -211,6 +214,18 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       default:
         return [];
     }
+  }
+
+  /** One push to the recipient: the shop's name only, never the text. Nothing to a blocker. */
+  private async planShopChat(m: OutboxMessage): Promise<Planned[]> {
+    const conversationId = m.payload.conversationId as string | undefined;
+    const recipientId = m.payload.recipientId as string | undefined;
+    if (!conversationId || !recipientId) return [];
+    const target = await this.shopChat.pushTarget(conversationId, recipientId);
+    if (!target || target.recipientBlocked) return [];
+    return [
+      { userId: recipientId, template: 'shop_chat_message', params: { shop: target.shopName } },
+    ];
   }
 
   private async record(dedupeKey: string, n: Planned, orderId: string | undefined): Promise<void> {
