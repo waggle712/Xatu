@@ -23,7 +23,12 @@ describe('ConversationTranscript', () => {
     const html = renderToStaticMarkup(
       <ConversationTranscript
         messages={[
-          msg({ id: '2', from: 'seller', body: 'second reply', createdAt: '2026-12-01T11:00:00.000Z' }),
+          msg({
+            id: '2',
+            from: 'seller',
+            body: 'second reply',
+            createdAt: '2026-12-01T11:00:00.000Z',
+          }),
           msg({ id: '1', from: 'buyer', body: 'first question' }),
         ]}
       />,
@@ -57,7 +62,11 @@ describe('ConversationTranscript', () => {
                 width: 10,
                 height: 10,
                 blurhash: 'x',
-                urls: { thumb: 'https://cdn.test/t', card: 'https://cdn.test/c', full: 'https://cdn.test/f' },
+                urls: {
+                  thumb: 'https://cdn.test/t',
+                  card: 'https://cdn.test/c',
+                  full: 'https://cdn.test/f',
+                },
               },
             ],
           }),

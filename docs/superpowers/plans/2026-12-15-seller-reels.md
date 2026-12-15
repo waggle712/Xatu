@@ -48,6 +48,7 @@
 **Files:** `packages/shared/src/reels.ts`, `reels.test.ts`; `flags.ts`, `media.ts`, `trust.ts`, `social.ts`, `index.ts`; `apps/api/src/config/env.ts`
 
 **Interfaces:**
+
 - Produces:
   - `type ReelsConfig = { minSeconds: number; maxSeconds: number; maxBytes: number; maxProducts: 5; captionMax: 300; perDay: number }`
   - `createReelSchema = { videoId: uuid; coverId: uuid; caption: string (trim, 0..300); productIds: uuid[] (0..5, unique) }` (strict)
@@ -71,6 +72,7 @@
 **Files:** `apps/api/prisma/schema.prisma`, migration `20261217000000_reels`
 
 **Interfaces:**
+
 - Produces:
   - `Reel { id uuid7; sellerId; videoMediaId (unique); coverMediaId (unique); caption String default ""; durationMs Int; moderationStatus ModerationStatus default live; heldReason String?; viewCount Int 0; likeCount Int 0; productTapCount Int 0; deletedAt DateTime?; createdAt; updatedAt; @@index([sellerId, createdAt]); @@index([moderationStatus, createdAt]); @@map("reels") }`
   - `ReelProduct { reelId; productId; position Int; @@id([reelId, productId]); @@map("reel_products") }`
@@ -89,6 +91,7 @@
 **Files:** Create `apps/api/src/modules/media/video-processor.ts`, `video-processor.spec.ts`; modify `media.worker.ts`, `media.service.ts` (accept `video/mp4` for `reel_video` with `declaredBytes ≤ REELS_MAX_BYTES`), `storage.ts` if a `publicUrl(storageKey)` helper is missing.
 
 **Interfaces:**
+
 - Consumes: `mp4DurationMs(buf)` from `audio-processor.ts`.
 - Produces: `processVideo(buf: Buffer, limits: { minMs: number; maxMs: number; maxBytes: number }): VideoResult` where `VideoResult = { ok: true; body: Buffer; contentType: 'video/mp4'; durationMs: number; width: number; height: number } | { ok: false; reason: 'not_video' | 'too_long' | 'too_short' | 'too_large' }`. `MediaService.videoUrl(storageKey: string): string`.
 
@@ -103,6 +106,7 @@
 **Files:** Create `apps/api/src/modules/reels/{reels.module,reels.controller,reels.service}.ts`, `apps/api/test/reels.e2e-spec.ts`; modify `apps/api/src/modules/index.ts`; extend `apps/api/test/support/media.ts` with a helper that creates a ready `reel_video`/`reel_cover` asset.
 
 **Interfaces:**
+
 - Consumes: Tasks 1–3; `ReviewsService.summaries('productId', ids)`; `ShopChatService.forReel(reelId)` (shop chat plan); catalog visibility via `CatalogService` (not raw tables).
 - Produces routes (flag `reels`):
   - `GET /reels/config` (public) → `ReelsConfig`
@@ -131,6 +135,7 @@
 **Files:** Create `apps/api/src/modules/reels/reels-feed.service.ts`, `apps/api/test/reels-feed.e2e-spec.ts`; modify `reels.controller.ts`, `profiles.service.ts` (`follow(userId, handle, sourceReelId?)`), `content/social.controller.ts` (accept optional `{ sourceReelId }` body, ignored unless the reel belongs to that shop).
 
 **Interfaces:**
+
 - Produces routes (flag `reels`; auth optional on reads):
   - `GET /reels/feed?lat&lng&radiusKm&cursor` → `{ items: ReelView[]; next: string|null }`, page 10.
   - `GET /reels/:id` → `ReelView` (404 `reel_not_found` if not visible).
@@ -164,6 +169,7 @@
 **Files:** Create `apps/api/src/modules/reels/reels-admin.controller.ts`; modify `trust/reports.service.ts`, `content/web.controller.ts` (share page for `/r/:id`), `privacy/privacy.service.ts`; tests in `reels.e2e-spec.ts`, `trust.e2e-spec.ts`, `privacy.e2e-spec.ts`.
 
 **Interfaces:**
+
 - Produces staff routes:
   - `GET /admin/reels?status=&shop=&cursor=` → newest first, with open report count.
   - `GET /admin/reels/:id` → reel, video URL, caption, products, `ReelEdit` history, reports.
@@ -183,6 +189,7 @@
 **Files:** Create `apps/mobile/src/features/reels/{api.ts,useVideoUpload.ts,PostReelScreen.tsx}` (+ tests), route `apps/mobile/app/reel-new.tsx`; modify `(tabs)/create.tsx` ("Post a reel" for active shops when flag on), `app.config.ts` (plugins for `react-native-compressor`, `expo-video`), `package.json`, locales.
 
 **Interfaces:**
+
 - Consumes: `GET /reels/config`, `POST /seller/reels`, media upload tickets (`createUpload` with purposes `reel_video`/`reel_cover`).
 - Produces: `useVideoUpload(config: ReelsConfig): { pick(source: 'camera'|'library'): Promise<void>; state: 'idle'|'checking'|'compressing'|'uploading'|'ready'|'error'; progress: number; error: 'too_long'|'too_short'|'too_large'|'failed'|null; videoId: string|null; coverId: string|null; retry(): void }`.
 
@@ -197,6 +204,7 @@
 **Files:** Create `apps/mobile/src/features/reels/{ReelsFeed.tsx,ReelCard.tsx,ProductStrip.tsx}` (+ tests), routes `apps/mobile/app/(tabs)/reels.tsx`, `apps/mobile/app/reel/[id].tsx`; modify `(tabs)/_layout.tsx` (add `reels` between `discover` and `create`, hidden when flag off), locales.
 
 **Interfaces:**
+
 - Consumes: Task 5/6 routes; `<AskSellerButton shopHandle context={{type:'reel', id}} />` from the shop chat plan; existing follow, share and report components/hooks.
 
 - [ ] **Step 1: Write failing Jest tests:** only the focused item's player plays, at most 2 player instances mounted while scrolling 10 items; a player error advances to the next item; double-tap likes once; empty feed shows `reels.emptyNearby`; offline shows the offline state; removed reel route shows `reels.unavailable`; product strip hides when `products` is empty and shows "★ 4.6 · 38" from `rating`; signed-out like opens sign-in.

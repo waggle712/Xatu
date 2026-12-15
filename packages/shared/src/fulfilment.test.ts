@@ -102,6 +102,8 @@ describe('chat masking', () => {
       'pay to name@okaxis',
       'wa.me/919844123456',
       '௯௮௪௪௧௨௩௪௫௬',
+      'call 98441  23456',
+      'call 9844abc123456',
     ]) {
       const masked = maskContacts(text);
       expect(masked, text).not.toMatch(/\d{5}/);
@@ -118,6 +120,38 @@ describe('chat masking', () => {
       'Order XT-ABC234 is ready',
       'Come at 4:30 pm, 3 pieces',
       'price 450 or 1200?',
+    ]) {
+      expect(maskContacts(text), text).toBe(text);
+    }
+  });
+});
+
+describe('chat link masking', () => {
+  it('masks payment and web links but not the app own domain', () => {
+    for (const text of [
+      'pay at rzp.io/l/abc123',
+      'pay paytm.me/abc now',
+      'see https://pay.example.com/x please',
+      'upi://pay?pa=x@y&am=100',
+      'open http://evil.test',
+      'visit www.example.com',
+      'try shop.example.in/pay/1',
+    ]) {
+      const masked = maskContacts(text);
+      expect(masked, text).toContain('•••');
+      expect(masked, text).not.toMatch(/rzp|paytm|example|evil|upi:|pa=/i);
+    }
+  });
+
+  it('keeps links to varorapp.com and ordinary text', () => {
+    for (const text of [
+      'see https://varorapp.com/shops/abc',
+      'see https://www.varorapp.com/p/1.',
+      'varorapp.com/shops/abc',
+      'Total ₹1,250',
+      'need 2 kg',
+      'ok.thanks see you',
+      'and/or 1.5/2 kg',
     ]) {
       expect(maskContacts(text), text).toBe(text);
     }

@@ -64,11 +64,11 @@ reels … yet", see `apps/api/prisma/schema.prisma` header). The owner made that
 
 ## Approaches considered
 
-| | How | Cost as views grow | Effort | Verdict |
-|---|---|---|---|---|
-| **A. Compress on phone → R2 → Cloudflare cache** | Phone shrinks to 720p H.264 MP4; server checks it and stores it; buyers stream the MP4 from the media domain | Storage only (~$0.015/GB-month); views ₹0 | ~1 week | **Picked** |
-| B. Cloudflare Stream | Upload to Stream; it encodes and serves adaptive video | Per minute watched; ~$3,000/month at 10k daily users watching 20 reels | Least code | Rejected: bill grows with every view |
-| C. Own transcoding (ffmpeg worker → HLS in R2) | Server makes several qualities | Ongoing compute, slower posting | ~2 weeks | Rejected: weeks of work for a quality gain 4G buyers won't notice |
+|                                                  | How                                                                                                          | Cost as views grow                                                     | Effort     | Verdict                                                           |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- | ---------- | ----------------------------------------------------------------- |
+| **A. Compress on phone → R2 → Cloudflare cache** | Phone shrinks to 720p H.264 MP4; server checks it and stores it; buyers stream the MP4 from the media domain | Storage only (~$0.015/GB-month); views ₹0                              | ~1 week    | **Picked**                                                        |
+| B. Cloudflare Stream                             | Upload to Stream; it encodes and serves adaptive video                                                       | Per minute watched; ~$3,000/month at 10k daily users watching 20 reels | Least code | Rejected: bill grows with every view                              |
+| C. Own transcoding (ffmpeg worker → HLS in R2)   | Server makes several qualities                                                                               | Ongoing compute, slower posting                                        | ~2 weeks   | Rejected: weeks of work for a quality gain 4G buyers won't notice |
 
 The owner agreed to A on 2026-12-15.
 
@@ -211,10 +211,10 @@ without an app update.
 
 ### Cost guide (R2, approach A)
 
-| Reels stored | Storage per month | Views |
-|---|---|---|
-| 10,000 (~50 GB) | ~$0.75 | ₹0 |
-| 100,000 (~500 GB) | ~$7.50 | ₹0 |
+| Reels stored      | Storage per month | Views |
+| ----------------- | ----------------- | ----- |
+| 10,000 (~50 GB)   | ~$0.75            | ₹0    |
+| 100,000 (~500 GB) | ~$7.50            | ₹0    |
 
 Read operations are $0.36 per million beyond the free 10 million; most views are served from
 Cloudflare's cache and never reach R2.
