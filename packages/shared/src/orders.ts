@@ -265,6 +265,8 @@ export const createOrderSchema = z
     addressId: z.string().uuid().optional(),
     /** Gift in Trichy (prompt 28): local delivery to someone else, who gives the address later. */
     gift: giftInputSchema.optional(),
+    /** Order Together (prompt 29): the group this order joins (pickup at the group's slot). */
+    groupOrderId: z.string().uuid().optional(),
     /** Start of the chosen pickup slot (ISO); required for pickup, one of the cart's slots. */
     pickupSlotStart: z.iso.datetime({ offset: true }).optional(),
     /** The total the buyer saw. If the server's total differs, the order is refused (price_changed). */
@@ -279,6 +281,10 @@ export const createOrderSchema = z
   .refine((o) => !(o.addressId && o.gift), {
     message: "A gift's address comes from the recipient",
     path: ['addressId'],
+  })
+  .refine((o) => !o.groupOrderId || (o.fulfilmentMode === 'pickup' && !o.gift), {
+    message: 'Group orders are picked up together',
+    path: ['groupOrderId'],
   })
   .refine((o) => !o.gift || o.fulfilmentMode === 'local_delivery', {
     message: 'Gifts are delivered',
@@ -338,6 +344,8 @@ export const orderViewSchema = z.object({
   pickupPlace: z.object({ addressLine: z.string(), landmark: z.string().nullable() }).nullable(),
   /** The buyer may cancel (unpaid, or paid and not yet accepted). */
   canCancel: z.boolean(),
+  /** Order Together (prompt 29): the group this order is part of. */
+  groupOrderId: z.string().nullable().optional(),
   /** Gift in Trichy (prompt 28): the gift, for the sender. `address` is then always null. */
   gift: giftViewSchema.nullable().optional(),
 });

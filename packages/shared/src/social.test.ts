@@ -3,6 +3,7 @@ import { parseAnalyticsEvent } from './analytics.ts';
 import {
   createReportSchema,
   parseShareLink,
+  sharePath,
   productSharePath,
   REPORT_REASONS,
   shareUrl,
@@ -111,5 +112,18 @@ describe('social analytics', () => {
     expect(parseAnalyticsEvent('product_saved', { product_id: productId, source: 'feed' })).toEqual(
       { product_id: productId, source: 'feed' },
     );
+  });
+
+  describe('group share links (prompt 29)', () => {
+    const token = '0190f0a2-1111-7222-8333-944445555666.abcdefghijklmnopqrstuv';
+    it('reads a group link and nothing looser', () => {
+      expect(parseShareLink(`https://varor.in/together/${token}`)).toEqual({
+        type: 'group',
+        token,
+      });
+      expect(sharePath({ type: 'group', token })).toBe(`/together/${token}`);
+      expect(parseShareLink('https://varor.in/together/not-a-token')).toBeNull();
+      expect(parseShareLink(`https://varor.in/together/${token}/x`)).toBeNull();
+    });
   });
 });

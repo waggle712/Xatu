@@ -5,10 +5,10 @@ import {
   ArrowRight,
   Bike,
   Building2,
-  Gift,
   CheckCircle2,
   Circle,
   CreditCard,
+  Gift,
   Home,
   Lock,
   MapPin,
@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   Smartphone,
   Store,
+  Users,
 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -26,7 +27,8 @@ import { Steps } from '../src/components/Steps';
 import { BrandHeader, Card, Divider, Skeleton } from '../src/components/varor';
 import { XImage } from '../src/components/XImage';
 import { useServerFlag } from '../src/features/flags/api';
-import { SlotPicker } from '../src/features/fulfilment/parts';
+import { SlotPicker, useSlotText } from '../src/features/fulfilment/parts';
+import { useActiveGroup } from '../src/features/groups/api';
 import { type GiftDraft, GiftForm, validPhone } from '../src/features/gifts/GiftForm';
 import { useVoiceNote } from '../src/features/media/useVoiceNote';
 import {
@@ -64,6 +66,11 @@ export default function CheckoutScreen() {
     cardText: '',
   });
   const voice = useVoiceNote('gift_voice_note');
+  // Order Together (prompt 29): shopping for a group at this maker.
+  const groupsOn = useServerFlag('group_orders');
+  const activeGroup = useActiveGroup((s) => s.group);
+  const setActiveGroup = useActiveGroup((s) => s.set);
+  const slotText = useSlotText();
 
   const options = cart.data?.options ?? [];
   const slots = cart.data?.pickupSlots ?? [];
@@ -106,18 +113,27 @@ export default function CheckoutScreen() {
   if (!cart.data || cart.data.lines.length === 0 || options.length === 0)
     return shell(<EmptyState title={t('bag.empty')} body={t('bag.emptyBody')} />);
 
-  const chosen = options.find((o) => o.mode === mode) ?? options[0]!;
-  const canGift = giftsOn && chosen.mode === 'local_delivery';
+  const group =
+    groupsOn &&
+    activeGroup &&
+    activeGroup.shopHandle === cart.data.seller?.handle &&
+    options.some((o) => o.mode === 'pickup')
+      ? activeGroup
+      : null;
+  const chosen = group
+    ? options.find((o) => o.mode === 'pickup')!
+    : (options.find((o) => o.mode === mode) ?? options[0]!);
+  const canGift = giftsOn && !group && chosen.mode === 'local_delivery';
   const isGift = canGift && asGift;
   const needsAddress = chosen.mode === 'local_delivery' && !isGift;
-  const needsSlot = chosen.mode === 'pickup';
+  const needsSlot = chosen.mode === 'pickup' && !group;
   const giftReady =
     gift.recipientName.trim().length > 0 &&
     validPhone(gift.recipientPhone) &&
     (gift.cardText.trim().length > 0 || !!voice.mediaId) &&
     !voice.recording &&
     !['uploading', 'processing'].includes(voice.upload.step);
-  const ready = isGift ? giftReady : needsAddress ? !!addressId : !!slot;
+  const ready = group ? true : isGift ? giftReady : needsAddress ? !!addressId : !!slot;
   const count = cart.data.lines.reduce((n, l) => n + l.quantity, 0);
 
   const submit = () =>
@@ -136,12 +152,16 @@ export default function CheckoutScreen() {
             }
           : {}),
         ...(needsSlot && slot ? { pickupSlotStart: slot } : {}),
+        ...(group ? { pickupSlotStart: group.slot.start, groupOrderId: group.id } : {}),
         expectedTotalPaise: chosen.totalPaise,
       },
       {
         // The order page opens the payment sheet at once and shows the success screen once the
         // server confirms the payment.
-        onSuccess: (order) => router.replace(`/order/${order.id}?pay=1` as never),
+        onSuccess: (order) => {
+          if (group) setActiveGroup(null);
+          router.replace(`/order/${order.id}?pay=1` as never);
+        },
         onError: (err) => {
           const reason =
             err instanceof NetworkError
@@ -190,52 +210,77 @@ export default function CheckoutScreen() {
         <Steps current={1} />
         <OfflineBanner />
 
-        <Section icon={<Store size={20} color={theme.colors.brand} />} title={t('checkout.how')}>
-          <View
-            style={{ flexDirection: 'row', gap: theme.space[3] }}
-            accessibilityRole="radiogroup"
-          >
-            {options.map((o) => {
-              const selected = o.mode === chosen.mode;
-              const Icon = o.mode === 'pickup' ? Store : Bike;
-              return (
-                <Pressable
-                  key={o.mode}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected }}
-                  accessibilityLabel={`${t(`checkout.modes.${o.mode}`)}, ${o.deliveryFeePaise > 0 ? formatPaise(o.deliveryFeePaise) : t('checkout.free')}`}
-                  onPress={() => setMode(o.mode)}
-                  style={{
-                    flex: 1,
-                    minHeight: 92,
-                    padding: theme.space[3],
-                    gap: 4,
-                    borderRadius: theme.radius.md,
-                    borderWidth: selected ? 1.5 : 1,
-                    borderColor: selected ? theme.colors.brand : theme.colors.line,
-                    backgroundColor: selected ? theme.colors.sageSoft : theme.colors.surfaceRaised,
-                  }}
-                >
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
-                    <Icon size={20} color={theme.colors.brand} />
-                    <Text variant="label" style={{ flex: 1 }}>
-                      {t(`checkout.modes.${o.mode}`)}
+        {group ? (
+          <Section icon={<Users size={20} color={theme.colors.brand} />} title={t('group.title')}>
+            <Card tone="sage" style={{ gap: theme.space[1] }}>
+              <Text variant="heading">{group.title ?? t('group.title')}</Text>
+              <Text>{t('group.pickupAt', { slot: slotText(group.slot) })}</Text>
+              <Text variant="caption" color="inkMuted">
+                {t('group.checkoutNote')}
+              </Text>
+            </Card>
+            <Button
+              variant="tonal"
+              label={t('group.orderAlone')}
+              onPress={() => setActiveGroup(null)}
+            />
+          </Section>
+        ) : null}
+
+        {group ? null : (
+          <Section icon={<Store size={20} color={theme.colors.brand} />} title={t('checkout.how')}>
+            <View
+              style={{ flexDirection: 'row', gap: theme.space[3] }}
+              accessibilityRole="radiogroup"
+            >
+              {options.map((o) => {
+                const selected = o.mode === chosen.mode;
+                const Icon = o.mode === 'pickup' ? Store : Bike;
+                return (
+                  <Pressable
+                    key={o.mode}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                    accessibilityLabel={`${t(`checkout.modes.${o.mode}`)}, ${o.deliveryFeePaise > 0 ? formatPaise(o.deliveryFeePaise) : t('checkout.free')}`}
+                    onPress={() => setMode(o.mode)}
+                    style={{
+                      flex: 1,
+                      minHeight: 92,
+                      padding: theme.space[3],
+                      gap: 4,
+                      borderRadius: theme.radius.md,
+                      borderWidth: selected ? 1.5 : 1,
+                      borderColor: selected ? theme.colors.brand : theme.colors.line,
+                      backgroundColor: selected
+                        ? theme.colors.sageSoft
+                        : theme.colors.surfaceRaised,
+                    }}
+                  >
+                    <View
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}
+                    >
+                      <Icon size={20} color={theme.colors.brand} />
+                      <Text variant="label" style={{ flex: 1 }}>
+                        {t(`checkout.modes.${o.mode}`)}
+                      </Text>
+                      {selected ? <CheckCircle2 size={18} color={theme.colors.brand} /> : null}
+                    </View>
+                    <Text variant="caption" color="inkMuted" numberOfLines={2}>
+                      {o.mode === 'pickup'
+                        ? t('v.checkout.pickupShort')
+                        : t('v.checkout.deliveryShort')}
                     </Text>
-                    {selected ? <CheckCircle2 size={18} color={theme.colors.brand} /> : null}
-                  </View>
-                  <Text variant="caption" color="inkMuted" numberOfLines={2}>
-                    {o.mode === 'pickup'
-                      ? t('v.checkout.pickupShort')
-                      : t('v.checkout.deliveryShort')}
-                  </Text>
-                  <Text variant="label" color="brand" style={{ marginTop: 'auto' }}>
-                    {o.deliveryFeePaise > 0 ? formatPaise(o.deliveryFeePaise) : t('checkout.free')}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </Section>
+                    <Text variant="label" color="brand" style={{ marginTop: 'auto' }}>
+                      {o.deliveryFeePaise > 0
+                        ? formatPaise(o.deliveryFeePaise)
+                        : t('checkout.free')}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </Section>
+        )}
 
         {needsSlot ? (
           <Section

@@ -54,6 +54,12 @@ export class PaymentsService {
       );
     }
 
+    // Order Together (prompt 29): no paying into a group past its close time (the close job may
+    // not have run yet); the payment would only be refunded.
+    if (!(await this.orders.groupOpenForPayment(orderId))) {
+      throw new AppError('group_closed', 'This group order has closed.', HttpStatus.CONFLICT);
+    }
+
     let payment = await this.openPayment(orderId);
     if (!payment) {
       try {

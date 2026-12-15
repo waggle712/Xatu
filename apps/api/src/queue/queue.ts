@@ -22,4 +22,5 @@ export const QUEUES = {
   customs: 'customs',
   festivals: 'festivals',
   gifts: 'gifts',
+  groupOrders: 'group-orders',
 } as const;

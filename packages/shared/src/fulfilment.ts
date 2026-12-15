@@ -321,6 +321,31 @@ export const NOTIFICATION_TEMPLATES = {
       body: 'அருகிலுள்ளவர்கள் இந்த நேரத்தில் புதியதைத் தேடுகிறார்கள்.',
     },
   },
+  // Order Together (prompt 29).
+  group_closed_for_seller: {
+    en: { title: 'Group order: {count} orders', body: '{title} · {total}. Accept by {time}.' },
+    ta: {
+      title: 'குழு ஆர்டர்: {count} ஆர்டர்கள்',
+      body: '{title} · {total}. {time}க்குள் ஏற்கவும்.',
+    },
+  },
+  group_closed_for_member: {
+    en: { title: 'Your group order is in', body: 'Sent to {shop}. Pick up {slot}.' },
+    ta: {
+      title: 'உங்கள் குழு ஆர்டர் அனுப்பப்பட்டது',
+      body: '{shop} கடைக்கு அனுப்பப்பட்டது. {slot} வாங்கிக்கொள்ளுங்கள்.',
+    },
+  },
+  group_cancelled_for_member: {
+    en: {
+      title: 'Group order cancelled',
+      body: 'It was cancelled before it closed. Your payment is being refunded in full.',
+    },
+    ta: {
+      title: 'குழு ஆர்டர் ரத்து',
+      body: 'மூடுவதற்கு முன் ரத்து செய்யப்பட்டது. உங்கள் தொகை முழுமையாகத் திருப்பித் தரப்படும்.',
+    },
+  },
   // Gift in Trichy (prompt 28).
   gift_claimed_for_buyer: {
     en: { title: '{name} chose a delivery time', body: 'Your gift from {shop} arrives {slot}.' },

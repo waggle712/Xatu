@@ -36,6 +36,14 @@ export const analyticsEvents = {
     quote_count: z.number().int().positive(),
   }),
   custom_order_placed: z.strictObject({ request_id: id, order_id: id }),
+  /** Order Together (prompt 29). Fired by the API. */
+  group_order_created: z.strictObject({ group_id: id }),
+  group_order_joined: z.strictObject({ group_id: id }),
+  group_order_closed: z.strictObject({
+    group_id: id,
+    paid_members: z.number().int().nonnegative(),
+    dropped: z.number().int().nonnegative(),
+  }),
   /** Gift in Trichy (prompt 28). Fired by the API. */
   gift_order_placed: z.strictObject({ order_id: id, has_voice_note: z.boolean() }),
   gift_claimed: z.strictObject({ order_id: id }),

@@ -645,6 +645,8 @@ async function wipeTx(
   }
   counts.gifts_received = received.length;
   // Gifts the person sent (prompt 28): the recipient's details, card and note go.
+  // Group order memberships (prompt 29); the orders themselves are kept like any order.
+  counts.group_memberships = (await tx.groupOrderMember.deleteMany({ where: { userId } })).count;
   counts.gifts = (
     await tx.giftOrder.updateMany({
       where: { senderId: userId, noteGoneAt: null },

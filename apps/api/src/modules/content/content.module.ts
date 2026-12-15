@@ -1,3 +1,4 @@
+import { GroupOrdersModule } from '../orders/group-orders.module.js';
 import { Module } from '@nestjs/common';
 import { RateLimitGuard } from '../../common/rate-limit.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
@@ -12,7 +13,7 @@ import { WebController } from './web.controller.js';
  * preview pages). Owns no tables yet; posts and reels come here later.
  */
 @Module({
-  imports: [IdentityModule, CatalogModule, ProfilesModule],
+  imports: [IdentityModule, CatalogModule, ProfilesModule, GroupOrdersModule],
   controllers: [SocialController, WebController],
   providers: [RateLimitGuard],
 })

@@ -276,6 +276,15 @@ export class ProfilesService {
   // ───────────────────────────── Used by orders ─────────────────────────────
 
   /** What checkout needs about a shop: who owns it, whether it takes orders, modes and fee. */
+  /** A shop's id by its handle (any status; callers check with shopForOrder). */
+  async shopIdByHandle(handle: string): Promise<string | null> {
+    const shop = await this.prisma.sellerProfile.findUnique({
+      where: { handle },
+      select: { id: true },
+    });
+    return shop?.id ?? null;
+  }
+
   async shopForOrder(sellerId: string): Promise<OrderingShop | null> {
     const shop = await this.prisma.sellerProfile.findUnique({ where: { id: sellerId } });
     if (!shop || !PUBLIC_SELLER_STATUSES.includes(shop.status)) return null;

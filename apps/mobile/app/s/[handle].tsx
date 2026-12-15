@@ -36,6 +36,8 @@ import { errorMessage } from '../../src/lib/errors';
 import { consumeLink } from '../../src/lib/pendingLink';
 import { useRefreshByUser } from '../../src/lib/useRefreshByUser';
 import { useSession } from '../../src/store/session';
+import { useActiveGroup } from '../../src/features/groups/api';
+import { useServerFlag } from '../../src/features/flags/api';
 import { useShopReviews } from '../../src/features/trust/api';
 import { ReviewList } from '../../src/features/trust/parts';
 
@@ -412,6 +414,7 @@ function ShopProfile({ shop }: { shop: PublicShop }) {
         ) : (
           <About shop={shop} />
         )}
+        <GroupEntry shop={shop} />
         <ReportLink target={{ type: 'shop', handle: shop.handle }} />
       </View>
     </View>
@@ -474,5 +477,46 @@ function About({ shop }: { shop: PublicShop }) {
         <Text color="inkMuted">{t('v.store.policiesBody')}</Text>
       </Card>
     </View>
+  );
+}
+
+/**
+ * Order Together (prompt 29): start a group here, or (while shopping for one) a reminder that
+ * this bag goes into the group.
+ */
+function GroupEntry({ shop }: { shop: PublicShop }) {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const on = useServerFlag('group_orders');
+  const checkout = useCheckoutEnabled();
+  const active = useActiveGroup((s) => s.group);
+  const mine = useMyShop();
+  if (!on || !checkout || !shop.pickupAvailable || shop.status !== 'active') return null;
+  if (mine.data?.handle === shop.handle) return null;
+  if (active?.shopHandle === shop.handle) {
+    return (
+      <Card tone="sage" style={{ gap: theme.space[1] }}>
+        <Text variant="heading">
+          {t('group.shoppingFor', { name: active.title ?? t('group.title') })}
+        </Text>
+        <Text color="inkMuted">{t('group.shoppingBody')}</Text>
+      </Card>
+    );
+  }
+  return (
+    <Card tone="warm" style={{ gap: theme.space[2] }}>
+      <Text variant="heading">{t('group.promoTitle')}</Text>
+      <Text color="inkMuted">{t('group.promoBody')}</Text>
+      <Button
+        variant="secondary"
+        label={t('group.startTitle')}
+        onPress={() =>
+          router.push({
+            pathname: '/together/new',
+            params: { handle: shop.handle, name: shop.businessName },
+          } as never)
+        }
+      />
+    </Card>
   );
 }

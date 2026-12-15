@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import type { CustomMetrics, GiftMetrics } from '@xatu/shared';
+import type { CustomMetrics, GiftMetrics, GroupMetrics } from '@xatu/shared';
 import { apiGet } from '@/lib/client/api';
 
 const DAYS = [7, 30, 90] as const;
@@ -11,12 +11,17 @@ export default function Growth() {
   const [days, setDays] = useState<(typeof DAYS)[number]>(30);
   const [custom, setCustom] = useState<CustomMetrics | null>(null);
   const [gifts, setGifts] = useState<GiftMetrics | null>(null);
+  const [groups, setGroups] = useState<GroupMetrics | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
     setCustom(null);
     setError('');
     setGifts(null);
+    setGroups(null);
+    apiGet<GroupMetrics>(`group-orders/metrics?days=${days}`)
+      .then(setGroups)
+      .catch(() => undefined);
     apiGet<GiftMetrics>(`gifts/metrics?days=${days}`)
       .then(setGifts)
       .catch(() => undefined);
@@ -112,6 +117,39 @@ export default function Growth() {
               <tr>
                 <th scope="row">Recipients who signed up later</th>
                 <td>{gifts.recipientsSignedUp}</td>
+              </tr>
+            </tbody>
+          </table>
+        )}
+      </section>
+      <section className="card stack">
+        <h2>Order Together</h2>
+        {!groups ? (
+          <p className="muted">Loading…</p>
+        ) : groups.created === 0 ? (
+          <p className="muted">No group orders yet.</p>
+        ) : (
+          <table>
+            <tbody>
+              <tr>
+                <th scope="row">Groups started</th>
+                <td>{groups.created}</td>
+              </tr>
+              <tr>
+                <th scope="row">Closed and sent to the maker</th>
+                <td>{groups.closed}</td>
+              </tr>
+              <tr>
+                <th scope="row">Closed with 2 or more paid members</th>
+                <td>{groups.closedWithTwoPlus}</td>
+              </tr>
+              <tr>
+                <th scope="row">Paid members per closed group (average)</th>
+                <td>{groups.averagePaidMembers}</td>
+              </tr>
+              <tr>
+                <th scope="row">Member orders in closed groups</th>
+                <td>{groups.memberOrders}</td>
               </tr>
             </tbody>
           </table>

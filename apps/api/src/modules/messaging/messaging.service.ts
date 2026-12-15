@@ -88,7 +88,8 @@ export class MessagingService {
         : p.sellerUserId === userId
           ? ('seller' as const)
           : null;
-    if (!p || !role || !p.wasPlaced || !CHAT_STATUSES.has(p.status)) {
+    // A group order's chat opens with the close, when the maker gets it (prompt 29).
+    if (!p || !role || !p.wasPlaced || !p.makerSees || !CHAT_STATUSES.has(p.status)) {
       throw new AppError('order_not_found', 'This order is not available.', HttpStatus.NOT_FOUND);
     }
     const open =

@@ -8,7 +8,14 @@ import { RateLimit, RateLimitGuard } from '../../common/rate-limit.js';
 import { env } from '../../config/env.js';
 import { CatalogService } from '../catalog/catalog.service.js';
 import { ProfilesService } from '../profiles/profiles.service.js';
-import { notFoundHtml, previewCsp, productPreviewHtml, shopPreviewHtml } from './web-preview.js';
+import { GroupOrdersService } from '../orders/group-orders.service.js';
+import {
+  groupPreviewHtml,
+  notFoundHtml,
+  previewCsp,
+  productPreviewHtml,
+  shopPreviewHtml,
+} from './web-preview.js';
 
 /** Share links point here: PUBLIC_WEB_URL in production, the API itself in development. */
 const webBase = () => env.PUBLIC_WEB_URL || env.PUBLIC_API_URL;
@@ -36,6 +43,7 @@ export class WebController {
   constructor(
     private readonly catalog: CatalogService,
     private readonly profiles: ProfilesService,
+    private readonly groups: GroupOrdersService,
   ) {}
 
   /** iOS universal links. Served as JSON at this exact path, no redirect, no extension. */
@@ -54,8 +62,8 @@ export class WebController {
             details: [
               {
                 appIDs: [`${env.APPLE_TEAM_ID}.${APP_ID}`],
-                // Only product and shop pages open the app.
-                components: [{ '/': '/p/*' }, { '/': '/s/*' }],
+                // Only product, shop and group-order pages open the app.
+                components: [{ '/': '/p/*' }, { '/': '/s/*' }, { '/': '/together/*' }],
               },
             ],
           },
@@ -119,6 +127,25 @@ export class WebController {
       res,
       200,
       shopPreviewHtml(shop, {
+        webUrl: shareUrl(webBase(), path),
+        appPath: `${APP_SCHEME}:/${path}`,
+        appStoreUrl: env.APP_STORE_URL,
+      }),
+    );
+  }
+
+  @Get('together/:token')
+  @RateLimit({ name: 'web:preview', limit: 600, windowSeconds: 60 })
+  async group(@Param('token') token: string, @Res() res: Response): Promise<void> {
+    const target = parseShareLink(`/together/${token}`);
+    if (target?.type !== 'group') return this.notFound(res);
+    const g = await this.groups.publicPreview(target.token);
+    if (!g) return this.notFound(res);
+    const path = `/together/${target.token}`;
+    this.send(
+      res,
+      200,
+      groupPreviewHtml(g, {
         webUrl: shareUrl(webBase(), path),
         appPath: `${APP_SCHEME}:/${path}`,
         appStoreUrl: env.APP_STORE_URL,
