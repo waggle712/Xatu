@@ -16,7 +16,11 @@ describe('Order again and new-batch push (e2e)', () => {
   let engagement: EngagementService;
   let notifications: NotificationsService;
   let f: ReturnType<typeof flows>;
-  const noonIst = () => new Date(istDay(new Date()).start.getTime() + 12 * 3_600_000);
+  // The most recent IST noon (yesterday's before midday), so notices sent "then" are due now.
+  const noonIst = () => {
+    const noon = istDay(new Date()).start.getTime() + 12 * 3_600_000;
+    return new Date(noon <= Date.now() ? noon : noon - 86_400_000);
+  };
 
   beforeAll(async () => {
     ({ app, razorpay } = await createTestApp());
