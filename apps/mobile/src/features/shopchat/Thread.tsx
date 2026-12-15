@@ -112,9 +112,14 @@ function ThreadBody({ conversationId }: { conversationId: string }) {
     ]);
   };
 
+  const buyerName = conv
+    ? conv.buyer.deleted
+      ? t('shopChat.deletedBuyer')
+      : (conv.buyer.displayName ?? t('shopChat.buyerFallback'))
+    : '';
   const title = conv
     ? conv.me === 'seller'
-      ? conv.buyer.displayName
+      ? buyerName
       : conv.shop.businessName
     : t('shopChat.title');
 
@@ -166,6 +171,11 @@ function ThreadBody({ conversationId }: { conversationId: string }) {
           <Text variant="caption" color="inkMuted">
             {t('shopChat.paymentsNotice')}
           </Text>
+          {block.isError ? (
+            <Text variant="caption" color="critical" accessibilityLiveRegion="polite">
+              {t('shopChat.blockFailed')}
+            </Text>
+          ) : null}
         </View>
         {gone ? (
           <View style={{ padding: theme.space[4] }}>

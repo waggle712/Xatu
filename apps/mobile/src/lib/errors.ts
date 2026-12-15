@@ -68,6 +68,8 @@ const KNOWN_CODES = [
   'shop_unavailable',
   'cannot_message_own_shop',
   'conversation_daily_limit',
+  'invalid_context',
+  'chat_not_started',
 ] as const;
 
 /** Any error → a short message in the person's language. Never shows raw server text. */

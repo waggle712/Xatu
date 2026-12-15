@@ -10,6 +10,7 @@ import {
 import { AppError } from '../../common/errors.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { CatalogService } from '../catalog/catalog.service.js';
 import { MediaService } from '../media/media.service.js';
 import { type ChatShop, ProfilesService } from '../profiles/profiles.service.js';
 
@@ -17,6 +18,7 @@ const INBOX_PAGE = 30;
 const MESSAGE_PAGE = 100;
 const STAFF_MESSAGES = 200;
 const PREVIEW_CHARS = 80;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const IST_OFFSET_MS = 5.5 * 60 * 60_000;
 
 type Role = 'buyer' | 'seller';
@@ -37,6 +39,7 @@ export class ShopChatService {
     private readonly prisma: PrismaService,
     private readonly profiles: ProfilesService,
     private readonly media: MediaService,
+    private readonly catalog: CatalogService,
   ) {}
 
   async open(buyerId: string, input: OpenConversation): Promise<ConversationView> {
@@ -48,6 +51,17 @@ export class ShopChatService {
         'You cannot message your own shop.',
         HttpStatus.BAD_REQUEST,
       );
+    }
+    // A product the chat is "about" must be one of this shop's buyer-visible products.
+    if (input.context?.type === 'product') {
+      const owner = await this.catalog.publicProductSellerId(input.context.id, buyerId);
+      if (owner !== shop.id) {
+        throw new AppError(
+          'invalid_context',
+          'That product is not from this shop.',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
     }
     const include = { buyer: { select: { name: true, deletedAt: true } } } as const;
     const key = { buyerId_sellerId: { buyerId, sellerId: shop.id } };
@@ -84,6 +98,15 @@ export class ShopChatService {
         if (!(e instanceof Prisma.PrismaClientKnownRequestError) || e.code !== 'P2002') throw e;
         row = await this.prisma.shopConversation.findUniqueOrThrow({ where: key, include });
       }
+    }
+    // Reopening about something else moves the conversation's context (the first reel stays).
+    const ctx = input.context;
+    if (ctx && (row.contextType !== ctx.type || row.contextId !== ctx.id)) {
+      row = await this.prisma.shopConversation.update({
+        where: { id: row.id },
+        data: { contextType: ctx.type, contextId: ctx.id },
+        include,
+      });
     }
     return (await this.views([row], 'buyer', new Map([[shop.id, shop]])))[0]!;
   }
@@ -157,6 +180,19 @@ export class ShopChatService {
     const { conv, role, shop } = await this.access(userId, conversationId);
     if (await this.isBlocked(conv.sellerId, conv.buyerId)) {
       throw new AppError('chat_blocked', 'This chat is blocked.', HttpStatus.FORBIDDEN);
+    }
+    if (role === 'seller') {
+      // The shop only replies: it can't start talking to a buyer who has not written.
+      const buyerWrote = await this.prisma.shopMessage.count({
+        where: { conversationId, senderRole: 'buyer' },
+      });
+      if (buyerWrote === 0) {
+        throw new AppError(
+          'chat_not_started',
+          'The buyer has not written yet.',
+          HttpStatus.FORBIDDEN,
+        );
+      }
     }
     if (!shop.isPublic) {
       throw new AppError(
@@ -283,7 +319,7 @@ export class ShopChatService {
   async pushTarget(
     conversationId: string,
     recipientId: string,
-  ): Promise<{ shopName: string; recipientBlocked: boolean } | null> {
+  ): Promise<{ shopName: string; recipientRole: Role; recipientBlocked: boolean } | null> {
     const conv = await this.prisma.shopConversation.findUnique({
       where: { id: conversationId },
       select: { buyerId: true, sellerId: true },
@@ -299,6 +335,7 @@ export class ShopChatService {
     });
     return {
       shopName: shop.businessName,
+      recipientRole,
       recipientBlocked:
         recipientRole === 'seller' ? !!block?.blockedBySeller : !!block?.blockedByBuyer,
     };
@@ -380,9 +417,18 @@ export class ShopChatService {
           businessName: shop.businessName,
           coverUrl: (shop.coverMediaId && covers.get(shop.coverMediaId)?.urls.card) || null,
         },
-        buyer: { displayName: r.buyer.deletedAt ? 'Deleted user' : (r.buyer.name ?? 'Buyer') },
+        buyer: {
+          displayName: r.buyer.deletedAt ? null : (r.buyer.name ?? null),
+          deleted: r.buyer.deletedAt !== null,
+        },
         me: role,
-        lastMessage: last ? { preview: preview(last), at: last.createdAt.toISOString() } : null,
+        lastMessage: last
+          ? {
+              preview: preview(last),
+              kind: !last.body && last.photoIds.length > 0 && !last.redactedAt ? 'photo' : 'text',
+              at: last.createdAt.toISOString(),
+            }
+          : null,
         unread,
         blocked: isBlocked,
         blockedByMe: mine.has(`${r.sellerId}:${r.buyerId}`),
@@ -420,7 +466,7 @@ export class ShopChatService {
 
 function preview(m: { body: string; photoIds: string[]; redactedAt: Date | null }): string {
   if (m.redactedAt) return '';
-  if (!m.body) return m.photoIds.length > 0 ? 'Photo' : '';
+  if (!m.body) return '';
   return m.body.length > PREVIEW_CHARS ? `${m.body.slice(0, PREVIEW_CHARS)}…` : m.body;
 }
 
@@ -434,8 +480,9 @@ function parseCursor(cursor?: string): { at: Date; id: string } | null {
   if (!cursor) return null;
   const [ms, id] = Buffer.from(cursor, 'base64url').toString().split('_');
   const t = Number(ms);
-  if (!id || !Number.isFinite(t)) {
+  const at = new Date(t);
+  if (!ms || !id || !UUID.test(id) || !Number.isFinite(t) || Number.isNaN(at.getTime())) {
     throw new AppError('invalid_cursor', 'Invalid page cursor.', HttpStatus.BAD_REQUEST);
   }
-  return { at: new Date(t), id };
+  return { at, id };
 }

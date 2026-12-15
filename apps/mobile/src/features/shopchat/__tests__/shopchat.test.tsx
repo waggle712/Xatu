@@ -26,13 +26,14 @@ jest.mock('expo-router', () => ({
 }));
 const mockOpen = jest.fn();
 const mockBlock = jest.fn();
+const mockBlockState = jest.fn(() => ({ isError: false }));
 const mockEarlier = jest.fn();
 const mockThread = jest.fn();
 jest.mock('../api', () => ({
   useOpenConversation: () => ({ mutateAsync: mockOpen, isPending: false }),
   useThread: () => mockThread(),
   useSendShopMessage: () => ({ mutate: jest.fn(), isPending: false, isError: false }),
-  useBlock: () => ({ mutate: mockBlock, isPending: false }),
+  useBlock: () => ({ mutate: mockBlock, isPending: false, ...mockBlockState() }),
   fetchEarlier: (...a: unknown[]) => mockEarlier(...a),
   MESSAGE_PAGE: 100,
 }));
@@ -43,7 +44,7 @@ jest.mock('../../media/useImageUpload', () => ({
 const conv = (over: Partial<ConversationView> = {}): ConversationView => ({
   id: 'c1',
   shop: { handle: 'meena', businessName: 'Meena Clay', coverUrl: null },
-  buyer: { displayName: 'Ravi' },
+  buyer: { displayName: 'Ravi', deleted: false },
   me: 'buyer',
   lastMessage: null,
   unread: 0,
@@ -151,6 +152,23 @@ describe('Thread', () => {
     expect(s.queryByLabelText(i18n.t('shopChat.block'))).toBeNull();
     await fireEvent.press(s.getByLabelText(i18n.t('shopChat.unblock')));
     expect(mockBlock).toHaveBeenCalledWith(false);
+  });
+
+  it('shows an error when blocking fails', async () => {
+    mockBlockState.mockReturnValue({ isError: true });
+    ready(conv(), []);
+    const s = await wrap(<Thread conversationId="c1" />);
+    expect(s.getByText(i18n.t('shopChat.blockFailed'))).toBeTruthy();
+    mockBlockState.mockReturnValue({ isError: false });
+  });
+
+  it('words a deleted or unnamed buyer in the app language, not the server', async () => {
+    ready(conv({ me: 'seller', buyer: { displayName: null, deleted: true } }), []);
+    const a = await wrap(<Thread conversationId="c1" />);
+    expect(a.getByText(i18n.t('shopChat.deletedBuyer'))).toBeTruthy();
+    ready(conv({ me: 'seller', buyer: { displayName: null, deleted: false } }), []);
+    const b = await wrap(<Thread conversationId="c1" />);
+    expect(b.getByText(i18n.t('shopChat.buyerFallback'))).toBeTruthy();
   });
 
   it('asks before blocking', async () => {

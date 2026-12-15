@@ -477,6 +477,14 @@ export const NOTIFICATION_TEMPLATES = {
       body: 'படித்துப் பதிலளிக்க செயலியைத் திறக்கவும்.',
     },
   },
+  // The same push, when the recipient is the shop's owner.
+  shop_chat_message_seller: {
+    en: { title: 'A buyer sent you a message', body: 'Open the app to read and reply.' },
+    ta: {
+      title: 'ஒரு வாங்குபவர் உங்களுக்குச் செய்தி அனுப்பியுள்ளார்',
+      body: 'படித்துப் பதிலளிக்க செயலியைத் திறக்கவும்.',
+    },
+  },
 } satisfies Record<string, { en: Template; ta: Template }>;
 
 export type NotificationTemplate = keyof typeof NOTIFICATION_TEMPLATES;
@@ -516,6 +524,8 @@ export const notificationViewSchema = z.object({
   productId: z.string().uuid().nullable().optional(),
   /** Custom requests (prompt 26): the request a tap opens. */
   requestId: z.string().uuid().nullable().optional(),
+  /** Shop chat: the conversation a tap opens. */
+  conversationId: z.string().uuid().nullable().optional(),
   read: z.boolean(),
   createdAt: z.string(),
 });

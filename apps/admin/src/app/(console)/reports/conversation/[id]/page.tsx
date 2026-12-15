@@ -44,7 +44,9 @@ export default function ReportedConversation({ params }: { params: Promise<{ id:
       <h1>Reported conversation</h1>
       <p className="muted">
         {data.conversation.shop.businessName} (@{data.conversation.shop.handle}) with{' '}
-        {data.conversation.buyer.displayName}
+        {data.conversation.buyer.deleted
+          ? 'Deleted user'
+          : (data.conversation.buyer.displayName ?? 'Buyer')}
       </p>
       <ConversationTranscript messages={data.messages} />
       <h2>Resolve</h2>

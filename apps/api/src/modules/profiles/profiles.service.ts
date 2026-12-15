@@ -26,10 +26,6 @@ import { APP_NAME } from '@xatu/config/brand';
 
 type Tx = Prisma.TransactionClient;
 
-/**
- * Shops (seller profiles). Every write checks that the acting user owns the shop;
- * the exact pickup point and address never leave this module in public responses.
- */
 export type ChatShop = {
   id: string;
   ownerUserId: string;
@@ -40,6 +36,10 @@ export type ChatShop = {
   isPublic: boolean;
 };
 
+/**
+ * Shops (seller profiles). Every write checks that the acting user owns the shop;
+ * the exact pickup point and address never leave this module in public responses.
+ */
 @Injectable()
 export class ProfilesService {
   constructor(

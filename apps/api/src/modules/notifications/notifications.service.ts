@@ -228,8 +228,9 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     return [
       {
         userId: recipientId,
-        template: 'shop_chat_message',
-        params: { shop: target.shopName },
+        template:
+          target.recipientRole === 'seller' ? 'shop_chat_message_seller' : 'shop_chat_message',
+        params: target.recipientRole === 'seller' ? {} : { shop: target.shopName },
         data: { conversationId },
       },
     ];
@@ -592,6 +593,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           orderId: r.orderId,
           productId: (r.data as { productId?: string } | null)?.productId ?? null,
           requestId: (r.data as { requestId?: string } | null)?.requestId ?? null,
+          conversationId: (r.data as { conversationId?: string } | null)?.conversationId ?? null,
           read: r.readAt !== null,
           createdAt: r.createdAt.toISOString(),
         };

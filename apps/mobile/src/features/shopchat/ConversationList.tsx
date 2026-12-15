@@ -47,8 +47,15 @@ export function ConversationList({ role }: { role: 'buyer' | 'seller' }) {
 function Row({ c, lang }: { c: ConversationView; lang: 'en' | 'ta' }) {
   const { t } = useTranslation();
   const theme = useTheme();
-  const name = c.me === 'seller' ? c.buyer.displayName : c.shop.businessName;
-  const preview = c.lastMessage?.preview ?? t('shopChat.noMessages');
+  const buyerName = c.buyer.deleted
+    ? t('shopChat.deletedBuyer')
+    : (c.buyer.displayName ?? t('shopChat.buyerFallback'));
+  const name = c.me === 'seller' ? buyerName : c.shop.businessName;
+  const preview = c.lastMessage
+    ? c.lastMessage.kind === 'photo'
+      ? t('shopChat.photoPreview')
+      : c.lastMessage.preview
+    : t('shopChat.noMessages');
   return (
     <Pressable
       accessibilityRole="button"

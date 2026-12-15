@@ -85,7 +85,8 @@ export function usePushRouting(enabled: boolean): void {
     };
     // A chat message arriving while the app is open refreshes the inbox and the open thread.
     const received = Notifications.addNotificationReceivedListener((n) => {
-      if (n.request.content.data?.template === 'shop_chat_message')
+      const tpl = n.request.content.data?.template;
+      if (tpl === 'shop_chat_message' || tpl === 'shop_chat_message_seller')
         void queryClient.invalidateQueries({ queryKey: ['shopchat'] });
     });
     const last = Notifications.getLastNotificationResponse();

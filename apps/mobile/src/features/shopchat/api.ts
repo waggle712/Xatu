@@ -1,6 +1,8 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsFocused } from 'expo-router';
 import type { ConversationView, OpenConversation, ShopMessageView } from '@xatu/shared';
 import { apiRequest } from '../../lib/api';
+import { useAppActive } from '../../lib/network';
 import { useSession } from '../../store/session';
 import { useServerFlag } from '../flags/api';
 
@@ -56,12 +58,32 @@ export function useShopChatUnread(role: 'buyer' | 'seller'): number {
   return enabled ? (q.data ?? 0) : 0;
 }
 
-/** One conversation. Polled every 10 s while the screen is open; reading it marks it read. */
+export const THREAD_POLL_MS = 10_000;
+
+/** Poll only while the thread is on screen and the app is in the foreground. */
+export function threadPollInterval(focused: boolean, appActive: boolean): number | false {
+  return focused && appActive ? THREAD_POLL_MS : false;
+}
+
+/**
+ * One conversation. Polled every 10 s while this screen is focused and the app is active (each
+ * fetch marks the messages read on the server, so a hidden screen must not poll). After a fetch
+ * the inbox and unread badge are refreshed.
+ */
 export function useThread(id: string) {
+  const qc = useQueryClient();
+  const focused = useIsFocused();
+  const appActive = useAppActive();
   return useQuery({
     queryKey: shopChatKeys.thread(id),
-    queryFn: () => apiRequest<ThreadPage>(`/conversations/${encodeURIComponent(id)}/messages`),
-    refetchInterval: 10_000,
+    queryFn: async () => {
+      const page = await apiRequest<ThreadPage>(
+        `/conversations/${encodeURIComponent(id)}/messages`,
+      );
+      void qc.invalidateQueries({ queryKey: ['shopchat', 'list'] });
+      return page;
+    },
+    refetchInterval: threadPollInterval(focused, appActive),
   });
 }
 

@@ -188,4 +188,9 @@ describe('shop chat notification', () => {
     expect(`${r.title} ${r.body}`).not.toContain('{');
     expect(`${r.title} ${r.body}`).toContain('X');
   });
+
+  it('has a seller-facing template that does not name the shop', () => {
+    const r = renderNotification('shop_chat_message_seller', 'en', {});
+    expect(r.title).toBe('A buyer sent you a message');
+  });
 });

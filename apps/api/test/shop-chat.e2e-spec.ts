@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import { NOTIFICATION_TEMPLATES } from '@xatu/shared';
 import request from 'supertest';
 import { FlagsService } from '../src/modules/flags/flags.service.js';
 import { NotificationsService } from '../src/modules/notifications/notifications.service.js';
@@ -79,6 +80,22 @@ describe('Shop chat (e2e)', () => {
   const send = (token: string, id: string, body: object) =>
     http().post(`/conversations/${id}/messages`).set(auth(token)).send(body);
 
+  async function product(sellerId: string) {
+    n += 1;
+    return prisma.product.create({
+      data: {
+        sellerId,
+        categoryId,
+        title: `Chat pot ${n}`,
+        status: 'active',
+        moderationStatus: 'live',
+        publishedAt: new Date(),
+        fulfilmentModes: ['pickup'],
+        variants: { create: { pricePaise: 45_000n, stock: 5 } },
+      },
+    });
+  }
+
   it('opens one conversation per buyer and shop (double open returns same id)', async () => {
     const s = await shop();
     const buyer = await signInNewUser(app);
@@ -102,6 +119,8 @@ describe('Shop chat (e2e)', () => {
     expect(inbox.body.items).toHaveLength(1);
     expect(inbox.body.items[0]).toMatchObject({ id: conv.id, unread: 1, me: 'seller' });
     expect(inbox.body.items[0].lastMessage.preview).toContain('20 diyas');
+    expect(inbox.body.items[0].lastMessage.kind).toBe('text');
+    expect(inbox.body.items[0].buyer).toMatchObject({ deleted: false });
     const msgs = await http()
       .get(`/conversations/${conv.id}/messages`)
       .set(auth(s.token))
@@ -329,15 +348,45 @@ describe('Shop chat (e2e)', () => {
     await send(buyer.token, conv.id, { body: 'Is the blue jug available' }).expect(201);
     await deliver();
     const rows = await prisma.notification.findMany({
-      where: { userId: s.userId, template: 'shop_chat_message' },
+      where: { userId: s.userId },
     });
+    // The shop's owner gets the seller wording, which does not carry the shop's name.
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.params).toEqual({ shop: `Chat Maker ${n}` });
+    expect(rows[0]!.template).toBe('shop_chat_message_seller');
+    expect(rows[0]!.params).toEqual({});
     expect(await prisma.notification.count({ where: { userId: buyer.userId } })).toBe(0);
     const sent = push.sent.filter((m) => m.to === sellerPush);
     expect(sent).toHaveLength(1);
     expect(JSON.stringify(sent)).not.toContain('blue jug');
-    expect(sent[0]!.data).toMatchObject({ template: 'shop_chat_message', conversationId: conv.id });
+    expect(sent[0]!.data).toMatchObject({
+      template: 'shop_chat_message_seller',
+      conversationId: conv.id,
+    });
+    const sellerTitles = [
+      NOTIFICATION_TEMPLATES.shop_chat_message_seller.en.title,
+      NOTIFICATION_TEMPLATES.shop_chat_message_seller.ta.title,
+    ];
+    expect(sellerTitles).toContain(sent[0]!.title);
+
+    // The buyer's reply push names the shop and uses the buyer template.
+    const buyerPush = await pushToken(buyer.token);
+    await send(s.token, conv.id, { body: 'Yes, it is' }).expect(201);
+    await deliver();
+    const buyerRows = await prisma.notification.findMany({ where: { userId: buyer.userId } });
+    expect(buyerRows).toHaveLength(1);
+    expect(buyerRows[0]!.template).toBe('shop_chat_message');
+    expect(buyerRows[0]!.params).toEqual({ shop: `Chat Maker ${n}` });
+    const buyerSent = push.sent.filter((m) => m.to === buyerPush);
+    expect(buyerSent).toHaveLength(1);
+    expect(buyerSent[0]!.data).toMatchObject({ template: 'shop_chat_message' });
+    expect(buyerSent[0]!.title).toContain('Chat Maker');
+
+    // The in-app inbox carries the conversation id so a tap opens the right chat.
+    const inbox = await http().get('/me/notifications').set(auth(s.token)).expect(200);
+    expect(inbox.body.items[0]).toMatchObject({
+      template: 'shop_chat_message_seller',
+      conversationId: conv.id,
+    });
   });
 
   it('no notification to a recipient who has blocked the sender', async () => {
@@ -361,6 +410,92 @@ describe('Shop chat (e2e)', () => {
         where: { userId: buyer.userId, template: 'shop_chat_message' },
       }),
     ).toBe(0);
+  });
+
+  it('reopening with another context moves the context; the first reel stays', async () => {
+    const s = await shop();
+    const buyer = await signInNewUser(app);
+    const p1 = await product(s.id);
+    const p2 = await product(s.id);
+    const reel = crypto.randomUUID();
+    const a = await http()
+      .post('/conversations')
+      .set(auth(buyer.token))
+      .send({ shopHandle: s.handle, context: { type: 'reel', id: reel } })
+      .expect(200);
+    expect(a.body.context).toEqual({ type: 'reel', id: reel });
+    const b = await http()
+      .post('/conversations')
+      .set(auth(buyer.token))
+      .send({ shopHandle: s.handle, context: { type: 'product', id: p1.id } })
+      .expect(200);
+    expect(b.body.id).toBe(a.body.id);
+    expect(b.body.context).toEqual({ type: 'product', id: p1.id });
+    const c = await http()
+      .post('/conversations')
+      .set(auth(buyer.token))
+      .send({ shopHandle: s.handle, context: { type: 'product', id: p2.id } })
+      .expect(200);
+    expect(c.body.context).toEqual({ type: 'product', id: p2.id });
+    // Opening without a context leaves it as it is.
+    const d = await open(buyer.token, s.handle).expect(200);
+    expect(d.body.context).toEqual({ type: 'product', id: p2.id });
+    const row = await prisma.shopConversation.findUniqueOrThrow({ where: { id: a.body.id } });
+    expect(row.sourceReelId).toBe(reel);
+  });
+
+  it("a product context must be one of the shop's own products", async () => {
+    const s = await shop();
+    const other = await shop();
+    const buyer = await signInNewUser(app);
+    const foreign = await product(other.id);
+    const res = await http()
+      .post('/conversations')
+      .set(auth(buyer.token))
+      .send({ shopHandle: s.handle, context: { type: 'product', id: foreign.id } })
+      .expect(400);
+    expect(res.body.error?.code ?? res.body.code).toBe('invalid_context');
+    await http()
+      .post('/conversations')
+      .set(auth(buyer.token))
+      .send({ shopHandle: s.handle, context: { type: 'product', id: crypto.randomUUID() } })
+      .expect(400);
+    expect(await prisma.shopConversation.count({ where: { buyerId: buyer.userId } })).toBe(0);
+    const own = await product(s.id);
+    await http()
+      .post('/conversations')
+      .set(auth(buyer.token))
+      .send({ shopHandle: s.handle, context: { type: 'product', id: own.id } })
+      .expect(200);
+  });
+
+  it('the shop cannot post before the buyer has written', async () => {
+    const s = await shop();
+    const buyer = await signInNewUser(app);
+    const conv = (await open(buyer.token, s.handle).expect(200)).body;
+    const res = await send(s.token, conv.id, { body: 'Hello!' }).expect(403);
+    expect(res.body.error?.code ?? res.body.code).toBe('chat_not_started');
+    expect(await prisma.shopMessage.count({ where: { conversationId: conv.id } })).toBe(0);
+    await send(buyer.token, conv.id, { body: 'Hi' }).expect(201);
+    await send(s.token, conv.id, { body: 'Hello!' }).expect(201);
+  });
+
+  it('a malformed inbox cursor is 400 invalid_cursor, never 500', async () => {
+    const s = await shop();
+    const b64 = (v: string) => Buffer.from(v).toString('base64url');
+    for (const cursor of [
+      b64('abc_not-a-uuid'),
+      b64(`1700000000000_not-a-uuid`),
+      b64(`99999999999999999_${crypto.randomUUID()}`),
+      b64(`nope_${crypto.randomUUID()}`),
+      'garbage',
+    ]) {
+      const res = await http()
+        .get(`/conversations?role=seller&cursor=${cursor}`)
+        .set(auth(s.token))
+        .expect(400);
+      expect(res.body.error?.code ?? res.body.code).toBe('invalid_cursor');
+    }
   });
 
   it('buyer reports a conversation -> it is in the staff queue; staff reads it with an audit row', async () => {

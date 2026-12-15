@@ -46,10 +46,9 @@ export function notificationTarget(n: {
   const orderId = n.orderId && UUID.test(n.orderId) ? n.orderId : null;
   const requestId = n.requestId && UUID.test(n.requestId) ? n.requestId : null;
   // Shop chat: the conversation when the push names one, else the inbox.
-  if (n.template === 'shop_chat_message') {
-    return n.conversationId && UUID.test(n.conversationId)
-      ? `/messages/${n.conversationId}`
-      : '/messages';
+  if (n.template === 'shop_chat_message' || n.template === 'shop_chat_message_seller') {
+    if (n.conversationId && UUID.test(n.conversationId)) return `/messages/${n.conversationId}`;
+    return n.template === 'shop_chat_message_seller' ? '/messages?role=seller' : '/messages';
   }
   // Order Together (prompt 29).
   if (n.template === 'group_closed_for_seller') return '/shop/orders';

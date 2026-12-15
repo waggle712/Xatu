@@ -39,10 +39,12 @@ export type ShopMessage = z.infer<typeof shopMessageSchema>;
 export type ConversationView = {
   id: string;
   shop: { handle: string; businessName: string; coverUrl: string | null };
-  buyer: { displayName: string };
+  /** Null when the buyer has no name or deleted the account: the app shows its own wording. */
+  buyer: { displayName: string | null; deleted: boolean };
   /** Which side the signed-in person is on. */
   me: 'buyer' | 'seller';
-  lastMessage: { preview: string; at: string } | null;
+  /** `photo`: the last message is photos only (preview is empty; the app words it). */
+  lastMessage: { preview: string; kind: 'text' | 'photo'; at: string } | null;
   unread: number;
   /** Either side has blocked. */
   blocked: boolean;

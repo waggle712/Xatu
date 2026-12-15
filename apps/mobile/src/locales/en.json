@@ -96,7 +96,9 @@
       "chat_blocked": "This chat is blocked, so the message wasn't sent.",
       "shop_unavailable": "This shop isn't taking messages right now.",
       "cannot_message_own_shop": "You can't message your own shop.",
-      "conversation_daily_limit": "You've started the most chats allowed for today. Try again tomorrow."
+      "conversation_daily_limit": "You've started the most chats allowed for today. Try again tomorrow.",
+      "invalid_context": "That product isn't from this shop.",
+      "chat_not_started": "You can reply once the buyer has written."
     }
   },
   "tabs": {
@@ -1620,6 +1622,10 @@
     "offTitle": "Messages aren't available",
     "offBody": "Please check back later.",
     "loadEarlier": "Load earlier messages",
-    "loadEarlierFailed": "Couldn't load earlier messages. Try again."
+    "loadEarlierFailed": "Couldn't load earlier messages. Try again.",
+    "deletedBuyer": "Deleted user",
+    "buyerFallback": "Buyer",
+    "photoPreview": "Photo",
+    "blockFailed": "Couldn't change the block. Try again."
   }
 }
