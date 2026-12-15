@@ -79,8 +79,8 @@ The owner agreed to A on 2026-12-15.
 - Entry: the existing **Create** tab gets a "Post a reel" option, shown only to shops with
   `SellerStatus.active` (KYC approved).
 - Pick from gallery or record in-app (`expo-image-picker` with video, which the app already
-  ships). **5–60 seconds** for launch, vertical preferred. The maximum is a **server setting**
-  sent to the app (not hard-coded), so it can be raised (e.g. to 90 s) without an app update;
+  ships). **5–90 seconds** for launch (owner, 2026-12-15), vertical preferred. The maximum is a **server setting**
+  sent to the app (not hard-coded), so it can be raised (or lowered) without an app update;
   the server check uses the same setting. Longer clips are trimmed to the limit, or rejected if
   the trim UI is not ready (builder's call).
 - The phone **compresses to 720p H.264/AAC MP4, ~2 Mbps** before upload (target 3–5 MB for
@@ -194,7 +194,7 @@ built first, because reels depend on it.
 
 In the existing media worker, a new video branch:
 
-1. Check the upload really is an MP4 video (container and a video track), size ≤ 30 MB.
+1. Check the upload really is an MP4 video (container and a video track), size ≤ 40 MB (90 s at ~2 Mbps is ~23 MB; headroom for variable bitrate).
 2. Read the duration with `mp4DurationMs`; reject if under 5 s or over the server's
    maximum + 1 s.
 3. Copy to the clean storage key (no re-encode). Metadata stripping (location tags in `udta`)
@@ -237,7 +237,7 @@ Cloudflare's cache and never reach R2.
 ## Builder's calls (proposed, owner may override)
 
 - Only KYC-approved shops post; buyers don't.
-- 5–60 s, up to 5 tagged products, 300-character caption.
+- Up to 5 tagged products, 300-character caption.
 - A separate Reels tab.
 - Nearby feed after followed shops, same area rule as the home feed; simple score, no ML.
 - Follow and chat attribution stored in our database.
