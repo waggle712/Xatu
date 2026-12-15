@@ -4,7 +4,7 @@ This is a guide only. Nothing here runs automatically, and nobody deploys from C
 
 ## Why ECS Express Mode, not App Runner
 
-The kit planned AWS App Runner. **AWS closed App Runner to new customers on 30 April 2026** and recommends **Amazon ECS Express Mode** instead. Xatu has no App Runner account, so we deploy with ECS Express Mode. It gives what App Runner would have:
+The kit planned AWS App Runner. **AWS closed App Runner to new customers on 30 April 2026** and recommends **Amazon ECS Express Mode** instead. Varor has no App Runner account, so we deploy with ECS Express Mode. It gives what App Runner would have:
 
 - Fargate tasks
 - an HTTPS load balancer with a URL
@@ -53,7 +53,7 @@ Store one secret per value (or one JSON secret) under `xatu/staging/...`:
 | `MIGRATION_DATABASE_URL` | master-user connection string, used only by the migration task                                                |
 | `REDIS_URL`              | `rediss://...`                                                                                                |
 | `JWT_SECRET`             | `openssl rand -base64 48`, different per environment                                                          |
-| `FIREBASE_PROJECT_ID`    | the matching Firebase project (`xatu-staging` / `xatu-prod`)                                                  |
+| `FIREBASE_PROJECT_ID`    | the matching Firebase project (`xatu-staging` / `varor-prod`)                                                 |
 | `SENTRY_DSN`             | the API's Sentry project DSN (also set `SENTRY_ENVIRONMENT` to `staging` or `production` as a plain variable) |
 | `POSTHOG_API_KEY`        | PostHog project key (host: see `docs/analytics.md`)                                                           |
 
@@ -195,7 +195,7 @@ No real money until the pre-launch tests (prompt 22) pass and the lawyer and CA 
 
 1. Razorpay Dashboard in **Test mode** → Account & Settings → API keys: put `RAZORPAY_KEY_ID` (`rzp_test_…`) and `RAZORPAY_KEY_SECRET` in AWS Secrets Manager for the API **and the worker** container.
 2. Dashboard → Webhooks → Add: URL `https://<api domain>/webhooks/razorpay`, a strong secret (store as `RAZORPAY_WEBHOOK_SECRET`), events `payment.captured`, `payment.failed`, `order.paid`, `refund.processed`, `refund.failed` (without the refund events, refunds still complete through the 10-minute poller).
-3. Account & Settings → Payment capture: keep **automatic capture** on (the default). Xatu verifies only `captured` payments; an authorized-but-never-captured payment is refunded by Razorpay automatically.
+3. Account & Settings → Payment capture: keep **automatic capture** on (the default). Varor verifies only `captured` payments; an authorized-but-never-captured payment is refunded by Razorpay automatically.
 4. The worker container (`RUN_WORKERS=true`) runs the webhook processor, the outbox relay (every 2 s) and the payments poller (every minute). Without it, webhooks are stored but nothing is processed.
 5. Check: make a test payment with UPI `success@razorpay`; the order becomes `placed` within seconds. Then re-record the webhook fixtures in `apps/api/test/fixtures/razorpay` from the real deliveries.
 

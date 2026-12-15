@@ -22,6 +22,7 @@ import { paiseToBigInt, paiseToNumber } from '../../common/money.js';
 import { MediaService } from '../media/media.service.js';
 import { Prisma, type SellerProfile } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { APP_NAME } from '@xatu/config/brand';
 
 type Tx = Prisma.TransactionClient;
 
@@ -118,7 +119,7 @@ export class ProfilesService {
     if (shop.status === 'suspended') {
       throw new AppError(
         'shop_suspended',
-        'This shop is suspended. Contact Xatu support.',
+        `This shop is suspended. Contact ${APP_NAME} support.`,
         HttpStatus.CONFLICT,
       );
     }

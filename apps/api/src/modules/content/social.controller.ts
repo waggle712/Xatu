@@ -12,7 +12,7 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   type FollowedShop,
-  handleSchema,
+  handleRefSchema,
   type ProductPage,
   type SavedProductCard,
   type SavedState,
@@ -26,7 +26,7 @@ import { AuthGuard, CurrentUser } from '../identity/auth.guard.js';
 import { ProfilesService } from '../profiles/profiles.service.js';
 
 const cursorSchema = z.string().max(120).optional();
-const handleParam = z.string().trim().toLowerCase().pipe(handleSchema);
+const handleParam = z.string().trim().toLowerCase().pipe(handleRefSchema);
 
 /**
  * What a signed-in buyer keeps: saved products (catalog) and followed shops (profiles). Every

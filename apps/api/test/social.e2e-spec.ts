@@ -3,6 +3,7 @@ import { MAX_SAVED_PRODUCTS } from '@xatu/shared';
 import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { clearRateLimits, createTestApp, signInNewUser } from './support/app.js';
+import { APP_ID, APP_SCHEME } from '@xatu/config/brand';
 
 // Prompt 13: save (heart), follow, share links and web previews, reports.
 // Runs against Testcontainers (see test/global-setup.ts, which sets the link settings).
@@ -350,7 +351,7 @@ describe('Saved, following, reports and share links (e2e)', () => {
         applinks: {
           details: [
             {
-              appIDs: ['TEAMID1234.in.xatu.app'],
+              appIDs: [`TEAMID1234.${APP_ID}`],
               components: [{ '/': '/p/*' }, { '/': '/s/*' }],
             },
           ],
@@ -362,7 +363,7 @@ describe('Saved, following, reports and share links (e2e)', () => {
           relation: ['delegate_permission/common.handle_all_urls'],
           target: {
             namespace: 'android_app',
-            package_name: 'in.xatu.app',
+            package_name: APP_ID,
             sha256_cert_fingerprints: [expect.stringMatching(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/)],
           },
         },
@@ -386,7 +387,7 @@ describe('Saved, following, reports and share links (e2e)', () => {
       expect(res.text).toContain('Amma &amp; Sons &lt;Clay&gt;');
       expect(res.text).toContain(`<meta property="og:url" content="https://links.test/p/${p.id}">`);
       expect(res.text).toContain('₹450');
-      expect(res.text).toContain(`xatu://p/${p.id}`);
+      expect(res.text).toContain(`${APP_SCHEME}://p/${p.id}`);
       // Nothing about money being held until Protected Pay is confirmed.
       expect(res.text).not.toMatch(/protected pay|money held|escrow/i);
     });

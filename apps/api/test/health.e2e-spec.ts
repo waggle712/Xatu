@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
+import { APP_NAME } from '@xatu/config/brand';
 
 // Runs against Testcontainers (see test/global-setup.ts).
 describe('API (e2e)', () => {
@@ -26,7 +27,7 @@ describe('API (e2e)', () => {
 
   it('serves the OpenAPI document', async () => {
     const res = await request(app.getHttpServer()).get('/docs/openapi.json').expect(200);
-    expect(res.body.info.title).toBe('Xatu API');
+    expect(res.body.info.title).toBe(`${APP_NAME} API`);
     expect(res.body.paths).toHaveProperty('/health');
   });
 

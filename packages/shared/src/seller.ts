@@ -1,3 +1,4 @@
+import { APP_NAME, APP_SCHEME } from '@xatu/config/brand';
 import { z } from 'zod';
 import { imageSchema } from './media.ts';
 
@@ -29,7 +30,6 @@ export function canTransitionSeller(
 export const PUBLIC_SELLER_STATUSES: readonly SellerStatus[] = ['active', 'paused'];
 
 const RESERVED_HANDLES = new Set([
-  'xatu',
   'admin',
   'support',
   'help',
@@ -41,12 +41,31 @@ const RESERVED_HANDLES = new Set([
   'settings',
 ]);
 
-export const handleSchema = z
+/**
+ * No shop may pose as the app: any handle containing the brand name (current or the old
+ * one, renamed 29 Nov 2026) is reserved, so not just "varor" but "varor_official" too.
+ */
+const BRAND_WORDS = [...new Set([APP_NAME.toLowerCase(), APP_SCHEME, 'xatu'])];
+
+/**
+ * A handle for finding a shop (links, reports, follows), never for creating one: the shape, and
+ * never a route word (those were never allowed as handles, so no shop can have one).
+ */
+export const handleRefSchema = z
   .string()
   .min(3)
   .max(30)
   .regex(/^[a-z0-9][a-z0-9_]*$/, 'Use lowercase letters, numbers and underscores')
   .refine((h) => !RESERVED_HANDLES.has(h), 'This name is reserved');
+
+/**
+ * A new shop's handle: also no brand words. Lookups use `handleRefSchema`, so a shop that got a
+ * brand-like name before this rule can still be found, followed and, above all, reported.
+ */
+export const handleSchema = handleRefSchema.refine(
+  (h) => !BRAND_WORDS.some((w) => h.includes(w)),
+  'This name is reserved',
+);
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM (24 hour)');
 const range = z

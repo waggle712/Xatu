@@ -16,7 +16,7 @@ Privacy (DPDP):
   - `sendDefaultPii: false`
   - no screenshots, view hierarchy or accessibility identifiers
   - query strings removed from HTTP breadcrumbs
-  - the Sentry user is only the Xatu user id
+  - the Sentry user is only the Varor user id
 
 ## PostHog (pilot events and feature flags)
 
@@ -29,7 +29,7 @@ The default host is PostHog EU Cloud (`https://eu.i.posthog.com`). Whether pilot
 
 ### Events (`packages/shared/src/analytics.ts`)
 
-Typed with strict zod schemas shared by the API and the app. Unknown properties are rejected, so personal data cannot slip in. The distinct id is always the Xatu user id (UUID), never a phone number.
+Typed with strict zod schemas shared by the API and the app. Unknown properties are rejected, so personal data cannot slip in. The distinct id is always the Varor user id (UUID), never a phone number.
 
 | Event                    | Fired by                     | When                                                                                                                                  | Properties                                                              |
 | ------------------------ | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |

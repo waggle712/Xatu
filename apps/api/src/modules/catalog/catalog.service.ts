@@ -34,6 +34,7 @@ import {
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { MediaService } from '../media/media.service.js';
 import { type OwnerShop, ProfilesService } from '../profiles/profiles.service.js';
+import { APP_NAME } from '@xatu/config/brand';
 
 type Tx = Prisma.TransactionClient;
 type ProductRow = Product & { variants: ProductVariant[]; media: ProductMedia[] };
@@ -973,7 +974,7 @@ export class CatalogService {
     if (shop.status === 'suspended') {
       throw new AppError(
         'shop_suspended',
-        'This shop is suspended. Contact Xatu support.',
+        `This shop is suspended. Contact ${APP_NAME} support.`,
         HttpStatus.CONFLICT,
       );
     }

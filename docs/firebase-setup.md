@@ -2,7 +2,7 @@
 
 The app signs in with Firebase phone OTP. The API never sees the OTP: it verifies the Firebase ID token (`POST /auth/session`) and issues its own access token (15 minutes) and refresh token (30 days, rotated on every use).
 
-Do this once for a **dev** project (`xatu-dev`) and again later for **prod** (`xatu-prod`).
+Do this once for a **dev** project (`varor-dev`) and again later for **prod** (`varor-prod`).
 
 ## 1. Project and phone sign-in
 
@@ -14,7 +14,7 @@ Do this once for a **dev** project (`xatu-dev`) and again later for **prod** (`x
 
 ## 2. Android app
 
-1. **Project settings → Your apps → Add app → Android.** Package name: `in.xatu.app` (must match `android.package` in `apps/mobile/app.config.ts`).
+1. **Project settings → Your apps → Add app → Android.** Package name: `in.varor.app` (must match `android.package` in `apps/mobile/app.config.ts`).
 2. Add the **SHA-1 and SHA-256** fingerprints:
    - local debug builds: `cd apps/mobile/android && ./gradlew signingReport` (after `npx expo prebuild`), or `keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android`
    - EAS builds: `eas credentials` → Android → copy both fingerprints
@@ -24,7 +24,7 @@ Do this once for a **dev** project (`xatu-dev`) and again later for **prod** (`x
 
 ## 3. iOS app
 
-1. **Add app → iOS.** Bundle ID: `in.xatu.app` (matches `ios.bundleIdentifier`).
+1. **Add app → iOS.** Bundle ID: `in.varor.app` (matches `ios.bundleIdentifier`).
 2. Download **GoogleService-Info.plist** to `apps/mobile/GoogleService-Info.plist` (git-ignored).
 3. **Project settings → Cloud Messaging → Apple app configuration → upload an APNs Authentication Key** (from developer.apple.com → Keys, with Apple Push Notifications enabled). Firebase uses a silent push to verify the device; without it iOS falls back to a reCAPTCHA page. Needs a paid Apple Developer account.
 
