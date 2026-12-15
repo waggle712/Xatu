@@ -157,11 +157,11 @@ export const DATA_MAP: Record<Prisma.ModelName, { action: DataAction; why: strin
     why: 'Feature switches; holds only a staff id, kept for the audit.',
   },
   Reel: {
-    action: 'retain',
-    why: "A seller's reel (prompt reels): caption, video and cover. Media files are deleted with the media; the row is kept for moderation history.",
+    action: 'anonymise',
+    why: "A seller's reels stay as rows but are marked deleted (deletedAt) and the caption emptied when the shop is wiped; the video and cover files are deleted with the owner's media.",
   },
-  ReelProduct: { action: 'none', why: 'Links a reel to listings (ids and order).' },
+  ReelProduct: { action: 'delete', why: "The wiped shop's reel-to-listing links are deleted." },
   ReelLike: { action: 'delete', why: 'Reels the person liked.' },
   ReelWatch: { action: 'delete', why: "The person's viewing marks (viewer key 'u:<userId>')." },
-  ReelEdit: { action: 'none', why: 'Caption and tag edit history of a reel (no buyer data).' },
+  ReelEdit: { action: 'delete', why: "The wiped shop's reel edit history (holds old captions) is deleted." },
 };

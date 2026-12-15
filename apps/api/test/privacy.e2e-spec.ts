@@ -483,6 +483,51 @@ describe('Privacy: consent, export, account deletion (e2e)', () => {
     expect(await prisma.chatBlock.count({ where: { sellerId: maker.id } })).toBe(0);
   });
 
+  it("reels: a wiped seller's reels end deleted with empty captions, links and edit history gone", async () => {
+    const maker = await f.shop();
+    await approvedKyc(prisma, maker.id);
+    const p = await f.product(maker);
+    const media = (purpose: 'reel_video' | 'reel_cover') =>
+      prisma.mediaAsset.create({
+        data: {
+          ownerId: maker.userId,
+          purpose,
+          status: 'ready',
+          uploadKey: `up-${crypto.randomUUID()}`,
+          declaredType: purpose === 'reel_video' ? 'video/mp4' : 'image/jpeg',
+          declaredBytes: 1000,
+        },
+      });
+    const reel = await prisma.reel.create({
+      data: {
+        sellerId: maker.id,
+        videoMediaId: (await media('reel_video')).id,
+        coverMediaId: (await media('reel_cover')).id,
+        caption: 'Fresh pots today',
+        durationMs: 10000,
+        products: { create: { productId: p.id, position: 0 } },
+        edits: { create: { before: { caption: 'old pots' }, after: { caption: 'Fresh pots today' } } },
+      },
+    });
+    await f
+      .http()
+      .post('/me/deletion')
+      .set(f.auth(maker.token))
+      .send({ firebaseIdToken: maker.idToken })
+      .expect(201);
+    await privacy.runDue(new Date(Date.now() + (DELETION_COOLING_OFF_DAYS + 1) * 86_400_000));
+    await f.settle();
+    const after = await prisma.reel.findUniqueOrThrow({ where: { id: reel.id } });
+    expect(after.deletedAt).not.toBeNull();
+    expect(after.caption).toBe('');
+    expect(await prisma.reelProduct.count({ where: { reelId: reel.id } })).toBe(0);
+    expect(await prisma.reelEdit.count({ where: { reelId: reel.id } })).toBe(0);
+    const files = await prisma.mediaAsset.findMany({
+      where: { id: { in: [reel.videoMediaId, reel.coverMediaId] } },
+    });
+    expect(files.every((m) => m.status === 'rejected')).toBe(true);
+  });
+
   /** Every text, varchar, citext and JSON column holding any of `needles`, as "table.column". */
   async function piiScan(needles: string[]): Promise<string[]> {
     const cols = await prisma.$queryRaw<{ table_name: string; column_name: string }[]>`

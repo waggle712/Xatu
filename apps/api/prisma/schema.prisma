@@ -1892,6 +1892,7 @@ model ReelProduct {
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@id([reelId, productId])
+  @@index([productId])
   @@map("reel_products")
 }
 

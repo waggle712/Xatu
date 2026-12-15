@@ -88,6 +88,9 @@ CREATE INDEX "reels_seller_id_created_at_idx" ON "reels"("seller_id", "created_a
 CREATE INDEX "reels_moderation_status_created_at_idx" ON "reels"("moderation_status", "created_at");
 
 -- CreateIndex
+CREATE INDEX "reel_products_product_id_idx" ON "reel_products"("product_id");
+
+-- CreateIndex
 CREATE INDEX "reel_likes_reel_id_idx" ON "reel_likes"("reel_id");
 
 -- CreateIndex
@@ -95,6 +98,9 @@ CREATE INDEX "reel_views_viewer_key_last_seen_at_idx" ON "reel_views"("viewer_ke
 
 -- CreateIndex
 CREATE INDEX "reel_edits_reel_id_created_at_idx" ON "reel_edits"("reel_id", "created_at");
+
+-- Clear dangling reel ids that existed before the FK.
+UPDATE "shop_conversations" SET "source_reel_id" = NULL WHERE "source_reel_id" IS NOT NULL;
 
 -- AddForeignKey
 ALTER TABLE "shop_follows" ADD CONSTRAINT "shop_follows_source_reel_id_fkey" FOREIGN KEY ("source_reel_id") REFERENCES "reels"("id") ON DELETE SET NULL ON UPDATE CASCADE;

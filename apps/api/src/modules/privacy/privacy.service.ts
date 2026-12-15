@@ -592,6 +592,15 @@ async function wipeTx(
     });
     await tx.dispute.updateMany({ where: { sellerId: shop.id }, data: { sellerResponse: null } });
     await tx.shopFollow.deleteMany({ where: { sellerId: shop.id } });
+    // Reels: hidden for good, caption and old captions (edit history) gone, product links gone.
+    counts.reels = (
+      await tx.reel.updateMany({
+        where: { sellerId: shop.id, deletedAt: null },
+        data: { deletedAt: new Date(), caption: '' },
+      })
+    ).count;
+    await tx.reelProduct.deleteMany({ where: { reel: { sellerId: shop.id } } });
+    await tx.reelEdit.deleteMany({ where: { reel: { sellerId: shop.id } } });
     // Festival pre-orders (prompt 27): open windows close (their items were archived above).
     await tx.preorderWindow.updateMany({
       where: { sellerId: shop.id, status: 'open' },
