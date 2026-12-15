@@ -201,21 +201,29 @@ export class ShopChatService {
     return this.messageView(row);
   }
 
+  /** Sets only this side's flag; the other side's block or mute is untouched. */
   async block(userId: string, conversationId: string): Promise<void> {
     const { conv, role } = await this.access(userId, conversationId);
+    const flag = role === 'seller' ? { blockedBySeller: true } : { blockedByBuyer: true };
     await this.prisma.chatBlock.upsert({
       where: { sellerId_userId: { sellerId: conv.sellerId, userId: conv.buyerId } },
-      create: { sellerId: conv.sellerId, userId: conv.buyerId, blockedBy: role },
-      // A buyer's mute never replaces a shop's block (or they could lift it by unblocking).
-      update: role === 'seller' ? { blockedBy: 'seller' } : {},
+      create: { sellerId: conv.sellerId, userId: conv.buyerId, ...flag },
+      update: flag,
     });
   }
 
-  /** Lifts only a block this side set; a no-op otherwise. */
+  /** Clears only this side's flag; the row goes when neither side has one set. */
   async unblock(userId: string, conversationId: string): Promise<void> {
     const { conv, role } = await this.access(userId, conversationId);
-    await this.prisma.chatBlock.deleteMany({
-      where: { sellerId: conv.sellerId, userId: conv.buyerId, blockedBy: role },
+    const where = { sellerId: conv.sellerId, userId: conv.buyerId };
+    await this.prisma.$transaction(async (tx) => {
+      await tx.chatBlock.updateMany({
+        where,
+        data: role === 'seller' ? { blockedBySeller: false } : { blockedByBuyer: false },
+      });
+      await tx.chatBlock.deleteMany({
+        where: { ...where, blockedBySeller: false, blockedByBuyer: false },
+      });
     });
   }
 
@@ -287,9 +295,13 @@ export class ShopChatService {
     if (!recipientRole) return null;
     const block = await this.prisma.chatBlock.findUnique({
       where: { sellerId_userId: { sellerId: conv.sellerId, userId: conv.buyerId } },
-      select: { blockedBy: true },
+      select: { blockedBySeller: true, blockedByBuyer: true },
     });
-    return { shopName: shop.businessName, recipientBlocked: block?.blockedBy === recipientRole };
+    return {
+      shopName: shop.businessName,
+      recipientBlocked:
+        recipientRole === 'seller' ? !!block?.blockedBySeller : !!block?.blockedByBuyer,
+    };
   }
 
   // ───────────────────────────── private ─────────────────────────────

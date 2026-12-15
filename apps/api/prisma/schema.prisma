@@ -1823,12 +1823,14 @@ model ShopMessage {
   @@map("shop_messages")
 }
 
-/// A shop blocking a buyer from chat (or a buyer muting a shop). blockedBy: 'seller' | 'buyer'.
+/// A shop blocking a buyer from chat and/or a buyer muting a shop; each side's flag is
+/// independent. The row exists while either flag is set.
 model ChatBlock {
-  sellerId  String   @map("seller_id") @db.Uuid
-  userId    String   @map("user_id") @db.Uuid
-  blockedBy String   @map("blocked_by")
-  createdAt DateTime @default(now()) @map("created_at")
+  sellerId        String   @map("seller_id") @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  blockedBySeller Boolean  @default(false) @map("blocked_by_seller")
+  blockedByBuyer  Boolean  @default(false) @map("blocked_by_buyer")
+  createdAt       DateTime @default(now()) @map("created_at")
 
   seller SellerProfile @relation("ChatBlockSeller", fields: [sellerId], references: [id], onDelete: Restrict)
   user   User          @relation("ChatBlockUser", fields: [userId], references: [id], onDelete: Restrict)

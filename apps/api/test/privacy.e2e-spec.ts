@@ -428,8 +428,8 @@ describe('Privacy: consent, export, account deletion (e2e)', () => {
     });
     await prisma.chatBlock.createMany({
       data: [
-        { sellerId: maker.id, userId: buyer.userId, blockedBy: 'seller' },
-        { sellerId: maker.id, userId: other.userId, blockedBy: 'seller' },
+        { sellerId: maker.id, userId: buyer.userId, blockedBySeller: true },
+        { sellerId: maker.id, userId: other.userId, blockedBySeller: true },
       ],
     });
 
@@ -470,7 +470,7 @@ describe('Privacy: consent, export, account deletion (e2e)', () => {
     const maker = await f.shop();
     await approvedKyc(prisma, maker.id);
     await prisma.chatBlock.create({
-      data: { sellerId: maker.id, userId: buyer.userId, blockedBy: 'seller' },
+      data: { sellerId: maker.id, userId: buyer.userId, blockedBySeller: true },
     });
     await f
       .http()

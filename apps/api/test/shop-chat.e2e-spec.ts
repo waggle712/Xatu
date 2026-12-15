@@ -214,6 +214,28 @@ describe('Shop chat (e2e)', () => {
     expect(res.body.error?.code ?? res.body.code).toBe('chat_blocked');
   });
 
+  it("a shop's unblock does not lift the buyer's mute (and the reverse); both lifted -> send works", async () => {
+    const s = await shop();
+    const buyer = await signInNewUser(app);
+    const conv = (await open(buyer.token, s.handle).expect(200)).body;
+    const block = (t: string) => http().post(`/conversations/${conv.id}/block`).set(auth(t));
+    const unblock = (t: string) => http().delete(`/conversations/${conv.id}/block`).set(auth(t));
+    // Buyer mutes, shop blocks, shop unblocks: the mute still holds.
+    await block(buyer.token).expect(204);
+    await block(s.token).expect(204);
+    await unblock(s.token).expect(204);
+    await send(s.token, conv.id, { body: 'hello?' }).expect(403);
+    await send(buyer.token, conv.id, { body: 'hi' }).expect(403);
+    // Shop blocks again, buyer unmutes: the block still holds.
+    await block(s.token).expect(204);
+    await unblock(buyer.token).expect(204);
+    await send(buyer.token, conv.id, { body: 'hi' }).expect(403);
+    // Both lifted: the row is gone and sending works.
+    await unblock(s.token).expect(204);
+    expect(await prisma.chatBlock.count({ where: { sellerId: s.id } })).toBe(0);
+    await send(buyer.token, conv.id, { body: 'hi again' }).expect(201);
+  });
+
   it('suspended shop -> 409 shop_unavailable, history still readable', async () => {
     const s = await shop();
     const buyer = await signInNewUser(app);
