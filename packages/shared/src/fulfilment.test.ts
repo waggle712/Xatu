@@ -158,6 +158,38 @@ describe('chat link masking', () => {
   });
 });
 
+describe('chat masking: residual cases', () => {
+  it('masks a link that only starts with the own domain', () => {
+    for (const text of [
+      'https://varorapp.com/,https://evil.com/pay',
+      'https://varorapp.com/x,evil.com',
+      'https://varorapp.com/x"https://evil.com"',
+      'https://varorapp.com/?r=evil.example',
+    ]) {
+      const masked = maskContacts(text);
+      expect(masked, text).not.toMatch(/evil/);
+      expect(masked, text).toContain('•••');
+    }
+  });
+
+  it('does not mistake lists and sizes for phone numbers', () => {
+    for (const text of [
+      '1. 250 2. 300 3. 450',
+      '1. 250\n2. 300\n3. 450',
+      '2\n\n1250\n\n620001',
+      'sizes 32  34  36  38  40',
+    ]) {
+      expect(maskContacts(text), text).toBe(text);
+    }
+  });
+
+  it('still masks spaced and tabbed numbers', () => {
+    for (const text of ['98441  23456', '98441\t23456', '+91  98441  23456']) {
+      expect(maskContacts(text), text).not.toMatch(/\d{4}/);
+    }
+  });
+});
+
 describe('notification templates', () => {
   it('every template exists in Tamil and English with the same placeholders', () => {
     for (const [key, t] of Object.entries(NOTIFICATION_TEMPLATES)) {

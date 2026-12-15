@@ -444,6 +444,27 @@ describe('Shop chat (e2e)', () => {
     expect(row.sourceReelId).toBe(reel);
   });
 
+  it('a blocked buyer reopening with a new context leaves the context unchanged', async () => {
+    const s = await shop();
+    const buyer = await signInNewUser(app);
+    const p1 = await product(s.id);
+    const p2 = await product(s.id);
+    const a = await http()
+      .post('/conversations')
+      .set(auth(buyer.token))
+      .send({ shopHandle: s.handle, context: { type: 'product', id: p1.id } })
+      .expect(200);
+    await http().post(`/conversations/${a.body.id}/block`).set(auth(s.token)).expect(204);
+    const b = await http()
+      .post('/conversations')
+      .set(auth(buyer.token))
+      .send({ shopHandle: s.handle, context: { type: 'product', id: p2.id } })
+      .expect(200);
+    expect(b.body.context).toEqual({ type: 'product', id: p1.id });
+    const row = await prisma.shopConversation.findUniqueOrThrow({ where: { id: a.body.id } });
+    expect(row.contextId).toBe(p1.id);
+  });
+
   it("a product context must be one of the shop's own products", async () => {
     const s = await shop();
     const other = await shop();

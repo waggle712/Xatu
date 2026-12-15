@@ -104,7 +104,13 @@ function maskLink(match: string): string {
   const trail = TRAILING_PUNCT.exec(match)?.[0] ?? '';
   const link = trail ? match.slice(0, -trail.length) : match;
   const host = link.replace(/^https?:\/\//i, '').split(/[/?#]/)[0] ?? '';
-  return isOwnHost(host) ? match : `${MASK}${trail}`;
+  // Keep it only if the whole token is one clean own-domain URL: URL-safe characters, and no
+  // second scheme or host-like token hiding in the path, query or fragment.
+  const rest = link.slice(link.indexOf(host) + host.length);
+  const clean =
+    /^(?:https?:\/\/)?[a-z0-9.-]+(?::\d+)?(?:[/?#][A-Za-z0-9\-._~/%?#=&+:@]*)?$/i.test(link) &&
+    !/https?:|[a-z0-9-]+\.[a-z]{2,}/i.test(rest);
+  return isOwnHost(host) && clean ? match : `${MASK}${trail}`;
 }
 
 const PAYMENT_HOSTS =
@@ -131,10 +137,15 @@ export function maskContacts(text: string): string {
         maskLink,
       )
       .replace(/[\w.+-]+@[\w.-]+/g, MASK) // UPI ids and emails
+      // groups of 3+ digits split by several spaces or tabs (same line only)
       .replace(
-        /(?:\+?91(?:\s+|[.-]\s*)?|(?<![\d௦-௯])0)?(?<![\d௦-௯])[\d௦-௯](?:(?:\s+|[.-]\s*)?[\d௦-௯]){9,}(?![\d௦-௯])/g,
+        /(?<![\d௦-௯])(?:\+?91[ \t]+)?[\d௦-௯]{3,}(?:[ \t]{2,}[\d௦-௯]{3,})+(?![\d௦-௯])/g,
+        (m) => ((m.match(/[\d௦-௯]/g) ?? []).length >= 10 ? MASK : m),
+      )
+      .replace(
+        /(?:\+?91[ \t.-]?|(?<![\d௦-௯])0)?(?<![\d௦-௯])[\d௦-௯](?:[ \t.-]?[\d௦-௯]){9,}(?![\d௦-௯])/g,
         MASK,
-      ) // incl. Tamil digits, any run of spaces between digits
+      ) // incl. Tamil digits
       .replace(/(?<![\w])\d{3,}[A-Za-z]{1,4}\d{3,}(?:[A-Za-z]{1,4}\d{2,})*(?![\w])/g, (m) =>
         (m.match(/\d/g) ?? []).length >= 9 ? MASK : m,
       )

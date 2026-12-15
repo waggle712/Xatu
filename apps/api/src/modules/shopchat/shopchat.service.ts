@@ -101,7 +101,13 @@ export class ShopChatService {
     }
     // Reopening about something else moves the conversation's context (the first reel stays).
     const ctx = input.context;
-    if (ctx && (row.contextType !== ctx.type || row.contextId !== ctx.id)) {
+    // Only for a chat that could still send: a blocked buyer or an unavailable shop changes nothing.
+    if (
+      ctx &&
+      (row.contextType !== ctx.type || row.contextId !== ctx.id) &&
+      shop.isPublic &&
+      !(await this.isBlocked(shop.id, buyerId))
+    ) {
       row = await this.prisma.shopConversation.update({
         where: { id: row.id },
         data: { contextType: ctx.type, contextId: ctx.id },
