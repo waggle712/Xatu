@@ -119,6 +119,16 @@ describe('Feature flags and kill switches (e2e)', () => {
     await f.unpaidOrder(seller);
   });
 
+  it('the seller-signup kill switch stops new shops (503); existing shops are untouched', async () => {
+    const existing = await f.shop();
+    await f.setFlag('seller_signups', false);
+    await expect(f.shop()).rejects.toThrow(/503/);
+    // A shop that already exists still sells.
+    await f.unpaidOrder(existing);
+    await f.setFlag('seller_signups', true);
+    await f.shop();
+  });
+
   it('a rollout percentage keeps the same people in', async () => {
     await f.setFlag('gifts', true, 30);
     const u = await f.user();

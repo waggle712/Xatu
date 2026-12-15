@@ -19,6 +19,8 @@
     "db:studio": "prisma studio",
     "postinstall": "prisma generate",
     "bench:feed": "nest build && node --env-file=.env --import tsx scripts/bench-feed.ts",
+    "launch:dashboard": "node --import tsx scripts/posthog-dashboard.ts",
+    "launch:crash-free": "node --import tsx scripts/crash-free.ts",
     "finance": "node --env-file-if-exists=.env dist/src/cli/finance.js",
     "staff": "node --env-file-if-exists=.env dist/src/cli/staff.js"
   },
