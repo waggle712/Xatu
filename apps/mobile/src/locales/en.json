@@ -1264,5 +1264,45 @@
       "messageRemoved": "Message removed",
       "anonymousBuyer": "A {{app}} buyer"
     }
+  },
+  "fresh": {
+    "title": "Fresh today",
+    "empty": "Nothing fresh yet — follow makers and we'll tell you",
+    "notYet": "Fresh today starts at 6 am. Follow makers and we'll tell you when something is ready.",
+    "findMakers": "Find makers to follow",
+    "readyAt": "Ready at {{time}}",
+    "readyNow": "Ready now",
+    "left": "{{left}} of {{total}} left",
+    "soldOut": "Sold out",
+    "km": "{{km}} km",
+    "status": {
+      "announced": "Coming today",
+      "live": "Ready now",
+      "sold_out": "Sold out",
+      "closed": "Closed"
+    },
+    "post": {
+      "entry": "Post today's batch",
+      "entryBody": "Tell buyers nearby what you made today",
+      "title": "Post today's batch",
+      "unavailable": "Fresh today isn't open for your shop yet.",
+      "noLiveProducts": "Put a product live first, then post a batch of it.",
+      "what": "What did you make?",
+      "photo": "1. Photo of today's batch",
+      "takePhoto": "Take a photo",
+      "uploading": "Uploading…",
+      "photoFailed": "The photo didn't upload. Try again.",
+      "howMany": "2. How many?",
+      "less": "One less",
+      "more": "One more",
+      "readyWhen": "3. Ready when?",
+      "now": "Now",
+      "inHours_one": "In {{count}} hour",
+      "inHours_other": "In {{count}} hours",
+      "submit": "Post {{count}} for today",
+      "posted": "Posted. Buyers nearby can see it now.",
+      "today": "Today's batches",
+      "close": "Stop showing"
+    }
   }
 }

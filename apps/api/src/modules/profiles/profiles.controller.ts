@@ -1,3 +1,4 @@
+import { FlagsService } from '../flags/flags.service.js';
 import {
   Body,
   Controller,
@@ -34,7 +35,10 @@ const jsonSchema = (schema: z.ZodType) =>
 @ApiTags('shops')
 @Controller()
 export class ProfilesController {
-  constructor(private readonly profiles: ProfilesService) {}
+  constructor(
+    private readonly profiles: ProfilesService,
+    private readonly flags: FlagsService,
+  ) {}
 
   @Get('categories')
   @ApiOperation({ summary: 'Top-level product categories (en + ta)' })
@@ -64,10 +68,11 @@ export class ProfilesController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Open a shop (starts as draft)' })
   @ApiBody({ schema: jsonSchema(createShopSchema) })
-  create(
+  async create(
     @CurrentUser() user: AuthUser,
     @Body(new ZodValidationPipe(createShopSchema)) body: CreateShopRequest,
   ): Promise<MyShop> {
+    await this.flags.requireNotKilled('seller_signups');
     return this.profiles.createShop(user.id, body);
   }
 
@@ -96,7 +101,11 @@ export class ProfilesController {
   @UseGuards(AuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Send a draft shop for review' })
-  submit(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string): Promise<MyShop> {
+  async submit(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<MyShop> {
+    await this.flags.requireNotKilled('seller_signups');
     return this.profiles.submitForReview(user.id, id);
   }
 

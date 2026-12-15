@@ -1,3 +1,4 @@
+import { FlagsService } from '../flags/flags.service.js';
 import {
   Controller,
   Get,
@@ -36,6 +37,7 @@ export class PaymentsController {
   constructor(
     private readonly payments: PaymentsService,
     private readonly webhooks: WebhookProcessor,
+    private readonly flags: FlagsService,
   ) {}
 
   @Post('orders/:id/pay')
@@ -46,10 +48,11 @@ export class PaymentsController {
   @ApiBearerAuth()
   @ApiHeader({ name: 'Idempotency-Key', required: true })
   @ApiOperation({ summary: 'Open Razorpay Checkout for an unpaid order (one payment per order)' })
-  start(
+  async start(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<StartPayment> {
+    await this.flags.requireNotKilled('checkout');
     return this.payments.start(user.id, id);
   }
 

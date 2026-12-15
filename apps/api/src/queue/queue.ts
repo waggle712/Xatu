@@ -17,4 +17,5 @@ export const QUEUES = {
   notifications: 'notifications',
   trust: 'trust',
   privacy: 'privacy',
+  fresh: 'fresh',
 } as const;

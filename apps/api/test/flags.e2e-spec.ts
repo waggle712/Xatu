@@ -1,0 +1,134 @@
+import type { INestApplication } from '@nestjs/common';
+import { FLAG_KEYS } from '@xatu/shared';
+import { bucket } from '../src/modules/flags/flags.service.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
+import { clearRateLimits, createTestApp } from './support/app.js';
+import { flows } from './support/flows.js';
+import type { FakeRazorpay } from './support/razorpay.js';
+
+// Server feature flags and kill switches (base for prompts 23–30).
+describe('Feature flags and kill switches (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  let razorpay: FakeRazorpay;
+  let f: ReturnType<typeof flows>;
+
+  beforeAll(async () => {
+    ({ app, razorpay } = await createTestApp());
+    prisma = app.get(PrismaService);
+    const c = await prisma.category.upsert({
+      where: { slug: 'terracotta' },
+      update: {},
+      create: { slug: 'terracotta', nameEn: 'Terracotta', nameTa: 'சுடுமண்' },
+    });
+    f = flows(app, razorpay, c.id);
+  });
+  beforeEach(async () => {
+    await clearRateLimits(app);
+    await prisma.featureFlag.deleteMany();
+  });
+  afterAll(async () => {
+    await prisma.featureFlag.deleteMany();
+    await app.close();
+  });
+
+  it('defaults: features off, kill switches on; every key is listed', async () => {
+    await f.setFlag('gifts', false);
+    await prisma.featureFlag.deleteMany();
+    const u = await f.user();
+    const res = await f.http().get('/me/flags').set(f.auth(u.token)).expect(200);
+    expect(Object.keys(res.body).sort()).toEqual([...FLAG_KEYS].sort());
+    expect(res.body.fresh_today).toBe(false);
+    expect(res.body.checkout).toBe(true);
+    expect((await f.http().get('/flags').expect(200)).body.push_campaigns).toBe(true);
+  });
+
+  it('an admin turns a feature on, audited with the reason; ops may not, support may only read', async () => {
+    const admin = await f.staff('admin');
+    const ops = await f.staff('ops');
+    const support = await f.staff('support');
+    await f
+      .http()
+      .post('/admin/flags/fresh_today')
+      .set(f.auth(ops.token))
+      .set(f.key())
+      .send({ enabled: true, reason: 'Pilot in Woraiyur' })
+      .expect(403);
+    await f
+      .http()
+      .post('/admin/flags/fresh_today')
+      .set(f.auth(support.token))
+      .set(f.key())
+      .send({ enabled: true, reason: 'Pilot in Woraiyur' })
+      .expect(403);
+    await f.http().get('/admin/flags').set(f.auth(support.token)).expect(200);
+    await f
+      .http()
+      .post('/admin/flags/fresh_today')
+      .set(f.auth(admin.token))
+      .set(f.key())
+      .send({ enabled: true, reason: 'x' })
+      .expect(400);
+    await f
+      .http()
+      .post('/admin/flags/not_a_flag')
+      .set(f.auth(admin.token))
+      .set(f.key())
+      .send({ enabled: true, reason: 'Pilot in Woraiyur' })
+      .expect(400);
+
+    const res = await f
+      .http()
+      .post('/admin/flags/fresh_today')
+      .set(f.auth(admin.token))
+      .set(f.key())
+      .send({ enabled: true, reason: 'Pilot in Woraiyur' })
+      .expect(200);
+    expect(res.body).toMatchObject({ key: 'fresh_today', enabled: true, killSwitch: false });
+    const u = await f.user();
+    expect(
+      (await f.http().get('/me/flags').set(f.auth(u.token)).expect(200)).body.fresh_today,
+    ).toBe(true);
+    const audit = await prisma.adminAuditLog.findFirst({
+      where: { action: 'flag.set', targetId: 'fresh_today', adminId: admin.userId },
+    });
+    expect(audit).toMatchObject({
+      reason: 'Pilot in Woraiyur',
+      before: { enabled: false, rolloutPercent: 100 },
+      after: { enabled: true, rolloutPercent: 100 },
+    });
+  });
+
+  it('ops can stop checkout with the kill switch: placing an order returns 503', async () => {
+    const ops = await f.staff('ops');
+    const seller = await f.shop();
+    await f
+      .http()
+      .post('/admin/flags/checkout')
+      .set(f.auth(ops.token))
+      .set(f.key())
+      .send({ enabled: false, reason: 'Payment provider outage' })
+      .expect(200);
+    expect(
+      await prisma.adminAuditLog.count({
+        where: { action: 'kill_switch.set', targetId: 'checkout' },
+      }),
+    ).toBeGreaterThan(0);
+    await expect(f.unpaidOrder(seller)).rejects.toThrow(/503/);
+    await f.setFlag('checkout', true);
+    await f.unpaidOrder(seller);
+  });
+
+  it('a rollout percentage keeps the same people in', async () => {
+    await f.setFlag('gifts', true, 30);
+    const u = await f.user();
+    const expected = bucket('gifts', u.userId) < 30;
+    for (let i = 0; i < 3; i++) {
+      expect((await f.http().get('/me/flags').set(f.auth(u.token)).expect(200)).body.gifts).toBe(
+        expected,
+      );
+    }
+    // Signed out, a partial rollout is off.
+    expect((await f.http().get('/flags').expect(200)).body.gifts).toBe(false);
+  });
+});

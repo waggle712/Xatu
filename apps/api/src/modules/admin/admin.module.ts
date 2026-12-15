@@ -17,6 +17,9 @@ import { AdminAuthController, AdminMeController } from './admin-auth.controller.
 import { AdminAuthService } from './admin-auth.service.js';
 import { AdminRefundsController } from './admin-refunds.controller.js';
 import { AdminRefundsService } from './admin-refunds.service.js';
+import { AdminFlagsController } from './admin-flags.controller.js';
+import { AdminFlagsService } from './admin-flags.service.js';
+import { FlagsModule } from '../flags/flags.module.js';
 import { StaffGuard } from './staff.guard.js';
 import { StaffService } from './staff.service.js';
 
@@ -27,6 +30,7 @@ import { StaffService } from './staff.service.js';
 @Module({
   imports: [
     IdentityModule,
+    FlagsModule,
     OrdersModule,
     PaymentsModule,
     LedgerModule,
@@ -34,6 +38,7 @@ import { StaffService } from './staff.service.js';
     CatalogModule,
   ],
   controllers: [
+    AdminFlagsController,
     AdminAuthController,
     AdminMeController,
     AdminRefundsController,
@@ -42,6 +47,7 @@ import { StaffService } from './staff.service.js';
     AdminConsoleController,
   ],
   providers: [
+    AdminFlagsService,
     StaffService,
     AdminAuthService,
     StaffGuard,

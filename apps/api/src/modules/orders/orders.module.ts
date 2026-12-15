@@ -1,3 +1,4 @@
+import { FlagsModule } from '../flags/flags.module.js';
 import { Module, type OnModuleInit } from '@nestjs/common';
 import { OutboxRelay } from '../../outbox/outbox.relay.js';
 import { IdempotencyInterceptor } from '../../common/idempotency.js';
@@ -18,7 +19,7 @@ import { OrdersService } from './orders.service.js';
  * ProfilesService; never their tables.
  */
 @Module({
-  imports: [IdentityModule, CatalogModule, ProfilesModule],
+  imports: [FlagsModule, IdentityModule, CatalogModule, ProfilesModule],
   controllers: [OrdersController, SellerOrdersController],
   providers: [
     CartService,

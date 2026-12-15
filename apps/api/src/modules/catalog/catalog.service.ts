@@ -1012,6 +1012,66 @@ export class CatalogService {
     });
   }
 
+  /**
+   * Fresh Today (prompt 23): a posted batch sets one option's stock to the batch quantity.
+   * The product must be the maker's, live and selling; stock can't go below units held in
+   * buyers' checkouts. Returns the product title for the batch card.
+   */
+  async batchStockTx(
+    tx: Tx,
+    input: {
+      sellerId: string;
+      actorId: string;
+      productId: string;
+      variantId: string;
+      quantity: number;
+    },
+  ): Promise<{ title: string }> {
+    const product = await tx.product.findFirst({
+      where: { id: input.productId, sellerId: input.sellerId },
+      select: { title: true, status: true, moderationStatus: true },
+    });
+    const variant = await tx.productVariant.findFirst({
+      where: { id: input.variantId, productId: input.productId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!product || !variant) {
+      throw new AppError('product_not_found', 'This product does not exist.', HttpStatus.NOT_FOUND);
+    }
+    if (product.status !== 'active' || product.moderationStatus !== 'live' || !product.title) {
+      throw new AppError(
+        'product_not_live',
+        'Put this product live before posting a batch of it.',
+        HttpStatus.CONFLICT,
+      );
+    }
+    const rows = await tx.$queryRaw<{ stock: number }[]>`
+      SELECT stock FROM product_variants WHERE id = ${variant.id}::uuid FOR UPDATE`;
+    const before = rows[0]!.stock;
+    await this.setStockLocked(
+      tx,
+      variant.id,
+      input.quantity,
+      'batch_posted',
+      input.actorId,
+      before,
+    );
+    return { title: product.title };
+  }
+
+  /** Free units per option: stock minus units held in buyers' checkouts. */
+  async freeStock(variantIds: string[]): Promise<Map<string, number>> {
+    if (variantIds.length === 0) return new Map();
+    const [variants, held] = await Promise.all([
+      this.prisma.productVariant.findMany({
+        where: { id: { in: variantIds } },
+        select: { id: true, stock: true },
+      }),
+      heldUnits(this.prisma, variantIds),
+    ]);
+    return new Map(variants.map((v) => [v.id, Math.max(0, v.stock - (held.get(v.id) ?? 0))]));
+  }
+
   private async reservedUnits(tx: Tx, variantId: string): Promise<number> {
     return (await heldUnits(tx, [variantId])).get(variantId) ?? 0;
   }

@@ -1,4 +1,6 @@
 import { AdminModule } from './admin/admin.module.js';
+import { FlagsModule } from './flags/flags.module.js';
+import { FreshModule } from './fresh/fresh.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { ContentModule } from './content/content.module.js';
 import { IdentityModule } from './identity/identity.module.js';
@@ -15,6 +17,7 @@ import { TrustModule } from './trust/trust.module.js';
 
 export const domainModules = [
   IdentityModule,
+  FlagsModule,
   MediaModule,
   ProfilesModule,
   ContentModule,
@@ -28,4 +31,5 @@ export const domainModules = [
   AdminModule,
   SearchModule,
   PrivacyModule,
+  FreshModule,
 ];

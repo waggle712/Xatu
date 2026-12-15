@@ -196,6 +196,7 @@ enum RefundStatus {
 enum StockMovementReason {
   listing_created
   seller_set
+  batch_posted
   order_sold
   order_cancelled
   admin_correction
@@ -1422,4 +1423,49 @@ model NotificationDelivery {
   @@unique([notificationId, channel])
   @@index([status, updatedAt])
   @@map("notification_deliveries")
+}
+
+/// Feature flags and kill switches (prompts 23–30). A missing row means the default:
+/// features off, kill switches on. Every change is also in admin_audit_logs.
+model FeatureFlag {
+  key            String   @id
+  enabled        Boolean
+  rolloutPercent Int      @default(100) @map("rollout_percent")
+  reason         String
+  updatedById    String   @map("updated_by_id") @db.Uuid
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@map("feature_flags")
+}
+
+enum BatchStatus {
+  announced
+  live
+  sold_out
+  closed
+}
+
+/// Fresh Today (prompt 23): a maker's batch of one product made today. Posting a batch sets that
+/// option's stock to the batch quantity, so buyers order it through the normal bag and checkout;
+/// "12 of 20 left" is the option's free stock. Batches close at the end of the IST day.
+/// Owned by the fresh module; foreign keys are in SQL (no Prisma relations across modules).
+model Batch {
+  id         String      @id @default(uuid(7)) @db.Uuid
+  sellerId   String      @map("seller_id") @db.Uuid
+  productId  String      @map("product_id") @db.Uuid
+  variantId  String      @map("variant_id") @db.Uuid
+  title      String
+  mediaId    String      @map("media_id") @db.Uuid
+  quantity   Int
+  readyAt    DateTime    @map("ready_at")
+  /// End of the IST day the batch was posted on.
+  closesAt   DateTime    @map("closes_at")
+  status     BatchStatus @default(announced)
+  soldOutAt  DateTime?   @map("sold_out_at")
+  createdAt  DateTime    @default(now()) @map("created_at")
+  updatedAt  DateTime    @updatedAt @map("updated_at")
+
+  @@index([status, closesAt])
+  @@index([sellerId, createdAt])
+  @@map("batches")
 }

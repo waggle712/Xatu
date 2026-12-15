@@ -32,6 +32,9 @@ describe('analytics events', () => {
         'order_accepted',
         'order_rejected',
         'chat_message_sent',
+        'fresh_rail_viewed',
+        'batch_posted',
+        'batch_sold_out',
       ].sort(),
     );
   });

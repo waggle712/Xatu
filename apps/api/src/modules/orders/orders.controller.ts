@@ -1,3 +1,4 @@
+import { FlagsService } from '../flags/flags.service.js';
 import {
   Body,
   Controller,
@@ -43,6 +44,7 @@ export class OrdersController {
   constructor(
     private readonly cart: CartService,
     private readonly orders: OrdersService,
+    private readonly flags: FlagsService,
   ) {}
 
   // ── Bag ──
@@ -80,10 +82,11 @@ export class OrdersController {
   @RateLimit({ name: 'orders:create', limit: 120, windowSeconds: 60 })
   @ApiHeader(idempotencyHeader)
   @ApiOperation({ summary: 'Order the bag: holds stock for 15 minutes; awaiting payment' })
-  create(
+  async create(
     @CurrentUser() user: AuthUser,
     @Body(new ZodValidationPipe(createOrderSchema)) body: CreateOrderRequest,
   ): Promise<OrderView> {
+    await this.flags.requireNotKilled('checkout');
     return this.orders.create(user.id, body);
   }
 

@@ -13,6 +13,20 @@ const handle = z.string().max(30);
  * address) ever goes to analytics. The distinct id is always the Xatu user id (UUID).
  */
 export const analyticsEvents = {
+  /** Fresh Today rail shown on Home (prompt 23). */
+  fresh_rail_viewed: z.strictObject({ batch_count: z.number().int().nonnegative() }),
+  /** A maker posted a batch. Fired by the API. */
+  batch_posted: z.strictObject({
+    batch_id: id,
+    seller_id: id,
+    quantity: z.number().int().positive(),
+  }),
+  /** A batch sold out. Fired by the API. */
+  batch_sold_out: z.strictObject({
+    batch_id: id,
+    seller_id: id,
+    minutes_to_sell_out: z.number().int().nonnegative(),
+  }),
   /** A new account was created. Fired by the API on first sign-in. */
   buyer_signed_up: z.strictObject({ language: z.enum(['ta', 'en']) }),
   /** A seller profile was created. */

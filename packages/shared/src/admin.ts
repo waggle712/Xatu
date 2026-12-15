@@ -119,6 +119,9 @@ export const ADMIN_ROUTE_ROLES = {
   'POST /admin/commission/proposals': ADMINS,
   'POST /admin/commission/proposals/:id/approve': ADMINS,
   'POST /admin/commission/proposals/:id/reject': ADMINS,
+  // Feature flags and kill switches (ops: kill switches only, checked in the API)
+  'GET /admin/flags': ALL,
+  'POST /admin/flags/:key': ['ops', 'admin', 'super_admin'],
 } as const satisfies Record<string, readonly StaffRole[]>;
 export type AdminRoute = keyof typeof ADMIN_ROUTE_ROLES;
 

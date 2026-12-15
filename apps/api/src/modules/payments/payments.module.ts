@@ -1,3 +1,4 @@
+import { FlagsModule } from '../flags/flags.module.js';
 import { Module, type OnModuleInit } from '@nestjs/common';
 import { IdempotencyInterceptor } from '../../common/idempotency.js';
 import { RateLimitGuard } from '../../common/rate-limit.js';
@@ -17,7 +18,7 @@ import { WebhookProcessor } from './webhook.processor.js';
  * (`payment.verified` out, `order.refund_needed` in).
  */
 @Module({
-  imports: [IdentityModule, OrdersModule],
+  imports: [FlagsModule, IdentityModule, OrdersModule],
   controllers: [PaymentsController],
   providers: [
     PaymentsService,

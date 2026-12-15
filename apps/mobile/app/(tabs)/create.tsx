@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import {
   ArrowRight,
   BadgeCheck,
+  Flame,
   LayoutDashboard,
   MessageCircle,
   PackagePlus,
@@ -27,6 +28,7 @@ import {
 } from '../../src/components/varor';
 import { DEMO_IMAGES } from '../../src/demo/images';
 import { startNewProduct } from '../../src/features/catalog/ProductLists';
+import { useServerFlag } from '../../src/features/flags/api';
 import { useMyShop } from '../../src/features/shop/api';
 import { useFeatureFlag } from '../../src/lib/analytics';
 import { errorMessage } from '../../src/lib/errors';
@@ -38,6 +40,7 @@ export default function CreateScreen() {
   const sellerOnboarding = useFeatureFlag('seller_onboarding');
   const catalog = useFeatureFlag('catalog');
   const myShop = useMyShop();
+  const freshToday = useServerFlag('fresh_today');
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.surface }}>
@@ -70,6 +73,16 @@ export default function CreateScreen() {
                       title: t('catalog.addProduct'),
                       body: t('v.sell.addBody'),
                       onPress: startNewProduct,
+                    },
+                  ]
+                : []),
+              ...(freshToday && myShop.data.status === 'active'
+                ? [
+                    {
+                      icon: Flame,
+                      title: t('fresh.post.entry'),
+                      body: t('fresh.post.entryBody'),
+                      onPress: () => router.push('/post-batch' as never),
                     },
                   ]
                 : []),
