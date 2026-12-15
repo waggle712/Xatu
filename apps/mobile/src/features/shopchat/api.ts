@@ -1,0 +1,100 @@
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { ConversationView, OpenConversation, ShopMessageView } from '@xatu/shared';
+import { apiRequest } from '../../lib/api';
+import { useSession } from '../../store/session';
+import { useServerFlag } from '../flags/api';
+
+export interface ThreadPage {
+  items: ShopMessageView[];
+  conversation: ConversationView;
+}
+
+export const shopChatKeys = {
+  all: ['shopchat'] as const,
+  list: (role: 'buyer' | 'seller') => ['shopchat', 'list', role] as const,
+  thread: (id: string) => ['shopchat', 'thread', id] as const,
+};
+
+/** Everything about shop chat is hidden unless the flag is on and the person is signed in. */
+export function useShopChatEnabled(): boolean {
+  const flag = useServerFlag('shop_chat');
+  return flag;
+}
+
+/** The buyer's conversations, or (role "seller") the shop inbox. Refreshed every 30 s while open. */
+export function useConversations(role: 'buyer' | 'seller') {
+  return useInfiniteQuery({
+    queryKey: shopChatKeys.list(role),
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      apiRequest<{ items: ConversationView[]; next: string | null }>(
+        `/conversations?role=${role}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`,
+      ),
+    getNextPageParam: (last) => last.next ?? undefined,
+    refetchInterval: 30_000,
+  });
+}
+
+/** Unread across the buyer's conversations (first page): the badge on Profile. */
+export function useShopChatUnread(role: 'buyer' | 'seller'): number {
+  const enabled = useServerFlag('shop_chat');
+  const signedIn = useSession((s) => !!s.user);
+  const q = useQuery({
+    queryKey: [...shopChatKeys.list(role), 'unread'],
+    queryFn: () =>
+      apiRequest<{ items: ConversationView[]; next: string | null }>(`/conversations?role=${role}`),
+    enabled: enabled && signedIn,
+    refetchInterval: 60_000,
+    select: (d) => d.items.reduce((n, c) => n + c.unread, 0),
+  });
+  return enabled ? (q.data ?? 0) : 0;
+}
+
+/** One conversation. Polled every 10 s while the screen is open; reading it marks it read. */
+export function useThread(id: string) {
+  return useQuery({
+    queryKey: shopChatKeys.thread(id),
+    queryFn: () => apiRequest<ThreadPage>(`/conversations/${id}/messages`),
+    refetchInterval: 10_000,
+  });
+}
+
+export function useOpenConversation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: OpenConversation) =>
+      apiRequest<ConversationView>('/conversations', { method: 'POST', body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: shopChatKeys.all }),
+  });
+}
+
+export function useSendShopMessage(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    // `body` is left out of the request for a photo-only message.
+    mutationFn: (m: { body?: string; photoIds?: string[] }) =>
+      apiRequest<ShopMessageView>(`/conversations/${id}/messages`, {
+        method: 'POST',
+        body: {
+          ...(m.body ? { body: m.body } : {}),
+          ...(m.photoIds?.length ? { photoIds: m.photoIds } : {}),
+        },
+      }),
+    onSuccess: (sent) => {
+      qc.setQueryData<ThreadPage>(shopChatKeys.thread(id), (old) =>
+        old ? { ...old, items: [...old.items.filter((x) => x.id !== sent.id), sent] } : old,
+      );
+      void qc.invalidateQueries({ queryKey: ['shopchat', 'list'] });
+    },
+  });
+}
+
+/** Block or unblock the other side (each side's block is its own). */
+export function useBlock(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (on: boolean) =>
+      apiRequest<void>(`/conversations/${id}/block`, { method: on ? 'POST' : 'DELETE' }),
+    onSettled: () => qc.invalidateQueries({ queryKey: shopChatKeys.all }),
+  });
+}

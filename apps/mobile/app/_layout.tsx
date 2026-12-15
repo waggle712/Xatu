@@ -150,6 +150,8 @@ function RootStack({ signedIn, consentRequired }: { signedIn: boolean; consentRe
           <Stack.Screen name="orders" />
           <Stack.Screen name="order/[id]" />
           <Stack.Screen name="chat/[id]" />
+          <Stack.Screen name="messages/index" />
+          <Stack.Screen name="messages/[id]" />
           <Stack.Screen name="notifications" />
           <Stack.Screen name="profile-edit" />
           <Stack.Screen name="addresses" />

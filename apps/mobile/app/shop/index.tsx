@@ -10,6 +10,7 @@ import {
   IndianRupee,
   type LucideIcon,
   MapPin,
+  MessageCircle,
   Package,
   PackagePlus,
   ShoppingBag,
@@ -35,6 +36,8 @@ import { useMyProducts } from '../../src/features/catalog/api';
 import { useFulfilmentEnabled, useSellerOrders } from '../../src/features/fulfilment/api';
 import { CoverPhotoEditor } from '../../src/features/media/CoverPhotoEditor';
 import { OrderStatusPill } from '../../src/features/orders/parts';
+import { useServerFlag } from '../../src/features/flags/api';
+import { useShopChatUnread } from '../../src/features/shopchat/api';
 import { useMyShop, useShopAction } from '../../src/features/shop/api';
 import { useFeatureFlag } from '../../src/lib/analytics';
 import { errorMessage } from '../../src/lib/errors';
@@ -96,6 +99,8 @@ function ShopDashboard({ shop }: { shop: MyShop }) {
   const missing = shop.missingForSubmit;
   const editable = shop.status !== 'suspended';
   const catalog = useFeatureFlag('catalog');
+  const shopChat = useServerFlag('shop_chat');
+  const shopChatUnread = useShopChatUnread('seller');
   const fulfilment = useFulfilmentEnabled();
   const live = shop.status !== 'draft' && shop.status !== 'kyc_pending';
   const fresh = useSellerOrders('new');
@@ -136,6 +141,19 @@ function ShopDashboard({ shop }: { shop: MyShop }) {
             icon: ShoppingBag,
             label: t('sellerOrders.title'),
             onPress: () => router.push('/shop/orders' as never),
+          },
+        ]
+      : []),
+    ...(shopChat && live
+      ? [
+          {
+            icon: MessageCircle,
+            label:
+              shopChatUnread > 0
+                ? t('shopChat.rowWithUnread', { count: shopChatUnread })
+                : t('shopChat.shopInboxTitle'),
+            onPress: () =>
+              router.push({ pathname: '/messages', params: { role: 'seller' } } as never),
           },
         ]
       : []),

@@ -19,12 +19,18 @@ import { useReport, useSocialEnabled } from '../src/features/social/api';
 import { track } from '../src/lib/analytics';
 import { errorMessage } from '../src/lib/errors';
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
  * Report a listing (?productId=) or a shop (?handle=). The target comes from route params, so it
  * is checked like an incoming link before anything is sent.
  */
 export default function ReportScreen() {
-  const params = useLocalSearchParams<{ productId?: string; handle?: string }>();
+  const params = useLocalSearchParams<{
+    productId?: string;
+    handle?: string;
+    conversationId?: string;
+  }>();
   const { t } = useTranslation();
   const theme = useTheme();
   const enabled = useSocialEnabled();
@@ -33,8 +39,14 @@ export default function ReportScreen() {
     : params.handle
       ? parseShareLink(`/s/${params.handle}`)
       : null;
-  // Only products and shops can be reported here.
-  const target = parsed && parsed.type !== 'group' ? parsed : null;
+  // Products, shops and shop-chat conversations can be reported here.
+  const conversationId =
+    params.conversationId && UUID.test(params.conversationId) ? params.conversationId : null;
+  const target = conversationId
+    ? ({ type: 'conversation', id: conversationId } as const)
+    : parsed && parsed.type !== 'group'
+      ? parsed
+      : null;
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [details, setDetails] = useState('');
   const [sent, setSent] = useState<null | { already: boolean }>(null);
@@ -53,8 +65,8 @@ export default function ReportScreen() {
   }
 
   const apiTarget =
-    target.type === 'product'
-      ? { type: 'product' as const, id: target.id }
+    target.type === 'product' || target.type === 'conversation'
+      ? { type: target.type, id: target.id }
       : { type: 'shop' as const, handle: target.handle };
   const input = { target: apiTarget, reason, details: details.trim() || undefined };
   const valid = reason !== null && createReportSchema.safeParse(input).success;
@@ -93,7 +105,13 @@ export default function ReportScreen() {
   return (
     <Screen edges={['top', 'bottom']}>
       <ScreenHeader
-        title={t(target.type === 'product' ? 'social.reportProduct' : 'social.reportShop')}
+        title={t(
+          target.type === 'product'
+            ? 'social.reportProduct'
+            : target.type === 'conversation'
+              ? 'shopChat.report'
+              : 'social.reportShop',
+        )}
         subtitle={t('social.reportIntro')}
       />
       <View accessibilityRole="radiogroup" style={{ gap: theme.space[2] }}>
