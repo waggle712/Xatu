@@ -79,20 +79,22 @@ The owner agreed to A on 2026-12-15.
 - Entry: the existing **Create** tab gets a "Post a reel" option, shown only to shops with
   `SellerStatus.active` (KYC approved).
 - Pick from gallery or record in-app (`expo-image-picker` with video, which the app already
-  ships). **5–60 seconds**, vertical preferred; longer clips are trimmed to 60 s, or rejected
-  if the trim UI is not ready (builder's call).
+  ships). **5–60 seconds** for launch, vertical preferred. The maximum is a **server setting**
+  sent to the app (not hard-coded), so it can be raised (e.g. to 90 s) without an app update;
+  the server check uses the same setting. Longer clips are trimmed to the limit, or rejected if
+  the trim UI is not ready (builder's call).
 - The phone **compresses to 720p H.264/AAC MP4, ~2 Mbps** before upload (target 3–5 MB for
   30 s) and **makes a cover image** from the first frame (or a frame the seller picks).
 - Seller adds a **caption** (up to 300 characters, Tamil or English) and tags **0–5 of their
   own live products**.
 - Upload shows progress and survives the app going to the background where possible; on
   failure it can be retried without re-picking.
-- After posting, the seller sees the reel as **"In review"** until an admin approves it (same
-  as products, which start `moderationStatus = pending`).
+- **A reel goes live as soon as it is processed. No admin approval** (owner's decision,
+  2026-12-15). Safety comes from reports, automatic hiding and admin takedown (see Admin).
+- Limit: at most 10 new reels per shop per day, to stop feed spam.
 - Seller can **delete** a reel at any time (deletes the files too) and edit the caption and
-  tagged products. **An edit to an approved reel sends it back to pending** (out of feeds until
-  re-approved), so a harmless approved reel can't be swapped for scam text or products. The
-  seller is warned before saving.
+  tagged products. Edits go live at once; every edit is kept in the reel's history so an admin
+  handling a report sees what was changed.
 - Seller sees, per reel: views, likes, product taps, new followers who followed from the
   reel, and chats started from it.
 
@@ -158,9 +160,14 @@ built first, because reels depend on it.
 
 ### Admin: moderation
 
-- New reels start **pending** and appear in an admin **Reels review** queue in the console:
-  play the video, see caption, shop and tagged products; **Approve**, **Hold** (with reason
-  shown to the seller) or **Remove**. Same `ModerationStatus` values as products.
+- New reels are **live** at once (`moderationStatus = live`). The console has a **Recent
+  reels** list (newest first, filter by shop) so admins can spot-check, and a reel page where
+  they can **Hold** (hidden, reason shown to the seller, seller can appeal) or **Remove**.
+- **Automatic hide:** when reports from 3 different users are open on a reel, it is hidden
+  (`held`) until an admin decides. The number is a server setting.
+- Reported reels must be handled in time for the IT Rules 2021 (complaints acknowledged within
+  24 hours, resolved within 15 days; unlawful content removed within 36 hours of a lawful order;
+  intimate or impersonating content within 24 hours of a complaint).
 - `ReportTargetType` gains `reel`. Reported reels appear in the existing reports queue.
 - Every approve/hold/remove is written to the admin audit log.
 - An admin can remove a reel immediately (takes it out of all feeds and makes its share link
@@ -171,7 +178,7 @@ built first, because reels depend on it.
 
 - `MediaPurpose` gains `reel_video` and `reel_cover`.
 - New `Reel`: id, sellerId, videoMediaId, coverMediaId, caption, durationMs,
-  moderationStatus (default `pending`), counters (views, likes, productTaps), timestamps,
+  moderationStatus (default `live`), counters (views, likes, productTaps), timestamps,
   deletedAt.
 - New `ReelProduct`: reelId, productId, position (max 5; products must belong to the same
   seller).
@@ -188,7 +195,8 @@ built first, because reels depend on it.
 In the existing media worker, a new video branch:
 
 1. Check the upload really is an MP4 video (container and a video track), size ≤ 30 MB.
-2. Read the duration with `mp4DurationMs`; reject if under 5 s or over 61 s.
+2. Read the duration with `mp4DurationMs`; reject if under 5 s or over the server's
+   maximum + 1 s.
 3. Copy to the clean storage key (no re-encode). Metadata stripping (location tags in `udta`)
    is required; the builder picks how (box rewrite or a light tool).
 4. Mark ready. No image variants for the video file itself; the cover goes through the normal
@@ -216,9 +224,9 @@ Cloudflare's cache and never reach R2.
 - **Shop chat and reels ship on launch day.** The launch app build includes the video
   compression module, and launch waits for both features (about 2–3 weeks of work). The
   `reels` flag stays as a kill switch, not a delayed launch.
-- Reels need a daily reviewer from launch day. **Who reviews is still to be named by the
-  owner**; the console must make the queue quick to clear (target: new reels reviewed within a
-  few hours during the day).
+- **No admin approval before a reel goes live.** Sellers post and it's live; admins act on
+  reports and spot-checks. Someone still has to handle reports daily (IT Rules time limits);
+  **who is still to be named by the owner**.
 - "Ask the seller" opens a **new pre-order shop chat**, built as part of this work (adds about
   1–2 weeks on top of reels).
 - Reels are in the first release.
@@ -230,11 +238,9 @@ Cloudflare's cache and never reach R2.
 
 - Only KYC-approved shops post; buyers don't.
 - 5–60 s, up to 5 tagged products, 300-character caption.
-- Reels start pending and need admin approval, like products.
 - A separate Reels tab.
 - Nearby feed after followed shops, same area rule as the home feed; simple score, no ML.
 - Follow and chat attribution stored in our database.
-- Editing an approved reel sends it back to review.
 - Which compression library (must work with Expo 58 dev builds and on low-end Android).
 - Trim UI vs rejecting long clips in the first cut.
 - How MP4 metadata is stripped.
