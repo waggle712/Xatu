@@ -35,6 +35,9 @@ describe('analytics events', () => {
         'fresh_rail_viewed',
         'batch_posted',
         'batch_sold_out',
+        'reorder_tapped',
+        'batch_push_sent',
+        'batch_push_opened',
       ].sort(),
     );
   });

@@ -78,7 +78,7 @@ export class FreshService {
           variantId: input.variantId,
           quantity: input.quantity,
         });
-        return tx.batch.create({
+        const created = await tx.batch.create({
           data: {
             sellerId: shop.id,
             productId: input.productId,
@@ -91,6 +91,22 @@ export class FreshService {
             status: readyAt <= now ? 'live' : 'announced',
           },
         });
+        // Followers may get one push about it (prompt 24, engagement module).
+        await tx.outboxEvent.create({
+          data: {
+            topic: 'fresh.batch_posted',
+            aggregateId: created.id,
+            payload: {
+              batchId: created.id,
+              sellerId: shop.id,
+              productId: created.productId,
+              title,
+              quantity: created.quantity,
+              closesAt: created.closesAt.toISOString(),
+            },
+          },
+        });
+        return created;
       });
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {

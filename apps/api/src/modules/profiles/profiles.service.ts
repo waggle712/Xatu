@@ -377,6 +377,42 @@ export class ProfilesService {
     });
   }
 
+  /**
+   * Prompt 24: follow a maker after the buyer's first completed order with them. Quietly does
+   * nothing for one's own shop, a non-public shop or a full Following list.
+   */
+  async autoFollow(userId: string, sellerId: string): Promise<boolean> {
+    const shop = await this.prisma.sellerProfile.findUnique({
+      where: { id: sellerId },
+      select: { id: true, userId: true, status: true },
+    });
+    if (!shop || shop.userId === userId || !PUBLIC_SELLER_STATUSES.includes(shop.status)) {
+      return false;
+    }
+    if ((await this.prisma.shopFollow.count({ where: { userId } })) >= MAX_FOLLOWED_SHOPS) {
+      return false;
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.shopFollow.createMany({
+        data: { userId, sellerId: shop.id },
+        skipDuplicates: true,
+      });
+      if (count === 1) {
+        await this.outbox(tx, 'shop.followed', shop.id, { sellerId: shop.id, userId, auto: true });
+      }
+      return count === 1;
+    });
+  }
+
+  /** User ids following a shop (for one push per new batch). Public shops only. */
+  async followerIds(sellerId: string): Promise<string[]> {
+    const rows = await this.prisma.shopFollow.findMany({
+      where: { sellerId, seller: { status: { in: [...PUBLIC_SELLER_STATUSES] } } },
+      select: { userId: true },
+    });
+    return rows.map((r) => r.userId);
+  }
+
   async unfollow(userId: string, handle: string): Promise<void> {
     await this.prisma.shopFollow.deleteMany({ where: { userId, seller: { handle } } });
   }

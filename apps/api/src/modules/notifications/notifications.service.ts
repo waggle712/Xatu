@@ -7,8 +7,12 @@ import {
 } from '@nestjs/common';
 import * as Sentry from '@sentry/nestjs';
 import {
+  afterQuietHours,
   CRITICAL_TEMPLATES,
   formatPaise,
+  istDay,
+  MARKETING_PUSH_PER_DAY,
+  MARKETING_PUSH_PER_MAKER_PER_DAY,
   type NotificationTemplate,
   type NotificationView,
   renderNotification,
@@ -21,7 +25,9 @@ import { Prisma } from '../../generated/prisma/client.js';
 import type { OutboxMessage } from '../../outbox/outbox.relay.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { bullConnection, QUEUES } from '../../queue/queue.js';
+import { FlagsService } from '../flags/flags.service.js';
 import { IdentityService } from '../identity/identity.service.js';
+import { allows } from '../privacy/consents.js';
 import { OrdersService } from '../orders/orders.service.js';
 import { PUSH_PROVIDER, type PushProvider, SMS_PROVIDER, type SmsProvider } from './providers.js';
 
@@ -33,6 +39,13 @@ const IST_TIME = new Intl.DateTimeFormat('en-IN', {
   hour: 'numeric',
   minute: '2-digit',
 });
+
+export type MarketingResult =
+  | { status: 'queued'; notificationId: string; sendAt: Date }
+  | {
+      status: 'skipped';
+      reason: 'no_consent' | 'campaigns_stopped' | 'daily_cap' | 'maker_cap' | 'duplicate';
+    };
 
 interface Planned {
   userId: string;
@@ -61,6 +74,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly identity: IdentityService,
     private readonly orders: OrdersService,
+    private readonly flags: FlagsService,
     @Inject(PUSH_PROVIDER) private readonly push: PushProvider,
     @Inject(SMS_PROVIDER) private readonly sms: SmsProvider,
   ) {}
@@ -223,7 +237,90 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     await this.enqueue(deliveryId);
   }
 
-  private async enqueue(deliveryId: string): Promise<void> {
+  /**
+   * THE way a marketing push is sent (prompts 24–25). Checks, in order: the push_campaigns kill
+   * switch, marketing_push consent, at most 1 per maker and 3 in all per buyer each IST day
+   * (counted under a per-buyer lock, so two events can't both take the last place), and quiet
+   * hours (9 pm–7 am IST: it waits until 7 am). It also lands in the inbox. `expiresAt` drops it
+   * if it is still waiting by then (a batch that closed overnight).
+   */
+  async sendMarketing(input: {
+    userId: string;
+    sellerId: string;
+    template: NotificationTemplate;
+    params: Record<string, string>;
+    data: { productId?: string; batchId?: string; expiresAt?: string };
+    dedupeKey: string;
+    now?: Date;
+  }): Promise<MarketingResult> {
+    const now = input.now ?? new Date();
+    if (!(await this.flags.notKilled('push_campaigns'))) {
+      return { status: 'skipped', reason: 'campaigns_stopped' };
+    }
+    if (!(await allows(this.prisma, input.userId, 'marketing_push'))) {
+      return { status: 'skipped', reason: 'no_consent' };
+    }
+    renderNotification(input.template, 'en', input.params);
+    const sendAt = afterQuietHours(now);
+    // Caps count the IST day the push goes out on.
+    const day = istDay(sendAt);
+    try {
+      const result = await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`marketing:${input.userId}`}))`;
+        const sent = await tx.notification.findMany({
+          where: {
+            userId: input.userId,
+            kind: 'marketing',
+            deliveries: {
+              some: {
+                OR: [
+                  { notBefore: { gte: day.start, lt: day.end } },
+                  { notBefore: null, createdAt: { gte: day.start, lt: day.end } },
+                ],
+              },
+            },
+          },
+          select: { sellerId: true },
+        });
+        if (
+          sent.filter((n) => n.sellerId === input.sellerId).length >=
+          MARKETING_PUSH_PER_MAKER_PER_DAY
+        ) {
+          return { status: 'skipped', reason: 'maker_cap' } as const;
+        }
+        if (sent.length >= MARKETING_PUSH_PER_DAY) {
+          return { status: 'skipped', reason: 'daily_cap' } as const;
+        }
+        const row = await tx.notification.create({
+          data: {
+            userId: input.userId,
+            template: input.template,
+            params: input.params,
+            kind: 'marketing',
+            sellerId: input.sellerId,
+            data: input.data,
+            dedupeKey: input.dedupeKey,
+          },
+        });
+        const d = await tx.notificationDelivery.create({
+          data: { notificationId: row.id, channel: 'push', notBefore: sendAt },
+        });
+        return { status: 'queued', notificationId: row.id, sendAt, deliveryId: d.id } as const;
+      });
+      if (result.status === 'queued') {
+        await this.enqueue(result.deliveryId, Math.max(0, sendAt.getTime() - Date.now()));
+        return { status: 'queued', notificationId: result.notificationId, sendAt };
+      }
+      return result;
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        return { status: 'skipped', reason: 'duplicate' };
+      }
+      throw err;
+    }
+  }
+
+  private async enqueue(deliveryId: string, delayMs = 0): Promise<void> {
     if (!this.queue) return; // no workers in this process (API container, tests)
     try {
       await this.queue.add(
@@ -233,6 +330,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           // One job per delivery: while it exists (waiting, retrying or kept after finishing),
           // adding it again does nothing, so the sweep can never start a second sender.
           jobId: deliveryId,
+          ...(delayMs > 0 ? { delay: delayMs } : {}),
           attempts: MAX_ATTEMPTS,
           backoff: { type: 'exponential', delay: 30_000 },
           removeOnComplete: 1000,
@@ -247,7 +345,11 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
 
   private async sweep(): Promise<number> {
     const stale = await this.prisma.notificationDelivery.findMany({
-      where: { status: 'pending', updatedAt: { lte: new Date(Date.now() - 2 * 60_000) } },
+      where: {
+        status: 'pending',
+        updatedAt: { lte: new Date(Date.now() - 2 * 60_000) },
+        OR: [{ notBefore: null }, { notBefore: { lte: new Date() } }],
+      },
       select: { id: true },
       take: 500,
     });
@@ -268,6 +370,20 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       include: { notification: true },
     });
     if (!d || d.status !== 'pending') return;
+    // Waiting out quiet hours (a sweep or an early retry got here first): not yet.
+    if (d.notBefore && d.notBefore > new Date()) return;
+    if (d.notification.kind === 'marketing') {
+      const data = (d.notification.data ?? {}) as { expiresAt?: string };
+      if (data.expiresAt && new Date(data.expiresAt) <= new Date()) {
+        return this.finish(d.id, 'skipped', 'expired');
+      }
+      if (!(await this.flags.notKilled('push_campaigns'))) {
+        return this.finish(d.id, 'skipped', 'campaigns stopped');
+      }
+      if (!(await allows(this.prisma, d.notification.userId, 'marketing_push'))) {
+        return this.finish(d.id, 'skipped', 'consent withdrawn');
+      }
+    }
     const claimed = await this.prisma.notificationDelivery.updateMany({
       where: { id: d.id, status: 'pending', attempts: d.attempts },
       data: { attempts: d.attempts + 1 },
@@ -300,6 +416,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
             notificationId: n.id,
             template: n.template,
             ...(n.orderId ? { orderId: n.orderId } : {}),
+            ...(n.kind === 'marketing' ? marketingData(n.data) : {}),
           },
         })),
       );
@@ -369,11 +486,35 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   async inbox(userId: string): Promise<{ items: NotificationView[]; unread: number }> {
     const [rows, unread, contact] = await Promise.all([
       this.prisma.notification.findMany({
-        where: { userId },
+        // A marketing push still waiting out quiet hours isn't in the inbox yet.
+        where: {
+          userId,
+          OR: [
+            { kind: 'transactional' },
+            {
+              deliveries: {
+                some: { OR: [{ notBefore: null }, { notBefore: { lte: new Date() } }] },
+              },
+            },
+          ],
+        },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: 100,
       }),
-      this.prisma.notification.count({ where: { userId, readAt: null } }),
+      this.prisma.notification.count({
+        where: {
+          userId,
+          readAt: null,
+          OR: [
+            { kind: 'transactional' },
+            {
+              deliveries: {
+                some: { OR: [{ notBefore: null }, { notBefore: { lte: new Date() } }] },
+              },
+            },
+          ],
+        },
+      }),
       this.identity.contact(userId),
     ]);
     const lang = contact?.language ?? 'ta';
@@ -391,6 +532,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           title: t.title,
           body: t.body,
           orderId: r.orderId,
+          productId: (r.data as { productId?: string } | null)?.productId ?? null,
           read: r.readAt !== null,
           createdAt: r.createdAt.toISOString(),
         };
@@ -405,4 +547,13 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       data: { readAt: new Date() },
     });
   }
+}
+
+/** Push payload for a marketing notice: where a tap goes. */
+function marketingData(data: unknown): Record<string, string> {
+  const d = (data ?? {}) as { productId?: string; batchId?: string };
+  return {
+    ...(d.productId ? { productId: d.productId } : {}),
+    ...(d.batchId ? { batchId: d.batchId } : {}),
+  };
 }

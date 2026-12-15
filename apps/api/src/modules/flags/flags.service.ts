@@ -34,6 +34,15 @@ export class FlagsService {
   }
 
   /** Throws 503 when a kill switch has stopped something. */
+  /** Uncached: false while staff have this kill switch off. */
+  async notKilled(key: 'checkout' | 'seller_signups' | 'push_campaigns'): Promise<boolean> {
+    const row = await this.prisma.featureFlag.findUnique({
+      where: { key },
+      select: { key: true, enabled: true, rolloutPercent: true },
+    });
+    return evaluate(key, row ?? undefined, null);
+  }
+
   async requireNotKilled(key: 'checkout' | 'seller_signups' | 'push_campaigns'): Promise<void> {
     // Read fresh, not from the 15 s cache: a kill switch must stop every API process at once.
     const row = await this.prisma.featureFlag.findUnique({

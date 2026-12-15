@@ -260,6 +260,14 @@ export const NOTIFICATION_TEMPLATES = {
     },
     ta: { title: 'ஆர்டர் {code} புகாரில் முடிவு', body: 'முடிவைப் பார்க்க ஆர்டரைத் திறக்கவும்.' },
   },
+  // Marketing (prompts 24–25): only with marketing_push consent, capped, never in quiet hours.
+  batch_ready_for_follower: {
+    en: { title: "{shop}'s {item} are ready", body: '{count} made today. Tap to order.' },
+    ta: {
+      title: '{shop} — {item} தயார்',
+      body: 'இன்று {count} செய்யப்பட்டது. ஆர்டர் செய்யத் தட்டுங்கள்.',
+    },
+  },
   // The message text is never put in a push or SMS (lock screens); the app shows it.
   chat_message: {
     en: { title: 'New message about order {code}', body: `Open ${APP_NAME} to read and reply.` },
@@ -303,6 +311,8 @@ export const notificationViewSchema = z.object({
   title: z.string(),
   body: z.string(),
   orderId: z.string().uuid().nullable(),
+  /** Marketing notices open a product (prompts 24–25). */
+  productId: z.string().uuid().nullable().optional(),
   read: z.boolean(),
   createdAt: z.string(),
 });
