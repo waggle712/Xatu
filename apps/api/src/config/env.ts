@@ -104,6 +104,12 @@ const envSchema = z.object({
   /** Grievance officer (Consumer Protection (E-Commerce) Rules 2020), shown in the app. */
   /** Years order, tax and KYC records of deleted accounts are kept (CA to confirm the period). */
   RETENTION_YEARS: z.coerce.number().int().min(1).max(20).default(8),
+  /** Seller Reels limits. */
+  REELS_MAX_SECONDS: z.coerce.number().int().positive().default(90),
+  REELS_MIN_SECONDS: z.coerce.number().int().positive().default(5),
+  REELS_MAX_BYTES: z.coerce.number().int().positive().default(41943040),
+  REELS_PER_DAY: z.coerce.number().int().positive().default(10),
+  REELS_AUTOHIDE_REPORTS: z.coerce.number().int().positive().default(3),
   /** Legal entity shown in the privacy policy and terms (set before launch). */
   LEGAL_ENTITY_NAME: z.string().default(''),
   LEGAL_ENTITY_ADDRESS: z.string().default(''),

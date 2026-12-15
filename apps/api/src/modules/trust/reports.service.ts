@@ -245,6 +245,10 @@ export class ReportsService {
         sellerId: convo.seller.userId === userId ? null : convo.sellerId,
       };
     }
+    if (target.type === 'reel') {
+      // Reel reports are wired up with the reels module (Seller Reels, later task).
+      throw new AppError('reel_not_found', 'This reel is not available.', HttpStatus.NOT_FOUND);
+    }
     const sellerId =
       target.type === 'product'
         ? await this.catalog.publicProductSellerId(target.id)

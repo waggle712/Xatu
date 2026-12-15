@@ -15,6 +15,8 @@ export const mediaPurposeSchema = z.enum([
   'request_voice_note',
   'gift_voice_note',
   'chat_photo',
+  'reel_video',
+  'reel_cover',
 ]);
 export type MediaPurpose = z.infer<typeof mediaPurposeSchema>;
 

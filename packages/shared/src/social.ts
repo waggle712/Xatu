@@ -60,6 +60,8 @@ export const reportTargetSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('review'), id: z.string().uuid() }),
   // Pre-order shop chat: a conversation (abuse, spam, off-platform payment asks).
   z.strictObject({ type: z.literal('conversation'), id: z.string().uuid() }),
+  // Seller Reels: a reel (misleading, offensive, scam).
+  z.strictObject({ type: z.literal('reel'), id: z.string().uuid() }),
 ]);
 export type ReportTarget = z.infer<typeof reportTargetSchema>;
 
@@ -94,6 +96,7 @@ export const shareUrl = (base: string, path: string) => `${base.replace(/\/+$/, 
 export type ShareTarget =
   | { type: 'product'; id: string }
   | { type: 'shop'; handle: string }
+  | { type: 'reel'; id: string }
   /** Order Together (prompt 29): a group's share token, <uuid>.<22-char mac>. */
   | { type: 'group'; token: string };
 
@@ -121,6 +124,9 @@ export function parseShareLink(link: string): ShareTarget | null {
   if (kind === 'p' && uuid.safeParse(value).success) {
     return { type: 'product', id: value.toLowerCase() };
   }
+  if (kind === 'r' && uuid.safeParse(value).success) {
+    return { type: 'reel', id: value.toLowerCase() };
+  }
   if (kind === 's') {
     // Handles are [a-z0-9_] only, so nothing needs percent-decoding.
     const handle = handleRefSchema.safeParse(value.toLowerCase());
@@ -134,5 +140,6 @@ export function parseShareLink(link: string): ShareTarget | null {
 
 export function sharePath(target: ShareTarget): string {
   if (target.type === 'group') return `/together/${target.token}`;
+  if (target.type === 'reel') return `/r/${target.id}`;
   return target.type === 'product' ? productSharePath(target.id) : shopSharePath(target.handle);
 }
