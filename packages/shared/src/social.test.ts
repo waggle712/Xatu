@@ -100,6 +100,12 @@ describe('reports', () => {
 });
 
 describe('social analytics', () => {
+  it('can target a conversation', () => {
+    expect(
+      createReportSchema.parse({ target: { type: 'conversation', id: productId }, reason: 'scam' }),
+    ).toEqual({ target: { type: 'conversation', id: productId }, reason: 'scam' });
+  });
+
   it('never carries report details or free text', () => {
     expect(() =>
       parseAnalyticsEvent('report_submitted', {

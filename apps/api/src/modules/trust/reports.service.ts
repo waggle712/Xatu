@@ -15,7 +15,7 @@ import { StaffService } from '../admin/staff.service.js';
 import { ProfilesService } from '../profiles/profiles.service.js';
 import { ReviewsService } from './reviews.service.js';
 
-type TargetType = 'product' | 'seller' | 'review';
+type TargetType = 'product' | 'seller' | 'review' | 'conversation';
 type ResolveReport = z.output<typeof resolveReportSchema>;
 
 const OPEN = ['open', 'reviewing'] as const;
@@ -192,6 +192,21 @@ export class ReportsService {
         );
       }
       return { targetType: 'review', targetId: review.id, sellerId: review.sellerId };
+    }
+    if (target.type === 'conversation') {
+      const convo = await this.prisma.shopConversation.findUnique({
+        where: { id: target.id },
+        select: { id: true, buyerId: true, sellerId: true, seller: { select: { userId: true } } },
+      });
+      // Only the two sides can see a conversation, so anyone else gets the same not-found.
+      if (!convo || (convo.buyerId !== userId && convo.seller.userId !== userId)) {
+        throw new AppError(
+          'conversation_not_found',
+          'This conversation is not available.',
+          HttpStatus.NOT_FOUND,
+        );
+      }
+      return { targetType: 'conversation', targetId: convo.id, sellerId: convo.sellerId };
     }
     const sellerId =
       target.type === 'product'
