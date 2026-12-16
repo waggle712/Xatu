@@ -54,37 +54,43 @@ export function mp4Boxes(
   return { boxes, complete: true };
 }
 
-const CONTAINERS = new Set(['moov', 'trak', 'mdia', 'minf', 'stbl', 'udta']);
-
-/** Walks top-level boxes (and into moov) to find mvhd; returns its duration in ms. */
+/**
+ * The movie length from the mvhd that is a direct child of the file's moov. Only that one counts:
+ * an mvhd anywhere else (say inside a udta placed before moov) is a decoy. Null if there is no
+ * single moov with an mvhd.
+ */
 export function mp4DurationMs(buf: Buffer): number | null {
-  const walk = (start: number, end: number, depth: number): number | null => {
-    for (const box of mp4Boxes(buf, start, end).boxes) {
-      if (box.type === 'mvhd') return mvhdDurationMs(buf, box);
-      if (CONTAINERS.has(box.type) && depth < 4) {
-        const found = walk(box.body, box.end, depth + 1);
-        if (found !== null) return found;
-      }
-    }
-    return null;
-  };
-  return walk(0, buf.length, 0);
+  const moovs = mp4Boxes(buf).boxes.filter((b) => b.type === 'moov');
+  if (moovs.length !== 1) return null;
+  const mvhd = mp4Boxes(buf, moovs[0]!.body, moovs[0]!.end).boxes.find((b) => b.type === 'mvhd');
+  const timing = mvhd ? mp4HeaderTiming(buf, mvhd) : null;
+  return timing ? Math.round((timing.duration * 1000) / timing.timescale) : null;
 }
 
-function mvhdDurationMs(buf: Buffer, box: Mp4Box): number | null {
+/**
+ * Timescale and duration of an mvhd or mdhd box (same layout: version/flags, creation and
+ * modification times, timescale, duration; 32-bit in version 0, 64-bit times in version 1).
+ * Null when the box is too short or the timescale is 0.
+ */
+export function mp4HeaderTiming(
+  buf: Buffer,
+  box: Mp4Box,
+): { timescale: number; duration: number } | null {
   if (box.body + 4 > box.end) return null;
   const v = buf.readUInt8(box.body);
   const body = box.body + 4;
+  let timescale: number;
+  let duration: number;
   if (v === 1) {
     if (body + 28 > box.end) return null;
-    const timescale = buf.readUInt32BE(body + 16);
-    const duration = Number(buf.readBigUInt64BE(body + 20));
-    return timescale > 0 ? Math.round((duration * 1000) / timescale) : null;
+    timescale = buf.readUInt32BE(body + 16);
+    duration = Number(buf.readBigUInt64BE(body + 20));
+  } else {
+    if (body + 16 > box.end) return null;
+    timescale = buf.readUInt32BE(body + 8);
+    duration = buf.readUInt32BE(body + 12);
   }
-  if (body + 16 > box.end) return null;
-  const timescale = buf.readUInt32BE(body + 8);
-  const duration = buf.readUInt32BE(body + 12);
-  return timescale > 0 ? Math.round((duration * 1000) / timescale) : null;
+  return timescale > 0 ? { timescale, duration } : null;
 }
 
 export function processAudio(input: Buffer, maxSeconds: number): AudioResult {

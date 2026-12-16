@@ -46,7 +46,10 @@ export class R2Storage implements MediaStorage {
   async read(key: string): Promise<Buffer | null> {
     try {
       const res = await this.s3.send(new GetObjectCommand({ Bucket: env.R2_BUCKET, Key: key }));
-      return res.Body ? Buffer.from(await res.Body.transformToByteArray()) : null;
+      if (!res.Body) return null;
+      // Wrap the bytes instead of copying them (reel videos are up to REELS_MAX_BYTES).
+      const bytes = await res.Body.transformToByteArray();
+      return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     } catch (err) {
       if (err instanceof NoSuchKey) return null;
       throw err;

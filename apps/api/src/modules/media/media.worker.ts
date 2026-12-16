@@ -151,6 +151,7 @@ export class MediaWorker implements OnModuleInit, OnModuleDestroy {
     asset: { id: string; uploadKey: string; purpose: string },
     upload: Buffer,
   ): Promise<void> {
+    // processVideo wipes metadata in place; upload is not used again after this.
     const result = processVideo(upload, {
       minMs: env.REELS_MIN_SECONDS * 1000,
       maxMs: (env.REELS_MAX_SECONDS + 1) * 1000, // a second of slack for the phone's trimming

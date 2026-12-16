@@ -13,6 +13,9 @@ ffmpeg -y -f lavfi -i "$SRC" -t 95 $V -movflags +faststart clip-95s.mp4
 # 30 s with a silent AAC track mapped FIRST, so the video track is not trak #1.
 ffmpeg -y -f lavfi -i "$SRC" -f lavfi -i "anullsrc=r=8000:cl=mono" -t 30 -map 1:a -map 0:v \
   $V -c:a aac -b:a 8k -movflags +faststart clip-30s.mp4
+# 10 s HEVC (hvc1): a video, but not H.264.
+ffmpeg -y -f lavfi -i "$SRC" -t 10 -c:v libx265 -pix_fmt yuv420p -crf 40 -tag:v hvc1 \
+  -movflags +faststart clip-10s-hevc.mp4
 # Audio only (.m4a): no video track.
 ffmpeg -y -f lavfi -i "sine=frequency=440:duration=10" -c:a aac -b:a 16k audio-only.m4a
 # A JPEG with an .mp4 name.

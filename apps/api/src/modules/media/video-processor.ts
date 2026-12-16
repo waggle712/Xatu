@@ -1,10 +1,11 @@
-import { type Mp4Box, mp4Boxes, mp4DurationMs } from './audio-processor.js';
+import { type Mp4Box, mp4Boxes, mp4HeaderTiming } from './audio-processor.js';
 
 /**
  * Seller reels: the phone compresses to an H.264/AAC MP4 before upload. We don't transcode; we
- * check the file really is an MP4 with a video track, read its length (mvhd) and picture size
- * (the video track's tkhd), and wipe metadata boxes that can carry a GPS location. The client's
- * content type and file name are never trusted.
+ * check the file really is an MP4 with an H.264 video track, read its length (the longest of
+ * mvhd, every mdhd and the video sample table) and picture size (the video track's tkhd), and
+ * wipe metadata boxes that can carry a GPS location. The client's content type and file name are
+ * never trusted.
  */
 export type VideoResult =
   | {
@@ -42,46 +43,120 @@ const METADATA = new Set(['udta', 'meta']);
 const XMP_UUID = Buffer.from('be7acfcb97a942e89c71999491e3afac', 'hex');
 const MAX_DEPTH = 8;
 
+/**
+ * Checks a reel upload and wipes its metadata IN PLACE: the caller hands over the buffer (the
+ * worker never reuses it), so a 40 MB file is not copied a second time. On a refusal the buffer
+ * may be partly wiped.
+ */
 export function processVideo(input: Buffer, limits: VideoLimits): VideoResult {
   if (input.length > limits.maxBytes) return { ok: false, reason: 'too_large' };
 
   const top = mp4Boxes(input);
   if (!top.complete || top.boxes[0]?.type !== 'ftyp') return { ok: false, reason: 'not_video' };
-  const moov = top.boxes.find((b) => b.type === 'moov');
-  if (!moov || !top.boxes.some((b) => b.type === 'mdat')) return { ok: false, reason: 'not_video' };
+  const moovs = top.boxes.filter((b) => b.type === 'moov');
+  if (moovs.length !== 1 || !top.boxes.some((b) => b.type === 'mdat')) {
+    return { ok: false, reason: 'not_video' };
+  }
 
-  const size = videoTrackSize(input, moov);
-  if (!size) return { ok: false, reason: 'not_video' };
-
-  const durationMs = mp4DurationMs(input);
-  if (durationMs === null) return { ok: false, reason: 'not_video' };
+  const movie = readMovie(input, moovs[0]!);
+  if (!movie) return { ok: false, reason: 'not_video' };
+  const { durationMs, width, height } = movie;
   if (durationMs < limits.minMs) return { ok: false, reason: 'too_short' };
   if (durationMs > limits.maxMs) return { ok: false, reason: 'too_long' };
 
-  const body = Buffer.from(input); // never modify the caller's buffer
-  if (!wipeMetadata(body, top.boxes, 0)) return { ok: false, reason: 'not_video' };
-  return { ok: true, body, contentType: 'video/mp4', durationMs, ...size };
+  if (!wipeMetadata(input, top.boxes, 0)) return { ok: false, reason: 'not_video' };
+  return { ok: true, body: input, contentType: 'video/mp4', durationMs, width, height };
 }
 
-/** Picture size of the first trak whose mdia/hdlr says `vide`, or null if there is none. */
-function videoTrackSize(buf: Buffer, moov: Mp4Box): { width: number; height: number } | null {
+/** H.264 sample entries (the phone always sends H.264). */
+const H264 = new Set(['avc1', 'avc3']);
+
+/**
+ * Reads the movie: picture size of the first video track, and a length that cannot be
+ * understated. A file could lie in mvhd while its tracks play longer, so the length is the
+ * longest of moov/mvhd, every track's mdia/mdhd, and each video track's sample table (stts).
+ * Null when the file has no H.264 video track, a video track in another codec, or any of those
+ * boxes is missing or malformed.
+ */
+function readMovie(
+  buf: Buffer,
+  moov: Mp4Box,
+): { width: number; height: number; durationMs: number } | null {
   const children = mp4Boxes(buf, moov.body, moov.end);
   if (!children.complete) return null;
+  const mvhd = children.boxes.find((b) => b.type === 'mvhd');
+  const movieTiming = mvhd ? mp4HeaderTiming(buf, mvhd) : null;
+  if (!movieTiming) return null;
+  let durationMs = toMs(movieTiming.duration, movieTiming.timescale);
+  let size: { width: number; height: number } | null = null;
+
   for (const trak of children.boxes) {
     if (trak.type !== 'trak') continue;
     const parts = mp4Boxes(buf, trak.body, trak.end);
     if (!parts.complete) return null;
     const mdia = parts.boxes.find((b) => b.type === 'mdia');
     const tkhd = parts.boxes.find((b) => b.type === 'tkhd');
-    if (!mdia || !tkhd) continue;
+    if (!mdia || !tkhd) return null;
     const media = mp4Boxes(buf, mdia.body, mdia.end);
     if (!media.complete) return null;
+    const mdhd = media.boxes.find((b) => b.type === 'mdhd');
+    const timing = mdhd ? mp4HeaderTiming(buf, mdhd) : null;
+    if (!timing) return null;
+    durationMs = Math.max(durationMs, toMs(timing.duration, timing.timescale));
+
     const hdlr = media.boxes.find((b) => b.type === 'hdlr');
     if (!hdlr || handlerType(buf, hdlr) !== 'vide') continue;
-    const size = trackSize(buf, tkhd);
-    return size && size.width > 0 && size.height > 0 ? size : null;
+    const stbl = sampleTable(buf, media.boxes);
+    if (!stbl) return null;
+    const stsd = stbl.find((b) => b.type === 'stsd');
+    const stts = stbl.find((b) => b.type === 'stts');
+    if (!stsd || !stts || !H264.has(sampleEntryType(buf, stsd) ?? '')) return null;
+    const ticks = sttsTotal(buf, stts);
+    if (ticks === null) return null;
+    durationMs = Math.max(durationMs, toMs(ticks, timing.timescale));
+    if (!size) {
+      size = trackSize(buf, tkhd);
+      if (!size || size.width <= 0 || size.height <= 0) return null;
+    }
   }
-  return null;
+  return size ? { ...size, durationMs } : null;
+}
+
+/** Plain float maths: a huge or overflowing count becomes a huge length (too_long), never a throw. */
+function toMs(ticks: number, timescale: number): number {
+  return Math.round((ticks * 1000) / timescale);
+}
+
+/** mdia/minf/stbl children, or null if that path is missing or malformed. */
+function sampleTable(buf: Buffer, mdiaChildren: Mp4Box[]): Mp4Box[] | null {
+  const minf = mdiaChildren.find((b) => b.type === 'minf');
+  if (!minf) return null;
+  const media = mp4Boxes(buf, minf.body, minf.end);
+  const stbl = media.complete ? media.boxes.find((b) => b.type === 'stbl') : undefined;
+  if (!stbl) return null;
+  const table = mp4Boxes(buf, stbl.body, stbl.end);
+  return table.complete ? table.boxes : null;
+}
+
+/** stsd: version/flags (4), entry_count (4), then sample entries; returns the first one's type. */
+function sampleEntryType(buf: Buffer, stsd: Mp4Box): string | null {
+  if (stsd.body + 8 > stsd.end || buf.readUInt32BE(stsd.body + 4) < 1) return null;
+  return mp4Boxes(buf, stsd.body + 8, stsd.end).boxes[0]?.type ?? null;
+}
+
+/**
+ * stts: version/flags (4), entry_count (4), then (sample_count, sample_delta) pairs. Returns the
+ * total in media timescale units; null if the declared entries don't fit in the box.
+ */
+function sttsTotal(buf: Buffer, stts: Mp4Box): number | null {
+  if (stts.body + 8 > stts.end) return null;
+  const count = buf.readUInt32BE(stts.body + 4);
+  if (count > (stts.end - stts.body - 8) / 8) return null;
+  let total = 0;
+  for (let i = 0, at = stts.body + 8; i < count; i++, at += 8) {
+    total += buf.readUInt32BE(at) * buf.readUInt32BE(at + 4);
+  }
+  return total;
 }
 
 /** hdlr: version/flags (4), pre_defined or QuickTime component type (4), handler type (4). */
