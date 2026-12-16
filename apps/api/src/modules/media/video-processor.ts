@@ -74,7 +74,7 @@ const H264 = new Set(['avc1', 'avc3']);
 /**
  * Reads the movie: picture size of the first video track, and a length that cannot be
  * understated. A file could lie in mvhd while its tracks play longer, so the length is the
- * longest of moov/mvhd, every track's mdia/mdhd, and each video track's sample table (stts).
+ * longest of moov/mvhd, every track's mdia/mdhd, and every track's sample table (stts).
  * Null when the file has no H.264 video track, a video track in another codec, or any of those
  * boxes is missing or malformed.
  */
@@ -104,16 +104,20 @@ function readMovie(
     if (!timing) return null;
     durationMs = Math.max(durationMs, toMs(timing.duration, timing.timescale));
 
+    // Every track's samples count, so a long audio track can't hide under a short video.
+    const stbl = sampleTable(buf, media.boxes);
+    const stts = stbl?.find((b) => b.type === 'stts');
+    if (stts) {
+      const ticks = sttsTotal(buf, stts);
+      if (ticks === null) return null;
+      durationMs = Math.max(durationMs, toMs(ticks, timing.timescale));
+    }
+
     const hdlr = media.boxes.find((b) => b.type === 'hdlr');
     if (!hdlr || handlerType(buf, hdlr) !== 'vide') continue;
-    const stbl = sampleTable(buf, media.boxes);
-    if (!stbl) return null;
-    const stsd = stbl.find((b) => b.type === 'stsd');
-    const stts = stbl.find((b) => b.type === 'stts');
+    // A video track: one sample description, H.264, and a sample table.
+    const stsd = stbl?.find((b) => b.type === 'stsd');
     if (!stsd || !stts || !H264.has(sampleEntryType(buf, stsd) ?? '')) return null;
-    const ticks = sttsTotal(buf, stts);
-    if (ticks === null) return null;
-    durationMs = Math.max(durationMs, toMs(ticks, timing.timescale));
     if (!size) {
       size = trackSize(buf, tkhd);
       if (!size || size.width <= 0 || size.height <= 0) return null;
@@ -138,10 +142,14 @@ function sampleTable(buf: Buffer, mdiaChildren: Mp4Box[]): Mp4Box[] | null {
   return table.complete ? table.boxes : null;
 }
 
-/** stsd: version/flags (4), entry_count (4), then sample entries; returns the first one's type. */
+/**
+ * stsd: version/flags (4), entry_count (4), then sample entries. Returns the type of the only
+ * entry; null when there are none or several (stsc could point samples at an unchecked one).
+ */
 function sampleEntryType(buf: Buffer, stsd: Mp4Box): string | null {
-  if (stsd.body + 8 > stsd.end || buf.readUInt32BE(stsd.body + 4) < 1) return null;
-  return mp4Boxes(buf, stsd.body + 8, stsd.end).boxes[0]?.type ?? null;
+  if (stsd.body + 8 > stsd.end || buf.readUInt32BE(stsd.body + 4) !== 1) return null;
+  const entries = mp4Boxes(buf, stsd.body + 8, stsd.end).boxes;
+  return entries.length === 1 ? entries[0]!.type : null;
 }
 
 /**

@@ -271,6 +271,15 @@ describe('processVideo', () => {
       expect(processVideo(forged, limits)).toEqual({ ok: false, reason: 'too_long' });
     });
 
+    it('counts every track’s samples: a long audio track under a 30 s video', () => {
+      const input = fixture('clip-30s.mp4');
+      const audioStts = input.indexOf('stts', input.indexOf('soun'));
+      expect(audioStts).toBeLessThan(input.indexOf('vide')); // audio is trak #1
+      const firstCount = audioStts + 4 + 8; // after type, version/flags, entry_count
+      input.writeUInt32BE(input.readUInt32BE(firstCount) * 20, firstCount);
+      expect(processVideo(input, limits)).toEqual({ ok: false, reason: 'too_long' });
+    });
+
     it('stts overflow and huge counts never throw', () => {
       const max = 0xffffffff;
       const huge = box(
@@ -309,6 +318,28 @@ describe('processVideo', () => {
     expect(processVideo(withCodec('avc3'), limits)).toMatchObject({ ok: true });
     for (const codec of ['hvc1', 'hev1', 'vp09', 'av01', 'mp4v'])
       expect(processVideo(withCodec(codec), limits)).toEqual({ ok: false, reason: 'not_video' });
+    // Exactly one sample description: stsc could point samples at an unchecked hvc1 entry.
+    const twoEntries = withCodec('avc1');
+    const stsdAt = twoEntries.indexOf('stsd');
+    const extra = Buffer.alloc(86);
+    extra.writeUInt32BE(86, 0);
+    extra.write('hvc1', 4, 'latin1');
+    const entry = stsdAt + 4 + 8; // first sample entry
+    const both = Buffer.concat([
+      twoEntries.subarray(0, entry + 86),
+      extra,
+      twoEntries.subarray(entry + 86),
+    ]);
+    // Grow every box that encloses stsd by 86 bytes, and set entry_count to 2.
+    for (const type of ['moov', 'trak', 'mdia', 'minf', 'stbl', 'stsd']) {
+      const at = both.indexOf(type) - 4;
+      both.writeUInt32BE(both.readUInt32BE(at) + 86, at);
+    }
+    both.writeUInt32BE(2, stsdAt + 8);
+    expect(processVideo(both, limits)).toEqual({ ok: false, reason: 'not_video' });
+    const declaredTwo = withCodec('avc1');
+    declaredTwo.writeUInt32BE(2, declaredTwo.indexOf('stsd') + 8);
+    expect(processVideo(declaredTwo, limits)).toEqual({ ok: false, reason: 'not_video' });
     // A second video track in another codec is refused too.
     const second = Buffer.concat([
       ftyp(),
