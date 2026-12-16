@@ -16,6 +16,8 @@ ffmpeg -y -f lavfi -i "$SRC" -f lavfi -i "anullsrc=r=8000:cl=mono" -t 30 -map 1:
 # 10 s HEVC (hvc1): a video, but not H.264.
 ffmpeg -y -f lavfi -i "$SRC" -t 10 -c:v libx265 -pix_fmt yuv420p -crf 40 -tag:v hvc1 \
   -movflags +faststart clip-10s-hevc.mp4
+# 30 s fragmented MP4 (empty moov with mvex, then moof/mdat fragments): refused.
+ffmpeg -y -f lavfi -i "$SRC" -t 30 $V -movflags frag_keyframe+empty_moov clip-30s-fragmented.mp4
 # Audio only (.m4a): no video track.
 ffmpeg -y -f lavfi -i "sine=frequency=440:duration=10" -c:a aac -b:a 16k audio-only.m4a
 # A JPEG with an .mp4 name.

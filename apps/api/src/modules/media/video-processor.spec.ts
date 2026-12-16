@@ -304,6 +304,28 @@ describe('processVideo', () => {
     });
   });
 
+  it('refuses fragmented MP4 (the app never sends it)', () => {
+    expect(processVideo(fixture('clip-30s-fragmented.mp4'), limits)).toEqual({
+      ok: false,
+      reason: 'not_video',
+    });
+    const trak = box('trak', tkhd(64, 64), vmdia(10_000));
+    const plain = box('moov', mvhd(10_000), trak);
+    expect(processVideo(Buffer.concat([ftyp(), plain, mdat()]), limits)).toMatchObject({
+      ok: true,
+    });
+    // A short moov announcing fragments (mvex), with or without the fragments themselves.
+    const withMvex = box('moov', mvhd(10_000), trak, box('mvex', box('trex', Buffer.alloc(24))));
+    expect(processVideo(Buffer.concat([ftyp(), withMvex, mdat()]), limits)).toEqual({
+      ok: false,
+      reason: 'not_video',
+    });
+    for (const type of ['moof', 'sidx', 'ssix', 'mfra']) {
+      const file = Buffer.concat([ftyp(), plain, box(type, Buffer.alloc(16)), mdat()]);
+      expect(processVideo(file, limits)).toEqual({ ok: false, reason: 'not_video' });
+    }
+  });
+
   it('accepts only H.264 video (avc1 / avc3)', () => {
     expect(processVideo(fixture('clip-10s-hevc.mp4'), limits)).toEqual({
       ok: false,

@@ -25,23 +25,17 @@ export interface VideoLimits {
 }
 
 /** Boxes whose children may hold udta/meta. Sample data (mdat) is never walked. */
-const CONTAINERS = new Set([
-  'moov',
-  'trak',
-  'mdia',
-  'minf',
-  'stbl',
-  'edts',
-  'dinf',
-  'mvex',
-  'moof',
-  'traf',
-]);
+const CONTAINERS = new Set(['moov', 'trak', 'mdia', 'minf', 'stbl', 'edts', 'dinf']);
 /** Metadata boxes: QuickTime/iTunes tags, ©xyz and loci locations, mdta keys, XMP. */
 const METADATA = new Set(['udta', 'meta']);
 /** Adobe XMP packet stored as a uuid box (can hold GPS). Other uuid boxes are left alone. */
 const XMP_UUID = Buffer.from('be7acfcb97a942e89c71999491e3afac', 'hex');
 const MAX_DEPTH = 8;
+/**
+ * Fragmented MP4: samples live in moof fragments that moov doesn't describe, so moov's length
+ * would not bound the playback. The phone never sends one; refuse it (with mvex in moov).
+ */
+const FRAGMENT_BOXES = new Set(['moof', 'sidx', 'ssix', 'mfra']);
 
 /**
  * Checks a reel upload and wipes its metadata IN PLACE: the caller hands over the buffer (the
@@ -54,7 +48,11 @@ export function processVideo(input: Buffer, limits: VideoLimits): VideoResult {
   const top = mp4Boxes(input);
   if (!top.complete || top.boxes[0]?.type !== 'ftyp') return { ok: false, reason: 'not_video' };
   const moovs = top.boxes.filter((b) => b.type === 'moov');
-  if (moovs.length !== 1 || !top.boxes.some((b) => b.type === 'mdat')) {
+  if (
+    moovs.length !== 1 ||
+    !top.boxes.some((b) => b.type === 'mdat') ||
+    top.boxes.some((b) => FRAGMENT_BOXES.has(b.type))
+  ) {
     return { ok: false, reason: 'not_video' };
   }
 
@@ -83,7 +81,7 @@ function readMovie(
   moov: Mp4Box,
 ): { width: number; height: number; durationMs: number } | null {
   const children = mp4Boxes(buf, moov.body, moov.end);
-  if (!children.complete) return null;
+  if (!children.complete || children.boxes.some((b) => b.type === 'mvex')) return null;
   const mvhd = children.boxes.find((b) => b.type === 'mvhd');
   const movieTiming = mvhd ? mp4HeaderTiming(buf, mvhd) : null;
   if (!movieTiming) return null;
@@ -191,7 +189,7 @@ function trackSize(buf: Buffer, tkhd: Mp4Box): { width: number; height: number }
 }
 
 /**
- * Turns every udta / meta / XMP box (top level and anywhere under moov or moof) into a `free`
+ * Turns every udta / meta / XMP box (top level and anywhere under moov) into a `free`
  * box of the same size with a zeroed payload, so no offset in the file changes and players skip
  * it. Returns false when the structure is malformed or nested too deep to be checked.
  */
