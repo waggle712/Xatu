@@ -596,9 +596,14 @@ async function wipeTx(
     counts.reels = (
       await tx.reel.updateMany({
         where: { sellerId: shop.id, deletedAt: null },
-        data: { deletedAt: new Date(), caption: '' },
+        data: { deletedAt: new Date() },
       })
     ).count;
+    // Every reel, including ones deleted earlier: caption and hold reason gone.
+    await tx.reel.updateMany({
+      where: { sellerId: shop.id },
+      data: { caption: '', heldReason: null },
+    });
     await tx.reelProduct.deleteMany({ where: { reel: { sellerId: shop.id } } });
     await tx.reelEdit.deleteMany({ where: { reel: { sellerId: shop.id } } });
     // Festival pre-orders (prompt 27): open windows close (their items were archived above).

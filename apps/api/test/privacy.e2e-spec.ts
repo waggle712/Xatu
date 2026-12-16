@@ -509,6 +509,17 @@ describe('Privacy: consent, export, account deletion (e2e)', () => {
         edits: { create: { before: { caption: 'old pots' }, after: { caption: 'Fresh pots today' } } },
       },
     });
+    const earlier = await prisma.reel.create({
+      data: {
+        sellerId: maker.id,
+        videoMediaId: (await media('reel_video')).id,
+        coverMediaId: (await media('reel_cover')).id,
+        caption: 'Old caption',
+        heldReason: 'reported',
+        durationMs: 8000,
+        deletedAt: new Date(Date.now() - 86_400_000),
+      },
+    });
     await f
       .http()
       .post('/me/deletion')
@@ -518,6 +529,10 @@ describe('Privacy: consent, export, account deletion (e2e)', () => {
     await privacy.runDue(new Date(Date.now() + (DELETION_COOLING_OFF_DAYS + 1) * 86_400_000));
     await f.settle();
     const after = await prisma.reel.findUniqueOrThrow({ where: { id: reel.id } });
+    const old = await prisma.reel.findUniqueOrThrow({ where: { id: earlier.id } });
+    expect(old.caption).toBe('');
+    expect(old.heldReason).toBeNull();
+    expect(old.deletedAt!.getTime()).toBe(earlier.deletedAt!.getTime());
     expect(after.deletedAt).not.toBeNull();
     expect(after.caption).toBe('');
     expect(await prisma.reelProduct.count({ where: { reelId: reel.id } })).toBe(0);
