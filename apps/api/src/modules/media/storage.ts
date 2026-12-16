@@ -21,6 +21,8 @@ export interface MediaStorage {
 /** Builds variant URLs from a storage key at read time and prepares variants when an image is ready. */
 export interface ImageVariants {
   urls(storageKey: string): { thumb: string; card: string; full: string };
+  /** The public URL of a stored file as it is, not resized (a reel video). Never a private key. */
+  publicUrl(storageKey: string): string;
   /** Makes sure each variant can be served (Cloudflare: warms the transform; local: generates files). */
   register(storageKey: string, original: Buffer): Promise<void>;
   /** Removes generated sizes (local files); on Cloudflare they expire from the edge cache. */

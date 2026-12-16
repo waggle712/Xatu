@@ -38,10 +38,24 @@ export class LocalMediaController {
     return { ok: true };
   }
 
-  /** Like the CDN: only public variants. Uploads and private evidence are never served here. */
+  /**
+   * Like the CDN: only public variants and reel videos. Uploads and private evidence are never
+   * served here. Videos honour Range requests, as players need them to seek.
+   */
   @Get('file/*path')
   async file(@Param('path') path: string | string[], @Res() res: Response): Promise<void> {
     const key = Array.isArray(path) ? path.join('/') : path;
+    if (PUBLIC_VIDEO_KEY.test(key)) {
+      res.sendFile(
+        localPath(key),
+        { headers: { 'Cache-Control': 'public, max-age=3600' }, cacheControl: false },
+        (err) => {
+          if (err && !res.headersSent)
+            res.status(404).json({ error: { code: 'not_found', message: 'File not found.' } });
+        },
+      );
+      return;
+    }
     if (!key.startsWith('variants/')) {
       res.status(404).json({ error: { code: 'not_found', message: 'File not found.' } });
       return;
@@ -71,7 +85,10 @@ export class LocalMediaController {
   }
 }
 
+const PUBLIC_VIDEO_KEY = /^media\/[0-9a-f-]{36}\.mp4$/;
+
 function typeOf(key: string): string {
   if (key.endsWith('.m4a')) return 'audio/mp4';
+  if (key.endsWith('.mp4')) return 'video/mp4';
   return key.endsWith('.png') ? 'image/png' : 'image/jpeg';
 }

@@ -85,6 +85,11 @@ export class CloudflareImageVariants implements ImageVariants {
     return { thumb: url(SIZES.thumb), card: url(SIZES.card), full: url(SIZES.full) };
   }
 
+  /** Served straight from the bucket through the zone; Cloudflare caches it and honours Range. */
+  publicUrl(storageKey: string): string {
+    return `${this.base}/${storageKey}`;
+  }
+
   /** Requests each variant once so Cloudflare creates and caches it; a failure is retried by the job. */
   async register(storageKey: string): Promise<void> {
     for (const url of Object.values(this.urls(storageKey))) {

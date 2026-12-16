@@ -7,49 +7,84 @@ export type AudioResult =
   | { ok: true; body: Buffer; contentType: 'audio/mp4'; durationMs: number }
   | { ok: false; reason: 'not_audio' | 'too_long' | 'too_short' };
 
+/** One MP4/QuickTime box: `start` is its first byte, `body` the first byte after its header. */
+export interface Mp4Box {
+  type: string;
+  start: number;
+  body: number;
+  end: number;
+}
+
+/** More boxes than this side by side is not a real file; stop instead of allocating millions. */
+const MAX_BOXES_PER_LEVEL = 4096;
+
+/**
+ * Reads the boxes laid out back to back in `buf[start, end)`. Every size is checked against the
+ * bounds: size 0 means "to the end of the parent", size 1 means a 64-bit size follows, a size
+ * smaller than its header or past the end stops the walk. `complete` is false when the walk
+ * stopped early (truncated or malformed); `boxes` then holds the ones before the bad header.
+ * Callers descend one level at a time and keep their own depth limit.
+ */
+export function mp4Boxes(
+  buf: Buffer,
+  start = 0,
+  end = buf.length,
+): { boxes: Mp4Box[]; complete: boolean } {
+  const boxes: Mp4Box[] = [];
+  const limit = Math.min(end, buf.length);
+  let at = Math.max(0, start);
+  while (at < limit) {
+    if (at + 8 > limit || boxes.length >= MAX_BOXES_PER_LEVEL) return { boxes, complete: false };
+    let size = buf.readUInt32BE(at);
+    const type = buf.toString('latin1', at + 4, at + 8);
+    let header = 8;
+    if (size === 1) {
+      if (at + 16 > limit) return { boxes, complete: false };
+      const big = buf.readBigUInt64BE(at + 8);
+      if (big > BigInt(limit - at)) return { boxes, complete: false };
+      size = Number(big);
+      header = 16;
+    } else if (size === 0) {
+      size = limit - at;
+    }
+    if (size < header || at + size > limit) return { boxes, complete: false };
+    boxes.push({ type, start: at, body: at + header, end: at + size });
+    at += size; // size >= 8, so the walk always moves forward
+  }
+  return { boxes, complete: true };
+}
+
 const CONTAINERS = new Set(['moov', 'trak', 'mdia', 'minf', 'stbl', 'udta']);
 
 /** Walks top-level boxes (and into moov) to find mvhd; returns its duration in ms. */
 export function mp4DurationMs(buf: Buffer): number | null {
   const walk = (start: number, end: number, depth: number): number | null => {
-    let at = start;
-    while (at + 8 <= end) {
-      let size = buf.readUInt32BE(at);
-      const type = buf.toString('latin1', at + 4, at + 8);
-      let header = 8;
-      if (size === 1) {
-        if (at + 16 > end) return null;
-        const big = buf.readBigUInt64BE(at + 8);
-        if (big > BigInt(end - at)) return null;
-        size = Number(big);
-        header = 16;
-      } else if (size === 0) {
-        size = end - at;
-      }
-      if (size < header || at + size > end) return null;
-      if (type === 'mvhd') {
-        const v = buf.readUInt8(at + header);
-        const body = at + header + 4;
-        if (v === 1) {
-          if (body + 28 > at + size) return null;
-          const timescale = buf.readUInt32BE(body + 16);
-          const duration = Number(buf.readBigUInt64BE(body + 20));
-          return timescale > 0 ? Math.round((duration * 1000) / timescale) : null;
-        }
-        if (body + 16 > at + size) return null;
-        const timescale = buf.readUInt32BE(body + 8);
-        const duration = buf.readUInt32BE(body + 12);
-        return timescale > 0 ? Math.round((duration * 1000) / timescale) : null;
-      }
-      if (CONTAINERS.has(type) && depth < 4) {
-        const found = walk(at + header, at + size, depth + 1);
+    for (const box of mp4Boxes(buf, start, end).boxes) {
+      if (box.type === 'mvhd') return mvhdDurationMs(buf, box);
+      if (CONTAINERS.has(box.type) && depth < 4) {
+        const found = walk(box.body, box.end, depth + 1);
         if (found !== null) return found;
       }
-      at += size;
     }
     return null;
   };
   return walk(0, buf.length, 0);
+}
+
+function mvhdDurationMs(buf: Buffer, box: Mp4Box): number | null {
+  if (box.body + 4 > box.end) return null;
+  const v = buf.readUInt8(box.body);
+  const body = box.body + 4;
+  if (v === 1) {
+    if (body + 28 > box.end) return null;
+    const timescale = buf.readUInt32BE(body + 16);
+    const duration = Number(buf.readBigUInt64BE(body + 20));
+    return timescale > 0 ? Math.round((duration * 1000) / timescale) : null;
+  }
+  if (body + 16 > box.end) return null;
+  const timescale = buf.readUInt32BE(body + 8);
+  const duration = buf.readUInt32BE(body + 12);
+  return timescale > 0 ? Math.round((duration * 1000) / timescale) : null;
 }
 
 export function processAudio(input: Buffer, maxSeconds: number): AudioResult {

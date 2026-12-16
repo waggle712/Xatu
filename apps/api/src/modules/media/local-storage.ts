@@ -118,6 +118,10 @@ export class LocalImageVariants implements ImageVariants {
     return { thumb: url('thumb'), card: url('card'), full: url('full') };
   }
 
+  publicUrl(storageKey: string): string {
+    return `${env.PUBLIC_API_URL}/media/local/file/${storageKey}`;
+  }
+
   async register(storageKey: string, original: Buffer): Promise<void> {
     for (const [name, width] of Object.entries(SIZES)) {
       const out = await sharp(original)

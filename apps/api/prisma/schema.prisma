@@ -662,7 +662,7 @@ model MediaAsset {
   contentType   String?      @map("content_type")
   byteSize      Int?         @map("byte_size")
   width         Int?
-  /// Voice notes only: the length read from the file.
+  /// Voice notes and reel videos: the length read from the file.
   durationMs    Int?         @map("duration_ms")
   height        Int?
   blurhash      String?

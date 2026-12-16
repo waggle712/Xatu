@@ -3,6 +3,7 @@ import { HttpStatus, Inject, Injectable, type OnModuleDestroy } from '@nestjs/co
 import {
   type CreateUploadRequest,
   type Image,
+  isVideoPurpose,
   type MediaAsset,
   type MediaPurpose,
   type UploadTicket,
@@ -10,6 +11,7 @@ import {
 import { Queue } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { AppError } from '../../common/errors.js';
+import { env } from '../../config/env.js';
 import type { MediaAsset as MediaAssetRow } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { bullConnection, QUEUES } from '../../queue/queue.js';
@@ -67,6 +69,14 @@ export class MediaService implements OnModuleDestroy {
 
   /** Step 1: create a pending asset and a short-lived, single-object upload URL. */
   async createUpload(userId: string, input: CreateUploadRequest): Promise<UploadTicket> {
+    if (isVideoPurpose(input.purpose) && input.byteSize > env.REELS_MAX_BYTES) {
+      throw new AppError(
+        'validation_failed',
+        'Some fields are missing or invalid.',
+        HttpStatus.BAD_REQUEST,
+        [{ path: 'byteSize', message: 'This video is too big.' }],
+      );
+    }
     const id = randomUUID();
     const uploadKey = `uploads/${userId}/${id}`;
     const asset = await this.prisma.mediaAsset.create({
@@ -161,6 +171,15 @@ export class MediaService implements OnModuleDestroy {
     const a = await this.prisma.mediaAsset.findUnique({ where: { id: mediaId } });
     if (!a || a.status !== 'ready' || !a.storageKey?.startsWith('private/')) return null;
     return this.storage.createReadUrl(a.storageKey, expiresInSeconds);
+  }
+
+  /**
+   * Public URL of a ready reel video, built from its storage key at read time (never stored).
+   * Callers check that the reel may be shown; private keys never get a public URL.
+   */
+  videoUrl(storageKey: string): string {
+    if (!storageKey.startsWith('media/')) throw new Error(`Not a public media key: ${storageKey}`);
+    return this.variants.publicUrl(storageKey);
   }
 
   /** Ready images by id, for other modules that store media ids (product photos). */

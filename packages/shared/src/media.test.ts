@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   canTransitionMedia,
   createUploadSchema,
+  isVideoPurpose,
   MAX_IMAGE_BYTES,
+  MAX_VIDEO_UPLOAD_BYTES,
   pickVariant,
   sniffImageType,
 } from './media.ts';
@@ -45,6 +47,28 @@ describe('upload request', () => {
         byteSize: 0,
       }).success,
     ).toBe(false);
+  });
+});
+
+describe('reel uploads', () => {
+  const ok = (purpose: string, contentType: string, byteSize = 1000) =>
+    createUploadSchema.safeParse({ purpose, contentType, byteSize }).success;
+
+  it('reel videos are MP4 video, above the photo size limit', () => {
+    expect(ok('reel_video', 'video/mp4', 30 * 1024 * 1024)).toBe(true);
+    expect(ok('reel_video', 'video/mp4', MAX_VIDEO_UPLOAD_BYTES + 1)).toBe(false);
+    expect(ok('reel_video', 'image/jpeg')).toBe(false);
+    expect(ok('reel_video', 'audio/mp4')).toBe(false);
+    expect(ok('product_photo', 'video/mp4')).toBe(false);
+    expect(ok('request_voice_note', 'video/mp4')).toBe(false);
+    expect(isVideoPurpose('reel_video')).toBe(true);
+    expect(isVideoPurpose('reel_cover')).toBe(false);
+  });
+
+  it('reel covers are ordinary photos', () => {
+    expect(ok('reel_cover', 'image/jpeg')).toBe(true);
+    expect(ok('reel_cover', 'video/mp4')).toBe(false);
+    expect(ok('reel_cover', 'image/jpeg', MAX_IMAGE_BYTES + 1)).toBe(false);
   });
 });
 
