@@ -163,5 +163,8 @@ export const DATA_MAP: Record<Prisma.ModelName, { action: DataAction; why: strin
   ReelProduct: { action: 'delete', why: "The wiped shop's reel-to-listing links are deleted." },
   ReelLike: { action: 'delete', why: 'Reels the person liked.' },
   ReelWatch: { action: 'delete', why: "The person's viewing marks (viewer key 'u:<userId>')." },
-  ReelEdit: { action: 'delete', why: "The wiped shop's reel edit history (holds old captions) is deleted." },
+  ReelEdit: {
+    action: 'delete',
+    why: "The wiped shop's reel edit history (holds old captions) is deleted.",
+  },
 };

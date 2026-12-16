@@ -506,7 +506,9 @@ describe('Privacy: consent, export, account deletion (e2e)', () => {
         caption: 'Fresh pots today',
         durationMs: 10000,
         products: { create: { productId: p.id, position: 0 } },
-        edits: { create: { before: { caption: 'old pots' }, after: { caption: 'Fresh pots today' } } },
+        edits: {
+          create: { before: { caption: 'old pots' }, after: { caption: 'Fresh pots today' } },
+        },
       },
     });
     const earlier = await prisma.reel.create({
