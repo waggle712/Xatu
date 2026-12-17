@@ -5,16 +5,17 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import type {
-  CreateReel,
-  ReelFeedPage,
-  ReelSellerPage,
-  ReelLikeState,
-  ReelSellerView,
-  ReelsConfig,
-  ReelView,
-  ReelViewInput,
-  UpdateReel,
+import {
+  type CreateReel,
+  DEFAULT_RADIUS_KM,
+  type ReelFeedPage,
+  type ReelSellerPage,
+  type ReelLikeState,
+  type ReelSellerView,
+  type ReelsConfig,
+  type ReelView,
+  type ReelViewInput,
+  type UpdateReel,
 } from '@xatu/shared';
 import { useRef } from 'react';
 import { ApiRequestError, apiRequest, NetworkError } from '../../lib/api';
@@ -35,15 +36,12 @@ export const reelKeys = {
   one: (id: string) => ['reels', 'one', id] as const,
 };
 
-/** The same radius as the home feed. */
-const FEED_RADIUS_KM = 25;
-
 /** A 4xx is a final answer (feature off, removed reel): don't ask again. */
 const retryUnless4xx = (count: number, err: unknown) =>
   !(err instanceof ApiRequestError && err.status < 500) && count < 2;
 
 function feedUrl(point: Point, cursor: string | null, deviceId: string | undefined): string {
-  const q = new URLSearchParams({ radiusKm: String(FEED_RADIUS_KM) });
+  const q = new URLSearchParams({ radiusKm: String(DEFAULT_RADIUS_KM) });
   if (point) {
     q.set('lat', String(point.lat));
     q.set('lng', String(point.lng));

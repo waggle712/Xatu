@@ -174,6 +174,16 @@ describe('PostReelScreen', () => {
     expect(s.getByText(i18n.t('reels.tooLong', { max: config.maxSeconds }))).toBeTruthy();
   });
 
+  it('a file that is not a usable video offers another video, never a retry', async () => {
+    const u = upload({ state: 'error', error: 'not_video' });
+    mockUpload.mockReturnValue(u);
+    const s = await wrap();
+    expect(s.getByText(i18n.t('reels.notVideo'))).toBeTruthy();
+    expect(s.queryByLabelText(i18n.t('states.retry'))).toBeNull();
+    await fireEvent.press(s.getByLabelText(i18n.t('reels.post.anotherVideo')));
+    expect(u.reset).toHaveBeenCalled();
+  });
+
   it('offers retry after a failed upload', async () => {
     const u = upload({ state: 'error', error: 'failed' });
     mockUpload.mockReturnValue(u);

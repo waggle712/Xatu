@@ -21,7 +21,11 @@ import { track } from '../../lib/analytics';
 
 export type VideoUploadState =
   'idle' | 'checking' | 'compressing' | 'uploading' | 'ready' | 'error';
-export type VideoUploadError = 'too_long' | 'too_short' | 'too_large' | 'failed';
+/**
+ * too_long / too_short / too_large / not_video: this file can't be used, pick another one.
+ * failed: a network or server problem; retry() sends the same file again.
+ */
+export type VideoUploadError = 'too_long' | 'too_short' | 'too_large' | 'not_video' | 'failed';
 
 /** What the phone sends: 1280 px on the long side at 2 Mbps keeps a 90 s reel near 25 MB. */
 export const REEL_COMPRESSION = {
@@ -67,7 +71,19 @@ class Refused extends Error {
   }
 }
 
-const REASONS: readonly string[] = ['too_long', 'too_short', 'too_large'];
+const REASONS: readonly string[] = ['too_long', 'too_short', 'too_large', 'not_video'];
+/** The only server rejection a retry can fix (the worker gave up after its own retries). */
+const RETRYABLE_REJECT = 'processing_failed';
+
+/**
+ * What the phone shows for a server rejection. Anything but a processing failure is about the
+ * file itself (not a video, a cover frame the server can't read, ...): sending it again can't
+ * succeed, so the seller is asked for another video instead of offered a retry.
+ */
+function rejectError(reason: string): VideoUploadError {
+  if (REASONS.includes(reason)) return reason as VideoUploadError;
+  return reason === RETRYABLE_REJECT ? 'failed' : 'not_video';
+}
 
 /**
  * A seller's reel video: pick (camera, limited to the config length, or library) → check the
@@ -182,8 +198,7 @@ export function useVideoUpload(config: ReelsConfig) {
         // A refused file can't be sent again: the next attempt needs a new ticket.
         part.ticket = null;
         part.sent = false;
-        const reason = asset.rejectReason ?? '';
-        throw new Refused(REASONS.includes(reason) ? (reason as VideoUploadError) : 'failed');
+        throw new Refused(rejectError(asset.rejectReason ?? RETRYABLE_REJECT));
       }
       part.mediaId = asset.id;
     },

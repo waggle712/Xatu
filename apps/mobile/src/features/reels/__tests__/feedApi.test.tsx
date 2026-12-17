@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
+import { DEFAULT_RADIUS_KM } from '@xatu/shared';
 import type { ReactNode } from 'react';
 import { ApiRequestError } from '../../../lib/api';
 import { useSession } from '../../../store/session';
@@ -26,7 +27,8 @@ describe('fetchFeedPage', () => {
     const q = new URLSearchParams(url.split('?')[1]);
     expect(q.get('lat')).toBe('10.8');
     expect(q.get('lng')).toBe('78.7');
-    expect(q.get('radiusKm')).toBe('25');
+    // The same radius as the home feed and the API's default.
+    expect(q.get('radiusKm')).toBe(String(DEFAULT_RADIUS_KM));
     expect(q.get('cursor')).toBe('abc');
     expect(q.get('deviceId')).toBe('device-1234');
   });

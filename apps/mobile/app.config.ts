@@ -98,6 +98,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
               data: [
                 { scheme: 'https', host: linkHost, pathPrefix: '/p/' },
                 { scheme: 'https', host: linkHost, pathPrefix: '/s/' },
+                { scheme: 'https', host: linkHost, pathPrefix: '/r/' },
                 { scheme: 'https', host: linkHost, pathPrefix: '/together/' },
               ],
               category: ['BROWSABLE', 'DEFAULT'],

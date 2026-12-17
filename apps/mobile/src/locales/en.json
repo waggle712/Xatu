@@ -1639,6 +1639,7 @@
     "tooLong": "This video is longer than {{max}} seconds. Choose a shorter one or record a new one.",
     "tooShort": "This video is shorter than {{min}} seconds. Choose a longer one.",
     "tooLarge": "This video is too big even after making it smaller (over {{mb}} MB). Choose a shorter one.",
+    "notVideo": "This file isn't a video we can use. Choose another video.",
     "uploadFailed": "The video didn't upload. Check your internet and try again.",
     "post": {
       "entry": "Post a reel",

@@ -207,7 +207,9 @@ function VideoSection({
           ? t('reels.tooShort', { min: config.minSeconds })
           : upload.error === 'too_large'
             ? t('reels.tooLarge', { mb: Math.floor(config.maxBytes / (1024 * 1024)) })
-            : t('reels.uploadFailed');
+            : upload.error === 'not_video'
+              ? t('reels.notVideo')
+              : t('reels.uploadFailed');
     return (
       <Card tone="coral" style={{ gap: theme.space[3] }}>
         <Text accessibilityRole="alert">{message}</Text>

@@ -226,6 +226,38 @@ describe('useVideoUpload', () => {
     expect(result.current.error).toBe('too_long');
   });
 
+  it.each(['not_video', 'unreadable', 'not_an_image', 'type_mismatch', 'too_small'])(
+    'a rejection that a retry cannot fix (%s) asks for another video, not a retry',
+    async (reason) => {
+      mockLaunchLibrary.mockResolvedValue(clip(20));
+      mockApi.mockImplementation(async (path: string, opts?: { body?: { purpose?: string } }) => {
+        if (path === '/media/uploads')
+          return ticket(opts?.body?.purpose === 'reel_video' ? 'video-1' : 'cover-1');
+        return { ...ready('video-1', 'reel_video'), status: 'rejected', rejectReason: reason };
+      });
+      const { result } = await renderHook(() => useVideoUpload(config));
+      await act(() => result.current.pick('library'));
+      expect(result.current.state).toBe('error');
+      expect(result.current.error).toBe('not_video');
+    },
+  );
+
+  it('a processing failure on the server can be retried', async () => {
+    mockLaunchLibrary.mockResolvedValue(clip(20));
+    mockApi.mockImplementation(async (path: string, opts?: { body?: { purpose?: string } }) => {
+      if (path === '/media/uploads')
+        return ticket(opts?.body?.purpose === 'reel_video' ? 'video-1' : 'cover-1');
+      return {
+        ...ready('video-1', 'reel_video'),
+        status: 'rejected',
+        rejectReason: 'processing_failed',
+      };
+    });
+    const { result } = await renderHook(() => useVideoUpload(config));
+    await act(() => result.current.pick('library'));
+    expect(result.current.error).toBe('failed');
+  });
+
   it('choosing another cover frame uploads only the new cover', async () => {
     mockLaunchLibrary.mockResolvedValue(clip(20));
     const { result } = await renderHook(() => useVideoUpload(config));
