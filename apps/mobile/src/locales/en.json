@@ -1746,7 +1746,8 @@
         "productTaps": "{{count}} product taps",
         "follows": "{{count}} new follows",
         "chats": "{{count}} chats"
-      }
+      },
+      "moreFailedRetry": "Couldn't load more reels. Try again."
     }
   }
 }

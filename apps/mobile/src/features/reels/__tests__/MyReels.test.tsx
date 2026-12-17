@@ -4,6 +4,7 @@ import { ThemeProvider } from '@xatu/ui';
 import { Alert } from 'react-native';
 import i18n from '../../../lib/i18n';
 import { MyReels } from '../MyReels';
+import { ApiRequestError } from '../../../lib/api';
 import { reel } from './reelsTestUtils';
 
 jest.mock('lucide-react-native', () => new Proxy({}, { get: () => () => null }));
@@ -168,5 +169,47 @@ describe('MyReels', () => {
     mockList.mockReturnValue(list([]));
     const s = await wrap();
     expect(s.getByText(i18n.t('reels.post.unavailable'))).toBeTruthy();
+  });
+
+  it('shows an inline error with retry when the next page fails, and retries that page', async () => {
+    const fetchNextPage = jest.fn();
+    mockList.mockReturnValue(
+      list([mine(1)], { isError: true, error: new Error('x'), hasNextPage: true, fetchNextPage }),
+    );
+    const s = await wrap();
+    expect(s.getByText('Reel 1')).toBeTruthy();
+    expect(s.queryByLabelText(i18n.t('reels.mine.loadMore'))).toBeNull();
+    await fireEvent.press(s.getByLabelText(i18n.t('reels.mine.moreFailedRetry')));
+    expect(fetchNextPage).toHaveBeenCalled();
+  });
+
+  it('restarts from page 1 when the cursor has expired', async () => {
+    const restart = jest.fn();
+    const fetchNextPage = jest.fn();
+    mockList.mockReturnValue(
+      list([mine(1)], {
+        isError: true,
+        error: new ApiRequestError(400, 'invalid_cursor', 'old'),
+        hasNextPage: true,
+        fetchNextPage,
+        restart,
+      }),
+    );
+    const s = await wrap();
+    await fireEvent.press(s.getByLabelText(i18n.t('reels.mine.moreFailedRetry')));
+    expect(restart).toHaveBeenCalled();
+    expect(fetchNextPage).not.toHaveBeenCalled();
+  });
+
+  it('does not delete-alert when the reel is already gone (404)', async () => {
+    mockList.mockReturnValue(list([mine(1)]));
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    mockDelete.mockImplementation((_id, o: { onError: (e: unknown) => void }) =>
+      o.onError(new ApiRequestError(404, 'reel_not_found', 'gone')),
+    );
+    const s = await wrap();
+    await fireEvent.press(s.getByLabelText(i18n.t('reels.mine.delete')));
+    alert.mock.calls[0]![2]!.find((b) => b.style === 'destructive')!.onPress!();
+    expect(alert).toHaveBeenCalledTimes(1);
   });
 });

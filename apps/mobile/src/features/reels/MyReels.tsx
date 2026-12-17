@@ -47,7 +47,11 @@ export function MyReels() {
           style: 'destructive',
           onPress: () =>
             del.mutate(r.id, {
-              onError: (err) => Alert.alert(t('reels.mine.deleteFailed'), errorMessage(err, t)),
+              onError: (err) => {
+                // Already gone (404): the row is dropped by the hook, nothing to tell the seller.
+                if (err instanceof ApiRequestError && err.code === 'reel_not_found') return;
+                Alert.alert(t('reels.mine.deleteFailed'), errorMessage(err, t));
+              },
             }),
         },
       ]),
@@ -80,6 +84,13 @@ export function MyReels() {
   }
 
   const items = query.data?.pages.flatMap((p) => p.items) ?? [];
+  const retryMore = () => {
+    // An expired page link starts the list again from page 1; any other failure retries that page.
+    if (query.error instanceof ApiRequestError && query.error.code === 'invalid_cursor')
+      void query.restart();
+    else if (query.hasNextPage) void query.fetchNextPage();
+    else void query.refetch();
+  };
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.surface }}>
       <FlatList
@@ -114,7 +125,17 @@ export function MyReels() {
           )
         }
         ListFooterComponent={
-          query.hasNextPage ? (
+          items.length > 0 && query.isError ? (
+            <View style={{ gap: theme.space[2] }} accessibilityLiveRegion="polite">
+              <Text color="critical">{errorMessage(query.error, t)}</Text>
+              <Button
+                variant="secondary"
+                label={t('states.retry')}
+                accessibilityLabel={t('reels.mine.moreFailedRetry')}
+                onPress={retryMore}
+              />
+            </View>
+          ) : query.hasNextPage ? (
             <Button
               variant="secondary"
               label={t('reels.mine.loadMore')}
@@ -126,7 +147,9 @@ export function MyReels() {
         }
         onEndReachedThreshold={0.5}
         onEndReached={() => {
-          if (query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage();
+          // Not while in error: that would fire the same bad request again and again.
+          if (query.hasNextPage && !query.isFetchingNextPage && !query.isError)
+            void query.fetchNextPage();
         }}
       />
     </SafeAreaView>
@@ -245,6 +268,7 @@ function EditForm({
           accessibilityLabel={t('reels.mine.save')}
           loading={save.isPending}
           disabled={caption.trim().length > config.captionMax}
+          // Always sends productIds: it replaces the whole set, so stale tags drop on save.
           onPress={() =>
             save.mutate(
               { id: reel.id, caption: caption.trim(), productIds: chosen },

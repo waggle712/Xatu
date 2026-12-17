@@ -243,7 +243,8 @@ export function useCreateReel() {
 
 /** The seller's own reels with stats, newest first, 20 a page (the cursor field is nextCursor). */
 export function useMyReels(enabled = true) {
-  return useInfiniteQuery({
+  const qc = useQueryClient();
+  const query = useInfiniteQuery({
     queryKey: reelKeys.mine,
     enabled,
     initialPageParam: null as string | null,
@@ -254,6 +255,9 @@ export function useMyReels(enabled = true) {
     getNextPageParam: (last) => last.nextCursor,
     retry: retryUnless4xx,
   });
+  /** Forgets the loaded pages and their cursors (one may have expired) and loads page 1 again. */
+  const restart = () => qc.resetQueries({ queryKey: reelKeys.mine });
+  return { ...query, restart };
 }
 
 /** Puts the saved reel into the cached my-reels pages. */
