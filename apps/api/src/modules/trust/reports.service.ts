@@ -1,8 +1,9 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import {
   type ConversationView,
   type CreateReport,
   REEL_AUTOHIDE_REASON,
+  REEL_HELD_AFTER_REPORT,
   type ReportQueueItem,
   type ReportReceipt,
   type resolveReportSchema,
@@ -35,6 +36,8 @@ const OPEN = ['open', 'reviewing'] as const;
  */
 @Injectable()
 export class ReportsService {
+  private readonly logger = new Logger(ReportsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly catalog: CatalogService,
@@ -111,8 +114,8 @@ export class ReportsService {
         held = { before: 'live', after: 'held' };
       }
       if (hold && report.targetType === 'reel') {
-        // The seller sees the staff's words as the reason. Already held or removed: left as is.
-        const did = await this.reels.holdLive(tx, report.targetId, input.resolution);
+        // The seller sees a fixed code, never the staff's internal note. Held or removed: left as is.
+        const did = await this.reels.holdLive(tx, report.targetId, REEL_HELD_AFTER_REPORT);
         held = did ? { before: 'live', after: 'held' } : null;
       }
       await this.staff.audit(tx, {
@@ -157,7 +160,11 @@ export class ReportsService {
   async create(userId: string, input: CreateReport): Promise<ReportReceipt> {
     const target = await this.resolveTarget(userId, input.target);
     const existing = await this.openReport(userId, target);
-    if (existing) return { id: existing, alreadyReported: true };
+    if (existing) {
+      // A retry after a failed auto-hide can still trigger it.
+      await this.tryAutoHide(target);
+      return { id: existing, alreadyReported: true };
+    }
     try {
       const id = await this.prisma.$transaction(async (tx) => {
         const report = await tx.report.create({
@@ -184,13 +191,16 @@ export class ReportsService {
         });
         return report.id;
       });
-      if (target.targetType === 'reel') await this.autoHideReel(target.targetId);
+      await this.tryAutoHide(target);
       return { id, alreadyReported: false };
     } catch (err) {
       // Lost a race with a parallel report from the same person: return theirs.
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
         const id = await this.openReport(userId, target);
-        if (id) return { id, alreadyReported: true };
+        if (id) {
+          await this.tryAutoHide(target);
+          return { id, alreadyReported: true };
+        }
       }
       throw err;
     }
@@ -213,6 +223,16 @@ export class ReportsService {
       if (reporters.length < env.REELS_AUTOHIDE_REPORTS) return;
       await this.reels.holdLive(tx, reelId, REEL_AUTOHIDE_REASON);
     });
+  }
+
+  /** The report is already saved: a failed auto-hide is logged, never turned into an error. */
+  private async tryAutoHide(target: { targetType: TargetType; targetId: string }): Promise<void> {
+    if (target.targetType !== 'reel') return;
+    try {
+      await this.autoHideReel(target.targetId);
+    } catch (err) {
+      this.logger.error(`Auto-hide check failed for reel ${target.targetId}`, err);
+    }
   }
 
   private async openReport(

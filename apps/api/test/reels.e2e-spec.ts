@@ -520,7 +520,7 @@ describe('Seller reels (e2e)', () => {
       });
     });
 
-    it('staff resolving a report with holdContent holds the reel with the staff reason', async () => {
+    it('staff resolving a report with holdContent holds the reel with a fixed reason', async () => {
       const s = await shop();
       const id = await liveReel(s);
       const buyer = await signInNewUser(app);
@@ -538,7 +538,7 @@ describe('Seller reels (e2e)', () => {
         .expect(204);
       expect(await reelRow(id)).toMatchObject({
         moderationStatus: 'held',
-        heldReason: 'Misleading claims in the video.',
+        heldReason: 'held_after_report',
       });
       expect(
         await prisma.adminAuditLog.count({ where: { action: 'report.actioned', targetId: id } }),
@@ -586,8 +586,8 @@ describe('Seller reels (e2e)', () => {
         orderBy: { createdAt: 'asc' },
       });
       expect(audits.map((a) => a.after)).toEqual([
-        { moderationStatus: 'held', heldReason: 'Claims need checking' },
-        { moderationStatus: 'live', heldReason: null },
+        { moderationStatus: 'held', heldReason: 'Claims need checking', closedReports: 0 },
+        { moderationStatus: 'live', heldReason: null, closedReports: 0 },
       ]);
       expect(audits[0]!.before).toEqual({ moderationStatus: 'live', heldReason: null });
       expect(audits[0]!.reason).toBe('Claims need checking');
@@ -663,6 +663,25 @@ describe('Seller reels (e2e)', () => {
       expect(detail.body.reports).toHaveLength(1);
       expect(detail.body.reports[0]).toMatchObject({ reason: 'offensive', status: 'open' });
       await http().get(`/admin/reels/${randomUUID()}`).set(auth(support.token)).expect(404);
+    });
+
+    it('restoring to live closes the open reports, so one new reporter does not re-hide it', async () => {
+      const s = await shop();
+      const id = await liveReel(s);
+      for (let i = 0; i < 3; i++) await report((await signInNewUser(app)).token, id).expect(201);
+      expect((await reelRow(id)).moderationStatus).toBe('held');
+      const ops = await staff('ops');
+      await modPost(ops.token, id, { status: 'live', reason: 'Checked, all fine' }).expect(201);
+      const closed = await prisma.report.findMany({ where: { targetType: 'reel', targetId: id } });
+      expect(closed.map((r) => r.status)).toEqual(['dismissed', 'dismissed', 'dismissed']);
+      expect(closed[0]!.resolution).toBe('Checked, all fine');
+      expect(closed[0]!.handledById).toBe(ops.userId);
+      const audit = await prisma.adminAuditLog.findFirstOrThrow({
+        where: { action: 'reel.moderation', targetId: id },
+      });
+      expect(audit.after).toMatchObject({ moderationStatus: 'live', closedReports: 3 });
+      await report((await signInNewUser(app)).token, id).expect(201);
+      expect((await reelRow(id)).moderationStatus).toBe('live');
     });
 
     it('shows an automatic hold as a reason the console can explain', async () => {

@@ -131,6 +131,8 @@ export type AdminReelsQuery = z.infer<typeof adminReelsQuerySchema>;
 
 /** The reason a reel is held when enough different people reported it. */
 export const REEL_AUTOHIDE_REASON = 'auto_hidden_reports';
+/** heldReason when staff held a reel while resolving a report (the staff note stays internal). */
+export const REEL_HELD_AFTER_REPORT = 'held_after_report';
 
 export type AdminReelItem = {
   id: string;

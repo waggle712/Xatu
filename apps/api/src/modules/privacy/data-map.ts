@@ -158,7 +158,7 @@ export const DATA_MAP: Record<Prisma.ModelName, { action: DataAction; why: strin
   },
   Reel: {
     action: 'anonymise',
-    why: "A seller's reels stay as rows but are marked deleted (deletedAt) and the caption emptied when the shop is wiped; the video and cover files are deleted with the owner's media.",
+    why: "A seller's reels stay as rows but are marked deleted (deletedAt) and the caption emptied when the shop is wiped; the video and cover files are deleted with the owner's media. When a wiped person's likes are deleted, likeCount on other sellers' reels drops by one per like (never below 0).",
   },
   ReelProduct: { action: 'delete', why: "The wiped shop's reel-to-listing links are deleted." },
   ReelLike: { action: 'delete', why: 'Reels the person liked.' },

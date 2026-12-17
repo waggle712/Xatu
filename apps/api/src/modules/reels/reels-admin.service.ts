@@ -140,13 +140,23 @@ export class ReelsAdminService {
         where: { id: reelId },
         data: { moderationStatus: to, heldReason },
       });
+      // Restoring settles the open reports, so old ones don't count towards a new auto-hide.
+      const closedReports =
+        to === 'live'
+          ? (
+              await tx.report.updateMany({
+                where: { targetType: 'reel', targetId: reelId, status: { in: [...OPEN] } },
+                data: { status: 'dismissed', resolution: reason, handledById: by.userId },
+              })
+            ).count
+          : 0;
       await this.staff.audit(tx, {
         adminId: by.userId,
         action: 'reel.moderation',
         targetType: 'reel',
         targetId: reelId,
         before,
-        after: { moderationStatus: to, heldReason },
+        after: { moderationStatus: to, heldReason, closedReports },
         reason,
       });
       return { id: reelId, status: to, heldReason };
