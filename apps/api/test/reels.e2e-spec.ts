@@ -293,6 +293,7 @@ describe('Seller reels (e2e)', () => {
     spy.mockRestore();
     const list = await http().get('/seller/reels').set(auth(s.token)).expect(200);
     expect(list.body.items).toHaveLength(0);
+    expect(list.body.nextCursor).toBeNull();
     expect(
       (await prisma.reel.findUniqueOrThrow({ where: { id: created.id } })).deletedAt,
     ).not.toBeNull();
@@ -321,6 +322,88 @@ describe('Seller reels (e2e)', () => {
     expect(list.body.items.map((r: { id: string }) => r.id)).toEqual([second.id, first.id]);
     expect(list.body.items[1].stats).toMatchObject({ follows: 1, chats: 1 });
     expect(list.body.items[0].stats).toMatchObject({ follows: 0, chats: 0 });
+  });
+
+  it('delete still answers 204 when removing the files fails', async () => {
+    const s = await shop();
+    const created = (await post(s.token, await body(s)).expect(201)).body;
+    const spy = vi.spyOn(app.get(MediaService), 'deleteFiles').mockRejectedValue(new Error('r2'));
+    await http().delete(`/seller/reels/${created.id}`).set(auth(s.token)).expect(204);
+    spy.mockRestore();
+    const row = await prisma.reel.findUniqueOrThrow({ where: { id: created.id } });
+    expect(row.deletedAt).not.toBeNull();
+  });
+
+  it('pages the list 20 at a time with a cursor; a bad cursor -> 400', async () => {
+    const s = await shop();
+    for (let i = 0; i < 21; i++) {
+      await prisma.reel.create({
+        data: {
+          sellerId: s.id,
+          videoMediaId: await readyReelVideo(prisma, s.userId),
+          coverMediaId: await readyReelVideo(prisma, s.userId),
+          caption: `r${i}`,
+          durationMs: 20_000,
+          createdAt: new Date(Date.now() - (30 - i) * 1000),
+        },
+      });
+    }
+    const one = await http().get('/seller/reels').set(auth(s.token)).expect(200);
+    expect(one.body.items).toHaveLength(20);
+    expect(one.body.items[0].caption).toBe('r20');
+    expect(one.body.nextCursor).toEqual(expect.any(String));
+    const two = await http()
+      .get('/seller/reels')
+      .query({ cursor: one.body.nextCursor })
+      .set(auth(s.token))
+      .expect(200);
+    expect(two.body.items.map((r: { caption: string }) => r.caption)).toEqual(['r0']);
+    expect(two.body.nextCursor).toBeNull();
+    const bad = await http().get('/seller/reels?cursor=nonsense').set(auth(s.token)).expect(400);
+    expect(bad.body.code ?? bad.body.error?.code).toBe('invalid_cursor');
+  });
+
+  it('a held reel shows as held with its reason, and its edits are allowed and stay held', async () => {
+    const s = await shop();
+    const created = (await post(s.token, await body(s, { caption: 'before' })).expect(201)).body;
+    await prisma.reel.update({
+      where: { id: created.id },
+      data: { moderationStatus: 'held', heldReason: 'Reported 3 times' },
+    });
+    const list = await http().get('/seller/reels').set(auth(s.token)).expect(200);
+    expect(list.body.items[0]).toMatchObject({ status: 'held', heldReason: 'Reported 3 times' });
+    const res = await http()
+      .patch(`/seller/reels/${created.id}`)
+      .set(auth(s.token))
+      .send({ caption: 'after' })
+      .expect(200);
+    expect(res.body).toMatchObject({ caption: 'after', status: 'held' });
+    const row = await prisma.reel.findUniqueOrThrow({ where: { id: created.id } });
+    expect(row.moderationStatus).toBe('held');
+  });
+
+  it('an edit that changes nothing writes no ReelEdit', async () => {
+    const s = await shop();
+    const created = (await post(s.token, await body(s, { caption: 'same' })).expect(201)).body;
+    await http()
+      .patch(`/seller/reels/${created.id}`)
+      .set(auth(s.token))
+      .send({ caption: 'same' })
+      .expect(200);
+    expect(await prisma.reelEdit.count({ where: { reelId: created.id } })).toBe(0);
+  });
+
+  it('a video outside the allowed length -> 400 invalid_media', async () => {
+    const s = await shop();
+    for (const ms of [2_000, 200_000]) {
+      const res = await post(s.token, {
+        videoId: await readyReelVideo(prisma, s.userId, ms),
+        coverId: await readyPhoto(app, s.token, 'reel_cover'),
+        caption: '',
+        productIds: [],
+      }).expect(400);
+      expect(res.body.code ?? res.body.error?.code).toBe('invalid_media');
+    }
   });
 
   it('visibleWhere hides deleted, held and inactive-shop reels', async () => {

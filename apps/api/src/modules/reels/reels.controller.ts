@@ -8,17 +8,19 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   createReelSchema,
+  type ReelSellerPage,
   type ReelSellerView,
   type ReelsConfig,
   updateReelSchema,
 } from '@xatu/shared';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { IdempotencyInterceptor, Idempotent } from '../../common/idempotency.js';
 import { RateLimit, RateLimitGuard } from '../../common/rate-limit.js';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
@@ -26,6 +28,8 @@ import { FlagsService } from '../flags/flags.service.js';
 import type { AuthUser } from '../identity/auth-user.js';
 import { AuthGuard, CurrentUser } from '../identity/auth.guard.js';
 import { ReelsService } from './reels.service.js';
+
+const listQuery = z.object({ cursor: z.string().max(200).optional() });
 
 @ApiTags('reels')
 @Controller()
@@ -64,9 +68,12 @@ export class ReelsController {
   @UseGuards(AuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'My shop reels, newest first, with stats' })
-  async list(@CurrentUser() user: AuthUser): Promise<{ items: ReelSellerView[] }> {
+  async list(
+    @CurrentUser() user: AuthUser,
+    @Query(new ZodValidationPipe(listQuery)) q: z.output<typeof listQuery>,
+  ): Promise<ReelSellerPage> {
     await this.flags.require('reels', user.id);
-    return { items: await this.reels.listOwn(user.id) };
+    return this.reels.listOwn(user.id, q.cursor);
   }
 
   @Patch('seller/reels/:id')

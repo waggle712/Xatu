@@ -1,6 +1,7 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import {
   type CreateReel,
+  type ReelSellerPage,
   type ReelSellerView,
   type ReelsConfig,
   REELS_CAPTION_MAX,
@@ -20,6 +21,7 @@ import { ReviewsService } from '../trust/reviews.service.js';
 const include = {
   products: { orderBy: { position: 'asc' } },
 } satisfies Prisma.ReelInclude;
+const PAGE_SIZE = 20;
 type ReelRow = Prisma.ReelGetPayload<{ include: typeof include }>;
 
 /**
@@ -28,6 +30,8 @@ type ReelRow = Prisma.ReelGetPayload<{ include: typeof include }>;
  */
 @Injectable()
 export class ReelsService {
+  private readonly logger = new Logger(ReelsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly profiles: ProfilesService,
@@ -63,7 +67,14 @@ export class ReelsService {
       );
     }
     const assets = await this.media.readyReelAssets(userId, input.videoId, input.coverId);
-    if (!assets) throw invalidMedia();
+    // The worker already enforces the length; refuse anything outside it again at post time.
+    if (
+      !assets ||
+      assets.video.durationMs < env.REELS_MIN_SECONDS * 1000 ||
+      assets.video.durationMs > (env.REELS_MAX_SECONDS + 1) * 1000
+    ) {
+      throw invalidMedia();
+    }
     await this.requireProducts(shop.id, input.productIds);
 
     let row: ReelRow;
@@ -107,14 +118,22 @@ export class ReelsService {
   }
 
   async update(userId: string, reelId: string, patch: UpdateReel): Promise<ReelSellerView> {
-    const reel = await this.ownReel(userId, reelId);
-    if (patch.productIds) await this.requireProducts(reel.sellerId, patch.productIds);
+    const sellerId = await this.profiles.ownedShopId(userId);
+    if (!sellerId) throw reelNotFound();
+    if (patch.productIds) await this.requireProducts(sellerId, patch.productIds);
     const row = await this.prisma.$transaction(async (tx) => {
+      // Lock the reel, then read it: a parallel delete or edit can't slip in between.
+      const locked = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM reels WHERE id = ${reelId}::uuid AND seller_id = ${sellerId}::uuid
+          AND deleted_at IS NULL FOR UPDATE`;
+      if (locked.length === 0) throw reelNotFound();
+      const reel = await tx.reel.findUniqueOrThrow({ where: { id: reelId }, include });
       const before = { caption: reel.caption, productIds: reel.products.map((p) => p.productId) };
       const after = {
         caption: patch.caption ?? before.caption,
         productIds: patch.productIds ?? before.productIds,
       };
+      if (JSON.stringify(before) === JSON.stringify(after)) return reel;
       if (patch.productIds) {
         await tx.reelProduct.deleteMany({ where: { reelId } });
         await tx.reelProduct.createMany({
@@ -135,19 +154,45 @@ export class ReelsService {
       data: { deletedAt: new Date() },
     });
     if (count === 0) throw reelNotFound();
-    await this.media.deleteFiles([reel.videoMediaId, reel.coverMediaId]);
+    // The reel is already gone for good; a storage hiccup must not turn this into a failure the
+    // retry can't fix (it would 404). Log the assets so the files can be cleaned up later.
+    try {
+      await this.media.deleteFiles([reel.videoMediaId, reel.coverMediaId]);
+    } catch (e) {
+      this.logger.error(
+        `Reel ${reelId} deleted but its files were not removed (media ${reel.videoMediaId}, ${reel.coverMediaId})`,
+        e instanceof Error ? e.stack : String(e),
+      );
+    }
   }
 
-  async listOwn(userId: string): Promise<ReelSellerView[]> {
+  async listOwn(userId: string, cursor?: string): Promise<ReelSellerPage> {
     const sellerId = await this.profiles.ownedShopId(userId);
-    if (!sellerId) return [];
+    if (!sellerId) return { items: [], nextCursor: null };
+    const after = cursor === undefined ? null : decodeCursor(cursor);
     const rows = await this.prisma.reel.findMany({
-      where: { sellerId, deletedAt: null },
+      where: {
+        sellerId,
+        deletedAt: null,
+        ...(after
+          ? {
+              OR: [
+                { createdAt: { lt: after.createdAt } },
+                { createdAt: after.createdAt, id: { lt: after.id } },
+              ],
+            }
+          : {}),
+      },
       include,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: 100,
+      take: PAGE_SIZE + 1,
     });
-    return this.sellerViews(rows);
+    const page = rows.slice(0, PAGE_SIZE);
+    const last = page[page.length - 1];
+    return {
+      items: await this.sellerViews(page),
+      nextCursor: rows.length > PAGE_SIZE && last ? encodeCursor(last) : null,
+    };
   }
 
   // ───────────────────────────── Internals ─────────────────────────────
@@ -202,9 +247,7 @@ export class ReelsService {
     ]);
     const keys = new Map(assets.map((a) => [a.id, a.storageKey]));
     const followCount = new Map(follows.map((f) => [f.sourceReelId, f._count._all]));
-    const chats = new Map(
-      await Promise.all(rows.map(async (r) => [r.id, await this.chat.forReel(r.id)] as const)),
-    );
+    const chats = await this.chat.countsForReels(rows.map((r) => r.id));
     return rows.map((r) => ({
       id: r.id,
       shop: {
@@ -250,4 +293,18 @@ function invalidMedia(): AppError {
 
 function reelNotFound(): AppError {
   return new AppError('reel_not_found', 'Reel not found.', HttpStatus.NOT_FOUND);
+}
+
+function encodeCursor(row: { createdAt: Date; id: string }): string {
+  return Buffer.from(`${row.createdAt.toISOString()}|${row.id}`).toString('base64url');
+}
+
+function decodeCursor(cursor: string): { createdAt: Date; id: string } {
+  const [iso, id] = Buffer.from(cursor, 'base64url').toString('utf8').split('|');
+  const createdAt = new Date(iso ?? '');
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (Number.isNaN(createdAt.getTime()) || !id || !uuid.test(id)) {
+    throw new AppError('invalid_cursor', 'This page link is not valid.', HttpStatus.BAD_REQUEST);
+  }
+  return { createdAt, id };
 }

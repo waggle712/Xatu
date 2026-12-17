@@ -87,3 +87,6 @@ export type ReelSellerView = ReelView & {
   heldReason: string | null;
   stats: { views: number; likes: number; productTaps: number; follows: number; chats: number };
 };
+
+/** GET /seller/reels: newest first, 20 a page; nextCursor is null on the last page. */
+export type ReelSellerPage = { items: ReelSellerView[]; nextCursor: string | null };

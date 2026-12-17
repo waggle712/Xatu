@@ -274,6 +274,19 @@ export class ShopChatService {
     return this.prisma.shopConversation.count({ where: { sourceReelId: reelId } });
   }
 
+  /** Conversations started from each of these reels, in one query (reels with none are 0). */
+  async countsForReels(reelIds: string[]): Promise<Map<string, number>> {
+    const out = new Map(reelIds.map((id) => [id, 0]));
+    if (reelIds.length === 0) return out;
+    const rows = await this.prisma.shopConversation.groupBy({
+      by: ['sourceReelId'],
+      where: { sourceReelId: { in: reelIds } },
+      _count: { _all: true },
+    });
+    for (const r of rows) if (r.sourceReelId) out.set(r.sourceReelId, r._count._all);
+    return out;
+  }
+
   /** Whether this person is the buyer or the shop's owner of the conversation (for reports). */
   async isParticipant(userId: string, conversationId: string): Promise<boolean> {
     try {
