@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { apiPost, newKey } from '@/lib/client/api';
 
-const MIN_REASON = 8;
+const DEFAULT_MIN_REASON = 8;
 
 /**
  * A staff action: extra fields, a required reason (kept in the audit log), the API error if any.
@@ -16,9 +16,12 @@ export function ActionForm<T>(props: {
   body: (reason: string) => object | string;
   reasonField?: string;
   danger?: boolean;
+  /** Shortest reason accepted (the API's own minimum for this action). */
+  minReason?: number;
   children?: ReactNode;
   onDone: (result: T) => void;
 }) {
+  const min = props.minReason ?? DEFAULT_MIN_REASON;
   const [reason, setReason] = useState('');
   const [key, setKey] = useState(newKey);
   const [busy, setBusy] = useState(false);
@@ -26,8 +29,8 @@ export function ActionForm<T>(props: {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (reason.trim().length < MIN_REASON) {
-      setError(`Give a reason of at least ${MIN_REASON} characters.`);
+    if (reason.trim().length < min) {
+      setError(`Give a reason of at least ${min} characters.`);
       return;
     }
     const body = props.body(reason.trim());
