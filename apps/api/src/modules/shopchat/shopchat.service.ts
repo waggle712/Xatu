@@ -477,7 +477,7 @@ function preview(m: { body: string; photoIds: string[]; redactedAt: Date | null 
 }
 
 /** Midnight today in IST, as a UTC instant. */
-function istMidnight(now = Date.now()): Date {
+export function istMidnight(now = Date.now()): Date {
   const day = 24 * 60 * 60_000;
   return new Date(Math.floor((now + IST_OFFSET_MS) / day) * day - IST_OFFSET_MS);
 }

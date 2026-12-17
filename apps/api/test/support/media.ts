@@ -1,7 +1,9 @@
 import type { INestApplication } from '@nestjs/common';
 import type { MediaPurpose } from '@xatu/shared';
+import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import request from 'supertest';
+import type { PrismaService } from '../../src/prisma/prisma.service.js';
 
 /** Uploads a generated photo the way the phone does and waits until the worker marks it ready. */
 export async function readyPhoto(
@@ -88,4 +90,35 @@ export async function voiceNote(
     await new Promise((r) => setTimeout(r, 100));
   }
   throw new Error('Voice note never finished processing');
+}
+
+/**
+ * A ready reel video owned by `ownerId`, written straight to the database (the video worker has
+ * its own tests). `durationMs` defaults to 20 seconds.
+ */
+export async function readyReelVideo(
+  prisma: PrismaService,
+  ownerId: string,
+  durationMs = 20_000,
+): Promise<string> {
+  const id = randomUUID();
+  await prisma.mediaAsset.create({
+    data: {
+      id,
+      ownerId,
+      purpose: 'reel_video',
+      status: 'ready',
+      uploadKey: `uploads/${id}`,
+      storageKey: `media/reels/${id}.mp4`,
+      declaredType: 'video/mp4',
+      declaredBytes: 5_000_000,
+      contentType: 'video/mp4',
+      byteSize: 5_000_000,
+      width: 720,
+      height: 1280,
+      durationMs,
+      readyAt: new Date(),
+    },
+  });
+  return id;
 }

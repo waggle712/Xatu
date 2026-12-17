@@ -341,6 +341,57 @@ export class CatalogService {
     };
   }
 
+  /**
+   * For reels: the products among `ids` that buyers can see (active and live, with a title and a
+   * variant), optionally only those of one shop. Anything else is simply missing from the result.
+   */
+  async reelProducts(
+    ids: string[],
+    sellerId?: string,
+  ): Promise<
+    Map<
+      string,
+      {
+        id: string;
+        title: string;
+        titleTa: string | null;
+        priceFromPaise: string;
+        imageUrl: string | null;
+      }
+    >
+  > {
+    if (ids.length === 0) return new Map();
+    const rows = await this.prisma.product.findMany({
+      where: {
+        id: { in: ids },
+        ...(sellerId ? { sellerId } : {}),
+        status: 'active',
+        moderationStatus: 'live',
+        title: { not: null },
+        variants: { some: { deletedAt: null } },
+      },
+      include: withChildren,
+    });
+    const images = await this.media.imagesFor(
+      rows.flatMap((r) => r.media.slice(0, 1).map((m) => m.mediaId)),
+    );
+    return new Map(
+      rows.map((row) => {
+        const first = row.media[0];
+        return [
+          row.id,
+          {
+            id: row.id,
+            title: row.title!,
+            titleTa: row.titleTa,
+            priceFromPaise: String(fromPrice(row.variants.map(toVariantView))),
+            imageUrl: (first && images.get(first.mediaId)?.urls.card) ?? null,
+          },
+        ];
+      }),
+    );
+  }
+
   /** Live products of a public shop, newest first. Keyset paging on (published_at, id). */
   async listShop(handle: string, cursor: string | undefined): Promise<ProductPage<ProductCard>> {
     const after = cursor === undefined ? null : decodeCursor(cursor);

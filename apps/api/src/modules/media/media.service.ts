@@ -163,6 +163,25 @@ export class MediaService implements OnModuleDestroy {
   }
 
   /**
+   * For reels: the ready, public reel video and cover this user owns, or null when either is not
+   * theirs, not ready, of another purpose, or not publicly servable.
+   */
+  async readyReelAssets(
+    userId: string,
+    videoId: string,
+    coverId: string,
+  ): Promise<{ video: { storageKey: string; durationMs: number }; coverId: string } | null> {
+    if (videoId === coverId) return null;
+    const rows = await this.prisma.mediaAsset.findMany({
+      where: { id: { in: [videoId, coverId] }, ownerId: userId, status: 'ready' },
+    });
+    const video = rows.find((r) => r.id === videoId && r.purpose === 'reel_video');
+    const cover = rows.find((r) => r.id === coverId && r.purpose === 'reel_cover');
+    if (!video?.storageKey?.startsWith('media/') || !video.durationMs || !cover) return null;
+    return { video: { storageKey: video.storageKey, durationMs: video.durationMs }, coverId };
+  }
+
+  /**
    * A short-lived link to one private ready file (a request's voice note or photo), for a caller
    * that already checked the person may see it. Null if it isn't ready or isn't private.
    */
