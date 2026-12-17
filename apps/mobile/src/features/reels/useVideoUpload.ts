@@ -5,7 +5,12 @@ import {
   type UploadTicket,
   VIDEO_CONTENT_TYPE,
 } from '@xatu/shared';
-import { createUploadTask, FileSystemUploadType, getInfoAsync } from 'expo-file-system/legacy';
+import {
+  createUploadTask,
+  deleteAsync,
+  FileSystemUploadType,
+  getInfoAsync,
+} from 'expo-file-system/legacy';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { getThumbnailAsync } from 'expo-video-thumbnails';
@@ -34,6 +39,11 @@ const POLL_MS = 2_000;
 const POLL_LIMIT = 150;
 /** A ticket this close to expiring is not reused for a retry. */
 const TICKET_MARGIN_MS = 60_000;
+/**
+ * A raw clip this many times the upload limit won't compress below it: refuse it before spending
+ * minutes compressing on a low-end phone.
+ */
+const RAW_SIZE_FACTOR = 8;
 
 /** One file to send, kept between attempts so a retry resumes where it stopped. */
 interface Part {
@@ -83,13 +93,33 @@ export function useVideoUpload(config: ReelsConfig) {
   const busy = useRef(false);
   /** Bumped by every new pick and reset (and on unmount): older runs stop quietly. */
   const run = useRef(0);
+  /** Files this run made in the cache (compressed video, frames, covers): deleted when done. */
+  const temp = useRef<string[]>([]);
+  const compression = useRef<string | null>(null);
+  const uploadTask = useRef<{ cancelAsync: () => Promise<void> } | null>(null);
 
-  useEffect(() => {
-    const r = run;
-    return () => {
-      r.current += 1;
-    };
+  /** Stops the current run (compression, upload, polling) and deletes its files. No state. */
+  const abort = useCallback(() => {
+    run.current += 1;
+    busy.current = false;
+    if (compression.current) {
+      try {
+        Video.cancelCompression(compression.current);
+      } catch {
+        // Already finished.
+      }
+      compression.current = null;
+    }
+    if (uploadTask.current) {
+      void uploadTask.current.cancelAsync().catch(() => undefined);
+      uploadTask.current = null;
+    }
+    const files = temp.current;
+    temp.current = [];
+    for (const uri of files) void deleteAsync(uri, { idempotent: true }).catch(() => undefined);
   }, []);
+
+  useEffect(() => abort, [abort]);
 
   const fail = useCallback(
     (reason: VideoUploadError, cause: 'rejected' | 'network' | 'timeout' | 'unknown') => {
@@ -130,7 +160,11 @@ export function useVideoUpload(config: ReelsConfig) {
               onProgress(totalBytesSent / totalBytesExpectedToSend);
           },
         );
-        const result = await task.uploadAsync();
+        uploadTask.current = task;
+        const result = await task.uploadAsync().finally(() => {
+          if (uploadTask.current === task) uploadTask.current = null;
+        });
+        if (run.current !== current) throw new Error('cancelled');
         if (!result || result.status < 200 || result.status >= 300)
           throw new Error(`Upload failed (${result?.status ?? 'no response'})`);
         part.sent = true;
@@ -164,6 +198,7 @@ export function useVideoUpload(config: ReelsConfig) {
     const saved = await (
       await ImageManipulator.manipulate(frame).renderAsync()
     ).saveAsync({ compress: 0.82, format: SaveFormat.JPEG });
+    temp.current.push(saved.uri);
     const info = await getInfoAsync(saved.uri);
     if (!info.exists) throw new Error('cover missing');
     cover.current = {
@@ -215,15 +250,15 @@ export function useVideoUpload(config: ReelsConfig) {
           fail('failed', 'network');
         else fail('failed', String(err).includes('timeout') ? 'timeout' : 'unknown');
       } finally {
-        busy.current = false;
+        // A newer run (after reset or a new pick) owns busy now.
+        if (run.current === current) busy.current = false;
       }
     },
     [fail, prepareCover, send],
   );
 
   const clear = useCallback(() => {
-    run.current += 1;
-    busy.current = false;
+    abort();
     video.current = null;
     cover.current = null;
     frames.current = [];
@@ -235,34 +270,45 @@ export function useVideoUpload(config: ReelsConfig) {
     setProgress(0);
     setError(null);
     setDenied(false);
-  }, []);
+  }, [abort]);
 
   const pick = useCallback(
     async (source: 'camera' | 'library'): Promise<void> => {
+      // Busy from the first tap, so a double tap can't open two pickers.
       if (busy.current) return;
-      const perm =
-        source === 'camera'
-          ? await ImagePicker.requestCameraPermissionsAsync()
-          : await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        clear();
-        setDenied(true);
-        setState('idle');
-        return;
+      busy.current = true;
+      const before = run.current;
+      let asset: ImagePicker.ImagePickerAsset | undefined;
+      try {
+        const perm =
+          source === 'camera'
+            ? await ImagePicker.requestCameraPermissionsAsync()
+            : await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!perm.granted) {
+          clear();
+          setDenied(true);
+          setState('idle');
+          return;
+        }
+        const options: ImagePicker.ImagePickerOptions = {
+          mediaTypes: ['videos'],
+          // No trimming in this release: a long library clip is refused with a message.
+          allowsEditing: false,
+          videoMaxDuration: config.maxSeconds,
+          quality: 1,
+          exif: false,
+        };
+        const picked =
+          source === 'camera'
+            ? await ImagePicker.launchCameraAsync(options)
+            : await ImagePicker.launchImageLibraryAsync(options);
+        asset = picked.canceled ? undefined : picked.assets[0];
+      } catch {
+        asset = undefined;
+      } finally {
+        // Nothing picked: the earlier video (if any) stays as it was.
+        if (!asset && run.current === before) busy.current = false;
       }
-      const options: ImagePicker.ImagePickerOptions = {
-        mediaTypes: ['videos'],
-        // No trimming in this release: a long library clip is refused with a message.
-        allowsEditing: false,
-        videoMaxDuration: config.maxSeconds,
-        quality: 1,
-        exif: false,
-      };
-      const picked =
-        source === 'camera'
-          ? await ImagePicker.launchCameraAsync(options)
-          : await ImagePicker.launchImageLibraryAsync(options);
-      const asset = picked.canceled ? undefined : picked.assets[0];
       if (!asset) return;
 
       clear();
@@ -281,11 +327,31 @@ export function useVideoUpload(config: ReelsConfig) {
           return;
         }
 
+        const raw = await getInfoAsync(asset.uri).catch(() => null);
+        if (raw?.exists && raw.size > config.maxBytes * RAW_SIZE_FACTOR) {
+          fail('too_large', 'rejected');
+          return;
+        }
+
         setState('compressing');
-        const compressed = await Video.compress(asset.uri, REEL_COMPRESSION, (p) => {
-          if (run.current === current) setProgress(p);
-        });
-        if (run.current !== current) return;
+        const compressed = await Video.compress(
+          asset.uri,
+          {
+            ...REEL_COMPRESSION,
+            getCancellationId: (id) => {
+              if (run.current === current) compression.current = id;
+            },
+          },
+          (p) => {
+            if (run.current === current) setProgress(p);
+          },
+        );
+        if (run.current !== current) {
+          void deleteAsync(compressed, { idempotent: true }).catch(() => undefined);
+          return;
+        }
+        compression.current = null;
+        temp.current.push(compressed);
         const info = await getInfoAsync(compressed);
         if (!info.exists) throw new Error('compressed file missing');
         if (info.size > config.maxBytes) {
@@ -297,7 +363,9 @@ export function useVideoUpload(config: ReelsConfig) {
         const shots: string[] = [];
         for (const time of times) {
           try {
-            shots.push((await getThumbnailAsync(compressed, { time, quality: 0.8 })).uri);
+            const shot = (await getThumbnailAsync(compressed, { time, quality: 0.8 })).uri;
+            temp.current.push(shot);
+            shots.push(shot);
           } catch {
             // A frame that can't be read is just not offered.
           }
@@ -320,7 +388,7 @@ export function useVideoUpload(config: ReelsConfig) {
         if (run.current === current) fail('failed', 'unknown');
         return;
       } finally {
-        busy.current = false;
+        if (run.current === current) busy.current = false;
       }
       await uploadAll(false);
     },

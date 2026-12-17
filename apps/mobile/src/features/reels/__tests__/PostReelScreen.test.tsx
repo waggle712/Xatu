@@ -124,12 +124,19 @@ describe('PostReelScreen', () => {
     const s = await wrap();
     expect(postButton(s).props.accessibilityState.disabled).toBe(false);
     await fireEvent.press(postButton(s));
-    expect(mockMutate).toHaveBeenCalledWith({
-      videoId: 'video-1',
-      coverId: 'cover-1',
-      caption: '',
-      productIds: [],
-    });
+    expect(mockMutate).toHaveBeenCalledWith(
+      { videoId: 'video-1', coverId: 'cover-1', caption: '', productIds: [] },
+      expect.objectContaining({ onSuccess: expect.any(Function) }),
+    );
+  });
+
+  it('deletes the temporary video files after a successful post', async () => {
+    const u = readyUpload();
+    mockUpload.mockReturnValue(u);
+    mockMutate.mockImplementation((_input, opts: { onSuccess: () => void }) => opts.onSuccess());
+    const s = await wrap();
+    await fireEvent.press(postButton(s));
+    expect(u.reset).toHaveBeenCalled();
   });
 
   it(`lets the seller tag at most config.maxProducts products`, async () => {

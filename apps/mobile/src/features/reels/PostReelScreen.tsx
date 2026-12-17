@@ -85,12 +85,16 @@ function PostReelForm({ config }: { config: ReelsConfig }) {
 
   const submit = () => {
     if (!canPost || !upload.videoId || !upload.coverId) return;
-    post.mutate({
-      videoId: upload.videoId,
-      coverId: upload.coverId,
-      caption: caption.trim(),
-      productIds: chosen,
-    });
+    post.mutate(
+      {
+        videoId: upload.videoId,
+        coverId: upload.coverId,
+        caption: caption.trim(),
+        productIds: chosen,
+      },
+      // The server has the files now: delete the phone's compressed copy and frames.
+      { onSuccess: () => upload.reset() },
+    );
   };
 
   const startAgain = () => {

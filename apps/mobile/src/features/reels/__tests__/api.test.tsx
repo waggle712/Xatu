@@ -55,9 +55,9 @@ describe('useCreateReel', () => {
     expect(keys()[0]).toBe(keys()[1]);
   });
 
-  it('uses a new key after a final refusal (it would be replayed for ever otherwise)', async () => {
+  it('uses a new key after a final 4xx (the API stores it and replays it for that key)', async () => {
     mockApi
-      .mockRejectedValueOnce(new ApiRequestError(429, 'reel_daily_limit', 'limit'))
+      .mockRejectedValueOnce(new ApiRequestError(400, 'invalid_products', 'not live'))
       .mockResolvedValue({ id: 'r1' });
     const { result } = await renderHook(() => useCreateReel(), { wrapper });
     await post(result);

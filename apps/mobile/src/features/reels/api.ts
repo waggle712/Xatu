@@ -21,9 +21,10 @@ export function useReelsConfig(enabled = true) {
 }
 
 /**
- * The API stores its answer per Idempotency-Key and replays it, and refuses the same key with a
- * different body. So a key is kept only where the server may not have answered yet (no network,
- * a 5xx, still in progress): any other answer, or a changed reel, gets a new key.
+ * The API stores final 4xx answers per Idempotency-Key and replays them, and refuses the same key
+ * with a different body. So a key is kept only where the server may not have answered yet (no
+ * network, a 5xx, still in progress); any other answer (a 429 is not stored, but a new key does
+ * no harm there) or a changed reel gets a new key.
  */
 export function keepsIdempotencyKey(err: unknown): boolean {
   if (err instanceof NetworkError) return true;

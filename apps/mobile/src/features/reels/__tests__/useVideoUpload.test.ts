@@ -18,8 +18,12 @@ jest.mock('expo-image-picker', () => ({
 }));
 
 const mockCompress = jest.fn();
+const mockCancelCompression = jest.fn();
 jest.mock('react-native-compressor', () => ({
-  Video: { compress: (...a: unknown[]) => mockCompress(...a) },
+  Video: {
+    compress: (...a: unknown[]) => mockCompress(...a),
+    cancelCompression: (...a: unknown[]) => mockCancelCompression(...a),
+  },
   getVideoMetaData: jest.fn(async () => ({ duration: 20 })),
 }));
 
@@ -41,15 +45,16 @@ jest.mock('expo-image-manipulator', () => ({
 
 const mockUploadAsync = jest.fn();
 const mockCreateUploadTask = jest.fn();
+const mockCancelUpload = jest.fn(async () => undefined);
+const mockDelete = jest.fn(async (_uri: string, _opts?: unknown) => undefined);
+const mockInfo = jest.fn();
 jest.mock('expo-file-system/legacy', () => ({
   FileSystemUploadType: { BINARY_CONTENT: 0 },
-  getInfoAsync: async (uri: string) => ({
-    exists: true,
-    size: uri.includes('huge') ? 50 * 1024 * 1024 : 4 * 1024 * 1024,
-  }),
+  getInfoAsync: (uri: string) => mockInfo(uri),
+  deleteAsync: (uri: string, opts?: unknown) => mockDelete(uri, opts),
   createUploadTask: (...a: unknown[]) => {
     mockCreateUploadTask(...a);
-    return { uploadAsync: () => mockUploadAsync() };
+    return { uploadAsync: () => mockUploadAsync(), cancelAsync: mockCancelUpload };
   },
 }));
 
@@ -96,6 +101,14 @@ const clip = (seconds: number, uri = 'file:///clip.mp4') => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockInfo.mockImplementation(async (uri: string) => ({
+    exists: true,
+    size: uri.includes('giant')
+      ? config.maxBytes * 8 + 1
+      : uri.includes('huge')
+        ? 50 * 1024 * 1024
+        : 4 * 1024 * 1024,
+  }));
   mockCompress.mockImplementation(async (uri: string) => `${uri}.compressed.mp4`);
   mockThumb.mockImplementation(async (_uri: string, o: { time: number }) => ({
     uri: `file:///thumb-${o.time}.jpg`,
@@ -227,5 +240,123 @@ describe('useVideoUpload', () => {
       .map(([, o]) => (o as { body: { purpose: string } }).body.purpose);
     expect(bodies).toEqual(['reel_cover']);
     expect(result.current.state).toBe('ready');
+  });
+
+  it('refuses a raw clip far over the limit before compressing', async () => {
+    mockLaunchLibrary.mockResolvedValue(clip(20, 'file:///giant.mp4'));
+    const { result } = await renderHook(() => useVideoUpload(config));
+    await act(() => result.current.pick('library'));
+    expect(result.current.error).toBe('too_large');
+    expect(mockCompress).not.toHaveBeenCalled();
+    expect(mockApi).not.toHaveBeenCalled();
+  });
+
+  it('deletes its temporary files on reset', async () => {
+    mockLaunchLibrary.mockResolvedValue(clip(20));
+    const { result } = await renderHook(() => useVideoUpload(config));
+    await act(() => result.current.pick('library'));
+    expect(mockDelete).not.toHaveBeenCalled();
+    await act(async () => result.current.reset());
+    const deleted = mockDelete.mock.calls.map(([uri]) => uri);
+    expect(deleted).toEqual(
+      expect.arrayContaining([
+        'file:///clip.mp4.compressed.mp4',
+        'file:///thumb-500.jpg',
+        'file:///thumb-8000.jpg',
+        'file:///thumb-16000.jpg',
+        'file:///thumb-500.jpg.jpg',
+      ]),
+    );
+    // Never the seller's own picked clip.
+    expect(deleted).not.toContain('file:///clip.mp4');
+    for (const [, opts] of mockDelete.mock.calls) expect(opts).toEqual({ idempotent: true });
+    expect(result.current.state).toBe('idle');
+  });
+
+  it('deletes the previous files when a new video is picked, and all files on unmount', async () => {
+    mockLaunchLibrary
+      .mockResolvedValueOnce(clip(20))
+      .mockResolvedValueOnce(clip(20, 'file:///b.mp4'));
+    const { result, unmount } = await renderHook(() => useVideoUpload(config));
+    await act(() => result.current.pick('library'));
+    await act(() => result.current.pick('library'));
+    expect(mockDelete).toHaveBeenCalledWith('file:///clip.mp4.compressed.mp4', {
+      idempotent: true,
+    });
+    expect(mockDelete).not.toHaveBeenCalledWith('file:///b.mp4.compressed.mp4', expect.anything());
+    await unmount();
+    expect(mockDelete).toHaveBeenCalledWith('file:///b.mp4.compressed.mp4', { idempotent: true });
+  });
+
+  it('cancels compression on reset, and a stale run does not free the new run', async () => {
+    const pending: ((uri: string) => void)[] = [];
+    mockCompress.mockImplementation(
+      (uri: string, o: { getCancellationId: (id: string) => void }) => {
+        o.getCancellationId(`cancel-${uri}`);
+        return new Promise<string>((resolve) =>
+          pending.push(() => resolve(`${uri}.compressed.mp4`)),
+        );
+      },
+    );
+    mockLaunchLibrary
+      .mockResolvedValueOnce(clip(20, 'file:///a.mp4'))
+      .mockResolvedValueOnce(clip(20, 'file:///b.mp4'));
+    const { result } = await renderHook(() => useVideoUpload(config));
+
+    let first!: Promise<void>;
+    await act(async () => {
+      first = result.current.pick('library');
+    });
+    expect(result.current.state).toBe('compressing');
+    await act(async () => result.current.reset());
+    expect(mockCancelCompression).toHaveBeenCalledWith('cancel-file:///a.mp4');
+
+    let second!: Promise<void>;
+    await act(async () => {
+      second = result.current.pick('library');
+    });
+    expect(result.current.state).toBe('compressing');
+    // The old run ends now; its finally must not mark the hook as free.
+    await act(async () => {
+      pending[0]!('');
+      await first;
+    });
+    expect(mockDelete).toHaveBeenCalledWith('file:///a.mp4.compressed.mp4', { idempotent: true });
+    await act(() => result.current.pick('library'));
+    expect(mockLaunchLibrary).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      pending[1]!('');
+      await second;
+    });
+    expect(result.current.state).toBe('ready');
+  });
+
+  it('cancels an upload in progress on reset', async () => {
+    mockLaunchLibrary.mockResolvedValue(clip(20));
+    mockUploadAsync.mockReturnValue(new Promise(() => undefined));
+    const { result } = await renderHook(() => useVideoUpload(config));
+    await act(async () => {
+      void result.current.pick('library');
+    });
+    expect(result.current.state).toBe('uploading');
+    await act(async () => result.current.reset());
+    expect(mockCancelUpload).toHaveBeenCalled();
+  });
+
+  it('a double tap opens only one picker', async () => {
+    let open!: (v: unknown) => void;
+    mockLaunchLibrary.mockReturnValue(new Promise((r) => (open = r)));
+    const { result } = await renderHook(() => useVideoUpload(config));
+    await act(async () => {
+      void result.current.pick('library');
+      void result.current.pick('library');
+    });
+    expect(mockLaunchLibrary).toHaveBeenCalledTimes(1);
+    await act(async () => open({ canceled: true, assets: [] }));
+    // After a cancelled picker the next tap works again.
+    mockLaunchLibrary.mockResolvedValue({ canceled: true, assets: [] });
+    await act(() => result.current.pick('library'));
+    expect(mockLaunchLibrary).toHaveBeenCalledTimes(2);
   });
 });

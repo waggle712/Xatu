@@ -1,7 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
-import { FlagsService } from '../src/modules/flags/flags.service.js';
+import { bucket, FlagsService } from '../src/modules/flags/flags.service.js';
 import { MediaService } from '../src/modules/media/media.service.js';
 import { OutboxRelay } from '../src/outbox/outbox.relay.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -115,6 +115,26 @@ describe('Seller reels (e2e)', () => {
     const s = await shop();
     await post(s.token, await body(s)).expect(404);
     await setFlag(true);
+  });
+
+  it('config follows a per-user rollout for a signed-in caller, as /me/flags does', async () => {
+    // A user whose bucket is below 99, so a rollout of bucket+1 includes them but not everyone.
+    let user = await signInNewUser(app);
+    while (bucket('reels', user.userId) >= 99) user = await signInNewUser(app);
+    await prisma.featureFlag.update({
+      where: { key: 'reels' },
+      data: { rolloutPercent: bucket('reels', user.userId) + 1 },
+    });
+    app.get(FlagsService).invalidate();
+    try {
+      const flags = await http().get('/me/flags').set(auth(user.token)).expect(200);
+      expect(flags.body.reels).toBe(true);
+      await http().get('/reels/config').set(auth(user.token)).expect(200);
+      const out = await http().get('/reels/config').expect(404);
+      expect(out.body.code ?? out.body.error?.code).toBe('feature_off');
+    } finally {
+      await setFlag(true);
+    }
   });
 
   it('active shop posts a reel with 2 own products -> 201, status live', async () => {

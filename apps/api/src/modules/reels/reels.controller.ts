@@ -52,11 +52,15 @@ export class ReelsController {
     private readonly tokens: TokenService,
   ) {}
 
-  /** Flag-gated like the rest: with reels off the app gets 404 feature_off and hides the tab. */
+  /**
+   * Flag-gated like the rest: with reels off the app gets 404 feature_off and hides the tab. A
+   * signed-in caller is checked as that person, so a partial rollout matches /me/flags.
+   */
   @Get('reels/config')
   @ApiOperation({ summary: 'Reel limits (length, size, products, posts a day)' })
-  async config(): Promise<ReelsConfig> {
-    await this.flags.require('reels');
+  async config(@Headers('authorization') authorization?: string): Promise<ReelsConfig> {
+    const userId = await this.optionalUser(authorization);
+    await this.flags.require('reels', userId ?? undefined);
     return this.reels.config();
   }
 

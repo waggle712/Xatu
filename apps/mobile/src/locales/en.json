@@ -50,7 +50,7 @@
       "product_archived": "Restore this product before editing it.",
       "product_changed": "This product changed. Pull down to refresh and try again.",
       "invalid_product_status": "That can't be done in the product's current status.",
-      "shop_not_active": "Your shop must be approved before products can go live.",
+      "shop_not_active": "Your shop must be approved before products or reels can go live.",
       "shop_required": "Open your shop first.",
       "photo_required": "A live product needs at least one photo.",
       "photo_in_use": "That photo is already on another product.",
