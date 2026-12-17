@@ -43,6 +43,7 @@
       "validation_failed": "Some details are missing or not valid.",
       "rate_limited": "Too many attempts. Please wait and try again.",
       "shop_not_found": "This shop isn't available.",
+      "reel_not_found": "This reel isn't available.",
       "category_not_found": "Choose a category from the list.",
       "product_not_found": "This product isn't available.",
       "product_incomplete": "Fill in the missing details first.",

@@ -24,6 +24,22 @@ export class ReelVisibility {
     return { deletedAt: null, moderationStatus: 'live', seller: { status: 'active' } };
   }
 
+  /**
+   * Holds a reel that is live (a held, removed or deleted one is left as it is) and says why.
+   * True when this call did the hold. For the report flows in the trust module.
+   */
+  async holdLive(
+    tx: Prisma.TransactionClient,
+    reelId: string,
+    heldReason: string,
+  ): Promise<boolean> {
+    const { count } = await tx.reel.updateMany({
+      where: { id: reelId, deletedAt: null, moderationStatus: 'live' },
+      data: { moderationStatus: 'held', heldReason },
+    });
+    return count > 0;
+  }
+
   /** The shop of a reel buyers can see, or null (unknown, hidden, deleted or shop not active). */
   async visibleReelSellerId(reelId: string): Promise<string | null> {
     const reel = await this.prisma.reel.findFirst({

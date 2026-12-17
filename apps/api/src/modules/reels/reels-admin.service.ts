@@ -1,0 +1,203 @@
+import { HttpStatus, Injectable } from '@nestjs/common';
+import type { AdminReelDetail, AdminReelItem, AdminReelPage, AdminReelsQuery } from '@xatu/shared';
+import { AppError } from '../../common/errors.js';
+import type { Prisma } from '../../generated/prisma/client.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
+import type { StaffUser } from '../admin/staff.guard.js';
+import { StaffService } from '../admin/staff.service.js';
+import { CatalogService } from '../catalog/catalog.service.js';
+import { MediaService } from '../media/media.service.js';
+import { ProfilesService } from '../profiles/profiles.service.js';
+import { decodeCursor, encodeCursor } from './reels.service.js';
+
+const PAGE_SIZE = 30;
+const OPEN = ['open', 'reviewing'] as const;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Staff view of reels: every reel whatever its state (deleted ones are marked), with open report
+ * counts, and moderation (live, held, removed), audited as `reel.moderation`.
+ */
+@Injectable()
+export class ReelsAdminService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly staff: StaffService,
+    private readonly profiles: ProfilesService,
+    private readonly catalog: CatalogService,
+    private readonly media: MediaService,
+  ) {}
+
+  async list(query: AdminReelsQuery): Promise<AdminReelPage> {
+    const after = query.cursor === undefined ? null : decodeCursor(query.cursor);
+    let sellerId: string | undefined;
+    if (query.shop) {
+      const id = UUID.test(query.shop)
+        ? query.shop.toLowerCase()
+        : await this.profiles.shopIdByHandle(query.shop.toLowerCase());
+      // An unknown shop is an empty list, not an error.
+      if (!id) return { items: [], nextCursor: null };
+      sellerId = id;
+    }
+    const where: Prisma.ReelWhereInput = {
+      ...(query.status ? { moderationStatus: query.status } : {}),
+      ...(sellerId ? { sellerId } : {}),
+      ...(after
+        ? {
+            OR: [
+              { createdAt: { lt: after.createdAt } },
+              { createdAt: after.createdAt, id: { lt: after.id } },
+            ],
+          }
+        : {}),
+    };
+    const rows = await this.prisma.reel.findMany({
+      where,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: PAGE_SIZE + 1,
+    });
+    const page = rows.slice(0, PAGE_SIZE);
+    const last = page[page.length - 1];
+    return {
+      items: await this.items(page),
+      nextCursor: rows.length > PAGE_SIZE && last ? encodeCursor(last) : null,
+    };
+  }
+
+  async detail(reelId: string): Promise<AdminReelDetail> {
+    const reel = await this.prisma.reel.findUnique({
+      where: { id: reelId },
+      include: {
+        products: { orderBy: { position: 'asc' } },
+        edits: { orderBy: { createdAt: 'asc' } },
+      },
+    });
+    if (!reel) throw reelNotFound();
+    const [[item], assets, lines, reports] = await Promise.all([
+      this.items([reel]),
+      this.prisma.mediaAsset.findMany({
+        where: { id: reel.videoMediaId },
+        select: { storageKey: true },
+      }),
+      this.catalog.staffProductLines(reel.products.map((p) => p.productId)),
+      this.prisma.report.findMany({
+        where: { targetType: 'reel', targetId: reelId },
+        orderBy: { createdAt: 'asc' },
+      }),
+    ]);
+    const images = await this.media.imagesFor([reel.coverMediaId]);
+    const key = assets[0]?.storageKey;
+    return {
+      ...item!,
+      videoUrl: key?.startsWith('media/') ? this.media.videoUrl(key) : null,
+      coverUrl: images.get(reel.coverMediaId)?.urls.card ?? null,
+      durationMs: reel.durationMs,
+      stats: {
+        views: reel.viewCount,
+        likes: reel.likeCount,
+        productTaps: reel.productTapCount,
+      },
+      products: reel.products.flatMap((p) => {
+        const line = lines.get(p.productId);
+        return line ? [line] : [];
+      }),
+      edits: reel.edits.map((e) => ({
+        before: e.before,
+        after: e.after,
+        createdAt: e.createdAt.toISOString(),
+      })),
+      reports: reports.map((r) => ({
+        id: r.id,
+        reason: r.reason,
+        details: r.details,
+        status: r.status,
+        createdAt: r.createdAt.toISOString(),
+      })),
+    };
+  }
+
+  /**
+   * Sets the reel live, held or removed. `held` and `removed` keep the reason as heldReason (the
+   * seller sees it); `live` clears it. A deleted reel can't be moderated. Audited in the same
+   * transaction.
+   */
+  async moderate(
+    by: StaffUser,
+    reelId: string,
+    to: 'live' | 'held' | 'removed',
+    reason: string,
+  ): Promise<{ id: string; status: 'live' | 'held' | 'removed'; heldReason: string | null }> {
+    return this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM reels WHERE id = ${reelId}::uuid AND deleted_at IS NULL FOR UPDATE`;
+      if (locked.length === 0) throw reelNotFound();
+      const before = await tx.reel.findUniqueOrThrow({
+        where: { id: reelId },
+        select: { moderationStatus: true, heldReason: true },
+      });
+      const heldReason = to === 'live' ? null : reason;
+      await tx.reel.update({
+        where: { id: reelId },
+        data: { moderationStatus: to, heldReason },
+      });
+      await this.staff.audit(tx, {
+        adminId: by.userId,
+        action: 'reel.moderation',
+        targetType: 'reel',
+        targetId: reelId,
+        before,
+        after: { moderationStatus: to, heldReason },
+        reason,
+      });
+      return { id: reelId, status: to, heldReason };
+    });
+  }
+
+  private async items(
+    rows: {
+      id: string;
+      sellerId: string;
+      moderationStatus: AdminReelItem['status'];
+      heldReason: string | null;
+      caption: string;
+      deletedAt: Date | null;
+      createdAt: Date;
+    }[],
+  ): Promise<AdminReelItem[]> {
+    if (rows.length === 0) return [];
+    const [shops, counts] = await Promise.all([
+      this.profiles.chatShops([...new Set(rows.map((r) => r.sellerId))]),
+      this.prisma.report.groupBy({
+        by: ['targetId'],
+        where: {
+          targetType: 'reel',
+          targetId: { in: rows.map((r) => r.id) },
+          status: { in: [...OPEN] },
+        },
+        _count: { _all: true },
+      }),
+    ]);
+    const open = new Map(counts.map((c) => [c.targetId, c._count._all]));
+    return rows.map((r) => {
+      const shop = shops.get(r.sellerId);
+      return {
+        id: r.id,
+        status: r.moderationStatus,
+        heldReason: r.heldReason,
+        caption: r.caption,
+        shop: {
+          id: r.sellerId,
+          handle: shop?.handle ?? '',
+          businessName: shop?.businessName ?? '',
+        },
+        openReports: open.get(r.id) ?? 0,
+        deleted: r.deletedAt !== null,
+        createdAt: r.createdAt.toISOString(),
+      };
+    });
+  }
+}
+
+function reelNotFound(): AppError {
+  return new AppError('reel_not_found', 'Reel not found.', HttpStatus.NOT_FOUND);
+}

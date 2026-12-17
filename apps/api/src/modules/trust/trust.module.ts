@@ -9,6 +9,7 @@ import { LedgerModule } from '../ledger/ledger.module.js';
 import { MediaModule } from '../media/media.module.js';
 import { OrdersModule } from '../orders/orders.module.js';
 import { ProfilesModule } from '../profiles/profiles.module.js';
+import { ReelVisibilityModule } from '../reels/reel-visibility.js';
 import { AdminDisputesController, DisputesController } from './disputes.controller.js';
 import { DisputesService } from './disputes.service.js';
 import { GrievancesService } from './grievances.service.js';
@@ -37,6 +38,7 @@ import { TrustJobs } from './trust.jobs.js';
     LedgerModule,
     AdminModule,
     ShopChatModule,
+    ReelVisibilityModule,
   ],
   controllers: [
     ReportsController,

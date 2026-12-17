@@ -19,6 +19,7 @@ const KNOWN_CODES = [
   'validation_failed',
   'rate_limited',
   'shop_not_found',
+  'reel_not_found',
   'category_not_found',
   'product_not_found',
   'product_incomplete',

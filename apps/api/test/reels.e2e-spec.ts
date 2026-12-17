@@ -5,8 +5,10 @@ import { FlagsService } from '../src/modules/flags/flags.service.js';
 import { MediaService } from '../src/modules/media/media.service.js';
 import { OutboxRelay } from '../src/outbox/outbox.relay.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
-import { clearRateLimits, createTestApp, signInNewUser } from './support/app.js';
+import { clearRateLimits, createTestApp, signInNewUser, staffSession } from './support/app.js';
 import { readyPhoto, readyReelVideo } from './support/media.js';
+import { APP_SCHEME } from '@xatu/config/brand';
+import type { StaffRole } from '@xatu/shared';
 
 // Seller reels: posting, editing, deleting and the seller's own list (reels flag).
 describe('Seller reels (e2e)', () => {
@@ -438,6 +440,295 @@ describe('Seller reels (e2e)', () => {
       deletedAt: null,
       moderationStatus: 'live',
       seller: { status: 'active' },
+    });
+  });
+
+  // ───────────────────── Moderation, reports, share links (Task 6) ─────────────────────
+
+  async function liveReel(
+    s: { token: string; userId: string; id: string },
+    caption = 'Fresh pots',
+  ) {
+    const res = await post(s.token, await body(s, { caption })).expect(201);
+    return res.body.id as string;
+  }
+
+  async function staff(role: StaffRole = 'ops') {
+    const u = await signInNewUser(app);
+    await prisma.staffMember.create({ data: { userId: u.userId, role } });
+    return { ...u, appToken: u.token, token: await staffSession(app, u.token) };
+  }
+
+  const report = (token: string, reelId: string, reason = 'scam') =>
+    http()
+      .post('/reports')
+      .set(auth(token))
+      .send({ target: { type: 'reel', id: reelId }, reason });
+
+  const reelRow = (id: string) => prisma.reel.findUniqueOrThrow({ where: { id } });
+
+  describe('reports and auto-hide', () => {
+    it('a visible reel can be reported; hidden, unknown and own reels cannot', async () => {
+      const s = await shop();
+      const id = await liveReel(s);
+      const buyer = await signInNewUser(app);
+      const first = await report(buyer.token, id).expect(201);
+      expect(first.body.alreadyReported).toBe(false);
+      await report(s.token, id).expect(400);
+      await report(buyer.token, randomUUID()).expect(404);
+      await prisma.reel.update({ where: { id }, data: { moderationStatus: 'held' } });
+      const other = await signInNewUser(app);
+      const res = await report(other.token, id).expect(404);
+      expect(res.body.code ?? res.body.error?.code).toBe('reel_not_found');
+    });
+
+    it("the third distinct reporter auto-hides; two reports from one person don't", async () => {
+      const s = await shop();
+      const id = await liveReel(s);
+      const a = await signInNewUser(app);
+      const b = await signInNewUser(app);
+      const c = await signInNewUser(app);
+      await report(a.token, id).expect(201);
+      // The same person again (a different reason) is the same open report.
+      const again = await report(a.token, id, 'misleading').expect(201);
+      expect(again.body.alreadyReported).toBe(true);
+      await report(b.token, id).expect(201);
+      expect((await reelRow(id)).moderationStatus).toBe('live');
+      await report(c.token, id).expect(201);
+      const row = await reelRow(id);
+      expect(row).toMatchObject({ moderationStatus: 'held', heldReason: 'auto_hidden_reports' });
+      // Not shown to buyers; the seller sees it held with the reason.
+      await http().get(`/reels/${id}`).expect(404);
+      const mine = await http().get('/seller/reels').set(auth(s.token)).expect(200);
+      expect(mine.body.items[0]).toMatchObject({
+        status: 'held',
+        heldReason: 'auto_hidden_reports',
+      });
+      // No staff audit row for the automatic hold.
+      expect(await prisma.adminAuditLog.count({ where: { targetId: id } })).toBe(0);
+    });
+
+    it('two parallel third reports hide once without an error', async () => {
+      const s = await shop();
+      const id = await liveReel(s);
+      const users = await Promise.all([1, 2, 3, 4, 5].map(() => signInNewUser(app)));
+      const results = await Promise.all(users.map((u) => report(u.token, id)));
+      expect(results.map((r) => r.status)).toEqual([201, 201, 201, 201, 201]);
+      expect(await reelRow(id)).toMatchObject({
+        moderationStatus: 'held',
+        heldReason: 'auto_hidden_reports',
+      });
+    });
+
+    it('staff resolving a report with holdContent holds the reel with the staff reason', async () => {
+      const s = await shop();
+      const id = await liveReel(s);
+      const buyer = await signInNewUser(app);
+      const rep = await report(buyer.token, id).expect(201);
+      const support = await staff('support');
+      await http()
+        .post(`/admin/reports/${rep.body.id}/resolve`)
+        .set(auth(support.token))
+        .set('Idempotency-Key', randomUUID())
+        .send({
+          status: 'actioned',
+          resolution: 'Misleading claims in the video.',
+          holdContent: true,
+        })
+        .expect(204);
+      expect(await reelRow(id)).toMatchObject({
+        moderationStatus: 'held',
+        heldReason: 'Misleading claims in the video.',
+      });
+      expect(
+        await prisma.adminAuditLog.count({ where: { action: 'report.actioned', targetId: id } }),
+      ).toBe(1);
+    });
+  });
+
+  describe('staff moderation', () => {
+    const modPost = (token: string, id: string, b: object) =>
+      http()
+        .post(`/admin/reels/${id}/moderation`)
+        .set(auth(token))
+        .set('Idempotency-Key', randomUUID())
+        .send(b);
+
+    it('non-staff and app tokens are refused on the admin routes', async () => {
+      const s = await shop();
+      const id = await liveReel(s);
+      const buyer = await signInNewUser(app);
+      await http().get('/admin/reels').expect(401);
+      await http().get('/admin/reels').set(auth(buyer.token)).expect(401);
+      await http().get(`/admin/reels/${id}`).set(auth(s.token)).expect(401);
+      await modPost(buyer.token, id, { status: 'held', reason: 'nope nope' }).expect(401);
+      const finance = await staff('finance');
+      await http().get('/admin/reels').set(auth(finance.token)).expect(403);
+    });
+
+    it('hold shows heldReason to the seller and hides it from buyers; live restores it; both audited', async () => {
+      const s = await shop();
+      const id = await liveReel(s);
+      const ops = await staff('ops');
+      await http().get(`/reels/${id}`).expect(200);
+      await modPost(ops.token, id, { status: 'held', reason: 'Claims need checking' }).expect(201);
+      await http().get(`/reels/${id}`).expect(404);
+      const mine = await http().get('/seller/reels').set(auth(s.token)).expect(200);
+      expect(mine.body.items[0]).toMatchObject({
+        status: 'held',
+        heldReason: 'Claims need checking',
+      });
+      await modPost(ops.token, id, { status: 'live', reason: 'Checked, all fine' }).expect(201);
+      await http().get(`/reels/${id}`).expect(200);
+      expect(await reelRow(id)).toMatchObject({ moderationStatus: 'live', heldReason: null });
+      const audits = await prisma.adminAuditLog.findMany({
+        where: { action: 'reel.moderation', targetId: id },
+        orderBy: { createdAt: 'asc' },
+      });
+      expect(audits.map((a) => a.after)).toEqual([
+        { moderationStatus: 'held', heldReason: 'Claims need checking' },
+        { moderationStatus: 'live', heldReason: null },
+      ]);
+      expect(audits[0]!.before).toEqual({ moderationStatus: 'live', heldReason: null });
+      expect(audits[0]!.reason).toBe('Claims need checking');
+    });
+
+    it('removed hides it too; bad bodies and unknown or deleted reels are refused', async () => {
+      const s = await shop();
+      const id = await liveReel(s);
+      const ops = await staff('ops');
+      await modPost(ops.token, id, { status: 'removed', reason: 'Not allowed here' }).expect(201);
+      await http().get(`/reels/${id}`).expect(404);
+      expect((await reelRow(id)).moderationStatus).toBe('removed');
+      await modPost(ops.token, id, { status: 'held', reason: 'abc' }).expect(400);
+      await modPost(ops.token, id, { status: 'held', reason: 'x'.repeat(501) }).expect(400);
+      await modPost(ops.token, id, { status: 'pending', reason: 'Not a choice' }).expect(400);
+      await modPost(ops.token, randomUUID(), { status: 'held', reason: 'No such reel' }).expect(
+        404,
+      );
+      await prisma.reel.update({ where: { id }, data: { deletedAt: new Date() } });
+      await modPost(ops.token, id, { status: 'live', reason: 'Deleted reel' }).expect(404);
+    });
+
+    it('lists newest first with open report counts and filters; the detail shows everything', async () => {
+      const s = await shop();
+      const older = await liveReel(s, 'older');
+      const newer = await liveReel(s, 'newer');
+      await http()
+        .patch(`/seller/reels/${newer}`)
+        .set(auth(s.token))
+        .send({ caption: 'newer, edited' })
+        .expect(200);
+      const buyer = await signInNewUser(app);
+      await report(buyer.token, newer, 'offensive').expect(201);
+      const support = await staff('support');
+      const list = await http()
+        .get(`/admin/reels?shop=${s.handle}`)
+        .set(auth(support.token))
+        .expect(200);
+      expect(list.body.items.map((i: { id: string }) => i.id)).toEqual([newer, older]);
+      expect(list.body.items[0]).toMatchObject({
+        id: newer,
+        status: 'live',
+        openReports: 1,
+        caption: 'newer, edited',
+        shop: { handle: s.handle },
+      });
+      expect(list.body.items[1].openReports).toBe(0);
+      expect(list.body.nextCursor).toBeNull();
+      const held = await http()
+        .get(`/admin/reels?status=held&shop=${s.id}`)
+        .set(auth(support.token))
+        .expect(200);
+      expect(held.body.items).toEqual([]);
+      await http().get('/admin/reels?status=nonsense').set(auth(support.token)).expect(400);
+      await http().get('/admin/reels?cursor=junk').set(auth(support.token)).expect(400);
+
+      const detail = await http().get(`/admin/reels/${newer}`).set(auth(support.token)).expect(200);
+      expect(detail.body).toMatchObject({
+        id: newer,
+        status: 'live',
+        caption: 'newer, edited',
+        shop: { id: s.id, handle: s.handle },
+        openReports: 1,
+      });
+      expect(detail.body.videoUrl).toContain('/media/reels/');
+      expect(detail.body.products).toHaveLength(1);
+      expect(detail.body.products[0]).toMatchObject({ title: expect.stringContaining('Reel pot') });
+      expect(detail.body.edits).toHaveLength(1);
+      expect(detail.body.edits[0]).toMatchObject({
+        before: { caption: 'newer' },
+        after: { caption: 'newer, edited' },
+      });
+      expect(detail.body.reports).toHaveLength(1);
+      expect(detail.body.reports[0]).toMatchObject({ reason: 'offensive', status: 'open' });
+      await http().get(`/admin/reels/${randomUUID()}`).set(auth(support.token)).expect(404);
+    });
+
+    it('shows an automatic hold as a reason the console can explain', async () => {
+      const s = await shop();
+      const id = await liveReel(s);
+      for (let i = 0; i < 3; i++) await report((await signInNewUser(app)).token, id).expect(201);
+      const support = await staff('support');
+      const detail = await http().get(`/admin/reels/${id}`).set(auth(support.token)).expect(200);
+      expect(detail.body).toMatchObject({
+        status: 'held',
+        heldReason: 'auto_hidden_reports',
+        openReports: 3,
+      });
+    });
+  });
+
+  describe('share page /r/:id', () => {
+    it('shows OG tags for a live reel, escaping the caption; the app link opens the reel', async () => {
+      const s = await shop();
+      const id = await liveReel(s, '"><script>alert(1)</script> & <b>pots</b>');
+      const res = await http().get(`/r/${id}`).expect(200);
+      expect(res.headers['content-type']).toMatch(/^text\/html/);
+      expect(res.headers['content-security-policy']).toContain("default-src 'none'");
+      expect(res.text).not.toContain('<script');
+      expect(res.text).not.toContain('<b>');
+      expect(res.text).toContain(
+        '&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt; &amp; &lt;b&gt;pots',
+      );
+      expect(res.text).toContain(`<meta property="og:url" content="https://links.test/r/${id}">`);
+      expect(res.text).toMatch(/<meta property="og:image" content="http[^"]+">/);
+      expect(res.text).toContain('<meta property="og:title"');
+      expect(res.text).toContain(`${APP_SCHEME}://r/${id}`);
+      expect(res.text).toContain('Reel Maker');
+    });
+
+    it('answers 404 "no longer available" without the caption when not visible', async () => {
+      const s = await shop();
+      const id = await liveReel(s, 'Zyxsecret caption');
+      for (const data of [
+        { moderationStatus: 'held' as const },
+        { moderationStatus: 'removed' as const },
+        { moderationStatus: 'live' as const, deletedAt: new Date() },
+      ]) {
+        await prisma.reel.update({ where: { id }, data });
+        const res = await http().get(`/r/${id}`).expect(404);
+        expect(res.headers['content-type']).toMatch(/^text\/html/);
+        expect(res.text).toContain("This isn't available any more");
+        expect(res.text).not.toContain('Zyxsecret');
+        await prisma.reel.update({ where: { id }, data: { deletedAt: null } });
+      }
+      await prisma.reel.update({ where: { id }, data: { moderationStatus: 'live' } });
+      await prisma.sellerProfile.update({ where: { id: s.id }, data: { status: 'paused' } });
+      await http().get(`/r/${id}`).expect(404);
+      for (const path of [`/r/${randomUUID()}`, '/r/not-a-uuid']) {
+        const res = await http().get(path).expect(404);
+        expect(res.text).not.toContain('Zyxsecret');
+      }
+    });
+
+    it('is a 404 with the reels flag off', async () => {
+      const s = await shop();
+      const id = await liveReel(s);
+      await setFlag(false);
+      await http().get(`/r/${id}`).expect(404);
+      await setFlag(true);
+      await http().get(`/r/${id}`).expect(200);
     });
   });
 });

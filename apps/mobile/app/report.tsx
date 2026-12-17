@@ -46,7 +46,7 @@ export default function ReportScreen() {
     params.conversationId && UUID.test(params.conversationId) ? params.conversationId : null;
   const target = conversationId
     ? ({ type: 'conversation', id: conversationId } as const)
-    : parsed && parsed.type !== 'group'
+    : parsed && parsed.type !== 'group' && parsed.type !== 'reel'
       ? parsed
       : null;
   // A shop-chat report depends on shop chat alone; listings and shops on social + catalog.

@@ -341,6 +341,20 @@ export class CatalogService {
     };
   }
 
+  /** For staff looking at a reel: every tagged product by id, whatever its status. */
+  async staffProductLines(
+    ids: string[],
+  ): Promise<
+    Map<string, { id: string; title: string | null; status: string; moderationStatus: string }>
+  > {
+    if (ids.length === 0) return new Map();
+    const rows = await this.prisma.product.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, title: true, status: true, moderationStatus: true },
+    });
+    return new Map(rows.map((r) => [r.id, r]));
+  }
+
   /**
    * For reels: the products among `ids` that buyers can see (active and live, with a title and a
    * variant), optionally only those of one shop. Anything else is simply missing from the result.

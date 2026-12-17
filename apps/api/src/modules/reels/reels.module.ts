@@ -1,6 +1,8 @@
 import { Module, type OnModuleInit } from '@nestjs/common';
+import { IdempotencyInterceptor } from '../../common/idempotency.js';
 import { RateLimitGuard } from '../../common/rate-limit.js';
 import { OutboxRelay } from '../../outbox/outbox.relay.js';
+import { AdminModule } from '../admin/admin.module.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
 import { FlagsModule } from '../flags/flags.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
@@ -10,6 +12,8 @@ import { ShopChatModule } from '../shopchat/shopchat.module.js';
 import { TrustModule } from '../trust/trust.module.js';
 import { ReelCounters } from './reel-counters.js';
 import { ReelVisibilityModule } from './reel-visibility.js';
+import { ReelsAdminController } from './reels-admin.controller.js';
+import { ReelsAdminService } from './reels-admin.service.js';
 import { ReelsController } from './reels.controller.js';
 import { ReelsFeedService } from './reels-feed.service.js';
 import { REEL_FILES_DELETE, ReelsService } from './reels.service.js';
@@ -22,6 +26,7 @@ import { REEL_FILES_DELETE, ReelsService } from './reels.service.js';
  */
 @Module({
   imports: [
+    AdminModule,
     CatalogModule,
     FlagsModule,
     IdentityModule,
@@ -31,8 +36,15 @@ import { REEL_FILES_DELETE, ReelsService } from './reels.service.js';
     ShopChatModule,
     TrustModule,
   ],
-  controllers: [ReelsController],
-  providers: [ReelsService, ReelsFeedService, ReelCounters, RateLimitGuard],
+  controllers: [ReelsController, ReelsAdminController],
+  providers: [
+    ReelsService,
+    ReelsAdminService,
+    ReelsFeedService,
+    ReelCounters,
+    RateLimitGuard,
+    IdempotencyInterceptor,
+  ],
   exports: [ReelsService, ReelVisibilityModule],
 })
 export class ReelsModule implements OnModuleInit {

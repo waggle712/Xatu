@@ -63,6 +63,41 @@ export class ReelsService {
     return this.visibility.visibleWhere();
   }
 
+  /**
+   * What the public share page shows: the cover, caption and shop name of a reel buyers can see,
+   * or null for anything else (so the page never leaks a hidden reel).
+   */
+  async sharePreview(reelId: string): Promise<{
+    id: string;
+    caption: string;
+    coverUrl: string | null;
+    shop: { handle: string; businessName: string; place: string };
+  } | null> {
+    const reel = await this.prisma.reel.findFirst({
+      where: { id: reelId, ...this.visibleWhere() },
+      select: { id: true, caption: true, sellerId: true, coverMediaId: true },
+    });
+    if (!reel) return null;
+    const [shops, publicShops, images] = await Promise.all([
+      this.profiles.chatShops([reel.sellerId]),
+      this.profiles.publicSellers([reel.sellerId]),
+      this.media.imagesFor([reel.coverMediaId]),
+    ]);
+    const shop = shops.get(reel.sellerId);
+    const pub = publicShops.get(reel.sellerId);
+    if (!shop || !pub) return null;
+    return {
+      id: reel.id,
+      caption: reel.caption,
+      coverUrl: images.get(reel.coverMediaId)?.urls.card ?? null,
+      shop: {
+        handle: shop.handle,
+        businessName: shop.businessName,
+        place: [pub.areaName, pub.city].filter(Boolean).join(', '),
+      },
+    };
+  }
+
   async create(userId: string, input: CreateReel): Promise<ReelSellerView> {
     const shop = await this.profiles.ownerShop(userId);
     if (!shop || shop.status !== 'active') {
@@ -338,11 +373,11 @@ function reelNotFound(): AppError {
   return new AppError('reel_not_found', 'Reel not found.', HttpStatus.NOT_FOUND);
 }
 
-function encodeCursor(row: { createdAt: Date; id: string }): string {
+export function encodeCursor(row: { createdAt: Date; id: string }): string {
   return Buffer.from(`${row.createdAt.toISOString()}|${row.id}`).toString('base64url');
 }
 
-function decodeCursor(cursor: string): { createdAt: Date; id: string } {
+export function decodeCursor(cursor: string): { createdAt: Date; id: string } {
   const [iso, id] = Buffer.from(cursor, 'base64url').toString('utf8').split('|');
   const createdAt = new Date(iso ?? '');
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

@@ -111,3 +111,51 @@ export type ReelProductTap = z.infer<typeof reelProductTapSchema>;
 /** PUT /me/following/:handle (optional body): the reel the follow came from, if any. */
 export const followSourceSchema = z.strictObject({ sourceReelId: id.optional() });
 export type FollowSource = z.infer<typeof followSourceSchema>;
+
+// ───────────────────────────── Staff moderation ─────────────────────────────
+
+/** POST /admin/reels/:id/moderation. `held` and `removed` show the reason to the seller. */
+export const reelModerationSchema = z.strictObject({
+  status: z.enum(['live', 'held', 'removed']),
+  reason: z.string().trim().min(5).max(500),
+});
+export type ReelModeration = z.infer<typeof reelModerationSchema>;
+
+/** GET /admin/reels: `shop` is a shop handle or id. */
+export const adminReelsQuerySchema = z.strictObject({
+  status: z.enum(['pending', 'live', 'held', 'removed']).optional(),
+  shop: z.string().trim().min(1).max(80).optional(),
+  cursor: z.string().max(200).optional(),
+});
+export type AdminReelsQuery = z.infer<typeof adminReelsQuerySchema>;
+
+/** The reason a reel is held when enough different people reported it. */
+export const REEL_AUTOHIDE_REASON = 'auto_hidden_reports';
+
+export type AdminReelItem = {
+  id: string;
+  status: 'pending' | 'live' | 'held' | 'removed';
+  heldReason: string | null;
+  caption: string;
+  shop: { id: string; handle: string; businessName: string };
+  openReports: number;
+  deleted: boolean;
+  createdAt: string;
+};
+export type AdminReelPage = { items: AdminReelItem[]; nextCursor: string | null };
+
+export type AdminReelDetail = AdminReelItem & {
+  videoUrl: string | null;
+  coverUrl: string | null;
+  durationMs: number;
+  stats: { views: number; likes: number; productTaps: number };
+  products: { id: string; title: string | null; status: string; moderationStatus: string }[];
+  edits: { before: unknown; after: unknown; createdAt: string }[];
+  reports: {
+    id: string;
+    reason: string;
+    details: string | null;
+    status: string;
+    createdAt: string;
+  }[];
+};

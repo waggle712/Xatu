@@ -1,24 +1,27 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import type {
-  ConversationView,
-  CreateReport,
-  ReportQueueItem,
-  ReportReceipt,
-  resolveReportSchema,
-  ShopMessageView,
+import {
+  type ConversationView,
+  type CreateReport,
+  REEL_AUTOHIDE_REASON,
+  type ReportQueueItem,
+  type ReportReceipt,
+  type resolveReportSchema,
+  type ShopMessageView,
 } from '@xatu/shared';
 import type { z } from 'zod';
 import { AppError } from '../../common/errors.js';
+import { env } from '../../config/env.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { CatalogService } from '../catalog/catalog.service.js';
 import type { StaffUser } from '../admin/staff.guard.js';
 import { StaffService } from '../admin/staff.service.js';
 import { ProfilesService } from '../profiles/profiles.service.js';
+import { ReelVisibility } from '../reels/reel-visibility.js';
 import { ShopChatService } from '../shopchat/shopchat.service.js';
 import { ReviewsService } from './reviews.service.js';
 
-type TargetType = 'product' | 'seller' | 'review' | 'conversation';
+type TargetType = 'product' | 'seller' | 'review' | 'conversation' | 'reel';
 type ResolveReport = z.output<typeof resolveReportSchema>;
 
 const OPEN = ['open', 'reviewing'] as const;
@@ -39,6 +42,7 @@ export class ReportsService {
     private readonly reviews: ReviewsService,
     private readonly staff: StaffService,
     private readonly shopChat: ShopChatService,
+    private readonly reels: ReelVisibility,
   ) {}
 
   // ───────────────────────────── Staff queue ─────────────────────────────
@@ -105,6 +109,11 @@ export class ReportsService {
       if (hold && report.targetType === 'review') {
         await this.reviews.setModeration(tx, report.targetId, 'held');
         held = { before: 'live', after: 'held' };
+      }
+      if (hold && report.targetType === 'reel') {
+        // The seller sees the staff's words as the reason. Already held or removed: left as is.
+        const did = await this.reels.holdLive(tx, report.targetId, input.resolution);
+        held = did ? { before: 'live', after: 'held' } : null;
       }
       await this.staff.audit(tx, {
         adminId: staff.userId,
@@ -175,6 +184,7 @@ export class ReportsService {
         });
         return report.id;
       });
+      if (target.targetType === 'reel') await this.autoHideReel(target.targetId);
       return { id, alreadyReported: false };
     } catch (err) {
       // Lost a race with a parallel report from the same person: return theirs.
@@ -184,6 +194,25 @@ export class ReportsService {
       }
       throw err;
     }
+  }
+
+  /**
+   * Holds a reel once open reports from REELS_AUTOHIDE_REPORTS different people are in. Runs after
+   * the report is committed, under a per-reel lock: parallel reports wait their turn, the one that
+   * counts last sees them all, and the hold only touches a reel that is still live, so a second
+   * run finds nothing to do. No audit row (it needs a staff id); the open reports and the
+   * heldReason are the record.
+   */
+  private async autoHideReel(reelId: string): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`reel-reports:${reelId}`}))`;
+      const reporters = await tx.report.groupBy({
+        by: ['reporterId'],
+        where: { targetType: 'reel', targetId: reelId, status: { in: [...OPEN] } },
+      });
+      if (reporters.length < env.REELS_AUTOHIDE_REPORTS) return;
+      await this.reels.holdLive(tx, reelId, REEL_AUTOHIDE_REASON);
+    });
   }
 
   private async openReport(
@@ -246,8 +275,18 @@ export class ReportsService {
       };
     }
     if (target.type === 'reel') {
-      // Reel reports are wired up with the reels module (Seller Reels, later task).
-      throw new AppError('reel_not_found', 'This reel is not available.', HttpStatus.NOT_FOUND);
+      const sellerId = await this.reels.visibleReelSellerId(target.id);
+      if (!sellerId) {
+        throw new AppError('reel_not_found', 'This reel is not available.', HttpStatus.NOT_FOUND);
+      }
+      if ((await this.profiles.ownerShop(userId))?.id === sellerId) {
+        throw new AppError(
+          'cannot_report_own',
+          "You can't report your own reel.",
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      return { targetType: 'reel', targetId: target.id, sellerId };
     }
     const sellerId =
       target.type === 'product'
