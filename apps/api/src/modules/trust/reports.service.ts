@@ -15,6 +15,7 @@ import { env } from '../../config/env.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { CatalogService } from '../catalog/catalog.service.js';
+import { FlagsService } from '../flags/flags.service.js';
 import type { StaffUser } from '../admin/staff.guard.js';
 import { StaffService } from '../admin/staff.service.js';
 import { ProfilesService } from '../profiles/profiles.service.js';
@@ -46,6 +47,7 @@ export class ReportsService {
     private readonly staff: StaffService,
     private readonly shopChat: ShopChatService,
     private readonly reels: ReelVisibility,
+    private readonly flags: FlagsService,
   ) {}
 
   // ───────────────────────────── Staff queue ─────────────────────────────
@@ -295,6 +297,8 @@ export class ReportsService {
       };
     }
     if (target.type === 'reel') {
+      // With reels off for this person, a reel doesn't exist for them (404 feature_off).
+      await this.flags.require('reels', userId);
       const sellerId = await this.reels.visibleReelSellerId(target.id);
       if (!sellerId) {
         throw new AppError('reel_not_found', 'This reel is not available.', HttpStatus.NOT_FOUND);

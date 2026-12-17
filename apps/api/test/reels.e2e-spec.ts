@@ -3,7 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import request from 'supertest';
 import { bucket, FlagsService } from '../src/modules/flags/flags.service.js';
+import type { Redis } from 'ioredis';
+import { RATE_LIMIT_KEY_PREFIX } from '../src/common/rate-limit.js';
 import { localPath } from '../src/modules/media/local-storage.js';
+import { REDIS } from '../src/redis/redis.module.js';
 import { MediaService } from '../src/modules/media/media.service.js';
 import { OutboxRelay } from '../src/outbox/outbox.relay.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -460,6 +463,44 @@ describe('Seller reels (e2e)', () => {
     }
   });
 
+  it('seller routes are rate limited per signed-in user', async () => {
+    const s = await shop();
+    const created = (await post(s.token, await body(s)).expect(201)).body;
+    await http().get('/seller/reels').set(auth(s.token)).expect(200);
+    await http()
+      .patch(`/seller/reels/${created.id}`)
+      .set(auth(s.token))
+      .send({ caption: 'x' })
+      .expect(200);
+    await http().delete(`/seller/reels/${created.id}`).set(auth(s.token)).expect(204);
+    const redis = app.get<Redis>(REDIS);
+    for (const name of ['reels:post', 'reels:mine', 'reels:edit', 'reels:delete']) {
+      const keys = await redis.keys(`${RATE_LIMIT_KEY_PREFIX}${name}:u:${s.userId}:*`);
+      expect(keys, name).toHaveLength(1);
+    }
+  });
+
+  it('has partial indexes on the reel a follow or a chat came from', async () => {
+    const rows = await prisma.$queryRaw<{ indexname: string; indexdef: string }[]>`
+      SELECT indexname, indexdef FROM pg_indexes
+      WHERE indexname IN ('shop_follows_source_reel_id_idx', 'shop_conversations_source_reel_id_idx')
+      ORDER BY indexname`;
+    expect(rows.map((r) => r.indexname)).toEqual([
+      'shop_conversations_source_reel_id_idx',
+      'shop_follows_source_reel_id_idx',
+    ]);
+    for (const r of rows) expect(r.indexdef).toContain('WHERE (source_reel_id IS NOT NULL)');
+  });
+
+  it('the reel constraints added NOT VALID end up validated', async () => {
+    const rows = await prisma.$queryRaw<{ conname: string; convalidated: boolean }[]>`
+      SELECT conname, convalidated FROM pg_constraint
+      WHERE conname = 'media_assets_declared_bytes_check'
+         OR conname LIKE 'reel%_fkey' OR conname LIKE '%_source_reel_id_fkey'`;
+    expect(rows.length).toBeGreaterThanOrEqual(12);
+    expect(rows.filter((r) => !r.convalidated)).toEqual([]);
+  });
+
   it('visibleWhere hides deleted, held and inactive-shop reels', async () => {
     const { ReelsService } = await import('../src/modules/reels/reels.service.js');
     expect(app.get(ReelsService).visibleWhere()).toEqual({
@@ -506,6 +547,20 @@ describe('Seller reels (e2e)', () => {
       const other = await signInNewUser(app);
       const res = await report(other.token, id).expect(404);
       expect(res.body.code ?? res.body.error?.code).toBe('reel_not_found');
+    });
+
+    it('reporting a reel needs the reels flag for the reporter', async () => {
+      const s = await shop();
+      const id = await liveReel(s);
+      const buyer = await signInNewUser(app);
+      await setFlag(false);
+      try {
+        const res = await report(buyer.token, id).expect(404);
+        expect(res.body.code ?? res.body.error?.code).toBe('feature_off');
+      } finally {
+        await setFlag(true);
+      }
+      await report(buyer.token, id).expect(201);
     });
 
     it("the third distinct reporter auto-hides; two reports from one person don't", async () => {

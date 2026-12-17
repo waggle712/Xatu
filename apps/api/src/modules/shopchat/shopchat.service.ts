@@ -280,11 +280,6 @@ export class ShopChatService {
     });
   }
 
-  /** How many conversations started from this reel (for the reels plan). */
-  forReel(reelId: string): Promise<number> {
-    return this.prisma.shopConversation.count({ where: { sourceReelId: reelId } });
-  }
-
   /** Conversations started from each of these reels, in one query (reels with none are 0). */
   async countsForReels(reelIds: string[]): Promise<Map<string, number>> {
     const out = new Map(reelIds.map((id) => [id, 0]));

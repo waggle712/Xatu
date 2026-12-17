@@ -606,6 +606,17 @@ describe('Privacy: consent, export, account deletion (e2e)', () => {
       [a.id, b.id, c.id].sort(),
     );
     expect(exp.body.reels).toEqual([]);
+    // Their own watch history (never another person's) and the reel a follow came from.
+    expect(exp.body.reelWatches).toEqual([
+      { reelId: a.id, day: '2026-01-02', completed: false, lastSeenAt: expect.any(String) },
+    ]);
+    await prisma.shopFollow.create({
+      data: { userId: buyer.userId, sellerId: maker.id, sourceReelId: a.id },
+    });
+    const withFollow = await f.http().get('/me/export').set(f.auth(buyer.token)).expect(200);
+    expect(withFollow.body.following).toEqual([
+      { shop: expect.any(String), since: expect.any(String), sourceReelId: a.id },
+    ]);
 
     await f
       .http()

@@ -2,6 +2,7 @@ import { ShopChatModule } from '../shopchat/shopchat.module.js';
 import { Module } from '@nestjs/common';
 import { RateLimitGuard } from '../../common/rate-limit.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
+import { FlagsModule } from '../flags/flags.module.js';
 import { IdempotencyInterceptor } from '../../common/idempotency.js';
 import { AdminModule } from '../admin/admin.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
@@ -32,6 +33,7 @@ import { TrustJobs } from './trust.jobs.js';
   imports: [
     IdentityModule,
     CatalogModule,
+    FlagsModule,
     ProfilesModule,
     OrdersModule,
     MediaModule,

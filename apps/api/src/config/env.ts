@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { MAX_VIDEO_UPLOAD_BYTES } from '@xatu/shared';
 import { z } from 'zod';
 
 const envSchema = z.object({
@@ -107,9 +108,12 @@ const envSchema = z.object({
   /** Seller Reels limits. */
   REELS_MAX_SECONDS: z.coerce.number().int().positive().default(90),
   REELS_MIN_SECONDS: z.coerce.number().int().positive().default(5),
-  REELS_MAX_BYTES: z.coerce.number().int().positive().default(41943040),
+  /** Must fit the upload request shape (MAX_VIDEO_UPLOAD_BYTES), or the app could never send it. */
+  REELS_MAX_BYTES: z.coerce.number().int().positive().max(MAX_VIDEO_UPLOAD_BYTES).default(41943040),
   REELS_PER_DAY: z.coerce.number().int().positive().default(10),
   REELS_AUTOHIDE_REPORTS: z.coerce.number().int().positive().default(3),
+  /** Nearby reels older than this are left out of the feed (Ruling 26). */
+  REELS_FEED_MAX_AGE_DAYS: z.coerce.number().int().positive().max(3650).default(60),
   /** Legal entity shown in the privacy policy and terms (set before launch). */
   LEGAL_ENTITY_NAME: z.string().default(''),
   LEGAL_ENTITY_ADDRESS: z.string().default(''),

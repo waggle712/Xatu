@@ -8,6 +8,7 @@ import {
   REELS_FEED_PAGE_SIZE,
 } from '@xatu/shared';
 import { AppError } from '../../common/errors.js';
+import { env } from '../../config/env.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { feedOrigin } from '../search/discovery.service.js';
@@ -53,6 +54,8 @@ export interface FeedSqlParams {
   viewerKeys: string[];
   after: { p: 1 | 2; s: bigint; id: string } | null;
   limit: number;
+  /** Nearby reels older than this (from asOf) are left out (REELS_FEED_MAX_AGE_DAYS). */
+  maxAgeDays: number;
 }
 
 /**
@@ -92,6 +95,7 @@ export class ReelsFeedService {
         viewerKeys: viewerKeys(viewer),
         after: cursor ? { p: cursor.p, s: BigInt(cursor.s), id: cursor.id } : null,
         limit: REELS_FEED_PAGE_SIZE + 1,
+        maxAgeDays: env.REELS_FEED_MAX_AGE_DAYS,
       }),
     );
     const page = rows.slice(0, REELS_FEED_PAGE_SIZE);
@@ -120,7 +124,7 @@ export class ReelsFeedService {
 
   /**
    * The feed in one query. Part 1: reels of shops the viewer follows from the last 14 days,
-   * newest first. Part 2: other visible reels of shops within the radius, by
+   * newest first. Part 2: other visible reels of shops within the radius, at most maxAgeDays old, by
    * 0.6 * (likes + 2 * product taps + 1) / (views + 10) + 0.4 * exp(-age hours / 72), ties by id.
    * Both leave out reels this viewer watched to the end in the last 7 days. Times are measured
    * from `asOf` (fixed by the first page) so pages line up. Public for the EXPLAIN check.
@@ -167,6 +171,7 @@ export class ReelsFeedService {
         FROM reels r
         JOIN seller_profiles s ON s.id = r.seller_id
         WHERE ${REEL_VISIBLE_SQL} AND r.created_at <= ${asOf}
+          AND r.created_at > ${asOf} - make_interval(days => ${p.maxAgeDays}::int)
           AND s.approx_location IS NOT NULL
           AND ST_DWithin(s.approx_location, ${point}, ${p.radiusKm * 1000})
           ${notFollowed}
@@ -247,9 +252,16 @@ export class ReelsFeedService {
     });
   }
 
-  /** Safe to repeat. */
+  /**
+   * Safe to repeat. Works on any reel that is not deleted (a reel held after the like can still
+   * be unliked); a reel buyers can't see is not revealed beyond that.
+   */
   async unlike(userId: string, reelId: string): Promise<ReelLikeState> {
-    await this.requireVisible(reelId);
+    const reel = await this.prisma.reel.findFirst({
+      where: { id: reelId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!reel) throw reelNotFound();
     return this.prisma.$transaction(async (tx) => {
       const { count } = await tx.reelLike.deleteMany({ where: { userId, reelId } });
       if (count) {

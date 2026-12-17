@@ -103,8 +103,9 @@ export type ShareTarget =
 const uuid = z.string().uuid();
 
 /**
- * Reads an incoming link (https web link, varor:// link or a bare path; old xatu:// links too). Only a product page or
- * a shop page is accepted; anything else returns null, so a crafted link can never open seller,
+ * Reads an incoming link (https web link, varor:// link or a bare path; old xatu:// links too).
+ * Only a product page (/p/), a shop page (/s/), a reel (/r/) or an Order Together group
+ * (/together/) is accepted; anything else returns null, so a crafted link can never open seller,
  * account or settings screens.
  */
 export function parseShareLink(link: string): ShareTarget | null {

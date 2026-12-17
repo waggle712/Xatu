@@ -27,3 +27,18 @@ describe('payment settings', () => {
     ).toBe('rzp_test_abc');
   });
 });
+
+describe('reels settings', () => {
+  it('refuses a REELS_MAX_BYTES the upload request could never carry', () => {
+    expect(loadEnv({ ...base }).REELS_MAX_BYTES).toBe(41943040);
+    expect(loadEnv({ ...base, REELS_MAX_BYTES: String(100 * 1024 * 1024) }).REELS_MAX_BYTES).toBe(
+      100 * 1024 * 1024,
+    );
+    expect(() => loadEnv({ ...base, REELS_MAX_BYTES: String(100 * 1024 * 1024 + 1) })).toThrow();
+  });
+
+  it('keeps nearby feed reels for 60 days by default', () => {
+    expect(loadEnv({ ...base }).REELS_FEED_MAX_AGE_DAYS).toBe(60);
+    expect(loadEnv({ ...base, REELS_FEED_MAX_AGE_DAYS: '30' }).REELS_FEED_MAX_AGE_DAYS).toBe(30);
+  });
+});

@@ -116,7 +116,7 @@ export class PrivacyService implements OnModuleInit {
       p.savedProduct.findMany({ where: { userId }, select: { productId: true, createdAt: true } }),
       p.shopFollow.findMany({
         where: { userId },
-        select: { createdAt: true, seller: { select: { handle: true } } },
+        select: { createdAt: true, sourceReelId: true, seller: { select: { handle: true } } },
       }),
       p.notification.findMany({
         where: { userId },
@@ -131,7 +131,7 @@ export class PrivacyService implements OnModuleInit {
       ? await p.product.findMany({ where: { sellerId: shop.id }, include: { variants: true } })
       : [];
     // Reels: the shop's own (with tags and caption edits) and the reels the person liked.
-    const [reels, reelLikes] = await Promise.all([
+    const [reels, reelLikes, reelWatches] = await Promise.all([
       shop
         ? p.reel.findMany({
             where: { sellerId: shop.id },
@@ -149,6 +149,12 @@ export class PrivacyService implements OnModuleInit {
         where: { userId },
         select: { reelId: true, createdAt: true },
         orderBy: { createdAt: 'asc' },
+      }),
+      // Watch history recorded while signed in (a signed-out phone's rows aren't tied to them).
+      p.reelWatch.findMany({
+        where: { viewerKey: `u:${userId}` },
+        select: { reelId: true, day: true, completed: true, lastSeenAt: true },
+        orderBy: [{ day: 'asc' }, { reelId: 'asc' }],
       }),
     ]);
 
@@ -239,7 +245,17 @@ export class PrivacyService implements OnModuleInit {
         deletedAt: r.deletedAt,
       })),
       reelLikes,
-      following: follows.map((f) => ({ shop: f.seller.handle, since: f.createdAt })),
+      reelWatches: reelWatches.map((w) => ({
+        reelId: w.reelId,
+        day: w.day.toISOString().slice(0, 10),
+        completed: w.completed,
+        lastSeenAt: w.lastSeenAt,
+      })),
+      following: follows.map((f) => ({
+        shop: f.seller.handle,
+        since: f.createdAt,
+        sourceReelId: f.sourceReelId,
+      })),
       notifications,
       signIns: sessions,
       shop: shop

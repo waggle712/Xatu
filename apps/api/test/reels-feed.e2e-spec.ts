@@ -526,12 +526,67 @@ describe('Reels feed (e2e)', () => {
     }
   });
 
-  it('a very old reel does not break the ranking', async () => {
+  it('nearby reels older than REELS_FEED_MAX_AGE_DAYS (60) are left out; older ones still rank', async () => {
     const o = newArea();
     const s = await shop(north(o, 1));
     const fresh = await reel(s);
-    const ancient = await reel(s, { createdAt: new Date(Date.now() - 7 * 365 * 86_400_000) });
-    expect(ids((await feed({ ...o, radiusKm: 5 }).expect(200)).body)).toEqual([fresh, ancient]);
+    const day = 86_400_000;
+    const oldish = await reel(s, { createdAt: new Date(Date.now() - 59 * day) });
+    await reel(s, { createdAt: new Date(Date.now() - 61 * day) });
+    await reel(s, { createdAt: new Date(Date.now() - 7 * 365 * day) });
+    expect(ids((await feed({ ...o, radiusKm: 5 }).expect(200)).body)).toEqual([fresh, oldish]);
+  });
+
+  it('a reel whose video has no public file is left out of the page, not a 500', async () => {
+    const o = newArea();
+    const s = await shop(north(o, 1));
+    const good = await reel(s);
+    const bad = await reel(s);
+    const row = await prisma.reel.findUniqueOrThrow({ where: { id: bad } });
+    await prisma.mediaAsset.update({
+      where: { id: row.videoMediaId },
+      data: { storageKey: `private/${row.videoMediaId}.mp4` },
+    });
+    expect(ids((await feed({ ...o, radiusKm: 5 }).expect(200)).body)).toEqual([good]);
+    await http().get(`/reels/${bad}`).expect(404);
+  });
+
+  it('a like on a reel that was held afterwards can still be removed', async () => {
+    const o = newArea();
+    const s = await shop(north(o, 1));
+    const r = await reel(s);
+    const viewer = await signInNewUser(app);
+    await http().put(`/reels/${r}/like`).set(auth(viewer.token)).expect(200);
+    await prisma.reel.update({ where: { id: r }, data: { moderationStatus: 'held' } });
+    await http().put(`/reels/${r}/like`).set(auth(viewer.token)).expect(404);
+    const off = await http().delete(`/reels/${r}/like`).set(auth(viewer.token)).expect(200);
+    expect(off.body).toEqual({ likes: 0, liked: false });
+    await prisma.reel.update({ where: { id: r }, data: { deletedAt: new Date() } });
+    await http().delete(`/reels/${r}/like`).set(auth(viewer.token)).expect(404);
+  });
+
+  it('watch rows older than 8 IST days are pruned daily', async () => {
+    const o = newArea();
+    const s = await shop(north(o, 1));
+    const r = await reel(s);
+    const { ReelsService } = await import('../src/modules/reels/reels.service.js');
+    // 20 Dec 2026, 01:00 IST (still 19 Dec in UTC): today is the 20th, the cut-off the 12th.
+    const now = new Date('2026-12-19T19:30:00Z');
+    const key = `d:prune-${randomUUID()}`;
+    await prisma.reelWatch.createMany({
+      data: ['2026-12-11', '2026-12-12', '2026-12-19'].map((day) => ({
+        reelId: r,
+        viewerKey: key,
+        day: new Date(`${day}T00:00:00Z`),
+        lastSeenAt: new Date(`${day}T06:00:00Z`),
+      })),
+    });
+    await app.get(ReelsService).pruneViews(now);
+    const left = await prisma.reelWatch.findMany({
+      where: { viewerKey: key },
+      orderBy: { day: 'asc' },
+    });
+    expect(left.map((w) => w.day.toISOString().slice(0, 10))).toEqual(['2026-12-12', '2026-12-19']);
   });
 
   it('404s when the reels flag is off', async () => {
