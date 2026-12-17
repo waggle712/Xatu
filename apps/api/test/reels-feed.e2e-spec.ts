@@ -557,10 +557,21 @@ describe('Reels feed (e2e)', () => {
     const r = await reel(s);
     const viewer = await signInNewUser(app);
     await http().put(`/reels/${r}/like`).set(auth(viewer.token)).expect(200);
+    const other = await signInNewUser(app);
+    await http().put(`/reels/${r}/like`).set(auth(other.token)).expect(200);
     await prisma.reel.update({ where: { id: r }, data: { moderationStatus: 'held' } });
     await http().put(`/reels/${r}/like`).set(auth(viewer.token)).expect(404);
+    // Someone who never liked it can't learn the hidden reel exists, nor its count.
+    const stranger = await signInNewUser(app);
+    const probe = await http().delete(`/reels/${r}/like`).set(auth(stranger.token)).expect(404);
+    expect(probe.body.error?.code ?? probe.body.code).toBe('reel_not_found');
+    expect(JSON.stringify(probe.body)).not.toContain('likes');
+    // The person who liked it can take the like back; the count is not shown (0).
     const off = await http().delete(`/reels/${r}/like`).set(auth(viewer.token)).expect(200);
     expect(off.body).toEqual({ likes: 0, liked: false });
+    expect((await prisma.reel.findUniqueOrThrow({ where: { id: r } })).likeCount).toBe(1);
+    // Repeating it is now a 404: no like row left on a hidden reel.
+    await http().delete(`/reels/${r}/like`).set(auth(viewer.token)).expect(404);
     await prisma.reel.update({ where: { id: r }, data: { deletedAt: new Date() } });
     await http().delete(`/reels/${r}/like`).set(auth(viewer.token)).expect(404);
   });

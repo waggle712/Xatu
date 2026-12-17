@@ -253,23 +253,28 @@ export class ReelsFeedService {
   }
 
   /**
-   * Safe to repeat. Works on any reel that is not deleted (a reel held after the like can still
-   * be unliked); a reel buyers can't see is not revealed beyond that.
+   * Safe to repeat on a reel buyers can see. On a reel that is held or removed, only a person who
+   * still has a like on it can take it back (a like given before the hold); the answer then
+   * leaves the count out (0), and anyone else gets reel_not_found, so a hidden reel's existence
+   * and count can't be probed. Deleted reels are always not found.
    */
   async unlike(userId: string, reelId: string): Promise<ReelLikeState> {
-    const reel = await this.prisma.reel.findFirst({
-      where: { id: reelId, deletedAt: null },
-      select: { id: true },
-    });
-    if (!reel) throw reelNotFound();
+    const visible = (await this.visibility.visibleReelSellerId(reelId)) !== null;
     return this.prisma.$transaction(async (tx) => {
+      const exists = await tx.reel.findFirst({
+        where: { id: reelId, deletedAt: null },
+        select: { id: true },
+      });
+      if (!exists) throw reelNotFound();
       const { count } = await tx.reelLike.deleteMany({ where: { userId, reelId } });
+      if (!visible && count === 0) throw reelNotFound();
       if (count) {
         await tx.reel.updateMany({
           where: { id: reelId, likeCount: { gt: 0 } },
           data: { likeCount: { decrement: 1 } },
         });
       }
+      if (!visible) return { likes: 0, liked: false };
       const reel = await tx.reel.findUniqueOrThrow({
         where: { id: reelId },
         select: { likeCount: true },
