@@ -103,35 +103,37 @@ CREATE INDEX "reel_edits_reel_id_created_at_idx" ON "reel_edits"("reel_id", "cre
 UPDATE "shop_conversations" SET "source_reel_id" = NULL WHERE "source_reel_id" IS NOT NULL;
 
 -- AddForeignKey
-ALTER TABLE "shop_follows" ADD CONSTRAINT "shop_follows_source_reel_id_fkey" FOREIGN KEY ("source_reel_id") REFERENCES "reels"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "shop_follows" ADD CONSTRAINT "shop_follows_source_reel_id_fkey" FOREIGN KEY ("source_reel_id") REFERENCES "reels"("id") ON DELETE SET NULL ON UPDATE CASCADE NOT VALID;
 
 -- AddForeignKey
-ALTER TABLE "shop_conversations" ADD CONSTRAINT "shop_conversations_source_reel_id_fkey" FOREIGN KEY ("source_reel_id") REFERENCES "reels"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "shop_conversations" ADD CONSTRAINT "shop_conversations_source_reel_id_fkey" FOREIGN KEY ("source_reel_id") REFERENCES "reels"("id") ON DELETE SET NULL ON UPDATE CASCADE NOT VALID;
 
 -- AddForeignKey
-ALTER TABLE "reels" ADD CONSTRAINT "reels_seller_id_fkey" FOREIGN KEY ("seller_id") REFERENCES "seller_profiles"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "reels" ADD CONSTRAINT "reels_seller_id_fkey" FOREIGN KEY ("seller_id") REFERENCES "seller_profiles"("id") ON DELETE RESTRICT ON UPDATE CASCADE NOT VALID;
 
 -- AddForeignKey
-ALTER TABLE "reels" ADD CONSTRAINT "reels_video_media_id_fkey" FOREIGN KEY ("video_media_id") REFERENCES "media_assets"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "reels" ADD CONSTRAINT "reels_video_media_id_fkey" FOREIGN KEY ("video_media_id") REFERENCES "media_assets"("id") ON DELETE RESTRICT ON UPDATE CASCADE NOT VALID;
 
 -- AddForeignKey
-ALTER TABLE "reels" ADD CONSTRAINT "reels_cover_media_id_fkey" FOREIGN KEY ("cover_media_id") REFERENCES "media_assets"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "reels" ADD CONSTRAINT "reels_cover_media_id_fkey" FOREIGN KEY ("cover_media_id") REFERENCES "media_assets"("id") ON DELETE RESTRICT ON UPDATE CASCADE NOT VALID;
 
 -- AddForeignKey
-ALTER TABLE "reel_products" ADD CONSTRAINT "reel_products_reel_id_fkey" FOREIGN KEY ("reel_id") REFERENCES "reels"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "reel_products" ADD CONSTRAINT "reel_products_reel_id_fkey" FOREIGN KEY ("reel_id") REFERENCES "reels"("id") ON DELETE CASCADE ON UPDATE CASCADE NOT VALID;
 
 -- AddForeignKey
-ALTER TABLE "reel_products" ADD CONSTRAINT "reel_products_product_id_fkey" FOREIGN KEY ("product_id") REFERENCES "products"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "reel_products" ADD CONSTRAINT "reel_products_product_id_fkey" FOREIGN KEY ("product_id") REFERENCES "products"("id") ON DELETE CASCADE ON UPDATE CASCADE NOT VALID;
 
 -- AddForeignKey
-ALTER TABLE "reel_likes" ADD CONSTRAINT "reel_likes_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "reel_likes" ADD CONSTRAINT "reel_likes_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE NOT VALID;
 
 -- AddForeignKey
-ALTER TABLE "reel_likes" ADD CONSTRAINT "reel_likes_reel_id_fkey" FOREIGN KEY ("reel_id") REFERENCES "reels"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "reel_likes" ADD CONSTRAINT "reel_likes_reel_id_fkey" FOREIGN KEY ("reel_id") REFERENCES "reels"("id") ON DELETE CASCADE ON UPDATE CASCADE NOT VALID;
 
 -- AddForeignKey
-ALTER TABLE "reel_views" ADD CONSTRAINT "reel_views_reel_id_fkey" FOREIGN KEY ("reel_id") REFERENCES "reels"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "reel_views" ADD CONSTRAINT "reel_views_reel_id_fkey" FOREIGN KEY ("reel_id") REFERENCES "reels"("id") ON DELETE CASCADE ON UPDATE CASCADE NOT VALID;
 
 -- AddForeignKey
-ALTER TABLE "reel_edits" ADD CONSTRAINT "reel_edits_reel_id_fkey" FOREIGN KEY ("reel_id") REFERENCES "reels"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "reel_edits" ADD CONSTRAINT "reel_edits_reel_id_fkey" FOREIGN KEY ("reel_id") REFERENCES "reels"("id") ON DELETE CASCADE ON UPDATE CASCADE NOT VALID;
 
+-- Foreign keys are added NOT VALID: existing shop_follows and shop_conversations rows are
+-- checked in 20261217030000_reel_constraints_validate, without holding this lock.

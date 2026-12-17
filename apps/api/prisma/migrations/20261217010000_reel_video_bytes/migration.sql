@@ -7,4 +7,5 @@ ALTER TABLE "media_assets" ADD CONSTRAINT "media_assets_declared_bytes_check" CH
     "declared_bytes" <= 10485760
     OR ("purpose" = 'reel_video' AND "declared_bytes" <= 104857600)
   )
-);
+) NOT VALID;
+-- Existing rows are checked in 20261217030000_reel_constraints_validate.
