@@ -111,7 +111,7 @@ export class ReelsController {
   ): Promise<void> {
     const userId = await this.optionalUser(authorization);
     await this.flags.require('reels', userId ?? undefined);
-    await this.feedService.productTap(id, body.productId);
+    await this.feedService.productTap(id, body.productId, { userId, deviceId: body.deviceId });
   }
 
   @Put('reels/:id/like')

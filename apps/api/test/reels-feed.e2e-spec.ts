@@ -263,17 +263,27 @@ describe('Reels feed (e2e)', () => {
     const other = await feed({ ...o, radiusKm: 5, deviceId: 'another-device-1' }).expect(200);
     expect(ids(other.body).sort()).toEqual([done, partly].sort());
 
-    // Signed in, the account's own views count, and a deviceId sent along is ignored.
+    // Signed in, the view is written under the account only (never the device sent along).
     const viewer = await signInNewUser(app);
     await http()
       .post(`/reels/${partly}/view`)
       .set(auth(viewer.token))
       .send({ watchedMs: 20_000, completed: true, deviceId })
       .expect(204);
-    const signedIn = await feed({ ...o, radiusKm: 5, deviceId }, viewer.token).expect(200);
+    const signedIn = await feed({ ...o, radiusKm: 5 }, viewer.token).expect(200);
     expect(ids(signedIn.body)).toEqual([done]);
+    // With the phone's device id too, the device's completions also count.
+    const withDevice = await feed({ ...o, radiusKm: 5, deviceId }, viewer.token).expect(200);
+    expect(ids(withDevice.body)).toEqual([]);
     const rows = await prisma.reelWatch.findMany({ where: { reelId: partly } });
     expect(rows.map((r) => r.viewerKey).sort()).toEqual([`d:${deviceId}`, `u:${viewer.userId}`]);
+    // Watched signed out, then signed in on the same phone: still hidden.
+    const fresh = await signInNewUser(app);
+    const both = await feed({ ...o, radiusKm: 5, deviceId }, fresh.token).expect(200);
+    expect(ids(both.body)).toEqual([partly]);
+    expect(ids((await feed({ ...o, radiusKm: 5 }, fresh.token).expect(200)).body).sort()).toEqual(
+      [done, partly].sort(),
+    );
     // A completion 8 days ago no longer hides the reel.
     await prisma.reelWatch.updateMany({
       where: { reelId: partly, viewerKey: `u:${viewer.userId}` },
@@ -399,14 +409,44 @@ describe('Reels feed (e2e)', () => {
 
     // Batched: nothing reaches the reel until the flush.
     expect((await prisma.reel.findUniqueOrThrow({ where: { id: r } })).viewCount).toBe(0);
-    await http().post(`/reels/${r}/product-tap`).send({ productId: p.id }).expect(204);
-    await http().post(`/reels/${r}/product-tap`).send({ productId: randomUUID() }).expect(400);
+    await http()
+      .post(`/reels/${r}/product-tap`)
+      .send({ productId: p.id, deviceId: 'device-view-1' })
+      .expect(204);
+    await http()
+      .post(`/reels/${r}/product-tap`)
+      .send({ productId: randomUUID(), deviceId: 'device-view-1' })
+      .expect(400);
     await counters.flush();
     const after = await prisma.reel.findUniqueOrThrow({ where: { id: r } });
     expect(after.viewCount).toBe(2);
     expect(after.productTapCount).toBe(1);
     await counters.flush();
     expect((await prisma.reel.findUniqueOrThrow({ where: { id: r } })).viewCount).toBe(2);
+  });
+
+  it('product taps count once per viewer per reel per day; unidentified taps are not counted', async () => {
+    const o = newArea();
+    const s = await shop(north(o, 1));
+    const p = await product(s.id);
+    const q = await product(s.id);
+    const r = await reel(s, { productIds: [p.id, q.id] });
+    const viewer = await signInNewUser(app);
+    await counters.flush();
+    const tap = (body: object, token?: string) => {
+      const req = http().post(`/reels/${r}/product-tap`);
+      return (token ? req.set(auth(token)) : req).send(body);
+    };
+    for (let i = 0; i < 5; i++) {
+      await tap({ productId: p.id }, viewer.token).expect(204);
+      await tap({ productId: q.id, deviceId: 'device-tap-1' }).expect(204);
+      await tap({ productId: p.id }).expect(204); // nobody: accepted, never counted
+    }
+    // Signed in, the device id is ignored: still the same viewer.
+    await tap({ productId: q.id, deviceId: 'device-tap-2' }, viewer.token).expect(204);
+    await tap({ productId: p.id, deviceId: 'short' }).expect(400);
+    await counters.flush();
+    expect((await prisma.reel.findUniqueOrThrow({ where: { id: r } })).productTapCount).toBe(2);
   });
 
   it('follow with sourceReelId of another shop’s reel → follow saved with sourceReelId null', async () => {
@@ -468,6 +508,30 @@ describe('Reels feed (e2e)', () => {
     );
     expect(bad.body.error?.code ?? bad.body.code).toBe('invalid_cursor');
     await feed({ ...o, cursor: 'nonsense' }).expect(400);
+
+    // Forged cursors are refused, not a 500.
+    const real = JSON.parse(Buffer.from(first.body.next, 'base64url').toString('utf8'));
+    const forge = (patch: object) =>
+      Buffer.from(JSON.stringify({ ...real, ...patch })).toString('base64url');
+    const future = new Date(Date.now() + 365 * 86_400_000 * 50).toISOString();
+    const stale = new Date(Date.now() - 3 * 86_400_000).toISOString();
+    for (const cursor of [
+      forge({ asOf: future }),
+      forge({ asOf: stale }),
+      forge({ s: '9999999999999999999' }),
+      forge({ s: '-9999999999999999999' }),
+    ]) {
+      const res = await feed({ ...o, radiusKm: 5, cursor }, viewer.token).expect(400);
+      expect(res.body.error?.code ?? res.body.code).toBe('invalid_cursor');
+    }
+  });
+
+  it('a very old reel does not break the ranking', async () => {
+    const o = newArea();
+    const s = await shop(north(o, 1));
+    const fresh = await reel(s);
+    const ancient = await reel(s, { createdAt: new Date(Date.now() - 7 * 365 * 86_400_000) });
+    expect(ids((await feed({ ...o, radiusKm: 5 }).expect(200)).body)).toEqual([fresh, ancient]);
   });
 
   it('404s when the reels flag is off', async () => {
@@ -476,6 +540,22 @@ describe('Reels feed (e2e)', () => {
     try {
       await http().get('/reels/feed').expect(404);
       await http().get(`/reels/${randomUUID()}`).expect(404);
+      const viewer = await signInNewUser(app);
+      const off = async (req: request.Test) => {
+        const res = await req.expect(404);
+        expect(res.body.error?.code ?? res.body.code).toBe('feature_off');
+      };
+      await off(
+        http()
+          .post(`/reels/${randomUUID()}/view`)
+          .send({ watchedMs: 1, completed: true, deviceId: 'device-off-1' }),
+      );
+      await off(
+        http()
+          .post(`/reels/${randomUUID()}/product-tap`)
+          .send({ productId: randomUUID(), deviceId: 'device-off-1' }),
+      );
+      await off(http().put(`/reels/${randomUUID()}/like`).set(auth(viewer.token)));
     } finally {
       await prisma.featureFlag.update({ where: { key: 'reels' }, data: { enabled: true } });
       app.get(FlagsService).invalidate();

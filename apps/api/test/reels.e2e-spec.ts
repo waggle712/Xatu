@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { FlagsService } from '../src/modules/flags/flags.service.js';
 import { MediaService } from '../src/modules/media/media.service.js';
+import { OutboxRelay } from '../src/outbox/outbox.relay.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { clearRateLimits, createTestApp, signInNewUser } from './support/app.js';
 import { readyPhoto, readyReelVideo } from './support/media.js';
@@ -289,6 +290,7 @@ describe('Seller reels (e2e)', () => {
     const row = await prisma.reel.findUniqueOrThrow({ where: { id: created.id } });
     const spy = vi.spyOn(app.get(MediaService), 'deleteFiles');
     await http().delete(`/seller/reels/${created.id}`).set(auth(s.token)).expect(204);
+    await app.get(OutboxRelay).drain();
     expect(spy).toHaveBeenCalledWith([row.videoMediaId, row.coverMediaId]);
     spy.mockRestore();
     const list = await http().get('/seller/reels').set(auth(s.token)).expect(200);
@@ -324,14 +326,38 @@ describe('Seller reels (e2e)', () => {
     expect(list.body.items[0].stats).toMatchObject({ follows: 0, chats: 0 });
   });
 
-  it('delete still answers 204 when removing the files fails', async () => {
+  it('delete: the files are removed through the outbox, retried until storage succeeds', async () => {
     const s = await shop();
     const created = (await post(s.token, await body(s)).expect(201)).body;
-    const spy = vi.spyOn(app.get(MediaService), 'deleteFiles').mockRejectedValue(new Error('r2'));
+    const relay = app.get(OutboxRelay);
+    await relay.drain(); // nothing left over from earlier tests
+    const media = app.get(MediaService);
+    const spy = vi.spyOn(media, 'deleteFiles').mockRejectedValueOnce(new Error('r2'));
     await http().delete(`/seller/reels/${created.id}`).set(auth(s.token)).expect(204);
-    spy.mockRestore();
     const row = await prisma.reel.findUniqueOrThrow({ where: { id: created.id } });
     expect(row.deletedAt).not.toBeNull();
+    const event = await prisma.outboxEvent.findFirstOrThrow({
+      where: { topic: 'reel.files_delete', aggregateId: created.id },
+    });
+    expect(event.payload).toEqual({ mediaIds: [row.videoMediaId, row.coverMediaId] });
+
+    // First attempt fails: the event stays unpublished, to be retried.
+    await relay.drain();
+    let after = await prisma.outboxEvent.findUniqueOrThrow({ where: { id: event.id } });
+    expect(after.publishedAt).toBeNull();
+    expect(after.attempts).toBe(1);
+
+    // The retry goes through.
+    await prisma.outboxEvent.update({ where: { id: event.id }, data: { nextAttemptAt: null } });
+    await relay.drain();
+    after = await prisma.outboxEvent.findUniqueOrThrow({ where: { id: event.id } });
+    expect(after.publishedAt).not.toBeNull();
+    const ours = spy.mock.calls.filter((c) => c[0].includes(row.videoMediaId));
+    expect(ours).toEqual([
+      [[row.videoMediaId, row.coverMediaId]],
+      [[row.videoMediaId, row.coverMediaId]],
+    ]);
+    spy.mockRestore();
   });
 
   it('pages the list 20 at a time with a cursor; a bad cursor -> 400', async () => {

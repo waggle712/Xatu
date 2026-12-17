@@ -20,6 +20,11 @@ const FOLLOWED_DAYS = 14;
 /** A reel watched to the end is left out of this viewer's feed for this long. */
 const COMPLETED_DAYS = 7;
 const IST_OFFSET_MS = 5.5 * 3600_000;
+/** A page link is good for a day; a little clock skew from other servers is allowed. */
+const CURSOR_MAX_AGE_MS = 24 * 3600_000;
+const CURSOR_SKEW_MS = 5 * 60_000;
+const INT64_MIN = -(2n ** 63n);
+const INT64_MAX = 2n ** 63n - 1n;
 
 /** Who is watching: a signed-in user, or a signed-out phone that sent a device id. */
 export type Viewer = { userId: string | null; deviceId?: string };
@@ -44,7 +49,8 @@ export interface FeedSqlParams {
   radiusKm: number;
   asOf: Date;
   userId: string | null;
-  viewerKey: string | null;
+  /** Every key this viewer has watched under (see viewerKeys). */
+  viewerKeys: string[];
   after: { p: 1 | 2; s: bigint; id: string } | null;
   limit: number;
 }
@@ -83,7 +89,7 @@ export class ReelsFeedService {
         radiusKm,
         asOf,
         userId: viewer.userId,
-        viewerKey: viewerKey(viewer),
+        viewerKeys: viewerKeys(viewer),
         after: cursor ? { p: cursor.p, s: BigInt(cursor.s), id: cursor.id } : null,
         limit: REELS_FEED_PAGE_SIZE + 1,
       }),
@@ -123,10 +129,10 @@ export class ReelsFeedService {
     const asOf = Prisma.sql`${p.asOf}::timestamp`;
     const point = Prisma.sql`ST_SetSRID(ST_MakePoint(${p.lng}, ${p.lat}), 4326)::geography`;
     const followedSince = Prisma.sql`${asOf} - ${Prisma.raw(`interval '${FOLLOWED_DAYS} days'`)}`;
-    const notDone = p.viewerKey
+    const notDone = p.viewerKeys.length
       ? Prisma.sql`AND NOT EXISTS (
           SELECT 1 FROM reel_views w
-          WHERE w.viewer_key = ${p.viewerKey} AND w.reel_id = r.id AND w.completed
+          WHERE w.viewer_key = ANY(${p.viewerKeys}::text[]) AND w.reel_id = r.id AND w.completed
             AND w.last_seen_at > ${asOf} - ${Prisma.raw(`interval '${COMPLETED_DAYS} days'`)})`
       : Prisma.empty;
     const followed = p.userId
@@ -156,7 +162,7 @@ export class ReelsFeedService {
         SELECT r.id, 2 AS part,
                round(1000000000 * (
                    0.6 * (r.like_count + 2 * r.product_tap_count + 1)::float8 / (r.view_count + 10)
-                 + 0.4 * exp(-extract(epoch FROM (${asOf} - r.created_at)) / 3600.0 / 72)
+                 + 0.4 * exp(-least(extract(epoch FROM (${asOf} - r.created_at)) / 3600.0 / 72, 700))
                ))::bigint AS sort
         FROM reels r
         JOIN seller_profiles s ON s.id = r.seller_id
@@ -198,7 +204,11 @@ export class ReelsFeedService {
     if (row?.inserted) await this.counters.add('views', reelId);
   }
 
-  async productTap(reelId: string, productId: string): Promise<void> {
+  /**
+   * Counts a tap on a tagged product at most once per viewer per reel per IST day. A tap from
+   * nobody we can tell apart (signed out, no device id) is accepted but not counted.
+   */
+  async productTap(reelId: string, productId: string, viewer: Viewer): Promise<void> {
     await this.requireVisible(reelId);
     const tag = await this.prisma.reelProduct.findUnique({
       where: { reelId_productId: { reelId, productId } },
@@ -211,7 +221,8 @@ export class ReelsFeedService {
         HttpStatus.BAD_REQUEST,
       );
     }
-    await this.counters.add('taps', reelId);
+    const key = viewerKey(viewer);
+    if (key) await this.counters.addOncePerDay('taps', reelId, key);
   }
 
   /** Safe to repeat: a second like changes nothing. */
@@ -277,10 +288,24 @@ export class ReelsFeedService {
   }
 }
 
-/** 'u:<userId>' when signed in (any device id sent is ignored), else 'd:<deviceId>', else null. */
+/**
+ * The key views and taps are recorded under: 'u:<userId>' when signed in (a device id sent along
+ * is never written for a signed-in user), else 'd:<deviceId>', else null (not recorded).
+ */
 export function viewerKey(viewer: Viewer): string | null {
   if (viewer.userId) return `u:${viewer.userId}`;
   return viewer.deviceId ? `d:${viewer.deviceId}` : null;
+}
+
+/**
+ * Keys whose completions hide a reel from this viewer's feed: also the phone's device key when
+ * signed in, so what was watched before signing in stays watched.
+ */
+export function viewerKeys(viewer: Viewer): string[] {
+  const keys: string[] = [];
+  if (viewer.userId) keys.push(`u:${viewer.userId}`);
+  if (viewer.deviceId) keys.push(`d:${viewer.deviceId}`);
+  return keys;
 }
 
 function reelNotFound(): AppError {
@@ -316,10 +341,15 @@ function decodeCursor(raw: string): Cursor {
     (c.p !== 1 && c.p !== 2) ||
     typeof c.s !== 'string' ||
     !/^-?\d{1,19}$/.test(c.s) ||
+    BigInt(c.s) < INT64_MIN ||
+    BigInt(c.s) > INT64_MAX ||
     typeof c.id !== 'string' ||
     !uuid.test(c.id)
   ) {
     throw invalidCursor();
   }
+  // Only a recent page link: a forged far-off time would only break the ranking.
+  const age = Date.now() - new Date(c.asOf).getTime();
+  if (age < -CURSOR_SKEW_MS || age > CURSOR_MAX_AGE_MS) throw invalidCursor();
   return c as Cursor;
 }

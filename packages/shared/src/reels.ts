@@ -41,10 +41,13 @@ export const updateReelSchema = z
   });
 export type UpdateReel = z.infer<typeof updateReelSchema>;
 
+/** Lets a signed-out phone be told apart (no repeats; views and taps counted once a day). */
+const deviceId = z.string().min(8).max(64);
+
 /** GET /reels/feed. deviceId lets signed-out viewers be told apart (no repeats). */
 const { lat, lng, radiusKm, cursor } = feedQuerySchema.shape;
 export const reelFeedQuerySchema = z
-  .strictObject({ lat, lng, radiusKm, cursor, deviceId: z.string().min(8).max(64).optional() })
+  .strictObject({ lat, lng, radiusKm, cursor, deviceId: deviceId.optional() })
   .refine((q) => (q.lat === undefined) === (q.lng === undefined), 'Send both lat and lng');
 export type ReelFeedQuery = z.infer<typeof reelFeedQuerySchema>;
 
@@ -52,7 +55,7 @@ export type ReelFeedQuery = z.infer<typeof reelFeedQuerySchema>;
 export const reelViewSchema = z.strictObject({
   watchedMs: z.number().int().min(0),
   completed: z.boolean(),
-  deviceId: z.string().min(8).max(64).optional(),
+  deviceId: deviceId.optional(),
 });
 export type ReelViewInput = z.infer<typeof reelViewSchema>;
 
@@ -98,8 +101,11 @@ export type ReelFeedPage = { items: ReelView[]; next: string | null };
 /** PUT and DELETE /reels/:id/like */
 export type ReelLikeState = { likes: number; liked: boolean };
 
-/** POST /reels/:id/product-tap */
-export const reelProductTapSchema = z.strictObject({ productId: id });
+/** POST /reels/:id/product-tap (counted once per viewer per reel per IST day). */
+export const reelProductTapSchema = z.strictObject({
+  productId: id,
+  deviceId: deviceId.optional(),
+});
 export type ReelProductTap = z.infer<typeof reelProductTapSchema>;
 
 /** PUT /me/following/:handle (optional body): the reel the follow came from, if any. */

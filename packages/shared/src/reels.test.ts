@@ -102,6 +102,10 @@ describe('reel taps and follow source', () => {
     expect(reelProductTapSchema.safeParse({ productId: id }).success).toBe(true);
     expect(reelProductTapSchema.safeParse({ productId: 'x' }).success).toBe(false);
     expect(reelProductTapSchema.safeParse({}).success).toBe(false);
+    expect(reelProductTapSchema.safeParse({ productId: id, deviceId: 'abcdefgh' }).success).toBe(
+      true,
+    );
+    expect(reelProductTapSchema.safeParse({ productId: id, deviceId: 'abc' }).success).toBe(false);
   });
   it('the follow source is optional', () => {
     expect(followSourceSchema.safeParse({}).success).toBe(true);

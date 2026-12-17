@@ -16,6 +16,8 @@ import { REDIS } from '../../redis/redis.module.js';
 /** Pending increments, one hash field per reel and counter: `v:<reelId>` views, `t:<reelId>` taps. */
 const KEY = 'reels:counters';
 const FLUSH_EVERY_MS = 30_000;
+const IST_OFFSET_MS = 5.5 * 3600_000;
+const DAY_MS = 86_400_000;
 /** Reads and empties the hash in one step, so two flushers never apply the same counts. */
 const TAKE = `local v = redis.call('HGETALL', KEYS[1]) redis.call('DEL', KEYS[1]) return v`;
 
@@ -60,6 +62,21 @@ export class ReelCounters implements OnModuleInit, OnModuleDestroy {
 
   async add(counter: ReelCounter, reelId: string): Promise<void> {
     await this.redis.hincrby(KEY, `${counter === 'views' ? 'v' : 't'}:${reelId}`, 1);
+  }
+
+  /**
+   * Adds 1 only the first time this viewer key does it to this reel today (IST). The marker is a
+   * Redis key that expires at the next IST midnight.
+   */
+  async addOncePerDay(counter: ReelCounter, reelId: string, viewerKey: string): Promise<void> {
+    const now = Date.now();
+    const istNow = now + IST_OFFSET_MS;
+    const day = new Date(istNow).toISOString().slice(0, 10);
+    const secondsLeft = Math.max(1, Math.ceil((DAY_MS - (istNow % DAY_MS)) / 1000));
+    const marker = `reels:once:${counter}:${day}:${reelId}:${viewerKey}`;
+    if ((await this.redis.set(marker, '1', 'EX', secondsLeft, 'NX')) === 'OK') {
+      await this.add(counter, reelId);
+    }
   }
 
   /** Writes every pending count to `reels`. Run by the 30 s job; exposed for tests. */

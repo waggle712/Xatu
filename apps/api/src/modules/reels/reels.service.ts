@@ -25,6 +25,8 @@ export const reelInclude = {
 } satisfies Prisma.ReelInclude;
 const include = reelInclude;
 const PAGE_SIZE = 20;
+/** Outbox topic: remove a deleted reel's files from storage. */
+export const REEL_FILES_DELETE = 'reel.files_delete';
 export type ReelRow = Prisma.ReelGetPayload<{ include: typeof include }>;
 
 /**
@@ -151,23 +153,37 @@ export class ReelsService {
     return (await this.sellerViews([row]))[0]!;
   }
 
+  /**
+   * Soft-deletes the reel. Its video and cover files are removed by the `reel.files_delete`
+   * outbox event, written in the same transaction, so a storage outage only delays the removal
+   * (the relay retries) and never leaves the files up for good.
+   */
   async remove(userId: string, reelId: string): Promise<void> {
     const reel = await this.ownReel(userId, reelId);
-    const { count } = await this.prisma.reel.updateMany({
-      where: { id: reelId, deletedAt: null },
-      data: { deletedAt: new Date() },
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.reel.updateMany({
+        where: { id: reelId, deletedAt: null },
+        data: { deletedAt: new Date() },
+      });
+      if (count === 0) throw reelNotFound();
+      await tx.outboxEvent.create({
+        data: {
+          topic: REEL_FILES_DELETE,
+          aggregateId: reelId,
+          payload: { mediaIds: [reel.videoMediaId, reel.coverMediaId] },
+        },
+      });
     });
-    if (count === 0) throw reelNotFound();
-    // The reel is already gone for good; a storage hiccup must not turn this into a failure the
-    // retry can't fix (it would 404). Log the assets so the files can be cleaned up later.
-    try {
-      await this.media.deleteFiles([reel.videoMediaId, reel.coverMediaId]);
-    } catch (e) {
-      this.logger.error(
-        `Reel ${reelId} deleted but its files were not removed (media ${reel.videoMediaId}, ${reel.coverMediaId})`,
-        e instanceof Error ? e.stack : String(e),
-      );
+  }
+
+  /** Outbox handler for REEL_FILES_DELETE. Throws on a storage error so the relay retries. */
+  async deleteFiles(message: { payload: Record<string, unknown> }): Promise<void> {
+    const ids = message.payload.mediaIds;
+    if (!Array.isArray(ids) || !ids.every((id): id is string => typeof id === 'string')) {
+      this.logger.error(`Bad ${REEL_FILES_DELETE} payload; skipped`);
+      return;
     }
+    await this.media.deleteFiles(ids);
   }
 
   async listOwn(userId: string, cursor?: string): Promise<ReelSellerPage> {

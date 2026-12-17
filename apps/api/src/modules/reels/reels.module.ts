@@ -1,5 +1,6 @@
-import { Module } from '@nestjs/common';
+import { Module, type OnModuleInit } from '@nestjs/common';
 import { RateLimitGuard } from '../../common/rate-limit.js';
+import { OutboxRelay } from '../../outbox/outbox.relay.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
 import { FlagsModule } from '../flags/flags.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
@@ -11,7 +12,7 @@ import { ReelCounters } from './reel-counters.js';
 import { ReelVisibilityModule } from './reel-visibility.js';
 import { ReelsController } from './reels.controller.js';
 import { ReelsFeedService } from './reels-feed.service.js';
-import { ReelsService } from './reels.service.js';
+import { REEL_FILES_DELETE, ReelsService } from './reels.service.js';
 
 /**
  * Seller reels: short shop videos with tagged products. Owns reels, reel_products, reel_likes,
@@ -34,4 +35,13 @@ import { ReelsService } from './reels.service.js';
   providers: [ReelsService, ReelsFeedService, ReelCounters, RateLimitGuard],
   exports: [ReelsService, ReelVisibilityModule],
 })
-export class ReelsModule {}
+export class ReelsModule implements OnModuleInit {
+  constructor(
+    private readonly relay: OutboxRelay,
+    private readonly reels: ReelsService,
+  ) {}
+
+  onModuleInit(): void {
+    this.relay.on(REEL_FILES_DELETE, (m) => this.reels.deleteFiles(m));
+  }
+}
