@@ -2,6 +2,12 @@ import type { ReactNode } from 'react';
 import type { AdminReelDetail } from '@xatu/shared';
 import { when } from '@/lib/client/api';
 
+const HELD_REASONS: Record<string, string> = {
+  auto_hidden_reports: 'Hidden automatically after reports',
+  held_after_report: 'Held after a report review',
+};
+export const heldReasonText = (code: string) => HELD_REASONS[code] ?? code;
+
 const show = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v));
 
 /** One reel for staff: video, status, products, edit history, reports. `actions` is the moderation form. */
@@ -33,7 +39,7 @@ export function ReelDetailView({ reel, actions }: { reel: AdminReelDetail; actio
             </>
           )}
         </p>
-        {reel.heldReason && <p>Held reason: {reel.heldReason}</p>}
+        {reel.heldReason && <p>Held reason: {heldReasonText(reel.heldReason)}</p>}
         <p>{reel.caption.trim() ? reel.caption : <span className="muted">No caption</span>}</p>
         <p className="muted">
           {Math.round(reel.durationMs / 1000)} s · {reel.stats.views} views · {reel.stats.likes}{' '}
@@ -60,8 +66,8 @@ export function ReelDetailView({ reel, actions }: { reel: AdminReelDetail; actio
         <p className="muted">Never edited.</p>
       ) : (
         <ul>
-          {reel.edits.map((e) => (
-            <li key={e.createdAt}>
+          {reel.edits.map((e, i) => (
+            <li key={`${i}-${e.createdAt}`}>
               {when(e.createdAt)}: {show(e.before)} → {show(e.after)}
             </li>
           ))}

@@ -100,3 +100,13 @@ describe('reel moderation', () => {
     expect(reelActionLabel('live', 'live')).toContain('close open reports');
   });
 });
+
+describe('held reason text', () => {
+  it('shows plain English for known codes and others as-is', () => {
+    const t = (c: string) =>
+      renderToStaticMarkup(<ReelDetailView reel={detail({ status: 'held', heldReason: c })} />);
+    expect(t('auto_hidden_reports')).toContain('Hidden automatically after reports');
+    expect(t('held_after_report')).toContain('Held after a report review');
+    expect(t('bad content')).toContain('bad content');
+  });
+});
