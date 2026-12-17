@@ -90,3 +90,18 @@ export type ReelSellerView = ReelView & {
 
 /** GET /seller/reels: newest first, 20 a page; nextCursor is null on the last page. */
 export type ReelSellerPage = { items: ReelSellerView[]; nextCursor: string | null };
+
+/** GET /reels/feed: followed shops' new reels first, then nearby; 10 a page; next is null at the end. */
+export const REELS_FEED_PAGE_SIZE = 10;
+export type ReelFeedPage = { items: ReelView[]; next: string | null };
+
+/** PUT and DELETE /reels/:id/like */
+export type ReelLikeState = { likes: number; liked: boolean };
+
+/** POST /reels/:id/product-tap */
+export const reelProductTapSchema = z.strictObject({ productId: id });
+export type ReelProductTap = z.infer<typeof reelProductTapSchema>;
+
+/** PUT /me/following/:handle (optional body): the reel the follow came from, if any. */
+export const followSourceSchema = z.strictObject({ sourceReelId: id.optional() });
+export type FollowSource = z.infer<typeof followSourceSchema>;

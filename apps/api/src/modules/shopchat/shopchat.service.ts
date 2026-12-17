@@ -13,6 +13,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { CatalogService } from '../catalog/catalog.service.js';
 import { MediaService } from '../media/media.service.js';
 import { type ChatShop, ProfilesService } from '../profiles/profiles.service.js';
+import { ReelVisibility } from '../reels/reel-visibility.js';
 
 const INBOX_PAGE = 30;
 const MESSAGE_PAGE = 100;
@@ -40,6 +41,7 @@ export class ShopChatService {
     private readonly profiles: ProfilesService,
     private readonly media: MediaService,
     private readonly catalog: CatalogService,
+    private readonly reels: ReelVisibility,
   ) {}
 
   async open(buyerId: string, input: OpenConversation): Promise<ConversationView> {
@@ -52,13 +54,22 @@ export class ShopChatService {
         HttpStatus.BAD_REQUEST,
       );
     }
-    // A product the chat is "about" must be one of this shop's buyer-visible products.
+    // A product or reel the chat is "about" must be one of this shop's buyer-visible ones.
     if (input.context?.type === 'product') {
       const owner = await this.catalog.publicProductSellerId(input.context.id, buyerId);
       if (owner !== shop.id) {
         throw new AppError(
           'invalid_context',
           'That product is not from this shop.',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+    }
+    if (input.context?.type === 'reel') {
+      if ((await this.reels.visibleReelSellerId(input.context.id)) !== shop.id) {
+        throw new AppError(
+          'invalid_context',
+          'That reel is not from this shop.',
           HttpStatus.BAD_REQUEST,
         );
       }

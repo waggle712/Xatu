@@ -3,6 +3,7 @@ import {
   type CreateReel,
   type ReelSellerPage,
   type ReelSellerView,
+  type ReelView,
   type ReelsConfig,
   REELS_CAPTION_MAX,
   REELS_MAX_PRODUCTS,
@@ -17,12 +18,14 @@ import { MediaService } from '../media/media.service.js';
 import { ProfilesService } from '../profiles/profiles.service.js';
 import { istMidnight, ShopChatService } from '../shopchat/shopchat.service.js';
 import { ReviewsService } from '../trust/reviews.service.js';
+import { ReelVisibility } from './reel-visibility.js';
 
-const include = {
+export const reelInclude = {
   products: { orderBy: { position: 'asc' } },
 } satisfies Prisma.ReelInclude;
+const include = reelInclude;
 const PAGE_SIZE = 20;
-type ReelRow = Prisma.ReelGetPayload<{ include: typeof include }>;
+export type ReelRow = Prisma.ReelGetPayload<{ include: typeof include }>;
 
 /**
  * Seller reels. A reel is shown to buyers only through visibleWhere(); every seller action
@@ -39,6 +42,7 @@ export class ReelsService {
     private readonly media: MediaService,
     private readonly reviews: ReviewsService,
     private readonly chat: ShopChatService,
+    private readonly visibility: ReelVisibility,
   ) {}
 
   config(): ReelsConfig {
@@ -52,9 +56,9 @@ export class ReelsService {
     };
   }
 
-  /** The one definition of "a buyer may see this reel"; every buyer-facing query spreads it. */
+  /** The one definition of "a buyer may see this reel" (see ReelVisibility); buyer queries spread it. */
   visibleWhere(): Prisma.ReelWhereInput {
-    return { deletedAt: null, moderationStatus: 'live', seller: { status: 'active' } };
+    return this.visibility.visibleWhere();
   }
 
   async create(userId: string, input: CreateReel): Promise<ReelSellerView> {
@@ -223,53 +227,18 @@ export class ReelsService {
 
   private async sellerViews(rows: ReelRow[]): Promise<ReelSellerView[]> {
     if (rows.length === 0) return [];
-    const sellerId = rows[0]!.sellerId;
-    const productIds = [...new Set(rows.flatMap((r) => r.products.map((p) => p.productId)))];
-    const [shops, publicShops, products, ratings, assets, follows] = await Promise.all([
-      this.profiles.chatShops([sellerId]),
-      this.profiles.publicSellers([sellerId]),
-      this.catalog.reelProducts(productIds),
-      this.reviews.summaries('productId', productIds),
-      this.prisma.mediaAsset.findMany({
-        where: { id: { in: rows.flatMap((r) => [r.videoMediaId, r.coverMediaId]) } },
-        select: { id: true, storageKey: true },
-      }),
+    const [views, follows, chats] = await Promise.all([
+      this.buyerViews(rows, null),
       this.prisma.shopFollow.groupBy({
         by: ['sourceReelId'],
         where: { sourceReelId: { in: rows.map((r) => r.id) } },
         _count: { _all: true },
       }),
+      this.chat.countsForReels(rows.map((r) => r.id)),
     ]);
-    const shop = shops.get(sellerId)!;
-    const images = await this.media.imagesFor([
-      ...rows.map((r) => r.coverMediaId),
-      ...(shop.coverMediaId ? [shop.coverMediaId] : []),
-    ]);
-    const keys = new Map(assets.map((a) => [a.id, a.storageKey]));
     const followCount = new Map(follows.map((f) => [f.sourceReelId, f._count._all]));
-    const chats = await this.chat.countsForReels(rows.map((r) => r.id));
-    return rows.map((r) => ({
-      id: r.id,
-      shop: {
-        handle: shop.handle,
-        businessName: shop.businessName,
-        coverUrl: (shop.coverMediaId && images.get(shop.coverMediaId)?.urls.card) || null,
-        verified: publicShops.get(sellerId)?.verified ?? false,
-        following: false,
-      },
-      videoUrl: this.media.videoUrl(keys.get(r.videoMediaId)!),
-      coverUrl: images.get(r.coverMediaId)?.urls.card ?? '',
-      durationMs: r.durationMs,
-      caption: r.caption,
-      likes: r.likeCount,
-      liked: false,
-      products: r.products.flatMap((p) => {
-        const card = products.get(p.productId);
-        return card
-          ? [{ ...card, rating: ratings.get(p.productId) ?? { average: null, count: 0 } }]
-          : [];
-      }),
-      createdAt: r.createdAt.toISOString(),
+    return rows.map((r, i) => ({
+      ...views[i]!,
       status: r.moderationStatus === 'pending' ? 'processing' : r.moderationStatus,
       heldReason: r.heldReason,
       stats: {
@@ -280,6 +249,64 @@ export class ReelsService {
         chats: chats.get(r.id) ?? 0,
       },
     }));
+  }
+
+  /**
+   * What a buyer sees of each reel, in the same order. Only buyer-visible tagged products are
+   * listed (with ratings from live reviews); `liked` and `shop.following` are for `userId`.
+   */
+  async buyerViews(rows: ReelRow[], userId: string | null): Promise<ReelView[]> {
+    if (rows.length === 0) return [];
+    const sellerIds = [...new Set(rows.map((r) => r.sellerId))];
+    const reelIds = rows.map((r) => r.id);
+    const productIds = [...new Set(rows.flatMap((r) => r.products.map((p) => p.productId)))];
+    const [shops, publicShops, products, ratings, assets, following, likes] = await Promise.all([
+      this.profiles.chatShops(sellerIds),
+      this.profiles.publicSellers(sellerIds),
+      this.catalog.reelProducts(productIds),
+      this.reviews.summaries('productId', productIds),
+      this.prisma.mediaAsset.findMany({
+        where: { id: { in: rows.map((r) => r.videoMediaId) } },
+        select: { id: true, storageKey: true },
+      }),
+      userId ? this.profiles.followedAmong(userId, sellerIds) : new Set<string>(),
+      userId
+        ? this.prisma.reelLike.findMany({
+            where: { userId, reelId: { in: reelIds } },
+            select: { reelId: true },
+          })
+        : [],
+    ]);
+    const shopCovers = [...shops.values()].flatMap((s) => (s.coverMediaId ? [s.coverMediaId] : []));
+    const images = await this.media.imagesFor([...rows.map((r) => r.coverMediaId), ...shopCovers]);
+    const keys = new Map(assets.map((a) => [a.id, a.storageKey]));
+    const liked = new Set(likes.map((l) => l.reelId));
+    return rows.map((r) => {
+      const shop = shops.get(r.sellerId)!;
+      return {
+        id: r.id,
+        shop: {
+          handle: shop.handle,
+          businessName: shop.businessName,
+          coverUrl: (shop.coverMediaId && images.get(shop.coverMediaId)?.urls.card) || null,
+          verified: publicShops.get(r.sellerId)?.verified ?? false,
+          following: following.has(r.sellerId),
+        },
+        videoUrl: this.media.videoUrl(keys.get(r.videoMediaId)!),
+        coverUrl: images.get(r.coverMediaId)?.urls.card ?? '',
+        durationMs: r.durationMs,
+        caption: r.caption,
+        likes: r.likeCount,
+        liked: liked.has(r.id),
+        products: r.products.flatMap((p) => {
+          const card = products.get(p.productId);
+          return card
+            ? [{ ...card, rating: ratings.get(p.productId) ?? { average: null, count: 0 } }]
+            : [];
+        }),
+        createdAt: r.createdAt.toISOString(),
+      };
+    });
   }
 }
 

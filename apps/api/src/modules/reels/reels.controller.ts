@@ -3,11 +3,13 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   UseGuards,
   UseInterceptors,
@@ -15,9 +17,15 @@ import {
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   createReelSchema,
+  type ReelFeedPage,
+  reelFeedQuerySchema,
+  type ReelLikeState,
+  reelProductTapSchema,
   type ReelSellerPage,
   type ReelSellerView,
   type ReelsConfig,
+  type ReelView,
+  reelViewSchema,
   updateReelSchema,
 } from '@xatu/shared';
 import { z } from 'zod';
@@ -27,6 +35,8 @@ import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
 import { FlagsService } from '../flags/flags.service.js';
 import type { AuthUser } from '../identity/auth-user.js';
 import { AuthGuard, CurrentUser } from '../identity/auth.guard.js';
+import { TokenService } from '../identity/token.service.js';
+import { ReelsFeedService } from './reels-feed.service.js';
 import { ReelsService } from './reels.service.js';
 
 const listQuery = z.object({ cursor: z.string().max(200).optional() });
@@ -37,7 +47,9 @@ const listQuery = z.object({ cursor: z.string().max(200).optional() });
 export class ReelsController {
   constructor(
     private readonly reels: ReelsService,
+    private readonly feedService: ReelsFeedService,
     private readonly flags: FlagsService,
+    private readonly tokens: TokenService,
   ) {}
 
   /** Flag-gated like the rest: with reels off the app gets 404 feature_off and hides the tab. */
@@ -47,6 +59,88 @@ export class ReelsController {
     await this.flags.require('reels');
     return this.reels.config();
   }
+
+  // ───────────── Buyer side (signed in or not; declared before reels/:id) ─────────────
+
+  @Get('reels/feed')
+  @RateLimit({ name: 'reels:feed', limit: 600, windowSeconds: 60 })
+  @ApiOperation({ summary: 'Reels: followed shops first (14 days), then nearby; 10 a page' })
+  async feed(
+    @Query(new ZodValidationPipe(reelFeedQuerySchema)) q: z.output<typeof reelFeedQuerySchema>,
+    @Headers('authorization') authorization?: string,
+  ): Promise<ReelFeedPage> {
+    const userId = await this.optionalUser(authorization);
+    await this.flags.require('reels', userId ?? undefined);
+    return this.feedService.feed(q, { userId, deviceId: q.deviceId });
+  }
+
+  @Get('reels/:id')
+  @RateLimit({ name: 'reels:one', limit: 600, windowSeconds: 60 })
+  @ApiOperation({ summary: 'One reel (404 reel_not_found when buyers cannot see it)' })
+  async one(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Headers('authorization') authorization?: string,
+  ): Promise<ReelView> {
+    const userId = await this.optionalUser(authorization);
+    await this.flags.require('reels', userId ?? undefined);
+    return this.feedService.one(id, userId);
+  }
+
+  @Post('reels/:id/view')
+  @HttpCode(204)
+  @RateLimit({ name: 'reels:view', limit: 600, windowSeconds: 60 })
+  @ApiOperation({ summary: 'I watched this reel (signed out: send deviceId)' })
+  async view(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(reelViewSchema)) body: z.output<typeof reelViewSchema>,
+    @Headers('authorization') authorization?: string,
+  ): Promise<void> {
+    const userId = await this.optionalUser(authorization);
+    await this.flags.require('reels', userId ?? undefined);
+    await this.feedService.view(id, { userId, deviceId: body.deviceId }, body);
+  }
+
+  @Post('reels/:id/product-tap')
+  @HttpCode(204)
+  @RateLimit({ name: 'reels:tap', limit: 300, windowSeconds: 60 })
+  @ApiOperation({ summary: 'A product in this reel was tapped' })
+  async productTap(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(reelProductTapSchema)) body: z.output<typeof reelProductTapSchema>,
+    @Headers('authorization') authorization?: string,
+  ): Promise<void> {
+    const userId = await this.optionalUser(authorization);
+    await this.flags.require('reels', userId ?? undefined);
+    await this.feedService.productTap(id, body.productId);
+  }
+
+  @Put('reels/:id/like')
+  @UseGuards(AuthGuard)
+  @RateLimit({ name: 'reels:like', limit: 300, windowSeconds: 60 })
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Like a reel (safe to repeat)' })
+  async like(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<ReelLikeState> {
+    await this.flags.require('reels', user.id);
+    return this.feedService.like(user.id, id);
+  }
+
+  @Delete('reels/:id/like')
+  @UseGuards(AuthGuard)
+  @RateLimit({ name: 'reels:like', limit: 300, windowSeconds: 60 })
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Unlike a reel (safe to repeat)' })
+  async unlike(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<ReelLikeState> {
+    await this.flags.require('reels', user.id);
+    return this.feedService.unlike(user.id, id);
+  }
+
+  // ───────────────────────────── Seller side ─────────────────────────────
 
   @Post('seller/reels')
   @UseGuards(AuthGuard)
@@ -100,5 +194,12 @@ export class ReelsController {
   ): Promise<void> {
     await this.flags.require('reels', user.id);
     await this.reels.remove(user.id, id);
+  }
+
+  /** Public routes: a valid token makes the caller that user; anything else is signed out. */
+  private async optionalUser(authorization?: string): Promise<string | null> {
+    const token = authorization?.startsWith('Bearer ') ? authorization.slice(7) : undefined;
+    const claims = token ? await this.tokens.verifyAccessToken(token) : null;
+    return claims?.sub ?? null;
   }
 }

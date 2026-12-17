@@ -4,6 +4,7 @@ import { RateLimitGuard } from '../../common/rate-limit.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { ProfilesModule } from '../profiles/profiles.module.js';
+import { ReelVisibilityModule } from '../reels/reel-visibility.js';
 import { SocialController } from './social.controller.js';
 import { WebController } from './web.controller.js';
 
@@ -13,7 +14,7 @@ import { WebController } from './web.controller.js';
  * preview pages). Owns no tables yet; posts and reels come here later.
  */
 @Module({
-  imports: [IdentityModule, CatalogModule, ProfilesModule, GroupOrdersModule],
+  imports: [IdentityModule, CatalogModule, ProfilesModule, GroupOrdersModule, ReelVisibilityModule],
   controllers: [SocialController, WebController],
   providers: [RateLimitGuard],
 })

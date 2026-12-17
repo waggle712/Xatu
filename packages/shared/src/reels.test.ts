@@ -4,6 +4,8 @@ import {
   updateReelSchema,
   reelFeedQuerySchema,
   reelViewSchema,
+  reelProductTapSchema,
+  followSourceSchema,
   REELS_MAX_PRODUCTS,
   REELS_CAPTION_MAX,
 } from './reels.ts';
@@ -91,5 +93,19 @@ describe('reels contracts', () => {
     expect(parseShareLink(`/r/${u(0)}`)).toEqual({ type: 'reel', id: u(0) });
     expect(parseShareLink(`https://varor.in/r/${u(0)}`)).toEqual({ type: 'reel', id: u(0) });
     expect(parseShareLink('/r/nope')).toBeNull();
+  });
+});
+
+describe('reel taps and follow source', () => {
+  const id = '0192f5e4-7b1a-7cc0-8000-000000000001';
+  it('a product tap names one product id', () => {
+    expect(reelProductTapSchema.safeParse({ productId: id }).success).toBe(true);
+    expect(reelProductTapSchema.safeParse({ productId: 'x' }).success).toBe(false);
+    expect(reelProductTapSchema.safeParse({}).success).toBe(false);
+  });
+  it('the follow source is optional', () => {
+    expect(followSourceSchema.safeParse({}).success).toBe(true);
+    expect(followSourceSchema.safeParse({ sourceReelId: id }).success).toBe(true);
+    expect(followSourceSchema.safeParse({ sourceReelId: 'x' }).success).toBe(false);
   });
 });
