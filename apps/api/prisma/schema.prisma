@@ -488,6 +488,8 @@ model ShopFollow {
   @@id([userId, sellerId])
   @@index([userId, createdAt])
   @@index([sellerId])
+  // Partial index shop_follows_source_reel_id_idx (source_reel_id IS NOT NULL) is in the
+  // migration; Prisma can't express partial indexes.
   @@map("shop_follows")
 }
 
@@ -670,6 +672,9 @@ model MediaAsset {
   rejectReason  String?      @map("reject_reason")
   attempts      Int          @default(0)
   readyAt       DateTime?    @map("ready_at")
+  /// Reel video and cover: when a posted reel took this upload. Unposted ones stay private and
+  /// are swept after 24 h (partial index media_assets_unattached_reel_idx, in the migration).
+  attachedAt    DateTime?    @map("attached_at")
   createdAt     DateTime     @default(now()) @map("created_at")
   updatedAt     DateTime     @updatedAt @map("updated_at")
 
@@ -1791,7 +1796,7 @@ model GroupOrderMember {
 }
 
 /// Pre-order chat between a buyer and a shop (one thread per pair). contextType/contextId say what
-/// the buyer was looking at (e.g. a product); sourceReelId has no FK until the reels plan adds it.
+/// the buyer was looking at (e.g. a product); sourceReelId is the reel the chat was started from.
 model ShopConversation {
   id               String    @id @default(uuid(7)) @db.Uuid
   buyerId          String    @map("buyer_id") @db.Uuid
@@ -1813,6 +1818,8 @@ model ShopConversation {
   @@unique([buyerId, sellerId])
   @@index([sellerId, lastMessageAt])
   @@index([buyerId, lastMessageAt])
+  // Partial index shop_conversations_source_reel_id_idx (source_reel_id IS NOT NULL) is in the
+  // migration; Prisma can't express partial indexes.
   @@map("shop_conversations")
 }
 

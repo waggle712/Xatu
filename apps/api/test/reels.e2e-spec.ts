@@ -1,7 +1,9 @@
 import type { INestApplication } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import request from 'supertest';
 import { bucket, FlagsService } from '../src/modules/flags/flags.service.js';
+import { localPath } from '../src/modules/media/local-storage.js';
 import { MediaService } from '../src/modules/media/media.service.js';
 import { OutboxRelay } from '../src/outbox/outbox.relay.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -109,11 +111,12 @@ describe('Seller reels (e2e)', () => {
   it('serves the config publicly, and 404s when the flag is off', async () => {
     const res = await http().get('/reels/config').expect(200);
     expect(res.body).toMatchObject({ maxProducts: 5, captionMax: 300, perDay: 10 });
+    const s = await shop();
+    const b = await body(s);
     await setFlag(false);
     const off = await http().get('/reels/config').expect(404);
     expect(off.body.code ?? off.body.error?.code).toBe('feature_off');
-    const s = await shop();
-    await post(s.token, await body(s)).expect(404);
+    await post(s.token, b).expect(404);
     await setFlag(true);
   });
 
@@ -155,7 +158,7 @@ describe('Seller reels (e2e)', () => {
     expect(res.body.products.map((p: { id: string }) => p.id)).toEqual([a.id, b.id]);
     expect(res.body.products[0].priceFromPaise).toBe('45000');
     expect(res.body.shop.handle).toBe(s.handle);
-    expect(res.body.videoUrl).toContain('/media/reels/');
+    expect(res.body.videoUrl).toMatch(/\/media\/local\/file\/media\/[0-9a-f-]{36}\.mp4$/);
     expect(res.body.coverUrl).toMatch(/^http/);
     expect(res.body.liked).toBe(false);
   });
@@ -173,8 +176,11 @@ describe('Seller reels (e2e)', () => {
 
   it('draft or kyc_pending shop -> 403 shop_not_active', async () => {
     for (const status of ['draft', 'kyc_pending'] as const) {
-      const s = await shop(status);
-      const res = await post(s.token, await body(s)).expect(403);
+      // Uploads need an active shop too, so the files come first.
+      const s = await shop();
+      const b = await body(s);
+      await prisma.sellerProfile.update({ where: { id: s.id }, data: { status } });
+      const res = await post(s.token, b).expect(403);
       expect(res.body.code ?? res.body.error?.code).toBe('shop_not_active');
     }
   });
@@ -388,8 +394,8 @@ describe('Seller reels (e2e)', () => {
       await prisma.reel.create({
         data: {
           sellerId: s.id,
-          videoMediaId: await readyReelVideo(prisma, s.userId),
-          coverMediaId: await readyReelVideo(prisma, s.userId),
+          videoMediaId: await readyReelVideo(prisma, s.userId, 20_000, { published: true }),
+          coverMediaId: await readyReelVideo(prisma, s.userId, 20_000, { published: true }),
           caption: `r${i}`,
           durationMs: 20_000,
           createdAt: new Date(Date.now() - (30 - i) * 1000),
@@ -672,7 +678,7 @@ describe('Seller reels (e2e)', () => {
         shop: { id: s.id, handle: s.handle },
         openReports: 1,
       });
-      expect(detail.body.videoUrl).toContain('/media/reels/');
+      expect(detail.body.videoUrl).toMatch(/\/media\/local\/file\/media\/[0-9a-f-]{36}\.mp4$/);
       expect(detail.body.products).toHaveLength(1);
       expect(detail.body.products[0]).toMatchObject({ title: expect.stringContaining('Reel pot') });
       expect(detail.body.edits).toHaveLength(1);
@@ -715,6 +721,244 @@ describe('Seller reels (e2e)', () => {
         heldReason: 'auto_hidden_reports',
         openReports: 3,
       });
+    });
+  });
+
+  // ───────────── Files: private until posted, private again while held (Rulings 24, 25) ─────────────
+
+  describe('reel files', () => {
+    const modPost = (token: string, id: string, b: object) =>
+      http()
+        .post(`/admin/reels/${id}/moderation`)
+        .set(auth(token))
+        .set('Idempotency-Key', randomUUID())
+        .send(b);
+    const asset = (id: string) => prisma.mediaAsset.findUniqueOrThrow({ where: { id } });
+    const ticket = (token: string, purpose: 'reel_video' | 'reel_cover') =>
+      http()
+        .post('/media/uploads')
+        .set(auth(token))
+        .send(
+          purpose === 'reel_video'
+            ? { purpose, contentType: 'video/mp4', byteSize: 1_000_000 }
+            : { purpose, contentType: 'image/jpeg', byteSize: 10_000 },
+        );
+    /** Both files of a reel and whether each key exists on disk. */
+    async function files(reelId: string) {
+      const r = await reelRow(reelId);
+      const out = [];
+      for (const id of [r.videoMediaId, r.coverMediaId]) {
+        const a = await asset(id);
+        const name = a.storageKey!.slice(a.storageKey!.indexOf('/') + 1);
+        out.push({
+          key: a.storageKey!,
+          publicExists: existsSync(localPath(`media/${name}`)),
+          privateExists: existsSync(localPath(`private/${name}`)),
+        });
+      }
+      return out;
+    }
+
+    it('reel uploads need the reels flag and an active shop of your own', async () => {
+      const nobody = await signInNewUser(app);
+      for (const purpose of ['reel_video', 'reel_cover'] as const) {
+        const res = await ticket(nobody.token, purpose).expect(403);
+        expect(res.body.code ?? res.body.error?.code).toBe('shop_not_active');
+      }
+      const draft = await shop('draft');
+      await ticket(draft.token, 'reel_video').expect(403);
+      const s = await shop();
+      await ticket(s.token, 'reel_video').expect(201);
+      await ticket(s.token, 'reel_cover').expect(201);
+      await setFlag(false);
+      try {
+        const off = await ticket(s.token, 'reel_video').expect(404);
+        expect(off.body.code ?? off.body.error?.code).toBe('feature_off');
+      } finally {
+        await setFlag(true);
+      }
+      // Other purposes are not affected.
+      await http()
+        .post('/media/uploads')
+        .set(auth(nobody.token))
+        .send({ purpose: 'product_photo', contentType: 'image/jpeg', byteSize: 1000 })
+        .expect(201);
+    });
+
+    it('an unposted reel video and cover are stored privately and never get a public URL', async () => {
+      const s = await shop();
+      const { videoId, coverId } = await media(s.token, s.userId);
+      expect((await asset(videoId)).storageKey).toBe(`private/${videoId}.mp4`);
+      const cover = await asset(coverId);
+      expect(cover.storageKey).toBe(`private/${coverId}.jpg`);
+      expect(existsSync(localPath(cover.storageKey!))).toBe(true);
+      const view = await http().get(`/media/${coverId}`).set(auth(s.token)).expect(200);
+      expect(view.body.image).toBeNull();
+      await http().get(`/media/local/file/media/${videoId}.mp4`).expect(404);
+    });
+
+    it('posting moves the video and cover to public keys and drops the private copies', async () => {
+      const s = await shop();
+      const created = (await post(s.token, await body(s)).expect(201)).body;
+      expect(created.status).toBe('live');
+      const [video, cover] = await files(created.id);
+      expect(video).toMatchObject({ publicExists: true, privateExists: false });
+      expect(video!.key).toMatch(/^media\//);
+      expect(cover).toMatchObject({ publicExists: true, privateExists: false });
+      expect(cover!.key).toMatch(/^media\//);
+      await http().get(new URL(created.videoUrl).pathname).expect(200);
+      await http().get(new URL(created.coverUrl).pathname).expect(200);
+      const row = await reelRow(created.id);
+      expect((await asset(row.videoMediaId)).attachedAt).not.toBeNull();
+      expect((await asset(row.coverMediaId)).attachedAt).not.toBeNull();
+    });
+
+    it('a storage failure while posting leaves the reel hidden until the relay finishes it', async () => {
+      const s = await shop();
+      await app.get(OutboxRelay).drain();
+      const spy = vi
+        .spyOn(app.get(MediaService), 'setReelFilesPublic')
+        .mockRejectedValueOnce(new Error('r2 down'));
+      let created;
+      try {
+        created = (await post(s.token, await body(s)).expect(201)).body;
+      } finally {
+        spy.mockRestore();
+      }
+      expect(created.status).toBe('processing');
+      expect((await reelRow(created.id)).moderationStatus).toBe('pending');
+      await http().get(`/reels/${created.id}`).expect(404);
+      expect((await files(created.id)).map((f) => f.key.split('/')[0])).toEqual([
+        'private',
+        'private',
+      ]);
+      await app.get(OutboxRelay).drain();
+      expect((await reelRow(created.id)).moderationStatus).toBe('live');
+      expect((await files(created.id)).map((f) => f.key.split('/')[0])).toEqual(['media', 'media']);
+      await http().get(`/reels/${created.id}`).expect(200);
+    });
+
+    it('staff hold and removal move the files private (kept); restore makes them public again', async () => {
+      const s = await shop();
+      const id = await liveReel(s);
+      const publicVideo = (await http().get(`/reels/${id}`).expect(200)).body.videoUrl as string;
+      const ops = await staff('ops');
+      for (const status of ['held', 'removed'] as const) {
+        await modPost(ops.token, id, { status, reason: 'Claims need checking' }).expect(201);
+        await app.get(OutboxRelay).drain();
+        for (const f of await files(id)) {
+          expect(f.key).toMatch(/^private\//);
+          expect(f).toMatchObject({ publicExists: false, privateExists: true });
+        }
+        await http().get(new URL(publicVideo).pathname).expect(404);
+        // The seller still sees the reel, its status and reason, through short-lived links.
+        const mine = await http().get('/seller/reels').set(auth(s.token)).expect(200);
+        expect(mine.body.items[0]).toMatchObject({
+          id,
+          status,
+          heldReason: 'Claims need checking',
+        });
+        expect(mine.body.items[0].videoUrl).toContain('/media/local/private/');
+        expect(mine.body.items[0].coverUrl).toContain('/media/local/private/');
+        // Staff can still review it.
+        const detail = await http().get(`/admin/reels/${id}`).set(auth(ops.token)).expect(200);
+        expect(detail.body.videoUrl).toContain('/media/local/private/');
+        expect(detail.body.coverUrl).toContain('/media/local/private/');
+        await http().get(new URL(detail.body.videoUrl).pathname).expect(200);
+      }
+      await modPost(ops.token, id, { status: 'live', reason: 'Checked, all fine' }).expect(201);
+      await app.get(OutboxRelay).drain();
+      for (const f of await files(id)) {
+        expect(f.key).toMatch(/^media\//);
+        expect(f).toMatchObject({ publicExists: true, privateExists: false });
+      }
+      await http().get(new URL(publicVideo).pathname).expect(200);
+    });
+
+    it('an automatic hold and a report-resolve hold move the files private too', async () => {
+      const s = await shop();
+      const auto = await liveReel(s);
+      for (let i = 0; i < 3; i++) await report((await signInNewUser(app)).token, auto).expect(201);
+      const resolved = await liveReel(s);
+      const rep = await report((await signInNewUser(app)).token, resolved).expect(201);
+      const support = await staff('support');
+      await http()
+        .post(`/admin/reports/${rep.body.id}/resolve`)
+        .set(auth(support.token))
+        .set('Idempotency-Key', randomUUID())
+        .send({ status: 'actioned', resolution: 'Misleading claims.', holdContent: true })
+        .expect(204);
+      await app.get(OutboxRelay).drain();
+      for (const id of [auto, resolved]) {
+        expect((await reelRow(id)).moderationStatus).toBe('held');
+        for (const f of await files(id)) {
+          expect(f.key).toMatch(/^private\//);
+          expect(f).toMatchObject({ publicExists: false, privateExists: true });
+        }
+      }
+    });
+
+    it('the file move is safe to repeat', async () => {
+      const s = await shop();
+      const id = await liveReel(s);
+      const ops = await staff('ops');
+      await modPost(ops.token, id, { status: 'held', reason: 'Claims need checking' }).expect(201);
+      const { ReelsService } = await import('../src/modules/reels/reels.service.js');
+      const reels = app.get(ReelsService);
+      await reels.syncFiles(id);
+      await reels.syncFiles(id);
+      await app.get(OutboxRelay).drain();
+      for (const f of await files(id)) {
+        expect(f).toMatchObject({ publicExists: false, privateExists: true });
+      }
+    });
+
+    it('a seller deleting a held reel deletes both copies of its files', async () => {
+      const s = await shop();
+      const id = await liveReel(s);
+      const ops = await staff('ops');
+      await modPost(ops.token, id, { status: 'held', reason: 'Claims need checking' }).expect(201);
+      await app.get(OutboxRelay).drain();
+      await http().delete(`/seller/reels/${id}`).set(auth(s.token)).expect(204);
+      await app.get(OutboxRelay).drain();
+      for (const f of await files(id)) {
+        expect(f).toMatchObject({ publicExists: false, privateExists: false });
+      }
+    });
+
+    it('the sweeper rejects and deletes unposted reel uploads older than a day, and nothing else', async () => {
+      const s = await shop();
+      const old = await media(s.token, s.userId);
+      const fresh = await media(s.token, s.userId);
+      const posted = await liveReel(s);
+      const dayAgo = new Date(Date.now() - 25 * 3600_000);
+      await prisma.mediaAsset.updateMany({
+        where: { id: { in: [old.videoId, old.coverId] } },
+        data: { readyAt: dayAgo },
+      });
+      const postedRow = await reelRow(posted);
+      await prisma.mediaAsset.updateMany({
+        where: { id: { in: [postedRow.videoMediaId, postedRow.coverMediaId] } },
+        data: { readyAt: dayAgo },
+      });
+      const productPhoto = await readyPhoto(app, s.token, 'product_photo');
+      await prisma.mediaAsset.update({ where: { id: productPhoto }, data: { readyAt: dayAgo } });
+
+      const swept = await app.get(MediaService).sweepUnattachedReelMedia();
+      expect(swept).toBeGreaterThanOrEqual(2);
+      await app.get(OutboxRelay).drain();
+      for (const id of [old.videoId, old.coverId]) {
+        const a = await asset(id);
+        expect(a).toMatchObject({ status: 'rejected', rejectReason: 'unattached' });
+        expect(existsSync(localPath(a.storageKey!))).toBe(false);
+      }
+      for (const id of [fresh.videoId, fresh.coverId, productPhoto]) {
+        expect((await asset(id)).status).toBe('ready');
+      }
+      for (const f of await files(posted)) expect(f.publicExists).toBe(true);
+      // A swept upload can't be posted any more.
+      const res = await post(s.token, { ...old, caption: '', productIds: [] }).expect(400);
+      expect(res.body.code ?? res.body.error?.code).toBe('invalid_media');
     });
   });
 

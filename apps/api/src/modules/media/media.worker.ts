@@ -2,6 +2,7 @@ import {
   AUDIO_PURPOSES,
   isAudioPurpose,
   isPrivateMediaPurpose,
+  isReelMediaPurpose,
   isVideoPurpose,
 } from '@xatu/shared';
 import {
@@ -91,8 +92,9 @@ export class MediaWorker implements OnModuleInit, OnModuleDestroy {
     }
 
     const ext = result.contentType === 'image/png' ? 'png' : 'jpg';
-    // Private photos (dispute evidence) get their own prefix and no public CDN variants.
-    const isPrivate = isPrivateMediaPurpose(asset.purpose);
+    // Private photos (dispute evidence) get their own prefix and no public CDN variants. A reel
+    // cover stays private too until a reel is posted with it (MediaService.setReelFilesPublic).
+    const isPrivate = isPrivateMediaPurpose(asset.purpose) || isReelMediaPurpose(asset.purpose);
     const storageKey = `${isPrivate ? 'private' : 'media'}/${asset.id}.${ext}`;
     await this.storage.write(storageKey, result.body, result.contentType);
     if (!isPrivate) await this.variants.register(storageKey, result.body);
@@ -145,7 +147,8 @@ export class MediaWorker implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Reel videos: checked (real MP4 with a video track, length and size within the reel limits),
-   * location and other metadata wiped, stored publicly. Not transcoded, no image variants.
+   * location and other metadata wiped, stored privately until a reel is posted with it (then
+   * MediaService.setReelFilesPublic moves it). Not transcoded, no image variants.
    */
   private async finishVideo(
     asset: { id: string; uploadKey: string; purpose: string },
@@ -161,7 +164,7 @@ export class MediaWorker implements OnModuleInit, OnModuleDestroy {
       await this.reject(asset.id, asset.uploadKey, result.reason);
       throw new UnrecoverableError(`Rejected: ${result.reason}`);
     }
-    const storageKey = `media/${asset.id}.mp4`;
+    const storageKey = `private/${asset.id}.mp4`;
     await this.storage.write(storageKey, result.body, result.contentType);
     await this.markReady(asset, {
       storageKey,

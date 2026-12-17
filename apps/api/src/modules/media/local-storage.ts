@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, normalize, resolve, sep } from 'node:path';
 import { IMAGE_VARIANTS as SIZES } from '@xatu/shared';
 import sharp from 'sharp';
@@ -107,6 +107,25 @@ export class LocalStorage implements MediaStorage {
 
   async delete(key: string): Promise<void> {
     await rm(localPath(key), { force: true });
+  }
+
+  async copy(from: string, to: string): Promise<boolean> {
+    const target = localPath(to);
+    await mkdir(dirname(target), { recursive: true });
+    try {
+      await copyFile(localPath(from), target);
+      return true;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
+      throw err;
+    }
+  }
+
+  async exists(key: string): Promise<boolean> {
+    return access(localPath(key)).then(
+      () => true,
+      () => false,
+    );
   }
 }
 

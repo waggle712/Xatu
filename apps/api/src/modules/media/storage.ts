@@ -14,6 +14,12 @@ export interface MediaStorage {
   read(key: string): Promise<Buffer | null>;
   write(key: string, body: Buffer, contentType: string): Promise<void>;
   delete(key: string): Promise<void>;
+  /**
+   * Copies one object to another key inside the bucket (no download), with the cache headers of
+   * the destination's prefix. False when the source does not exist.
+   */
+  copy(from: string, to: string, contentType: string): Promise<boolean>;
+  exists(key: string): Promise<boolean>;
   /** A short-lived URL to read one private object (dispute evidence), after an access check. */
   createReadUrl(key: string, expiresInSeconds: number): Promise<string>;
 }

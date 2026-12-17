@@ -1,8 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import { HttpStatus, Inject, Injectable, type OnModuleDestroy } from '@nestjs/common';
+import {
+  HttpStatus,
+  Inject,
+  Injectable,
+  Logger,
+  type OnModuleDestroy,
+  type OnModuleInit,
+} from '@nestjs/common';
 import {
   type CreateUploadRequest,
   type Image,
+  isReelMediaPurpose,
   isVideoPurpose,
   type MediaAsset,
   type MediaPurpose,
@@ -12,20 +20,30 @@ import { Queue } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { AppError } from '../../common/errors.js';
 import { env } from '../../config/env.js';
-import type { MediaAsset as MediaAssetRow } from '../../generated/prisma/client.js';
+import type { MediaAsset as MediaAssetRow, Prisma } from '../../generated/prisma/client.js';
+import { OutboxRelay } from '../../outbox/outbox.relay.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { bullConnection, QUEUES } from '../../queue/queue.js';
 import { IMAGE_VARIANTS, type ImageVariants, MEDIA_STORAGE, type MediaStorage } from './storage.js';
 
 const UPLOAD_TICKET_SECONDS = 15 * 60;
+/** Unposted reel uploads are swept after this long (Ruling 24). */
+const UNATTACHED_REEL_MEDIA_MS = 24 * 3600_000;
+/** Outbox topic: delete these assets' files (both reel keys too). */
+export const MEDIA_FILES_DELETE = 'media.files_delete';
 
 export interface MediaJob {
   mediaId: string;
 }
 
+/** Who may upload a reel video or cover; throws when not allowed (registered by the reels module). */
+export type ReelUploadPolicy = (userId: string) => Promise<void>;
+
 /** Upload tickets, status and ownership for media. Processing happens in MediaWorker. */
 @Injectable()
-export class MediaService implements OnModuleDestroy {
+export class MediaService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(MediaService.name);
+  private reelUploadPolicy?: ReelUploadPolicy;
   private readonly connection: Redis = bullConnection();
   readonly queue = new Queue<MediaJob>(QUEUES.media, {
     connection: this.connection,
@@ -41,23 +59,48 @@ export class MediaService implements OnModuleDestroy {
     private readonly prisma: PrismaService,
     @Inject(MEDIA_STORAGE) private readonly storage: MediaStorage,
     @Inject(IMAGE_VARIANTS) private readonly variants: ImageVariants,
+    private readonly relay: OutboxRelay,
   ) {}
+
+  onModuleInit(): void {
+    this.relay.on(MEDIA_FILES_DELETE, async (m) => {
+      const ids = m.payload.mediaIds;
+      if (!Array.isArray(ids) || !ids.every((id): id is string => typeof id === 'string')) {
+        this.logger.error(`Bad ${MEDIA_FILES_DELETE} payload; skipped`);
+        return;
+      }
+      await this.deleteFiles(ids);
+    });
+  }
+
+  /**
+   * The reels module says who may upload reel videos and covers (flag on, own active shop).
+   * Until it does, nobody may (fail closed).
+   */
+  setReelUploadPolicy(policy: ReelUploadPolicy): void {
+    this.reelUploadPolicy = policy;
+  }
 
   /**
    * Account deletion: removes the files (original upload, clean copy and generated sizes) of
    * these assets. Safe to run twice; a missing file counts as removed. Cloudflare's resized
-   * copies are made from the clean copy and drop out of the edge cache when it expires.
+   * copies are made from the clean copy and drop out of the edge cache when it expires. A reel
+   * file may be at its private or its public key (or both, after a move cut short): both go.
    */
   async deleteFiles(mediaIds: string[]): Promise<void> {
     const assets = await this.prisma.mediaAsset.findMany({
       where: { id: { in: mediaIds } },
-      select: { uploadKey: true, storageKey: true },
+      select: { uploadKey: true, storageKey: true, purpose: true },
     });
     for (const a of assets) {
       await this.storage.delete(a.uploadKey);
-      if (a.storageKey) {
-        await this.storage.delete(a.storageKey);
-        await this.variants.remove(a.storageKey);
+      if (!a.storageKey) continue;
+      const keys = isReelMediaPurpose(a.purpose)
+        ? [reelKey(a.storageKey, 'private'), reelKey(a.storageKey, 'media')]
+        : [a.storageKey];
+      for (const key of keys) {
+        await this.storage.delete(key);
+        if (!key.startsWith('private/')) await this.variants.remove(key);
       }
     }
   }
@@ -69,6 +112,12 @@ export class MediaService implements OnModuleDestroy {
 
   /** Step 1: create a pending asset and a short-lived, single-object upload URL. */
   async createUpload(userId: string, input: CreateUploadRequest): Promise<UploadTicket> {
+    if (isReelMediaPurpose(input.purpose)) {
+      if (!this.reelUploadPolicy) {
+        throw new AppError('forbidden', 'Reel uploads are not open.', HttpStatus.FORBIDDEN);
+      }
+      await this.reelUploadPolicy(userId);
+    }
     if (isVideoPurpose(input.purpose) && input.byteSize > env.REELS_MAX_BYTES) {
       throw new AppError(
         'validation_failed',
@@ -163,8 +212,8 @@ export class MediaService implements OnModuleDestroy {
   }
 
   /**
-   * For reels: the ready, public reel video and cover this user owns, or null when either is not
-   * theirs, not ready, of another purpose, or not publicly servable.
+   * For reels: the ready, not yet posted reel video and cover this user owns, or null when either
+   * is not theirs, not ready, of another purpose, or already used by a reel.
    */
   async readyReelAssets(
     userId: string,
@@ -173,12 +222,137 @@ export class MediaService implements OnModuleDestroy {
   ): Promise<{ video: { storageKey: string; durationMs: number }; coverId: string } | null> {
     if (videoId === coverId) return null;
     const rows = await this.prisma.mediaAsset.findMany({
-      where: { id: { in: [videoId, coverId] }, ownerId: userId, status: 'ready' },
+      where: {
+        id: { in: [videoId, coverId] },
+        ownerId: userId,
+        status: 'ready',
+        attachedAt: null,
+      },
     });
     const video = rows.find((r) => r.id === videoId && r.purpose === 'reel_video');
     const cover = rows.find((r) => r.id === coverId && r.purpose === 'reel_cover');
-    if (!video?.storageKey?.startsWith('media/') || !video.durationMs || !cover) return null;
+    if (!video?.storageKey || !video.durationMs || !cover?.storageKey) return null;
     return { video: { storageKey: video.storageKey, durationMs: video.durationMs }, coverId };
+  }
+
+  /**
+   * Inside the transaction that posts a reel: marks its two uploads as taken. False when either
+   * is no longer a ready, unposted upload of this user (posted by a parallel request, or swept),
+   * so the caller rolls back. The row locks this takes also keep the sweeper off them.
+   */
+  async attachReelAssets(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    mediaIds: [string, string],
+  ): Promise<boolean> {
+    const { count } = await tx.mediaAsset.updateMany({
+      where: {
+        id: { in: mediaIds },
+        ownerId: userId,
+        status: 'ready',
+        attachedAt: null,
+        purpose: { in: ['reel_video', 'reel_cover'] },
+      },
+      data: { attachedAt: new Date() },
+    });
+    return count === 2;
+  }
+
+  /**
+   * Moves reel files to their public (`media/`) or private (`private/`) key. Safe to repeat and to
+   * resume after a crash: each step looks at where the file is now. Order per file: copy to the
+   * new key (and, for a public cover, prepare its sizes), point the row at it, then delete the old
+   * copy. So the row never names a key that has no file. Throws on a storage error (retry).
+   */
+  async setReelFilesPublic(mediaIds: string[], isPublic: boolean): Promise<void> {
+    const rows = await this.prisma.mediaAsset.findMany({
+      where: { id: { in: mediaIds }, status: 'ready' },
+    });
+    const to = isPublic ? 'media' : 'private';
+    const from = isPublic ? 'private' : 'media';
+    for (const a of rows) {
+      if (!a.storageKey || !isReelMediaPurpose(a.purpose)) continue;
+      const target = reelKey(a.storageKey, to);
+      const old = reelKey(a.storageKey, from);
+      const isImage = a.purpose === 'reel_cover';
+      if (a.storageKey !== target) {
+        const copied = await this.storage.copy(a.storageKey, target, a.contentType ?? '');
+        if (!copied && !(await this.storage.exists(target))) {
+          // Both copies gone (deleted with the account, or by hand): nothing to move.
+          this.logger.error(`Reel file ${a.id} missing at ${a.storageKey} and ${target}`);
+          continue;
+        }
+        if (isImage && isPublic) {
+          const body = await this.storage.read(target);
+          if (body) await this.variants.register(target, body);
+        }
+        await this.prisma.mediaAsset.updateMany({
+          where: { id: a.id, storageKey: a.storageKey },
+          data: { storageKey: target },
+        });
+      }
+      await this.storage.delete(old);
+      if (isImage && !isPublic) await this.variants.remove(old);
+    }
+  }
+
+  /**
+   * Sweeps reel uploads that no reel took within 24 hours: marks them rejected ('unattached') and
+   * queues their files for deletion in the same transaction (the outbox retries a failed delete).
+   * Returns how many were swept. Run hourly by ReelsJobs; exposed for tests.
+   */
+  async sweepUnattachedReelMedia(now = new Date()): Promise<number> {
+    const before = new Date(now.getTime() - UNATTACHED_REEL_MEDIA_MS);
+    return this.prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<{ id: string }[]>`
+        UPDATE media_assets
+        SET status = 'rejected', reject_reason = 'unattached', updated_at = now()
+        WHERE id IN (
+          SELECT id FROM media_assets
+          WHERE attached_at IS NULL AND status = 'ready'
+            AND purpose IN ('reel_video', 'reel_cover') AND ready_at < ${before}::timestamp
+          ORDER BY ready_at
+          LIMIT 1000
+          FOR UPDATE SKIP LOCKED)
+        RETURNING id`;
+      if (rows.length > 0) {
+        await tx.outboxEvent.create({
+          data: {
+            topic: MEDIA_FILES_DELETE,
+            aggregateId: rows[0]!.id,
+            payload: { mediaIds: rows.map((r) => r.id) },
+          },
+        });
+      }
+      return rows.length;
+    });
+  }
+
+  /**
+   * A reel video's URL for someone allowed to see it: the public URL for a published file, a
+   * short-lived signed link for a private one (only with `allowPrivate`: the seller or staff),
+   * else null (an unexpected key; the caller leaves the reel out).
+   */
+  async reelVideoUrl(storageKey: string | null, allowPrivate: boolean): Promise<string | null> {
+    if (storageKey?.startsWith('media/')) return this.variants.publicUrl(storageKey);
+    if (allowPrivate && storageKey?.startsWith('private/'))
+      return this.storage.createReadUrl(storageKey, 3600);
+    return null;
+  }
+
+  /** Short-lived links to private reel covers by id (for the seller and staff), card size. */
+  async privateCoverUrls(mediaIds: string[]): Promise<Map<string, string>> {
+    const out = new Map<string, string>();
+    if (mediaIds.length === 0) return out;
+    const rows = await this.prisma.mediaAsset.findMany({
+      where: { id: { in: mediaIds }, status: 'ready', purpose: 'reel_cover' },
+      select: { id: true, storageKey: true },
+    });
+    for (const r of rows) {
+      if (r.storageKey?.startsWith('private/'))
+        out.set(r.id, await this.storage.createReadUrl(r.storageKey, 3600));
+    }
+    return out;
   }
 
   /**
@@ -280,4 +454,9 @@ export class MediaService implements OnModuleDestroy {
       throw new AppError('forbidden', 'You can only use your own photos.', HttpStatus.FORBIDDEN);
     return asset;
   }
+}
+
+/** The same file name under the other prefix: private/<id>.<ext> <-> media/<id>.<ext>. */
+function reelKey(storageKey: string, prefix: 'private' | 'media'): string {
+  return `${prefix}/${storageKey.slice(storageKey.indexOf('/') + 1)}`;
 }

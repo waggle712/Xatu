@@ -11,11 +11,13 @@ import { ProfilesModule } from '../profiles/profiles.module.js';
 import { ShopChatModule } from '../shopchat/shopchat.module.js';
 import { TrustModule } from '../trust/trust.module.js';
 import { ReelCounters } from './reel-counters.js';
-import { ReelVisibilityModule } from './reel-visibility.js';
+import { MediaService } from '../media/media.service.js';
+import { REEL_FILES_SYNC, ReelVisibilityModule } from './reel-visibility.js';
 import { ReelsAdminController } from './reels-admin.controller.js';
 import { ReelsAdminService } from './reels-admin.service.js';
 import { ReelsController } from './reels.controller.js';
 import { ReelsFeedService } from './reels-feed.service.js';
+import { ReelsJobs } from './reels.jobs.js';
 import { REEL_FILES_DELETE, ReelsService } from './reels.service.js';
 
 /**
@@ -42,6 +44,7 @@ import { REEL_FILES_DELETE, ReelsService } from './reels.service.js';
     ReelsAdminService,
     ReelsFeedService,
     ReelCounters,
+    ReelsJobs,
     RateLimitGuard,
     IdempotencyInterceptor,
   ],
@@ -51,9 +54,14 @@ export class ReelsModule implements OnModuleInit {
   constructor(
     private readonly relay: OutboxRelay,
     private readonly reels: ReelsService,
+    private readonly media: MediaService,
   ) {}
 
   onModuleInit(): void {
     this.relay.on(REEL_FILES_DELETE, (m) => this.reels.deleteFiles(m));
+    this.relay.on(REEL_FILES_SYNC, async (m) => {
+      await this.reels.syncFiles(m.aggregateId, 'relay');
+    });
+    this.media.setReelUploadPolicy((userId) => this.reels.assertCanUpload(userId));
   }
 }

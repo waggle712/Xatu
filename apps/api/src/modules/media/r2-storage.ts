@@ -1,7 +1,10 @@
 import {
+  CopyObjectCommand,
   DeleteObjectCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   NoSuchKey,
+  NotFound,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -63,9 +66,7 @@ export class R2Storage implements MediaStorage {
         Key: key,
         Body: body,
         ContentType: contentType,
-        CacheControl: key.startsWith('private/')
-          ? 'private, no-store'
-          : 'public, max-age=31536000, immutable',
+        CacheControl: cacheControl(key),
       }),
     );
   }
@@ -73,6 +74,44 @@ export class R2Storage implements MediaStorage {
   async delete(key: string): Promise<void> {
     await this.s3.send(new DeleteObjectCommand({ Bucket: env.R2_BUCKET, Key: key }));
   }
+
+  /** Server-side copy (a reel video never passes through the API); headers follow the new key. */
+  async copy(from: string, to: string, contentType: string): Promise<boolean> {
+    try {
+      await this.s3.send(
+        new CopyObjectCommand({
+          Bucket: env.R2_BUCKET,
+          Key: to,
+          CopySource: `${env.R2_BUCKET}/${encodeURIComponent(from).replace(/%2F/g, '/')}`,
+          MetadataDirective: 'REPLACE',
+          ContentType: contentType,
+          CacheControl: cacheControl(to),
+        }),
+      );
+      return true;
+    } catch (err) {
+      if (err instanceof NoSuchKey || (err as { name?: string }).name === 'NoSuchKey') return false;
+      throw err;
+    }
+  }
+
+  async exists(key: string): Promise<boolean> {
+    try {
+      await this.s3.send(new HeadObjectCommand({ Bucket: env.R2_BUCKET, Key: key }));
+      return true;
+    } catch (err) {
+      if (err instanceof NotFound || (err as { name?: string }).name === 'NotFound') return false;
+      throw err;
+    }
+  }
+}
+
+/**
+ * Public objects are cached for a year at the edge. A reel taken down later is moved to a private
+ * key, but the edge may still serve the old public copy until it is purged (TODO: CDN purge).
+ */
+function cacheControl(key: string): string {
+  return key.startsWith('private/') ? 'private, no-store' : 'public, max-age=31536000, immutable';
 }
 
 /**

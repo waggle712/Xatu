@@ -24,4 +24,5 @@ export const QUEUES = {
   gifts: 'gifts',
   groupOrders: 'group-orders',
   reelCounters: 'reel-counters',
+  reelJobs: 'reel-jobs',
 } as const;

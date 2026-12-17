@@ -58,6 +58,17 @@ export function isPrivateMediaPurpose(purpose: MediaPurpose): boolean {
   return PRIVATE_MEDIA_PURPOSES.includes(purpose);
 }
 
+/**
+ * A reel's video and cover: stored privately until a reel is posted with them, public while the
+ * reel is live, private again while staff hold or remove it. Not "private" in the evidence sense
+ * above: they are meant to be public once posted.
+ */
+export const REEL_MEDIA_PURPOSES = ['reel_video', 'reel_cover'] as const;
+export type ReelMediaPurpose = (typeof REEL_MEDIA_PURPOSES)[number];
+export function isReelMediaPurpose(purpose: MediaPurpose): purpose is ReelMediaPurpose {
+  return (REEL_MEDIA_PURPOSES as readonly MediaPurpose[]).includes(purpose);
+}
+
 export const mediaStatusSchema = z.enum(['pending', 'processing', 'ready', 'rejected']);
 export type MediaStatus = z.infer<typeof mediaStatusSchema>;
 

@@ -8,6 +8,7 @@ import { StaffService } from '../admin/staff.service.js';
 import { CatalogService } from '../catalog/catalog.service.js';
 import { MediaService } from '../media/media.service.js';
 import { ProfilesService } from '../profiles/profiles.service.js';
+import { queueReelFilesSync } from './reel-visibility.js';
 import { decodeCursor, encodeCursor } from './reels.service.js';
 
 const PAGE_SIZE = 30;
@@ -73,7 +74,7 @@ export class ReelsAdminService {
       },
     });
     if (!reel) throw reelNotFound();
-    const [[item], assets, lines, reports] = await Promise.all([
+    const [[item], assets, lines, reports, privateCovers] = await Promise.all([
       this.items([reel]),
       this.prisma.mediaAsset.findMany({
         where: { id: reel.videoMediaId },
@@ -84,13 +85,15 @@ export class ReelsAdminService {
         where: { targetType: 'reel', targetId: reelId },
         orderBy: { createdAt: 'asc' },
       }),
+      this.media.privateCoverUrls([reel.coverMediaId]),
     ]);
     const images = await this.media.imagesFor([reel.coverMediaId]);
-    const key = assets[0]?.storageKey;
+    // A held or removed reel's files are private: staff review them through short-lived links.
     return {
       ...item!,
-      videoUrl: key?.startsWith('media/') ? this.media.videoUrl(key) : null,
-      coverUrl: images.get(reel.coverMediaId)?.urls.card ?? null,
+      videoUrl: await this.media.reelVideoUrl(assets[0]?.storageKey ?? null, true),
+      coverUrl:
+        images.get(reel.coverMediaId)?.urls.card ?? privateCovers.get(reel.coverMediaId) ?? null,
       durationMs: reel.durationMs,
       stats: {
         views: reel.viewCount,
@@ -140,6 +143,8 @@ export class ReelsAdminService {
         where: { id: reelId },
         data: { moderationStatus: to, heldReason },
       });
+      // Held or removed: the files go private (kept for review, Ruling 25); live: public again.
+      await queueReelFilesSync(tx, reelId);
       // Restoring settles the open reports, so old ones don't count towards a new auto-hide.
       const closedReports =
         to === 'live'

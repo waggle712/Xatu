@@ -10,7 +10,7 @@ import {
   REELS_CAPTION_MAX,
 } from './reels.ts';
 import { SERVER_FEATURES } from './flags.ts';
-import { mediaPurposeSchema, isPrivateMediaPurpose } from './media.ts';
+import { mediaPurposeSchema, isPrivateMediaPurpose, isReelMediaPurpose } from './media.ts';
 import { reportTargetSchema, parseShareLink, sharePath } from './social.ts';
 import { reportQueueItemSchema } from './trust.ts';
 
@@ -72,7 +72,9 @@ describe('reels contracts', () => {
     for (const p of ['reel_video', 'reel_cover']) {
       expect(mediaPurposeSchema.safeParse(p).success).toBe(true);
       expect(isPrivateMediaPurpose(p as 'reel_video')).toBe(false);
+      expect(isReelMediaPurpose(p as 'reel_video')).toBe(true);
     }
+    expect(isReelMediaPurpose('product_photo')).toBe(false);
     expect(reportTargetSchema.safeParse({ type: 'reel', id: u(0) }).success).toBe(true);
     const item = {
       id: u(0),

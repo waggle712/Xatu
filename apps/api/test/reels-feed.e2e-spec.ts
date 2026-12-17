@@ -126,7 +126,7 @@ describe('Reels feed (e2e)', () => {
     const r = await prisma.reel.create({
       data: {
         sellerId: s.id,
-        videoMediaId: await readyReelVideo(prisma, s.userId),
+        videoMediaId: await readyReelVideo(prisma, s.userId, 20_000, { published: true }),
         coverMediaId: cover.id,
         caption: 'Fresh pots',
         durationMs: 20_000,
@@ -346,7 +346,7 @@ describe('Reels feed (e2e)', () => {
     await prisma.product.update({ where: { id: b.id }, data: { status: 'paused' } });
     const one = await http().get(`/reels/${r}`).expect(200);
     expect(one.body.products.map((p: { id: string }) => p.id)).toEqual([a.id]);
-    expect(one.body.videoUrl).toContain('/media/reels/');
+    expect(one.body.videoUrl).toMatch(/\/media\/local\/file\/media\/[0-9a-f-]{36}\.mp4$/);
     const list = await feed({ ...o, radiusKm: 5 }).expect(200);
     expect(list.body.items[0].products.map((p: { id: string }) => p.id)).toEqual([a.id]);
   });

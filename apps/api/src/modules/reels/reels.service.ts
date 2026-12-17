@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import {
   type CreateReel,
   type ReelSellerPage,
@@ -9,16 +9,19 @@ import {
   REELS_MAX_PRODUCTS,
   type UpdateReel,
 } from '@xatu/shared';
+import type { Redis } from 'ioredis';
 import { AppError } from '../../common/errors.js';
 import { env } from '../../config/env.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { REDIS } from '../../redis/redis.module.js';
 import { CatalogService } from '../catalog/catalog.service.js';
+import { FlagsService } from '../flags/flags.service.js';
 import { MediaService } from '../media/media.service.js';
 import { ProfilesService } from '../profiles/profiles.service.js';
 import { istMidnight, ShopChatService } from '../shopchat/shopchat.service.js';
 import { ReviewsService } from '../trust/reviews.service.js';
-import { ReelVisibility } from './reel-visibility.js';
+import { queueReelFilesSync, ReelVisibility } from './reel-visibility.js';
 
 export const reelInclude = {
   products: { orderBy: { position: 'asc' } },
@@ -28,6 +31,13 @@ const PAGE_SIZE = 20;
 /** Outbox topic: remove a deleted reel's files from storage. */
 export const REEL_FILES_DELETE = 'reel.files_delete';
 export type ReelRow = Prisma.ReelGetPayload<{ include: typeof include }>;
+/** One file move per reel at a time (post, relay, delete); held while storage is busy. */
+const FILES_LOCK_MS = 120_000;
+const FILES_LOCK_WAIT_MS = 15_000;
+/** Watch rows (reel_views) are kept this many IST days before today (Ruling 26). */
+export const REEL_VIEWS_KEEP_DAYS = 8;
+const IST_OFFSET_MS = 5.5 * 3600_000;
+const DAY_MS = 86_400_000;
 
 /**
  * Seller reels. A reel is shown to buyers only through visibleWhere(); every seller action
@@ -45,7 +55,19 @@ export class ReelsService {
     private readonly reviews: ReviewsService,
     private readonly chat: ShopChatService,
     private readonly visibility: ReelVisibility,
+    private readonly flags: FlagsService,
+    @Inject(REDIS) private readonly redis: Redis,
   ) {}
+
+  /**
+   * Who may upload a reel video or cover (Ruling 24): reels on for this person and their own shop
+   * active. Registered with MediaService by the reels module.
+   */
+  async assertCanUpload(userId: string): Promise<void> {
+    await this.flags.require('reels', userId);
+    const shop = await this.profiles.ownerShop(userId);
+    if (!shop || shop.status !== 'active') throw shopNotActive();
+  }
 
   config(): ReelsConfig {
     return {
@@ -100,13 +122,7 @@ export class ReelsService {
 
   async create(userId: string, input: CreateReel): Promise<ReelSellerView> {
     const shop = await this.profiles.ownerShop(userId);
-    if (!shop || shop.status !== 'active') {
-      throw new AppError(
-        'shop_not_active',
-        'Only an active shop can post reels.',
-        HttpStatus.FORBIDDEN,
-      );
-    }
+    if (!shop || shop.status !== 'active') throw shopNotActive();
     const assets = await this.media.readyReelAssets(userId, input.videoId, input.coverId);
     // The worker already enforces the length; refuse anything outside it again at post time.
     if (
@@ -134,9 +150,15 @@ export class ReelsService {
             HttpStatus.TOO_MANY_REQUESTS,
           );
         }
-        return tx.reel.create({
+        // Takes both uploads (a parallel post of the same files, or the sweeper, loses here).
+        if (!(await this.media.attachReelAssets(tx, userId, [input.videoId, input.coverId]))) {
+          throw invalidMedia();
+        }
+        // Pending (buyers can't see it) until its files are public; see syncFiles.
+        const reel = await tx.reel.create({
           data: {
             sellerId: shop.id,
+            moderationStatus: 'pending',
             videoMediaId: input.videoId,
             coverMediaId: input.coverId,
             caption: input.caption,
@@ -147,6 +169,8 @@ export class ReelsService {
           },
           include,
         });
+        await queueReelFilesSync(tx, reel.id);
+        return reel;
       });
     } catch (e) {
       // Each upload may be used by one reel only.
@@ -155,7 +179,90 @@ export class ReelsService {
       }
       throw e;
     }
+    // Publish the files now, so the answer is normally 'live'. If storage fails, the reel stays
+    // pending (hidden, shown to the seller as processing) and the relay retries the same event.
+    try {
+      await this.syncFiles(row.id, 'inline');
+    } catch (e) {
+      this.logger.warn(`Reel ${row.id} files not published yet, the relay retries: ${String(e)}`);
+    }
+    row = await this.prisma.reel.findUniqueOrThrow({ where: { id: row.id }, include });
     return (await this.sellerViews([row]))[0]!;
+  }
+
+  /**
+   * Outbox handler for REEL_FILES_SYNC, and the second half of posting. Brings the files in line
+   * with the reel's state as it is now: pending or live → public (and pending becomes live once
+   * they are), held or removed → private (kept, Ruling 25), deleted → nothing (REEL_FILES_DELETE
+   * removes them). Safe to repeat. One run per reel at a time: 'relay' waits and then throws so
+   * the relay retries; 'inline' returns false and leaves it to the relay.
+   *
+   * Why this order is safe when posting: the reel is created pending in the same transaction
+   * that takes the uploads, so it is never shown while a file is still private. The files are
+   * copied to their public keys and the rows pointed at them before the reel turns live; if any
+   * step fails the reel stays pending and nothing public points at a missing file.
+   */
+  async syncFiles(reelId: string, mode: 'inline' | 'relay' = 'relay'): Promise<boolean> {
+    return this.withFilesLock(reelId, mode, async () => {
+      const reel = await this.prisma.reel.findUnique({
+        where: { id: reelId },
+        select: {
+          moderationStatus: true,
+          deletedAt: true,
+          videoMediaId: true,
+          coverMediaId: true,
+        },
+      });
+      if (!reel || reel.deletedAt) return;
+      const isPublic = reel.moderationStatus === 'pending' || reel.moderationStatus === 'live';
+      await this.media.setReelFilesPublic([reel.videoMediaId, reel.coverMediaId], isPublic);
+      if (reel.moderationStatus === 'pending') {
+        await this.prisma.reel.updateMany({
+          where: { id: reelId, moderationStatus: 'pending', deletedAt: null },
+          data: { moderationStatus: 'live' },
+        });
+      }
+    });
+  }
+
+  /**
+   * Daily (ReelsJobs): deletes watch rows older than REEL_VIEWS_KEEP_DAYS IST days before today.
+   * The feed only looks back 7 days. Returns how many were deleted.
+   */
+  async pruneViews(now = new Date()): Promise<number> {
+    const today = new Date(now.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
+    const cutoff = new Date(Date.parse(today) - REEL_VIEWS_KEEP_DAYS * DAY_MS)
+      .toISOString()
+      .slice(0, 10);
+    return this.prisma.$executeRaw`DELETE FROM reel_views WHERE day < ${cutoff}::date`;
+  }
+
+  private async withFilesLock(
+    reelId: string,
+    mode: 'inline' | 'relay',
+    work: () => Promise<void>,
+  ): Promise<boolean> {
+    const key = `reels:files:${reelId}`;
+    const token = `${process.pid}:${Math.random()}`;
+    for (let waited = 0; ; waited += 100) {
+      if ((await this.redis.set(key, token, 'PX', FILES_LOCK_MS, 'NX')) === 'OK') break;
+      if (waited >= FILES_LOCK_WAIT_MS) {
+        if (mode === 'inline') return false;
+        throw new Error(`Reel ${reelId} files are busy; retry`);
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    try {
+      await work();
+      return true;
+    } finally {
+      await this.redis.eval(
+        "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end",
+        1,
+        key,
+        token,
+      );
+    }
   }
 
   async update(userId: string, reelId: string, patch: UpdateReel): Promise<ReelSellerView> {
@@ -211,14 +318,22 @@ export class ReelsService {
     });
   }
 
-  /** Outbox handler for REEL_FILES_DELETE. Throws on a storage error so the relay retries. */
-  async deleteFiles(message: { payload: Record<string, unknown> }): Promise<void> {
+  /**
+   * Outbox handler for REEL_FILES_DELETE. Throws on a storage error so the relay retries. Waits
+   * for a file move of the same reel to finish, so a move can't put a copy back afterwards.
+   */
+  async deleteFiles(message: {
+    aggregateId?: string;
+    payload: Record<string, unknown>;
+  }): Promise<void> {
     const ids = message.payload.mediaIds;
     if (!Array.isArray(ids) || !ids.every((id): id is string => typeof id === 'string')) {
       this.logger.error(`Bad ${REEL_FILES_DELETE} payload; skipped`);
       return;
     }
-    await this.media.deleteFiles(ids);
+    const remove = () => this.media.deleteFiles(ids);
+    if (message.aggregateId) await this.withFilesLock(message.aggregateId, 'relay', remove);
+    else await remove();
   }
 
   async listOwn(userId: string, cursor?: string): Promise<ReelSellerPage> {
@@ -279,7 +394,8 @@ export class ReelsService {
   private async sellerViews(rows: ReelRow[]): Promise<ReelSellerView[]> {
     if (rows.length === 0) return [];
     const [views, follows, chats] = await Promise.all([
-      this.buyerViews(rows, null),
+      // The seller sees their own held or processing reels, whose files are private.
+      this.buyerViews(rows, null, { allowPrivate: true }),
       this.prisma.shopFollow.groupBy({
         by: ['sourceReelId'],
         where: { sourceReelId: { in: rows.map((r) => r.id) } },
@@ -288,25 +404,37 @@ export class ReelsService {
       this.chat.countsForReels(rows.map((r) => r.id)),
     ]);
     const followCount = new Map(follows.map((f) => [f.sourceReelId, f._count._all]));
-    return rows.map((r, i) => ({
-      ...views[i]!,
-      status: r.moderationStatus === 'pending' ? 'processing' : r.moderationStatus,
-      heldReason: r.heldReason,
-      stats: {
-        views: r.viewCount,
-        likes: r.likeCount,
-        productTaps: r.productTapCount,
-        follows: followCount.get(r.id) ?? 0,
-        chats: chats.get(r.id) ?? 0,
-      },
-    }));
+    const byId = new Map(views.map((v) => [v.id, v]));
+    return rows
+      .flatMap((r) => {
+        const view = byId.get(r.id);
+        return view ? [{ r, view }] : [];
+      })
+      .map(({ r, view }) => ({
+        ...view,
+        status: r.moderationStatus === 'pending' ? 'processing' : r.moderationStatus,
+        heldReason: r.heldReason,
+        stats: {
+          views: r.viewCount,
+          likes: r.likeCount,
+          productTaps: r.productTapCount,
+          follows: followCount.get(r.id) ?? 0,
+          chats: chats.get(r.id) ?? 0,
+        },
+      }));
   }
 
   /**
    * What a buyer sees of each reel, in the same order. Only buyer-visible tagged products are
-   * listed (with ratings from live reviews); `liked` and `shop.following` are for `userId`.
+   * listed (with ratings from live reviews); `liked` and `shop.following` are for `userId`. A
+   * reel whose video has no public URL (or, with `allowPrivate` for the seller's own list, no
+   * signed one) is left out with a warning rather than failing the whole page.
    */
-  async buyerViews(rows: ReelRow[], userId: string | null): Promise<ReelView[]> {
+  async buyerViews(
+    rows: ReelRow[],
+    userId: string | null,
+    opts: { allowPrivate?: boolean } = {},
+  ): Promise<ReelView[]> {
     if (rows.length === 0) return [];
     const sellerIds = [...new Set(rows.map((r) => r.sellerId))];
     const reelIds = rows.map((r) => r.id);
@@ -329,36 +457,63 @@ export class ReelsService {
         : [],
     ]);
     const shopCovers = [...shops.values()].flatMap((s) => (s.coverMediaId ? [s.coverMediaId] : []));
-    const images = await this.media.imagesFor([...rows.map((r) => r.coverMediaId), ...shopCovers]);
+    const [images, privateCovers] = await Promise.all([
+      this.media.imagesFor([...rows.map((r) => r.coverMediaId), ...shopCovers]),
+      opts.allowPrivate
+        ? this.media.privateCoverUrls(rows.map((r) => r.coverMediaId))
+        : new Map<string, string>(),
+    ]);
     const keys = new Map(assets.map((a) => [a.id, a.storageKey]));
+    const videoUrls = new Map<string, string>();
+    for (const r of rows) {
+      const url = await this.media.reelVideoUrl(
+        keys.get(r.videoMediaId) ?? null,
+        opts.allowPrivate ?? false,
+      );
+      if (url) videoUrls.set(r.id, url);
+      else this.logger.warn(`Reel ${r.id} left out: its video has no usable URL`);
+    }
     const liked = new Set(likes.map((l) => l.reelId));
-    return rows.map((r) => {
-      const shop = shops.get(r.sellerId)!;
-      return {
-        id: r.id,
-        shop: {
-          handle: shop.handle,
-          businessName: shop.businessName,
-          coverUrl: (shop.coverMediaId && images.get(shop.coverMediaId)?.urls.card) || null,
-          verified: publicShops.get(r.sellerId)?.verified ?? false,
-          following: following.has(r.sellerId),
+    return rows.flatMap((r) => {
+      const shop = shops.get(r.sellerId);
+      const videoUrl = videoUrls.get(r.id);
+      if (!shop || !videoUrl) return [];
+      return [
+        {
+          id: r.id,
+          shop: {
+            handle: shop.handle,
+            businessName: shop.businessName,
+            coverUrl: (shop.coverMediaId && images.get(shop.coverMediaId)?.urls.card) || null,
+            verified: publicShops.get(r.sellerId)?.verified ?? false,
+            following: following.has(r.sellerId),
+          },
+          videoUrl,
+          coverUrl:
+            images.get(r.coverMediaId)?.urls.card ?? privateCovers.get(r.coverMediaId) ?? '',
+          durationMs: r.durationMs,
+          caption: r.caption,
+          likes: r.likeCount,
+          liked: liked.has(r.id),
+          products: r.products.flatMap((p) => {
+            const card = products.get(p.productId);
+            return card
+              ? [{ ...card, rating: ratings.get(p.productId) ?? { average: null, count: 0 } }]
+              : [];
+          }),
+          createdAt: r.createdAt.toISOString(),
         },
-        videoUrl: this.media.videoUrl(keys.get(r.videoMediaId)!),
-        coverUrl: images.get(r.coverMediaId)?.urls.card ?? '',
-        durationMs: r.durationMs,
-        caption: r.caption,
-        likes: r.likeCount,
-        liked: liked.has(r.id),
-        products: r.products.flatMap((p) => {
-          const card = products.get(p.productId);
-          return card
-            ? [{ ...card, rating: ratings.get(p.productId) ?? { average: null, count: 0 } }]
-            : [];
-        }),
-        createdAt: r.createdAt.toISOString(),
-      };
+      ];
     });
   }
+}
+
+function shopNotActive(): AppError {
+  return new AppError(
+    'shop_not_active',
+    'Only an active shop can post reels.',
+    HttpStatus.FORBIDDEN,
+  );
 }
 
 function invalidMedia(): AppError {

@@ -1,8 +1,10 @@
 import type { INestApplication } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import sharp from 'sharp';
 import request from 'supertest';
 import { env } from '../src/config/env.js';
+import { FlagsService } from '../src/modules/flags/flags.service.js';
 import { localPath } from '../src/modules/media/local-storage.js';
 import { MediaService } from '../src/modules/media/media.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -246,6 +248,49 @@ describe('Media pipeline (e2e)', () => {
     const clip = (name: string) =>
       readFileSync(new URL(`./fixtures/video/${name}`, import.meta.url));
 
+    beforeAll(async () => {
+      await prisma.featureFlag.upsert({
+        where: { key: 'reels' },
+        create: {
+          key: 'reels',
+          enabled: true,
+          rolloutPercent: 100,
+          reason: 'e2e test',
+          updatedById: randomUUID(),
+        },
+        update: { enabled: true, rolloutPercent: 100 },
+      });
+      app.get(FlagsService).invalidate();
+    });
+    afterAll(async () => {
+      await prisma.featureFlag.deleteMany({ where: { key: 'reels' } });
+      app.get(FlagsService).invalidate();
+    });
+
+    /** Reel uploads need an active shop (Ruling 24). */
+    async function seller(): Promise<{ token: string }> {
+      const user = await signInNewUser(app);
+      const category = await prisma.category.upsert({
+        where: { slug: 'terracotta' },
+        update: {},
+        create: { slug: 'terracotta', nameEn: 'Terracotta', nameTa: 'சுடுமண்' },
+      });
+      const shop = await http()
+        .post('/sellers')
+        .set('Authorization', `Bearer ${user.token}`)
+        .send({
+          businessName: 'Reel Media Shop',
+          handle: `rm_${randomUUID().slice(0, 8)}`,
+          categoryId: category.id,
+        })
+        .expect(201);
+      await prisma.sellerProfile.update({
+        where: { id: shop.body.id },
+        data: { status: 'active' },
+      });
+      return user;
+    }
+
     async function finish(token: string, body: Buffer, opts: { contentType?: string } = {}) {
       const { ticket, put } = await upload(token, body, {
         purpose: 'reel_video',
@@ -259,8 +304,8 @@ describe('Media pipeline (e2e)', () => {
       return ticket.mediaId;
     }
 
-    it('checks a reel video, wipes its location and serves it from the media domain', async () => {
-      const { token } = await signInNewUser(app);
+    it('checks a reel video, wipes its location, keeps it private, and serves it once published', async () => {
+      const { token } = await seller();
       const input = clip('clip-30s-location.mp4');
       const mediaId = await finish(token, input);
       const ready = await waitFor(token, mediaId, 'ready');
@@ -268,7 +313,7 @@ describe('Media pipeline (e2e)', () => {
 
       const row = await prisma.mediaAsset.findUniqueOrThrow({ where: { id: mediaId } });
       expect(row).toMatchObject({
-        storageKey: `media/${mediaId}.mp4`,
+        storageKey: `private/${mediaId}.mp4`,
         contentType: 'video/mp4',
         byteSize: input.length,
         width: 64,
@@ -283,8 +328,15 @@ describe('Media pipeline (e2e)', () => {
         await prisma.outboxEvent.count({ where: { topic: 'media.ready', aggregateId: mediaId } }),
       ).toBe(1);
 
-      const url = app.get(MediaService).videoUrl(row.storageKey!);
-      expect(url).toContain(row.storageKey);
+      // Not posted yet: nothing public.
+      expect(() => app.get(MediaService).videoUrl(row.storageKey!)).toThrow();
+      await http().get(`/media/local/file/media/${mediaId}.mp4`).expect(404);
+      await app.get(MediaService).setReelFilesPublic([mediaId], true);
+      const published = await prisma.mediaAsset.findUniqueOrThrow({ where: { id: mediaId } });
+      expect(published.storageKey).toBe(`media/${mediaId}.mp4`);
+      expect(existsSync(localPath(row.storageKey!))).toBe(false);
+      const url = app.get(MediaService).videoUrl(published.storageKey!);
+      expect(url).toContain(published.storageKey);
       const served = await http().get(new URL(url).pathname).responseType('blob').expect(200);
       expect(served.headers['content-type']).toBe('video/mp4');
       expect((served.body as Buffer).equals(stored)).toBe(true);
@@ -298,7 +350,7 @@ describe('Media pipeline (e2e)', () => {
     });
 
     it('rejects a photo sent as a reel video, once, with the reason stored', async () => {
-      const { token } = await signInNewUser(app);
+      const { token } = await seller();
       const mediaId = await finish(token, await photo());
       const rejected = await waitFor(token, mediaId, 'rejected');
       expect(rejected.rejectReason).toBe('not_video');
@@ -308,7 +360,7 @@ describe('Media pipeline (e2e)', () => {
     });
 
     it('rejects clips that are too short or too long', async () => {
-      const { token } = await signInNewUser(app);
+      const { token } = await seller();
       const short = await finish(token, clip('clip-3s.mp4'));
       expect((await waitFor(token, short, 'rejected')).rejectReason).toBe('too_short');
       const long = await finish(token, clip('clip-95s.mp4'));
@@ -316,7 +368,7 @@ describe('Media pipeline (e2e)', () => {
     });
 
     it('validates the reel upload request', async () => {
-      const { token } = await signInNewUser(app);
+      const { token } = await seller();
       const auth = { Authorization: `Bearer ${token}` };
       const res = await http()
         .post('/media/uploads')
@@ -345,8 +397,8 @@ describe('Media pipeline (e2e)', () => {
         .expect(400);
     });
 
-    it('a reel cover is an ordinary public photo with the three sizes', async () => {
-      const { token } = await signInNewUser(app);
+    it('a reel cover is private until posted, then a public photo with the three sizes', async () => {
+      const { token } = await seller();
       const { ticket, put } = await upload(token, await photo(), { purpose: 'reel_cover' });
       await put().expect(200);
       await http()
@@ -354,10 +406,21 @@ describe('Media pipeline (e2e)', () => {
         .set('Authorization', `Bearer ${token}`)
         .expect(200);
       const ready = await waitFor(token, ticket.mediaId, 'ready');
-      expect(Object.keys(ready.image.urls)).toEqual(['thumb', 'card', 'full']);
+      expect(ready.image).toBeNull();
       const row = await prisma.mediaAsset.findUniqueOrThrow({ where: { id: ticket.mediaId } });
-      expect(row.storageKey).toBe(`media/${ticket.mediaId}.jpg`);
-      await http().get(new URL(ready.image.urls.card).pathname).expect(200);
+      expect(row.storageKey).toBe(`private/${ticket.mediaId}.jpg`);
+      await app.get(MediaService).setReelFilesPublic([ticket.mediaId], true);
+      const after = await http()
+        .get(`/media/${ticket.mediaId}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      expect(Object.keys(after.body.image.urls)).toEqual(['thumb', 'card', 'full']);
+      await http().get(new URL(after.body.image.urls.card).pathname).expect(200);
+      // And back to private: the public copy and its sizes are gone.
+      await app.get(MediaService).setReelFilesPublic([ticket.mediaId], false);
+      await http().get(new URL(after.body.image.urls.card).pathname).expect(404);
+      expect(existsSync(localPath(`private/${ticket.mediaId}.jpg`))).toBe(true);
+      expect(existsSync(localPath(`media/${ticket.mediaId}.jpg`))).toBe(false);
     });
 
     it('serves only reel videos and variants publicly, never uploads or private files', async () => {

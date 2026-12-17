@@ -13,6 +13,24 @@ export const REEL_VISIBLE_SQL = Prisma.sql`r.deleted_at IS NULL
   AND r.moderation_status = 'live' AND s.status = 'active'`;
 
 /**
+ * Outbox topic: bring a reel's video and cover files in line with its state (public while pending
+ * or live, private while held or removed; Rulings 24, 25). Written in the same transaction as
+ * every change of moderation status; the handler (ReelsService.syncFiles) reads the reel's state
+ * when it runs, so it is safe to repeat and events can't apply out of order.
+ */
+export const REEL_FILES_SYNC = 'reel.files_sync';
+
+/** Writes the REEL_FILES_SYNC event for this reel, inside the caller's transaction. */
+export async function queueReelFilesSync(
+  tx: Prisma.TransactionClient,
+  reelId: string,
+): Promise<void> {
+  await tx.outboxEvent.create({
+    data: { topic: REEL_FILES_SYNC, aggregateId: reelId, payload: { reelId } },
+  });
+}
+
+/**
  * Small on purpose (Prisma only), so profiles-facing routes and shop chat can check a reel without
  * importing the reels module (which already imports theirs).
  */
@@ -26,7 +44,8 @@ export class ReelVisibility {
 
   /**
    * Holds a reel that is live (a held, removed or deleted one is left as it is) and says why.
-   * True when this call did the hold. For the report flows in the trust module.
+   * True when this call did the hold; its files are then moved private through the outbox, in
+   * the same transaction. For the report flows in the trust module.
    */
   async holdLive(
     tx: Prisma.TransactionClient,
@@ -37,6 +56,7 @@ export class ReelVisibility {
       where: { id: reelId, deletedAt: null, moderationStatus: 'live' },
       data: { moderationStatus: 'held', heldReason },
     });
+    if (count > 0) await queueReelFilesSync(tx, reelId);
     return count > 0;
   }
 
