@@ -1,9 +1,10 @@
 import type { ReelView } from '@xatu/shared';
-import { Button, useTheme } from '@xatu/ui';
+import { Button, Text, useTheme } from '@xatu/ui';
 import { useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  ActivityIndicator,
   FlatList,
   type LayoutChangeEvent,
   type NativeScrollEvent,
@@ -19,29 +20,35 @@ import { errorMessage } from '../../lib/errors';
 import { useAppActive, useIsOnline } from '../../lib/network';
 import { useBuyerLocation } from '../discovery/useBuyerLocation';
 import { useServerFlag } from '../flags/api';
-import { postReelView, reelsFromPages, useReel, useReelsFeed } from './api';
+import { postReelView, reelsFromPages, trailingEmptyPages, useReel, useReelsFeed } from './api';
 import { useDeviceId } from './deviceId';
-import { ReelCard, VIDEO_BG } from './ReelCard';
+import { ON_VIDEO, ReelCard, VIDEO_BG } from './ReelCard';
 
 /** A view shorter than this was a scroll past, not a watch, and isn't reported. */
 const MIN_VIEW_MS = 1_000;
+/** Pages in a row that may bring nothing new before the feed stops and shows its end. */
+const MAX_EMPTY_PAGES = 3;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type Watch = { id: string; ms: number; since: number | null; completed: boolean };
 
 /**
  * Full-screen reels, one a page. Only the focused reel plays; it and the next one have a player
- * (at most 2 mounted), the rest show their cover. Leaving a reel reports how long it was watched.
- * A reel whose video fails is skipped once.
+ * (at most 2 mounted), the rest show their cover. Leaving a reel reports how long its video was
+ * really playing (loading and buffering don't count). A reel whose video fails is skipped once
+ * and never reported; when there is nothing to skip to it says so, with a retry.
  */
 export function ReelPager({
   reels,
   deviceId,
   onEndReached,
+  footer,
 }: {
   reels: ReelView[];
   deviceId: string | undefined;
   onEndReached?: () => void;
+  /** Under the last reel: "loading more" or the end of the feed. */
+  footer?: React.JSX.Element;
 }) {
   const { height: windowHeight } = useWindowDimensions();
   const [measured, setMeasured] = useState(0);
@@ -76,19 +83,30 @@ export function ReelPager({
     });
   }, []);
 
+  /** What the players last said: which reel is really playing (not just asked to play). */
+  const real = useRef<{ id: string | null; playing: boolean }>({ id: null, playing: false });
+
   useEffect(() => {
     // Left this reel, the tab or the app: report what was watched.
     if (watch.current && (watch.current.id !== activeId || !visible)) flush();
-    if (!activeId || !visible) return;
-    watch.current ??= { id: activeId, ms: 0, since: null, completed: false };
+    if (!activeId || !visible || watch.current) return;
+    watch.current = { id: activeId, ms: 0, since: null, completed: false };
+    // Its player may have started before this effect ran (child effects run first).
+    if (real.current.id === activeId && real.current.playing) watch.current.since = Date.now();
+  }, [activeId, visible, flush]);
+  useEffect(() => flush, [flush]);
+
+  const onPlayingChange = useCallback((id: string, isPlaying: boolean) => {
+    if (isPlaying) real.current = { id, playing: true };
+    else if (real.current.id === id) real.current = { id, playing: false };
     const w = watch.current;
-    if (playing && w.since === null) w.since = Date.now();
-    if (!playing && w.since !== null) {
+    if (w?.id !== id) return;
+    if (isPlaying && w.since === null) w.since = Date.now();
+    else if (!isPlaying && w.since !== null) {
       w.ms += Date.now() - w.since;
       w.since = null;
     }
-  }, [activeId, playing, visible, flush]);
-  useEffect(() => flush, [flush]);
+  }, []);
 
   const onCompleted = useCallback((id: string) => {
     if (watch.current?.id === id) watch.current.completed = true;
@@ -105,7 +123,7 @@ export function ReelPager({
     [reels.length],
   );
 
-  const failed = useRef(new Set<string>());
+  const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
   const skipped = useRef(new Set<string>());
   const skip = useCallback(
     (id: string) => {
@@ -117,15 +135,26 @@ export function ReelPager({
   );
   const onPlayerError = useCallback(
     (id: string) => {
-      failed.current.add(id);
+      // A reel that didn't play is never reported as watched.
+      if (watch.current?.id === id) watch.current = null;
+      if (real.current.id === id) real.current = { id, playing: false };
+      setFailed((f) => new Set(f).add(id));
       if (id === activeId) skip(id);
     },
     [activeId, skip],
   );
   // A preloaded reel that failed is skipped when it comes into focus.
   useEffect(() => {
-    if (activeId && failed.current.has(activeId)) skip(activeId);
-  }, [activeId, skip]);
+    if (activeId && failed.has(activeId)) skip(activeId);
+  }, [activeId, failed, skip]);
+  const retry = useCallback((id: string) => {
+    skipped.current.delete(id);
+    setFailed((f) => {
+      const next = new Set(f);
+      next.delete(id);
+      return next;
+    });
+  }, []);
 
   const onMomentumScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const i = Math.round(e.nativeEvent.contentOffset.y / height);
@@ -142,6 +171,10 @@ export function ReelPager({
   };
 
   const togglePause = useCallback(() => setUserPaused((p) => !p), []);
+  const extraData = useMemo(
+    () => ({ current, playing, height, failed }),
+    [current, playing, height, failed],
+  );
 
   return (
     <View
@@ -154,19 +187,23 @@ export function ReelPager({
         testID="reels-pager"
         data={reels}
         keyExtractor={(r) => r.id}
-        extraData={`${current}:${playing}:${height}`}
+        extraData={extraData}
         renderItem={({ item, index: i }) => (
           <ReelCard
             reel={item}
             height={height}
             mountPlayer={i === current || i === current + 1}
             playing={playing && i === current}
+            failed={failed.has(item.id)}
             deviceId={deviceId}
             onTogglePause={togglePause}
             onPlayerError={onPlayerError}
+            onPlayingChange={onPlayingChange}
             onCompleted={onCompleted}
+            onRetry={retry}
           />
         )}
+        ListFooterComponent={footer}
         getItemLayout={(_d, i) => ({ length: height, offset: height * i, index: i })}
         pagingEnabled
         decelerationRate="fast"
@@ -212,6 +249,14 @@ export function ReelsFeed() {
   const feed = useReelsFeed(location.point, deviceId, enabled);
   const pages = feed.data?.pages;
   const reels = useMemo(() => reelsFromPages(pages ?? []), [pages]);
+  const emptyPages = useMemo(() => trailingEmptyPages(pages ?? []), [pages]);
+  const more = !!feed.hasNextPage && emptyPages < MAX_EMPTY_PAGES;
+  const { fetchNextPage, isFetchingNextPage } = feed;
+
+  // A page of repeats (after a cursor restart) would leave nothing new to scroll to: fetch on.
+  useEffect(() => {
+    if (more && emptyPages > 0 && !isFetchingNextPage) void fetchNextPage?.();
+  }, [more, emptyPages, isFetchingNextPage, fetchNextPage, pages?.length]);
 
   if (!enabled || isFeatureOff(feed.error)) {
     return (
@@ -273,8 +318,9 @@ export function ReelsFeed() {
         reels={reels}
         deviceId={deviceId}
         onEndReached={() => {
-          if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage();
+          if (more && !isFetchingNextPage) void fetchNextPage();
         }}
+        footer={<FeedFooter loading={!!isFetchingNextPage} ended={!more} />}
       />
       <View
         pointerEvents="box-none"
@@ -287,6 +333,36 @@ export function ReelsFeed() {
       >
         <OfflineBanner />
       </View>
+    </View>
+  );
+}
+
+/** Under the last reel: a spinner while more load, or a line saying that's all for now. */
+function FeedFooter({ loading, ended }: { loading: boolean; ended: boolean }) {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  if (!loading && !ended) return null;
+  return (
+    <View
+      style={{
+        minHeight: 72,
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: theme.space[4],
+        backgroundColor: VIDEO_BG,
+      }}
+    >
+      {loading ? (
+        <ActivityIndicator color={ON_VIDEO} accessibilityLabel={t('reels.loadingMore')} />
+      ) : (
+        <Text
+          variant="label"
+          maxFontSizeMultiplier={2}
+          style={{ color: ON_VIDEO, textAlign: 'center' }}
+        >
+          {t('reels.endOfFeed')}
+        </Text>
+      )}
     </View>
   );
 }

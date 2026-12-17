@@ -27,10 +27,13 @@ export const players = {
   live: new Set<MockPlayer>(),
   all: [] as MockPlayer[],
   maxLive: 0,
+  /** When true, play() and pause() report playingChange at once (the video is loaded). */
+  autoEvents: true,
   reset() {
     this.live.clear();
     this.all = [];
     this.maxLive = 0;
+    this.autoEvents = true;
   },
   /** The mounted player for a video url. */
   of(url: string): MockPlayer | undefined {
@@ -53,10 +56,14 @@ function makePlayer(source: unknown): MockPlayer {
     timeUpdateEventInterval: 0,
     released: false,
     play: jest.fn(() => {
+      const was = p.playing;
       p.playing = true;
+      if (players.autoEvents && !was) p.emit('playingChange', { isPlaying: true });
     }),
     pause: jest.fn(() => {
+      const was = p.playing;
       p.playing = false;
+      if (players.autoEvents && was) p.emit('playingChange', { isPlaying: false });
     }),
     addListener: (event, cb) => {
       (listeners[event] ??= new Set()).add(cb);

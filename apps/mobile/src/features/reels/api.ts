@@ -86,6 +86,25 @@ export function reelsFromPages(pages: readonly ReelFeedPage[]): ReelView[] {
 }
 
 /**
+ * How many of the last pages added no reel not already shown (after an expired cursor restarts
+ * the feed, a whole page can be repeats). The feed fetches on by itself while this is small.
+ */
+export function trailingEmptyPages(pages: readonly ReelFeedPage[]): number {
+  const seen = new Set<string>();
+  let empty = 0;
+  for (const page of pages) {
+    let added = 0;
+    for (const item of page.items) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      added++;
+    }
+    empty = added === 0 ? empty + 1 : 0;
+  }
+  return empty;
+}
+
+/**
  * The buyer's reels feed: followed shops' new reels first, then nearby. The device id goes along
  * signed in too, so reels watched before signing in stay watched. Waits for the device id.
  */

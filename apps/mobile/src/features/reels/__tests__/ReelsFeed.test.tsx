@@ -58,7 +58,8 @@ const mockOne = jest.fn();
 const mockView = jest.fn((..._a: unknown[]) => Promise.resolve());
 jest.mock('../api', () => ({
   useReelsFeed: () => mockFeed(),
-  reelsFromPages: (pages: { items: unknown[] }[]) => pages.flatMap((p) => p.items),
+  reelsFromPages: jest.requireActual('../api').reelsFromPages,
+  trailingEmptyPages: jest.requireActual('../api').trailingEmptyPages,
   useReel: () => mockOne(),
   useReelLike: () => ({ mutate: jest.fn() }),
   postReelView: (...a: unknown[]) => mockView(...a),
@@ -158,6 +159,64 @@ describe('ReelPager', () => {
     }
   });
 
+  it('counts only the time the video was really playing (not loading)', async () => {
+    jest.useFakeTimers();
+    try {
+      players.autoEvents = false;
+      await wrap(<ReelPager reels={ten.slice(0, 3)} deviceId="device-1234" />);
+      await layout();
+      const first = players.of(ten[0]!.videoUrl)!;
+      // Still loading: asked to play, not playing yet.
+      await act(async () => {
+        jest.advanceTimersByTime(5_000);
+      });
+      await act(async () => first.emit('playingChange', { isPlaying: true }));
+      await act(async () => {
+        jest.advanceTimersByTime(2_000);
+      });
+      await act(async () => first.emit('playingChange', { isPlaying: false }));
+      await act(async () => {
+        jest.advanceTimersByTime(3_000);
+      });
+      await pageTo(1);
+      const watched = (mockView.mock.calls[0]![1] as { watchedMs: number }).watchedMs;
+      expect(watched).toBeGreaterThanOrEqual(1_900);
+      expect(watched).toBeLessThan(2_500);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('never reports a reel that failed to play', async () => {
+    jest.useFakeTimers();
+    try {
+      await wrap(<ReelPager reels={ten.slice(0, 3)} deviceId="device-1234" />);
+      await layout();
+      await act(async () => {
+        jest.advanceTimersByTime(3_000);
+      });
+      await act(async () =>
+        players.of(ten[0]!.videoUrl)!.emit('statusChange', { status: 'error' }),
+      );
+      await pageTo(2);
+      expect(mockView.mock.calls.map((c) => c[0])).not.toContain(ten[0]!.id);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("says the last reel couldn't play, with a retry", async () => {
+    const one = [ten[0]!];
+    await wrap(<ReelPager reels={one} deviceId="device-1234" />);
+    await layout();
+    await act(async () => players.of(one[0]!.videoUrl)!.emit('statusChange', { status: 'error' }));
+    expect(screen.getByText(i18n.t('reels.playFailed'))).toBeTruthy();
+    const before = players.all.length;
+    await fireEvent.press(screen.getByText(i18n.t('states.retry')));
+    expect(screen.queryByText(i18n.t('reels.playFailed'))).toBeNull();
+    expect(players.all.length).toBeGreaterThan(before);
+  });
+
   it('pauses when the tab is left', async () => {
     const { rerender } = await wrap(<ReelPager reels={ten.slice(0, 2)} deviceId="device-1234" />);
     expect(players.playing()).toHaveLength(1);
@@ -204,6 +263,59 @@ describe('ReelsFeed', () => {
     mockFeed.mockReturnValue({ isPending: true, isError: false, data: undefined });
     await wrap(<ReelsFeed />);
     expect(screen.getByText(i18n.t('reels.off'))).toBeTruthy();
+  });
+
+  it('fetches on by itself when a page brought nothing new, then shows the end', async () => {
+    const fetchNextPage = jest.fn();
+    // Page 2 (after a cursor restart) repeats page 1 and there is more.
+    mockFeed.mockReturnValue({
+      ...page([reel(1), reel(2)]),
+      data: {
+        pages: [
+          { items: [reel(1), reel(2)], next: 'n1' },
+          { items: [reel(1), reel(2)], next: 'n2' },
+        ],
+      },
+      hasNextPage: true,
+      fetchNextPage,
+    });
+    const { rerender } = await wrap(<ReelsFeed />);
+    expect(fetchNextPage).toHaveBeenCalledTimes(1);
+    // Three empty pages in a row: stop and say it's the end.
+    mockFeed.mockReturnValue({
+      ...page([]),
+      data: {
+        pages: [
+          { items: [reel(1), reel(2)], next: 'n1' },
+          { items: [reel(1)], next: 'n2' },
+          { items: [reel(2)], next: 'n3' },
+          { items: [], next: 'n4' },
+        ],
+      },
+      hasNextPage: true,
+      fetchNextPage,
+    });
+    fetchNextPage.mockClear();
+    await rerender(
+      <ThemeProvider>
+        <ReelsFeed />
+      </ThemeProvider>,
+    );
+    expect(fetchNextPage).not.toHaveBeenCalled();
+    expect(screen.getByText(i18n.t('reels.endOfFeed'))).toBeTruthy();
+  });
+
+  it('shows a loading line while the next page loads and the end when there is no more', async () => {
+    mockFeed.mockReturnValue({ ...page([reel(1)]), hasNextPage: true, isFetchingNextPage: true });
+    const { rerender } = await wrap(<ReelsFeed />);
+    expect(screen.getByLabelText(i18n.t('reels.loadingMore'))).toBeTruthy();
+    mockFeed.mockReturnValue(page([reel(1)]));
+    await rerender(
+      <ThemeProvider>
+        <ReelsFeed />
+      </ThemeProvider>,
+    );
+    expect(screen.getByText(i18n.t('reels.endOfFeed'))).toBeTruthy();
   });
 
   it('shows the reels', async () => {

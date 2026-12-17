@@ -1,6 +1,6 @@
 import { APP_NAME } from '@xatu/config/brand';
 import { type ReelView, sharePath, shareUrl } from '@xatu/shared';
-import { Text, useTheme, VerifiedIcon } from '@xatu/ui';
+import { Button, Text, useTheme, VerifiedIcon } from '@xatu/ui';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
@@ -22,7 +22,7 @@ import { ProductStrip } from './ProductStrip';
  * light, over a dark scrim at the bottom.
  */
 export const VIDEO_BG = '#000000';
-const ON_VIDEO = '#FFFFFF';
+export const ON_VIDEO = '#FFFFFF';
 const SCRIM = 'rgba(0,0,0,0.45)';
 const DOUBLE_TAP_MS = 300;
 
@@ -32,11 +32,16 @@ export type ReelCardProps = {
   /** Only the focused reel and the next one get a player (at most 2 at once). */
   mountPlayer: boolean;
   playing: boolean;
+  /** The video failed to load or play: shows a message and a retry instead of the player. */
+  failed?: boolean;
   deviceId: string | undefined;
   onTogglePause: () => void;
   onPlayerError: (reelId: string) => void;
+  /** The player really started or stopped (loading and buffering are not playing). */
+  onPlayingChange?: (reelId: string, isPlaying: boolean) => void;
   /** The video reached its end (it loops, so this can come more than once). */
   onCompleted: (reelId: string) => void;
+  onRetry?: (reelId: string) => void;
 };
 
 /** One full-screen reel: the video (or its cover), the shop, caption, actions and products. */
@@ -45,10 +50,13 @@ export function ReelCard({
   height,
   mountPlayer,
   playing,
+  failed = false,
   deviceId,
   onTogglePause,
   onPlayerError,
+  onPlayingChange,
   onCompleted,
+  onRetry,
 }: ReelCardProps) {
   const theme = useTheme();
   const { t } = useTranslation();
@@ -133,11 +141,12 @@ export function ReelCard({
         contentFit="cover"
         accessible={false}
       />
-      {mountPlayer ? (
+      {mountPlayer && !failed ? (
         <ReelVideo
           url={reel.videoUrl}
           playing={playing}
           onError={() => onPlayerError(reel.id)}
+          onPlayingChange={(isPlaying) => onPlayingChange?.(reel.id, isPlaying)}
           onCompleted={() => onCompleted(reel.id)}
         />
       ) : null}
@@ -150,6 +159,36 @@ export function ReelCard({
         onPress={onTap}
         style={StyleSheet.absoluteFill}
       />
+
+      {failed ? (
+        <View
+          accessibilityLiveRegion="polite"
+          style={{
+            position: 'absolute',
+            top: '30%',
+            left: theme.space[6],
+            right: theme.space[6],
+            alignItems: 'center',
+            gap: theme.space[3],
+            padding: theme.space[4],
+            borderRadius: theme.radius.lg,
+            backgroundColor: SCRIM,
+          }}
+        >
+          <Text
+            variant="label"
+            maxFontSizeMultiplier={2}
+            style={[styles.onVideo, { color: ON_VIDEO, textAlign: 'center' }]}
+          >
+            {t('reels.playFailed')}
+          </Text>
+          <Button
+            variant="secondary"
+            label={t('states.retry')}
+            onPress={() => onRetry?.(reel.id)}
+          />
+        </View>
+      ) : null}
 
       {/* Actions on the right. */}
       <View
@@ -314,24 +353,21 @@ function ReelVideo({
   url,
   playing,
   onError,
+  onPlayingChange,
   onCompleted,
 }: {
   url: string;
   playing: boolean;
   onError: () => void;
+  onPlayingChange: (isPlaying: boolean) => void;
   onCompleted: () => void;
 }) {
   const player = useVideoPlayer(url, (p) => {
     p.loop = true;
     p.timeUpdateEventInterval = 0.5;
   });
-  const callbacks = useRef({ onError, onCompleted });
-  callbacks.current = { onError, onCompleted };
-
-  useEffect(() => {
-    if (playing) player.play();
-    else player.pause();
-  }, [player, playing]);
+  const callbacks = useRef({ onError, onPlayingChange, onCompleted });
+  callbacks.current = { onError, onPlayingChange, onCompleted };
 
   useEffect(() => {
     let last = 0;
@@ -339,6 +375,9 @@ function ReelVideo({
       player.addListener('statusChange', ({ status }) => {
         if (status === 'error') callbacks.current.onError();
       }),
+      player.addListener('playingChange', ({ isPlaying }) =>
+        callbacks.current.onPlayingChange(isPlaying),
+      ),
       player.addListener('playToEnd', () => callbacks.current.onCompleted()),
       player.addListener('timeUpdate', ({ currentTime }) => {
         const duration = player.duration;
@@ -348,8 +387,18 @@ function ReelVideo({
         last = currentTime;
       }),
     ];
-    return () => subs.forEach((s) => s.remove());
+    return () => {
+      subs.forEach((s) => s.remove());
+      // A player going away has stopped playing.
+      callbacks.current.onPlayingChange(false);
+    };
   }, [player]);
+
+  // After the listeners, so the first playingChange is heard.
+  useEffect(() => {
+    if (playing) player.play();
+    else player.pause();
+  }, [player, playing]);
 
   return (
     <VideoView

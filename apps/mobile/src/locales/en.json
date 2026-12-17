@@ -1701,6 +1701,9 @@
     "openShop": "Open {{name}}",
     "products": "Products in this reel",
     "productLabel": "{{title}}, {{price}} {{rating}}",
-    "priceFrom": "from {{price}}"
+    "priceFrom": "from {{price}}",
+    "playFailed": "This video couldn't play.",
+    "loadingMore": "Loading more reels",
+    "endOfFeed": "You're all caught up. Check back later for new reels."
   }
 }
