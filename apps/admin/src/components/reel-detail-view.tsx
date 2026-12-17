@@ -40,6 +40,9 @@ export function ReelDetailView({ reel, actions }: { reel: AdminReelDetail; actio
           )}
         </p>
         {reel.heldReason && <p>Held reason: {heldReasonText(reel.heldReason)}</p>}
+        {reel.status === 'held' && (
+          <p className="muted">Dismissing reports doesn&apos;t unhide a reel; use Restore here.</p>
+        )}
         <p>{reel.caption.trim() ? reel.caption : <span className="muted">No caption</span>}</p>
         <p className="muted">
           {Math.round(reel.durationMs / 1000)} s · {reel.stats.views} views · {reel.stats.likes}{' '}

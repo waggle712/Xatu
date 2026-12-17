@@ -78,6 +78,18 @@ describe('reel detail', () => {
     expect(html).toContain('new caption');
     expect(html).toContain('Mug');
   });
+
+  it('tells staff that dismissing reports does not unhide a held reel', () => {
+    const note = "Dismissing reports doesn't unhide a reel; use Restore here.";
+    const held = renderToStaticMarkup(
+      <ReelDetailView reel={detail({ status: 'held', heldReason: 'auto_hidden_reports' })} />,
+    );
+    expect(held).toContain(note.replace("'", '&#x27;'));
+    for (const status of ['live', 'removed'] as const) {
+      const html = renderToStaticMarkup(<ReelDetailView reel={detail({ status })} />);
+      expect(html).not.toContain('Dismissing reports');
+    }
+  });
 });
 
 describe('reel moderation', () => {
