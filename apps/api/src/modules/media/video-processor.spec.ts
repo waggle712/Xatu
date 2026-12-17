@@ -359,6 +359,20 @@ describe('processVideo', () => {
     }
     both.writeUInt32BE(2, stsdAt + 8);
     expect(processVideo(both, limits)).toEqual({ ok: false, reason: 'not_video' });
+    // Junk after the one entry inside stsd is refused (the entry must reach the end of stsd).
+    const junk = withCodec('avc1');
+    const junkAt = junk.indexOf('stsd') - 4;
+    const junkEnd = junkAt + junk.readUInt32BE(junkAt);
+    const withJunk = Buffer.concat([
+      junk.subarray(0, junkEnd),
+      Buffer.from([0, 0, 0, 1, 0x61]),
+      junk.subarray(junkEnd),
+    ]);
+    for (const type of ['moov', 'trak', 'mdia', 'minf', 'stbl', 'stsd']) {
+      const at = withJunk.indexOf(type) - 4;
+      withJunk.writeUInt32BE(withJunk.readUInt32BE(at) + 5, at);
+    }
+    expect(processVideo(withJunk, limits)).toEqual({ ok: false, reason: 'not_video' });
     const declaredTwo = withCodec('avc1');
     declaredTwo.writeUInt32BE(2, declaredTwo.indexOf('stsd') + 8);
     expect(processVideo(declaredTwo, limits)).toEqual({ ok: false, reason: 'not_video' });

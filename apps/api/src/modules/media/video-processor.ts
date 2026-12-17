@@ -146,8 +146,12 @@ function sampleTable(buf: Buffer, mdiaChildren: Mp4Box[]): Mp4Box[] | null {
  */
 function sampleEntryType(buf: Buffer, stsd: Mp4Box): string | null {
   if (stsd.body + 8 > stsd.end || buf.readUInt32BE(stsd.body + 4) !== 1) return null;
-  const entries = mp4Boxes(buf, stsd.body + 8, stsd.end).boxes;
-  return entries.length === 1 ? entries[0]!.type : null;
+  const parsed = mp4Boxes(buf, stsd.body + 8, stsd.end);
+  // Exactly one entry, and it must span to the end of stsd (no trailing bytes).
+  if (!parsed.complete || parsed.boxes.length !== 1 || parsed.boxes[0]!.end !== stsd.end) {
+    return null;
+  }
+  return parsed.boxes[0]!.type;
 }
 
 /**
