@@ -4,6 +4,7 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import {
   ArrowRight,
+  BarChart3,
   BadgeCheck,
   CalendarHeart,
   Clapperboard,
@@ -99,6 +100,16 @@ export default function CreateScreen() {
                       title: t('reels.post.entry'),
                       body: t('reels.post.entryBody'),
                       onPress: () => router.push('/reel-new' as never),
+                    },
+                  ]
+                : []),
+              ...(reels && myShop.data.status === 'active'
+                ? [
+                    {
+                      icon: BarChart3,
+                      title: t('reels.mine.entry'),
+                      body: t('reels.mine.entryBody'),
+                      onPress: () => router.push('/my-reels' as never),
                     },
                   ]
                 : []),

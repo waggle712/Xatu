@@ -1,23 +1,22 @@
 import type { ReelsConfig } from '@xatu/shared';
-import { Button, Chip, Text, useTheme } from '@xatu/ui';
+import { Button, Text, useTheme } from '@xatu/ui';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Camera, CheckCircle2, Images, RefreshCw } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 import { BackButton } from '../../components/BackButton';
 import { Screen } from '../../components/Screen';
 import { ErrorState, LoadingState, OfflineBanner } from '../../components/States';
-import { TextField } from '../../components/TextField';
 import { Card, PageTitle } from '../../components/varor';
 import { ApiRequestError } from '../../lib/api';
 import { errorMessage } from '../../lib/errors';
 import { useIsOnline } from '../../lib/network';
-import { useMyProducts } from '../catalog/api';
 import { useServerFlag } from '../flags/api';
 import { useMyShop } from '../shop/api';
 import { useCreateReel, useReelsConfig } from './api';
+import { CaptionField, ProductPicker } from './ReelFields';
 import { useVideoUpload } from './useVideoUpload';
 
 /** "Post a reel": a short video, a cover frame, a caption and up to five tagged products. */
@@ -65,20 +64,8 @@ function PostReelForm({ config }: { config: ReelsConfig }) {
   const online = useIsOnline();
   const upload = useVideoUpload(config);
   const post = useCreateReel();
-  const products = useMyProducts();
-  const live = useMemo(
-    () =>
-      (products.data ?? []).filter((p) => p.status === 'active' && p.moderationStatus === 'live'),
-    [products.data],
-  );
   const [caption, setCaption] = useState('');
   const [chosen, setChosen] = useState<string[]>([]);
-
-  const full = chosen.length >= config.maxProducts;
-  const toggle = (id: string) =>
-    setChosen((c) =>
-      c.includes(id) ? c.filter((x) => x !== id) : c.length >= config.maxProducts ? c : [...c, id],
-    );
 
   const ready = upload.state === 'ready' && !!upload.videoId && !!upload.coverId;
   const canPost = ready && online && !post.isPending && caption.trim().length <= config.captionMax;
@@ -147,69 +134,10 @@ function PostReelForm({ config }: { config: ReelsConfig }) {
       </View>
 
       {/* 2. Caption */}
-      <View style={{ gap: theme.space[1] }}>
-        <TextField
-          label={t('reels.post.caption')}
-          value={caption}
-          onChangeText={setCaption}
-          maxLength={config.captionMax}
-          multiline
-          placeholder={t('reels.post.captionHint')}
-          style={{ minHeight: 96, textAlignVertical: 'top', paddingVertical: theme.space[3] }}
-        />
-        <Text
-          variant="caption"
-          color="inkMuted"
-          style={{ alignSelf: 'flex-end' }}
-          accessibilityLiveRegion="polite"
-        >
-          {t('reels.post.captionCount', { count: caption.length, max: config.captionMax })}
-        </Text>
-      </View>
+      <CaptionField value={caption} onChange={setCaption} config={config} />
 
       {/* 3. Products (optional) */}
-      <View style={{ gap: theme.space[2] }}>
-        <Text variant="label">{t('reels.post.products', { max: config.maxProducts })}</Text>
-        {products.isPending ? (
-          <ActivityIndicator color={theme.colors.brand} accessibilityLabel={t('states.loading')} />
-        ) : products.isError ? (
-          <View style={{ gap: theme.space[2] }}>
-            <Text color="inkMuted">{t('reels.post.productsFailed')}</Text>
-            <Button
-              size="small"
-              variant="secondary"
-              label={t('states.retry')}
-              accessibilityLabel={t('reels.post.productsRetry')}
-              onPress={() => void products.refetch()}
-            />
-          </View>
-        ) : live.length === 0 ? (
-          <Text color="inkMuted">{t('reels.post.noProducts')}</Text>
-        ) : (
-          <>
-            <Text variant="caption" color="inkMuted" accessibilityLiveRegion="polite">
-              {t('reels.post.productsCount', { count: chosen.length, max: config.maxProducts })}
-            </Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
-              {live.map((p) => {
-                const selected = chosen.includes(p.id);
-                const label = p.title ?? t('reels.post.untitled');
-                return (
-                  <Chip
-                    key={p.id}
-                    label={label}
-                    accessibilityLabel={label}
-                    selected={selected}
-                    disabled={!selected && full}
-                    style={{ opacity: !selected && full ? 0.5 : 1 }}
-                    onPress={() => toggle(p.id)}
-                  />
-                );
-              })}
-            </View>
-          </>
-        )}
-      </View>
+      <ProductPicker chosen={chosen} onChange={setChosen} config={config} />
 
       {post.isError ? (
         <Text color="critical" accessibilityRole="alert">

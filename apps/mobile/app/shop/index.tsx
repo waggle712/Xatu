@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import {
   BadgeCheck,
   CalendarClock,
+  Clapperboard,
   ChevronRight,
   Eye,
   IndianRupee,
@@ -100,6 +101,7 @@ function ShopDashboard({ shop }: { shop: MyShop }) {
   const editable = shop.status !== 'suspended';
   const catalog = useFeatureFlag('catalog');
   const shopChat = useServerFlag('shop_chat');
+  const reels = useServerFlag('reels');
   const shopChatUnread = useShopChatUnread('seller');
   const fulfilment = useFulfilmentEnabled();
   const live = shop.status !== 'draft' && shop.status !== 'kyc_pending';
@@ -141,6 +143,15 @@ function ShopDashboard({ shop }: { shop: MyShop }) {
             icon: ShoppingBag,
             label: t('sellerOrders.title'),
             onPress: () => router.push('/shop/orders' as never),
+          },
+        ]
+      : []),
+    ...(reels && shop.status === 'active'
+      ? [
+          {
+            icon: Clapperboard,
+            label: t('reels.mine.entry'),
+            onPress: () => router.push('/my-reels' as never),
           },
         ]
       : []),

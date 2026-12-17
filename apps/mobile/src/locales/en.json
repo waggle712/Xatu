@@ -1704,6 +1704,49 @@
     "priceFrom": "from {{price}}",
     "playFailed": "This video couldn't play.",
     "loadingMore": "Loading more reels",
-    "endOfFeed": "You're all caught up. Check back later for new reels."
+    "endOfFeed": "You're all caught up. Check back later for new reels.",
+    "mine": {
+      "entry": "My reels",
+      "entryBody": "See how your reels are doing",
+      "title": "My reels",
+      "empty": "No reels yet",
+      "emptyBody": "Post a short video of your work and its numbers will show here.",
+      "noCaption": "No caption",
+      "loadMore": "Load more reels",
+      "edit": "Edit",
+      "editTitle": "Edit reel",
+      "editHeldNote": "You can edit this reel while it is held. It stays held until our team reviews it.",
+      "save": "Save changes",
+      "cancel": "Cancel",
+      "delete": "Delete",
+      "keep": "Keep reel",
+      "deleteTitle": "Delete this reel?",
+      "deleteBody": "The reel and its video will be removed. This can't be undone.",
+      "deleteFailed": "Couldn't delete the reel",
+      "status": {
+        "processing": "Getting ready",
+        "live": "Live",
+        "held": "Held",
+        "removed": "Removed"
+      },
+      "reason": {
+        "auto_hidden_reports": "Hidden after several reports. Our team will review it.",
+        "held_after_report": "Held after a report review."
+      },
+      "statLabel": {
+        "views": "Views",
+        "likes": "Likes",
+        "productTaps": "Product taps",
+        "follows": "New follows",
+        "chats": "Chats"
+      },
+      "stat": {
+        "views": "{{count}} views",
+        "likes": "{{count}} likes",
+        "productTaps": "{{count}} product taps",
+        "follows": "{{count}} new follows",
+        "chats": "{{count}} chats"
+      }
+    }
   }
 }

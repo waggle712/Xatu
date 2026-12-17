@@ -8,11 +8,13 @@ import {
 import type {
   CreateReel,
   ReelFeedPage,
+  ReelSellerPage,
   ReelLikeState,
   ReelSellerView,
   ReelsConfig,
   ReelView,
   ReelViewInput,
+  UpdateReel,
 } from '@xatu/shared';
 import { useRef } from 'react';
 import { ApiRequestError, apiRequest, NetworkError } from '../../lib/api';
@@ -235,6 +237,67 @@ export function useCreateReel() {
     },
     onError: (err) => {
       if (!keepsIdempotencyKey(err)) attempt.current = null;
+    },
+  });
+}
+
+/** The seller's own reels with stats, newest first, 20 a page (the cursor field is nextCursor). */
+export function useMyReels(enabled = true) {
+  return useInfiniteQuery({
+    queryKey: reelKeys.mine,
+    enabled,
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) =>
+      apiRequest<ReelSellerPage>(
+        pageParam ? `/seller/reels?cursor=${encodeURIComponent(pageParam)}` : '/seller/reels',
+      ),
+    getNextPageParam: (last) => last.nextCursor,
+    retry: retryUnless4xx,
+  });
+}
+
+/** Puts the saved reel into the cached my-reels pages. */
+export function useUpdateReel() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: string } & UpdateReel) =>
+      apiRequest<ReelSellerView>(`/seller/reels/${id}`, { method: 'PATCH', body }),
+    onSuccess: (saved) => {
+      qc.setQueryData<InfiniteData<ReelSellerPage>>(reelKeys.mine, (data) =>
+        data
+          ? {
+              ...data,
+              pages: data.pages.map((p) => ({
+                ...p,
+                items: p.items.map((r) => (r.id === saved.id ? saved : r)),
+              })),
+            }
+          : data,
+      );
+    },
+  });
+}
+
+/**
+ * Delete is not optimistic: the row goes when the server says 204, so a failed delete never
+ * leaves a reel that looks gone but is still up. A 404 means it is already gone: row removed too.
+ */
+export function useDeleteReel() {
+  const qc = useQueryClient();
+  const drop = (id: string) =>
+    qc.setQueryData<InfiniteData<ReelSellerPage>>(reelKeys.mine, (data) =>
+      data
+        ? {
+            ...data,
+            pages: data.pages.map((p) => ({ ...p, items: p.items.filter((r) => r.id !== id) })),
+          }
+        : data,
+    );
+  return useMutation({
+    mutationFn: (id: string) => apiRequest<void>(`/seller/reels/${id}`, { method: 'DELETE' }),
+    onSuccess: (_d, id) => drop(id),
+    onError: (err, id) => {
+      if (err instanceof ApiRequestError && err.code === 'reel_not_found') drop(id);
     },
   });
 }
