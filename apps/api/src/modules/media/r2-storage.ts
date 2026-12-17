@@ -11,7 +11,7 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { IMAGE_VARIANTS as SIZES } from '@xatu/shared';
 import { env } from '../../config/env.js';
-import type { ImageVariants, MediaStorage } from './storage.js';
+import { cacheControlFor, type ImageVariants, type MediaStorage } from './storage.js';
 
 /** Cloudflare R2 through its S3-compatible API. The bucket stays private. */
 export class R2Storage implements MediaStorage {
@@ -66,7 +66,7 @@ export class R2Storage implements MediaStorage {
         Key: key,
         Body: body,
         ContentType: contentType,
-        CacheControl: cacheControl(key),
+        CacheControl: cacheControlFor(key),
       }),
     );
   }
@@ -85,7 +85,7 @@ export class R2Storage implements MediaStorage {
           CopySource: `${env.R2_BUCKET}/${encodeURIComponent(from).replace(/%2F/g, '/')}`,
           MetadataDirective: 'REPLACE',
           ContentType: contentType,
-          CacheControl: cacheControl(to),
+          CacheControl: cacheControlFor(to),
         }),
       );
       return true;
@@ -104,14 +104,6 @@ export class R2Storage implements MediaStorage {
       throw err;
     }
   }
-}
-
-/**
- * Public objects are cached for a year at the edge. A reel taken down later is moved to a private
- * key, but the edge may still serve the old public copy until it is purged (TODO: CDN purge).
- */
-function cacheControl(key: string): string {
-  return key.startsWith('private/') ? 'private, no-store' : 'public, max-age=31536000, immutable';
 }
 
 /**

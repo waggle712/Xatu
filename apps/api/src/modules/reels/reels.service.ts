@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import {
   type CreateReel,
@@ -211,11 +212,18 @@ export class ReelsService {
           deletedAt: true,
           videoMediaId: true,
           coverMediaId: true,
+          updatedAt: true,
         },
       });
       if (!reel || reel.deletedAt) return;
       const isPublic = reel.moderationStatus === 'pending' || reel.moderationStatus === 'live';
-      await this.media.setReelFilesPublic([reel.videoMediaId, reel.coverMediaId], isPublic);
+      // A fresh public key for each publication (Ruling 28), the same one when this run is
+      // retried: every post, hold and restore changes the reel's updatedAt.
+      const suffix = createHash('sha256')
+        .update(`${reelId}:${reel.updatedAt.toISOString()}`)
+        .digest('base64url')
+        .slice(0, 12);
+      await this.media.setReelFilesPublic([reel.videoMediaId, reel.coverMediaId], isPublic, suffix);
       if (reel.moderationStatus === 'pending') {
         await this.prisma.reel.updateMany({
           where: { id: reelId, moderationStatus: 'pending', deletedAt: null },

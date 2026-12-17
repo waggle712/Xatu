@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import {
   HttpStatus,
   Inject,
@@ -90,13 +90,14 @@ export class MediaService implements OnModuleInit, OnModuleDestroy {
   async deleteFiles(mediaIds: string[]): Promise<void> {
     const assets = await this.prisma.mediaAsset.findMany({
       where: { id: { in: mediaIds } },
-      select: { uploadKey: true, storageKey: true, purpose: true },
+      select: { id: true, uploadKey: true, storageKey: true, purpose: true },
     });
     for (const a of assets) {
       await this.storage.delete(a.uploadKey);
       if (!a.storageKey) continue;
+      // A reel file: where it is now, its private key, and the pre-Ruling-28 public key.
       const keys = isReelMediaPurpose(a.purpose)
-        ? [reelKey(a.storageKey, 'private'), reelKey(a.storageKey, 'media')]
+        ? [...new Set([a.storageKey, privateReelKey(a.id, a.storageKey), legacyReelKey(a)])]
         : [a.storageKey];
       for (const key of keys) {
         await this.storage.delete(key);
@@ -259,41 +260,68 @@ export class MediaService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Moves reel files to their public (`media/`) or private (`private/`) key. Safe to repeat and to
-   * resume after a crash: each step looks at where the file is now. Order per file: copy to the
-   * new key (and, for a public cover, prepare its sizes), point the row at it, then delete the old
-   * copy. So the row never names a key that has no file. Throws on a storage error (retry).
+   * Moves reel files between their private key (private/<id>.<ext>) and a public one. Going public
+   * always uses a fresh key, media/reels/<id>-<suffix>.<ext> (Ruling 28), so a URL cached before
+   * a takedown never serves the file again; pass the same `suffix` when retrying the same move.
+   * Safe to repeat and to resume after a crash: each step looks at where the file is now.
+   * - Public: copy (and prepare a cover's sizes), point the row at it, then delete the private copy.
+   * - Private: copy, delete the public copy (and sizes), then point the row at the private key. A
+   *   crash between the last two leaves the row naming a deleted key; the retry finds the private
+   *   copy already there and finishes.
+   * Throws on a storage error (retry).
    */
-  async setReelFilesPublic(mediaIds: string[], isPublic: boolean): Promise<void> {
+  async setReelFilesPublic(
+    mediaIds: string[],
+    isPublic: boolean,
+    suffix: string = randomBytes(9).toString('base64url'),
+  ): Promise<void> {
     const rows = await this.prisma.mediaAsset.findMany({
       where: { id: { in: mediaIds }, status: 'ready' },
     });
-    const to = isPublic ? 'media' : 'private';
-    const from = isPublic ? 'private' : 'media';
     for (const a of rows) {
       if (!a.storageKey || !isReelMediaPurpose(a.purpose)) continue;
-      const target = reelKey(a.storageKey, to);
-      const old = reelKey(a.storageKey, from);
+      const current = a.storageKey;
+      const privateKey = privateReelKey(a.id, current);
       const isImage = a.purpose === 'reel_cover';
-      if (a.storageKey !== target) {
-        const copied = await this.storage.copy(a.storageKey, target, a.contentType ?? '');
-        if (!copied && !(await this.storage.exists(target))) {
-          // Both copies gone (deleted with the account, or by hand): nothing to move.
-          this.logger.error(`Reel file ${a.id} missing at ${a.storageKey} and ${target}`);
-          continue;
+      const currentIsPublic = !current.startsWith('private/');
+      if (isPublic) {
+        if (!currentIsPublic) {
+          const target = `media/reels/${a.id}-${suffix}${extOf(current)}`;
+          if (!(await this.moved(a.id, current, target, a.contentType))) continue;
+          if (isImage) {
+            const body = await this.storage.read(target);
+            if (body) await this.variants.register(target, body);
+          }
+          await this.prisma.mediaAsset.updateMany({
+            where: { id: a.id, storageKey: current },
+            data: { storageKey: target },
+          });
         }
-        if (isImage && isPublic) {
-          const body = await this.storage.read(target);
-          if (body) await this.variants.register(target, body);
-        }
+        await this.storage.delete(privateKey);
+      } else if (currentIsPublic) {
+        if (!(await this.moved(a.id, current, privateKey, a.contentType))) continue;
+        await this.storage.delete(current);
+        if (isImage) await this.variants.remove(current);
         await this.prisma.mediaAsset.updateMany({
-          where: { id: a.id, storageKey: a.storageKey },
-          data: { storageKey: target },
+          where: { id: a.id, storageKey: current },
+          data: { storageKey: privateKey },
         });
       }
-      await this.storage.delete(old);
-      if (isImage && !isPublic) await this.variants.remove(old);
     }
+  }
+
+  /** Copies `from` to `to`; true when `to` now exists (copied before, too). */
+  private async moved(
+    id: string,
+    from: string,
+    to: string,
+    contentType: string | null,
+  ): Promise<boolean> {
+    if (await this.storage.copy(from, to, contentType ?? '')) return true;
+    if (await this.storage.exists(to)) return true;
+    // Both copies gone (deleted with the account, or by hand): nothing to move.
+    this.logger.error(`Reel file ${id} missing at ${from} and ${to}`);
+    return false;
   }
 
   /**
@@ -456,7 +484,17 @@ export class MediaService implements OnModuleInit, OnModuleDestroy {
   }
 }
 
-/** The same file name under the other prefix: private/<id>.<ext> <-> media/<id>.<ext>. */
-function reelKey(storageKey: string, prefix: 'private' | 'media'): string {
-  return `${prefix}/${storageKey.slice(storageKey.indexOf('/') + 1)}`;
+function extOf(key: string): string {
+  const dot = key.lastIndexOf('.');
+  return dot > key.lastIndexOf('/') ? key.slice(dot) : '';
+}
+
+/** Where a reel file lives while unposted or held: private/<id>.<ext>. */
+function privateReelKey(id: string, storageKey: string): string {
+  return `private/${id}${extOf(storageKey)}`;
+}
+
+/** The public key reel files had before Ruling 28: media/<id>.<ext>. */
+function legacyReelKey(a: { id: string; storageKey: string | null }): string {
+  return `media/${a.id}${extOf(a.storageKey ?? '')}`;
 }

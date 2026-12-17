@@ -333,7 +333,9 @@ describe('Media pipeline (e2e)', () => {
       await http().get(`/media/local/file/media/${mediaId}.mp4`).expect(404);
       await app.get(MediaService).setReelFilesPublic([mediaId], true);
       const published = await prisma.mediaAsset.findUniqueOrThrow({ where: { id: mediaId } });
-      expect(published.storageKey).toBe(`media/${mediaId}.mp4`);
+      expect(published.storageKey).toMatch(
+        new RegExp(`^media/reels/${mediaId}-[A-Za-z0-9_-]+\\.mp4$`),
+      );
       expect(existsSync(localPath(row.storageKey!))).toBe(false);
       const url = app.get(MediaService).videoUrl(published.storageKey!);
       expect(url).toContain(published.storageKey);
@@ -346,6 +348,8 @@ describe('Media pipeline (e2e)', () => {
         .responseType('blob')
         .expect(206);
       expect((part.body as Buffer).length).toBe(100);
+      // Ruling 28: reel files are cached for 5 minutes only.
+      expect(served.headers['cache-control']).toBe('public, max-age=300');
       expect(() => app.get(MediaService).videoUrl(`private/${mediaId}.mp4`)).toThrow();
     });
 

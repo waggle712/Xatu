@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import request from 'supertest';
 import { bucket, FlagsService } from '../src/modules/flags/flags.service.js';
 import type { Redis } from 'ioredis';
@@ -161,7 +161,9 @@ describe('Seller reels (e2e)', () => {
     expect(res.body.products.map((p: { id: string }) => p.id)).toEqual([a.id, b.id]);
     expect(res.body.products[0].priceFromPaise).toBe('45000');
     expect(res.body.shop.handle).toBe(s.handle);
-    expect(res.body.videoUrl).toMatch(/\/media\/local\/file\/media\/[0-9a-f-]{36}\.mp4$/);
+    expect(res.body.videoUrl).toMatch(
+      /\/media\/local\/file\/media\/reels\/[0-9a-f-]{36}-[A-Za-z0-9_-]+\.mp4$/,
+    );
     expect(res.body.coverUrl).toMatch(/^http/);
     expect(res.body.liked).toBe(false);
   });
@@ -733,7 +735,9 @@ describe('Seller reels (e2e)', () => {
         shop: { id: s.id, handle: s.handle },
         openReports: 1,
       });
-      expect(detail.body.videoUrl).toMatch(/\/media\/local\/file\/media\/[0-9a-f-]{36}\.mp4$/);
+      expect(detail.body.videoUrl).toMatch(
+        /\/media\/local\/file\/media\/reels\/[0-9a-f-]{36}-[A-Za-z0-9_-]+\.mp4$/,
+      );
       expect(detail.body.products).toHaveLength(1);
       expect(detail.body.products[0]).toMatchObject({ title: expect.stringContaining('Reel pot') });
       expect(detail.body.edits).toHaveLength(1);
@@ -798,17 +802,24 @@ describe('Seller reels (e2e)', () => {
             ? { purpose, contentType: 'video/mp4', byteSize: 1_000_000 }
             : { purpose, contentType: 'image/jpeg', byteSize: 10_000 },
         );
-    /** Both files of a reel and whether each key exists on disk. */
+    /**
+     * Both files of a reel: the key the row names, whether any public copy exists (a public key is
+     * media/reels/<id>-<suffix>.<ext>) and whether the private copy exists.
+     */
     async function files(reelId: string) {
       const r = await reelRow(reelId);
       const out = [];
+      const reelsDir = localPath('media/reels/x').slice(0, -2);
       for (const id of [r.videoMediaId, r.coverMediaId]) {
         const a = await asset(id);
-        const name = a.storageKey!.slice(a.storageKey!.indexOf('/') + 1);
+        const ext = a.storageKey!.slice(a.storageKey!.lastIndexOf('.'));
+        const publicCopies = existsSync(reelsDir)
+          ? readdirSync(reelsDir).filter((f) => f.startsWith(`${id}-`))
+          : [];
         out.push({
           key: a.storageKey!,
-          publicExists: existsSync(localPath(`media/${name}`)),
-          privateExists: existsSync(localPath(`private/${name}`)),
+          publicExists: publicCopies.length > 0,
+          privateExists: existsSync(localPath(`private/${id}${ext}`)),
         });
       }
       return out;
@@ -858,11 +869,15 @@ describe('Seller reels (e2e)', () => {
       expect(created.status).toBe('live');
       const [video, cover] = await files(created.id);
       expect(video).toMatchObject({ publicExists: true, privateExists: false });
-      expect(video!.key).toMatch(/^media\//);
+      expect(video!.key).toMatch(/^media\/reels\//);
       expect(cover).toMatchObject({ publicExists: true, privateExists: false });
-      expect(cover!.key).toMatch(/^media\//);
-      await http().get(new URL(created.videoUrl).pathname).expect(200);
-      await http().get(new URL(created.coverUrl).pathname).expect(200);
+      expect(cover!.key).toMatch(/^media\/reels\//);
+      // Ruling 28: reel files are cached for 5 minutes only, so a takedown needs no CDN purge.
+      const served = await http().get(new URL(created.videoUrl).pathname).expect(200);
+      expect(served.headers['cache-control']).toBe('public, max-age=300');
+      const coverRes = await http().get(new URL(created.coverUrl).pathname).expect(200);
+      expect(coverRes.headers['cache-control']).toBe('public, max-age=300');
+      expect(created.videoUrl).toMatch(/\/media\/reels\/[0-9a-f-]{36}-[A-Za-z0-9_-]+\.mp4$/);
       const row = await reelRow(created.id);
       expect((await asset(row.videoMediaId)).attachedAt).not.toBeNull();
       expect((await asset(row.coverMediaId)).attachedAt).not.toBeNull();
@@ -921,13 +936,19 @@ describe('Seller reels (e2e)', () => {
         expect(detail.body.coverUrl).toContain('/media/local/private/');
         await http().get(new URL(detail.body.videoUrl).pathname).expect(200);
       }
+      const before = (await files(id)).map((f) => f.key);
       await modPost(ops.token, id, { status: 'live', reason: 'Checked, all fine' }).expect(201);
       await app.get(OutboxRelay).drain();
       for (const f of await files(id)) {
-        expect(f.key).toMatch(/^media\//);
+        expect(f.key).toMatch(/^media\/reels\//);
         expect(f).toMatchObject({ publicExists: true, privateExists: false });
       }
-      await http().get(new URL(publicVideo).pathname).expect(200);
+      // Restored under fresh public keys: the old (possibly cached) URL never comes back.
+      const restored = (await http().get(`/reels/${id}`).expect(200)).body.videoUrl as string;
+      expect(restored).not.toBe(publicVideo);
+      expect((await files(id)).map((f) => f.key)).not.toContain(before[0]);
+      await http().get(new URL(publicVideo).pathname).expect(404);
+      await http().get(new URL(restored).pathname).expect(200);
     });
 
     it('an automatic hold and a report-resolve hold move the files private too', async () => {

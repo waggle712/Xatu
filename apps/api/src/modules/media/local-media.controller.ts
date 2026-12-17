@@ -4,6 +4,7 @@ import type { Request, Response } from 'express';
 import { readFile } from 'node:fs/promises';
 import { AppError } from '../../common/errors.js';
 import { localPath, LocalStorage, verifyReadToken, verifyUploadToken } from './local-storage.js';
+import { isPublicReelKey } from './storage.js';
 
 /**
  * Development and tests only (MEDIA_STORAGE=local): stands in for R2 signed uploads and the CDN.
@@ -45,10 +46,13 @@ export class LocalMediaController {
   @Get('file/*path')
   async file(@Param('path') path: string | string[], @Res() res: Response): Promise<void> {
     const key = Array.isArray(path) ? path.join('/') : path;
+    // Like R2 (cacheControlFor): reel files 5 minutes (Ruling 28); other files an hour locally.
+    const original = key.startsWith('variants/') ? key.split('/').slice(2).join('/') : key;
+    const cache = isPublicReelKey(original) ? 'public, max-age=300' : 'public, max-age=3600';
     if (PUBLIC_VIDEO_KEY.test(key)) {
       res.sendFile(
         localPath(key),
-        { headers: { 'Cache-Control': 'public, max-age=3600' }, cacheControl: false },
+        { headers: { 'Cache-Control': cache }, cacheControl: false },
         (err) => {
           if (err && !res.headersSent)
             res.status(404).json({ error: { code: 'not_found', message: 'File not found.' } });
@@ -63,7 +67,7 @@ export class LocalMediaController {
     try {
       const data = await readFile(localPath(key));
       res.setHeader('Content-Type', typeOf(key));
-      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.setHeader('Cache-Control', cache);
       res.send(data);
     } catch {
       res.status(404).json({ error: { code: 'not_found', message: 'File not found.' } });
@@ -85,7 +89,8 @@ export class LocalMediaController {
   }
 }
 
-const PUBLIC_VIDEO_KEY = /^media\/[0-9a-f-]{36}\.mp4$/;
+/** A published reel video (media/reels/<id>-<suffix>.mp4), or one from before Ruling 28. */
+const PUBLIC_VIDEO_KEY = /^media\/(?:[0-9a-f-]{36}|reels\/[0-9a-f-]{36}-[A-Za-z0-9_-]{1,32})\.mp4$/;
 
 function typeOf(key: string): string {
   if (key.endsWith('.m4a')) return 'audio/mp4';

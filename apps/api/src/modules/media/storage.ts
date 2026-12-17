@@ -37,3 +37,22 @@ export interface ImageVariants {
 
 export const MEDIA_STORAGE = Symbol('MEDIA_STORAGE');
 export const IMAGE_VARIANTS = Symbol('IMAGE_VARIANTS');
+
+/**
+ * A published reel file: media/reels/<assetId>-<suffix>.<ext>. Each publication (post, restore)
+ * gets a fresh suffix, so a URL cached before a takedown never serves the file again.
+ */
+export function isPublicReelKey(key: string): boolean {
+  return key.startsWith('media/reels/');
+}
+
+/**
+ * Cache-Control for a stored object, by its key (Ruling 28). Reel files: 5 minutes, so a
+ * takedown takes effect without a CDN purge. Other public media: a year, immutable (their keys
+ * never change content). Private files: never cached.
+ */
+export function cacheControlFor(key: string): string {
+  if (key.startsWith('private/')) return 'private, no-store';
+  if (isPublicReelKey(key)) return 'public, max-age=300';
+  return 'public, max-age=31536000, immutable';
+}
