@@ -6,6 +6,7 @@ import {
   ArrowRight,
   BadgeCheck,
   CalendarHeart,
+  Clapperboard,
   Flame,
   Hammer,
   LayoutDashboard,
@@ -45,6 +46,7 @@ export default function CreateScreen() {
   const freshToday = useServerFlag('fresh_today');
   const customRequests = useServerFlag('custom_requests');
   const festivalPreorders = useServerFlag('festival_preorders');
+  const reels = useServerFlag('reels');
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.surface }}>
@@ -87,6 +89,16 @@ export default function CreateScreen() {
                       title: t('fresh.post.entry'),
                       body: t('fresh.post.entryBody'),
                       onPress: () => router.push('/post-batch' as never),
+                    },
+                  ]
+                : []),
+              ...(reels && myShop.data.status === 'active'
+                ? [
+                    {
+                      icon: Clapperboard,
+                      title: t('reels.post.entry'),
+                      body: t('reels.post.entryBody'),
+                      onPress: () => router.push('/reel-new' as never),
                     },
                   ]
                 : []),
