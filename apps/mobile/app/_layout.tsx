@@ -162,6 +162,8 @@ function RootStack({ signedIn, consentRequired }: { signedIn: boolean; consentRe
           <Stack.Screen name="privacy-choices" />
           <Stack.Screen name="delete-account" />
           <Stack.Screen name="reel-new" />
+          <Stack.Screen name="reel/[id]" />
+          <Stack.Screen name="r/[id]" />
         </Stack.Protected>
         {/* Readable before and after sign-in (the consent screen links here). */}
         <Stack.Screen name="legal/[page]" />

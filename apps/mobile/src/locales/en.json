@@ -110,6 +110,7 @@
   "tabs": {
     "home": "Home",
     "discover": "Discover",
+    "reels": "Reels",
     "create": "Sell on {{app}}",
     "orders": "Orders",
     "profile": "Profile",
@@ -1676,6 +1677,30 @@
       "postedBody": "We check every reel before buyers see it. This usually takes a few minutes.",
       "done": "Done",
       "another": "Post another reel"
-    }
+    },
+    "off": "Reels aren't open yet",
+    "offBody": "Short videos from makers near you will show here soon.",
+    "offline": "You're offline",
+    "offlineBody": "Reels need internet. Connect and they'll load.",
+    "emptyNearby": "No reels near you yet",
+    "emptyNearbyBody": "When makers near you post short videos of their work, you'll see them here.",
+    "useLocation": "Use my location",
+    "unavailable": "This reel isn't available",
+    "unavailableBody": "The maker may have taken it down, or it was removed.",
+    "like": "Like this reel",
+    "unlike": "Unlike this reel",
+    "likes_one": "{{count}} like",
+    "likes_other": "{{count}} likes",
+    "likeFailed": "Couldn't update your like",
+    "share": "Share this reel",
+    "shareText": "A reel from {{name}} on {{app}}",
+    "report": "Report this reel",
+    "pause": "Pause the video",
+    "play": "Play the video",
+    "doubleTapHint": "Double tap quickly to like",
+    "openShop": "Open {{name}}",
+    "products": "Products in this reel",
+    "productLabel": "{{title}}, {{price}} {{rating}}",
+    "priceFrom": "from {{price}}"
   }
 }

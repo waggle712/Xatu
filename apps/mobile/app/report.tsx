@@ -23,34 +23,41 @@ import { errorMessage } from '../src/lib/errors';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Report a listing (?productId=) or a shop (?handle=). The target comes from route params, so it
- * is checked like an incoming link before anything is sent.
+ * Report a listing (?productId=), a shop (?handle=), a reel (?reelId=) or a shop-chat
+ * conversation (?conversationId=). The target comes from route params, so it is checked like an
+ * incoming link before anything is sent.
  */
 export default function ReportScreen() {
   const params = useLocalSearchParams<{
     productId?: string;
     handle?: string;
     conversationId?: string;
+    reelId?: string;
   }>();
   const { t } = useTranslation();
   const theme = useTheme();
   const socialEnabled = useSocialEnabled();
   const shopChat = useServerFlag('shop_chat');
+  const reels = useServerFlag('reels');
   const parsed = params.productId
     ? parseShareLink(`/p/${params.productId}`)
     : params.handle
       ? parseShareLink(`/s/${params.handle}`)
-      : null;
-  // Products, shops and shop-chat conversations can be reported here.
+      : params.reelId
+        ? parseShareLink(`/r/${params.reelId}`)
+        : null;
+  // Products, shops, reels and shop-chat conversations can be reported here.
   const conversationId =
     params.conversationId && UUID.test(params.conversationId) ? params.conversationId : null;
   const target = conversationId
     ? ({ type: 'conversation', id: conversationId } as const)
-    : parsed && parsed.type !== 'group' && parsed.type !== 'reel'
+    : parsed && parsed.type !== 'group'
       ? parsed
       : null;
-  // A shop-chat report depends on shop chat alone; listings and shops on social + catalog.
-  const enabled = target?.type === 'conversation' ? shopChat : socialEnabled;
+  // A shop-chat report depends on shop chat alone, a reel on reels; listings and shops on
+  // social + catalog.
+  const enabled =
+    target?.type === 'conversation' ? shopChat : target?.type === 'reel' ? reels : socialEnabled;
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [details, setDetails] = useState('');
   const [sent, setSent] = useState<null | { already: boolean }>(null);
@@ -69,7 +76,7 @@ export default function ReportScreen() {
   }
 
   const apiTarget =
-    target.type === 'product' || target.type === 'conversation'
+    target.type === 'product' || target.type === 'conversation' || target.type === 'reel'
       ? { type: target.type, id: target.id }
       : { type: 'shop' as const, handle: target.handle };
   const input = { target: apiTarget, reason, details: details.trim() || undefined };
@@ -114,7 +121,9 @@ export default function ReportScreen() {
             ? 'social.reportProduct'
             : target.type === 'conversation'
               ? 'shopChat.report'
-              : 'social.reportShop',
+              : target.type === 'reel'
+                ? 'reels.report'
+                : 'social.reportShop',
         )}
         subtitle={t('social.reportIntro')}
       />

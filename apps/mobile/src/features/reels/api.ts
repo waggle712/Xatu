@@ -1,13 +1,176 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CreateReel, ReelSellerView, ReelsConfig } from '@xatu/shared';
+import {
+  type InfiniteData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import type {
+  CreateReel,
+  ReelFeedPage,
+  ReelLikeState,
+  ReelSellerView,
+  ReelsConfig,
+  ReelView,
+  ReelViewInput,
+} from '@xatu/shared';
 import { useRef } from 'react';
 import { ApiRequestError, apiRequest, NetworkError } from '../../lib/api';
 import { uuidv4 } from '../../lib/uuid';
+import { useSession } from '../../store/session';
+import type { Point } from '../discovery/api';
 
+/**
+ * Not under the persisted 'feed' root: the reels feed is personal (followed shops first), so it
+ * stays in memory only.
+ */
 export const reelKeys = {
   config: ['reels', 'config'] as const,
   mine: ['reels', 'mine'] as const,
+  feedAll: ['reels', 'feed'] as const,
+  feed: (point: Point, signedIn: boolean) =>
+    ['reels', 'feed', point?.lat ?? null, point?.lng ?? null, signedIn] as const,
+  one: (id: string) => ['reels', 'one', id] as const,
 };
+
+/** The same radius as the home feed. */
+const FEED_RADIUS_KM = 25;
+
+/** A 4xx is a final answer (feature off, removed reel): don't ask again. */
+const retryUnless4xx = (count: number, err: unknown) =>
+  !(err instanceof ApiRequestError && err.status < 500) && count < 2;
+
+function feedUrl(point: Point, cursor: string | null, deviceId: string | undefined): string {
+  const q = new URLSearchParams({ radiusKm: String(FEED_RADIUS_KM) });
+  if (point) {
+    q.set('lat', String(point.lat));
+    q.set('lng', String(point.lng));
+  }
+  if (cursor) q.set('cursor', cursor);
+  if (deviceId) q.set('deviceId', deviceId);
+  return `/reels/feed?${q.toString()}`;
+}
+
+/**
+ * One page of the reels feed. A page link is good for a day: when it has expired (400
+ * invalid_cursor) the feed starts again from the first page, and reelsFromPages drops the reels
+ * already shown.
+ */
+export async function fetchFeedPage(
+  point: Point,
+  cursor: string | null,
+  deviceId: string | undefined,
+): Promise<ReelFeedPage> {
+  try {
+    return await apiRequest<ReelFeedPage>(feedUrl(point, cursor, deviceId));
+  } catch (err) {
+    if (cursor && err instanceof ApiRequestError && err.code === 'invalid_cursor') {
+      return apiRequest<ReelFeedPage>(feedUrl(point, null, deviceId));
+    }
+    throw err;
+  }
+}
+
+/** Every reel once, in feed order: counts shift between pages, so a reel can come back. */
+export function reelsFromPages(pages: readonly ReelFeedPage[]): ReelView[] {
+  const seen = new Set<string>();
+  const out: ReelView[] = [];
+  for (const page of pages) {
+    for (const item of page.items) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      out.push(item);
+    }
+  }
+  return out;
+}
+
+/**
+ * The buyer's reels feed: followed shops' new reels first, then nearby. The device id goes along
+ * signed in too, so reels watched before signing in stay watched. Waits for the device id.
+ */
+export function useReelsFeed(point: Point, deviceId: string | undefined, enabled = true) {
+  const signedIn = useSession((s) => s.status === 'signedIn');
+  return useInfiniteQuery({
+    queryKey: reelKeys.feed(point, signedIn),
+    enabled: enabled && deviceId !== undefined,
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => fetchFeedPage(point, pageParam, deviceId),
+    getNextPageParam: (last) => last.next,
+    staleTime: 5 * 60_000,
+    retry: retryUnless4xx,
+  });
+}
+
+/** One reel (a shared link). 404 reel_not_found when buyers can't see it any more. */
+export function useReel(id: string, enabled = true) {
+  return useQuery({
+    queryKey: reelKeys.one(id),
+    enabled,
+    queryFn: () => apiRequest<ReelView>(`/reels/${id}`),
+    retry: retryUnless4xx,
+  });
+}
+
+/** Puts a reel's new like state into every cached feed page and the single-reel query. */
+function patchReel(
+  qc: ReturnType<typeof useQueryClient>,
+  id: string,
+  patch: (r: ReelView) => ReelView,
+) {
+  qc.setQueriesData<InfiniteData<ReelFeedPage>>({ queryKey: reelKeys.feedAll }, (data) =>
+    data
+      ? {
+          ...data,
+          pages: data.pages.map((p) => ({
+            ...p,
+            items: p.items.map((r) => (r.id === id ? patch(r) : r)),
+          })),
+        }
+      : data,
+  );
+  qc.setQueryData<ReelView>(reelKeys.one(id), (r) => (r ? patch(r) : r));
+}
+
+/**
+ * Like or unlike (signed in only). Optimistic; calls for one reel run one after another (scope),
+ * and PUT/DELETE are safe to repeat, so fast taps end in the last state chosen.
+ */
+export function useReelLike(reelId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    scope: { id: `reel-like:${reelId}` },
+    mutationFn: ({ on }: { on: boolean }) =>
+      apiRequest<ReelLikeState>(`/reels/${reelId}/like`, { method: on ? 'PUT' : 'DELETE' }),
+    onMutate: ({ on }) => {
+      patchReel(qc, reelId, (r) =>
+        r.liked === on ? r : { ...r, liked: on, likes: Math.max(0, r.likes + (on ? 1 : -1)) },
+      );
+    },
+    onSuccess: (state) => patchReel(qc, reelId, (r) => ({ ...r, ...state })),
+    onError: (_err, { on }) =>
+      patchReel(qc, reelId, (r) =>
+        r.liked !== on ? r : { ...r, liked: !on, likes: Math.max(0, r.likes + (on ? -1 : 1)) },
+      ),
+  });
+}
+
+/** "I watched this reel". Fire and forget: a lost view report is never worth an error. */
+export async function postReelView(id: string, body: ReelViewInput): Promise<void> {
+  await apiRequest<void>(`/reels/${id}/view`, { method: 'POST', body }).catch(() => undefined);
+}
+
+/** A tagged product was tapped. Fire and forget, sent before the product page opens. */
+export async function postProductTap(
+  reelId: string,
+  productId: string,
+  deviceId: string | undefined,
+): Promise<void> {
+  await apiRequest<void>(`/reels/${reelId}/product-tap`, {
+    method: 'POST',
+    body: { productId, ...(deviceId ? { deviceId } : {}) },
+  }).catch(() => undefined);
+}
 
 /** Length, size, product and caption limits. 404 feature_off when reels are not open. */
 export function useReelsConfig(enabled = true) {

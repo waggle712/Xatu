@@ -11,6 +11,7 @@ import { usePop } from '../../components/varor';
 import { track } from '../../lib/analytics';
 import { WEB_URL } from '../../lib/config';
 import { errorMessage } from '../../lib/errors';
+import { useSession } from '../../store/session';
 import { useMyShop } from '../shop/api';
 import {
   useIsFollowing,
@@ -101,20 +102,36 @@ export function SaveButton({
   );
 }
 
-/** Follow / Following pill for a shop page. Hidden on your own shop. */
-export function FollowButton({ handle, businessName }: { handle: string; businessName: string }) {
+/**
+ * Follow / Following pill for a shop page or a reel. Hidden on your own shop. `sourceReelId`
+ * tells the shop which reel the follow came from. Signed out, it opens sign-in.
+ */
+export function FollowButton({
+  handle,
+  businessName,
+  sourceReelId,
+}: {
+  handle: string;
+  businessName: string;
+  sourceReelId?: string;
+}) {
   const { t } = useTranslation();
   const theme = useTheme();
   const enabled = useSocialEnabled();
+  const signedIn = useSession((s) => s.status === 'signedIn');
   const following = useIsFollowing(handle);
   const toggle = useToggleFollow(handle);
   const myShop = useMyShop();
   if (!enabled || myShop.data?.handle === handle) return null;
 
   const onPress = () => {
+    if (!signedIn) {
+      router.push('/welcome' as never);
+      return;
+    }
     const on = !following;
     toggle.mutate(
-      { on },
+      { on, ...(on && sourceReelId ? { sourceReelId } : {}) },
       {
         onSuccess: () => track(on ? 'shop_followed' : 'shop_unfollowed', { shop_handle: handle }),
         onError: (err) => Alert.alert(t('social.followFailed'), errorMessage(err, t)),
