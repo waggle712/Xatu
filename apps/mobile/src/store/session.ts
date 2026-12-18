@@ -7,6 +7,7 @@ import { setSentryUser } from '../lib/sentry';
 import { readSecure, writeSecure } from '../lib/secure';
 import { clearPendingLink } from '../lib/pendingLink';
 import { clearScheduledDeletion } from '../features/privacy/scheduled';
+import { rotateDeviceId } from '../features/reels/deviceId';
 
 type Status = 'loading' | 'signedOut' | 'signedIn';
 
@@ -87,6 +88,8 @@ export const useSession = create<SessionState>((set) => ({
       await writeSecure('user', null);
     } finally {
       clearPendingLink();
+      // The reels device id must not link this account to the next one on this phone.
+      await rotateDeviceId();
       resetAnalytics();
       setSentryUser(null);
       await clearQueryCache().catch(() => undefined);

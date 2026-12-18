@@ -99,12 +99,18 @@ export function useToggleSave(productId: string) {
   });
 }
 
+/** A follow can name the reel it came from (Seller Reels); the API checks it is this shop's. */
+type FollowToggle = Toggle & { sourceReelId?: string };
+
 export function useToggleFollow(handle: string) {
   const qc = useQueryClient();
   return useMutation({
     scope: { id: `follow:${handle}` },
-    mutationFn: ({ on }: Toggle) =>
-      apiRequest<void>(`/me/following/${handle}`, { method: on ? 'PUT' : 'DELETE' }),
+    mutationFn: ({ on, sourceReelId }: FollowToggle) =>
+      apiRequest<void>(`/me/following/${handle}`, {
+        method: on ? 'PUT' : 'DELETE',
+        ...(on && sourceReelId ? { body: { sourceReelId } } : {}),
+      }),
     onMutate: async ({ on }) => {
       await qc.cancelQueries({ queryKey: socialKeys.state });
       const before = qc.getQueryData<SavedState>(socialKeys.state);

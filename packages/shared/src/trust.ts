@@ -221,7 +221,7 @@ export const resolveReportSchema = z.strictObject({
 
 export const reportQueueItemSchema = z.object({
   id: z.string().uuid(),
-  targetType: z.enum(['user', 'seller', 'product', 'review', 'conversation']),
+  targetType: z.enum(['user', 'seller', 'product', 'review', 'conversation', 'reel']),
   targetId: z.string().uuid(),
   reason: z.string(),
   details: z.string().nullable(),

@@ -13,6 +13,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { CatalogService } from '../catalog/catalog.service.js';
 import { MediaService } from '../media/media.service.js';
 import { type ChatShop, ProfilesService } from '../profiles/profiles.service.js';
+import { ReelVisibility } from '../reels/reel-visibility.js';
 
 const INBOX_PAGE = 30;
 const MESSAGE_PAGE = 100;
@@ -40,6 +41,7 @@ export class ShopChatService {
     private readonly profiles: ProfilesService,
     private readonly media: MediaService,
     private readonly catalog: CatalogService,
+    private readonly reels: ReelVisibility,
   ) {}
 
   async open(buyerId: string, input: OpenConversation): Promise<ConversationView> {
@@ -52,13 +54,22 @@ export class ShopChatService {
         HttpStatus.BAD_REQUEST,
       );
     }
-    // A product the chat is "about" must be one of this shop's buyer-visible products.
+    // A product or reel the chat is "about" must be one of this shop's buyer-visible ones.
     if (input.context?.type === 'product') {
       const owner = await this.catalog.publicProductSellerId(input.context.id, buyerId);
       if (owner !== shop.id) {
         throw new AppError(
           'invalid_context',
           'That product is not from this shop.',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+    }
+    if (input.context?.type === 'reel') {
+      if ((await this.reels.visibleReelSellerId(input.context.id)) !== shop.id) {
+        throw new AppError(
+          'invalid_context',
+          'That reel is not from this shop.',
           HttpStatus.BAD_REQUEST,
         );
       }
@@ -269,9 +280,17 @@ export class ShopChatService {
     });
   }
 
-  /** How many conversations started from this reel (for the reels plan). */
-  forReel(reelId: string): Promise<number> {
-    return this.prisma.shopConversation.count({ where: { sourceReelId: reelId } });
+  /** Conversations started from each of these reels, in one query (reels with none are 0). */
+  async countsForReels(reelIds: string[]): Promise<Map<string, number>> {
+    const out = new Map(reelIds.map((id) => [id, 0]));
+    if (reelIds.length === 0) return out;
+    const rows = await this.prisma.shopConversation.groupBy({
+      by: ['sourceReelId'],
+      where: { sourceReelId: { in: reelIds } },
+      _count: { _all: true },
+    });
+    for (const r of rows) if (r.sourceReelId) out.set(r.sourceReelId, r._count._all);
+    return out;
   }
 
   /** Whether this person is the buyer or the shop's owner of the conversation (for reports). */
@@ -477,7 +496,7 @@ function preview(m: { body: string; photoIds: string[]; redactedAt: Date | null 
 }
 
 /** Midnight today in IST, as a UTC instant. */
-function istMidnight(now = Date.now()): Date {
+export function istMidnight(now = Date.now()): Date {
   const day = 24 * 60 * 60_000;
   return new Date(Math.floor((now + IST_OFFSET_MS) / day) * day - IST_OFFSET_MS);
 }

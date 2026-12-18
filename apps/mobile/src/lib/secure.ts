@@ -11,6 +11,8 @@ const KEYS = {
   appearance: 'xatu.appearance',
   /** Set once the intro slides were seen on this phone. */
   onboarded: 'xatu.onboarded',
+  /** A random id for this phone, so a signed-out viewer's reel views aren't repeated. */
+  deviceId: 'xatu.deviceId',
 } as const;
 type Key = keyof typeof KEYS;
 

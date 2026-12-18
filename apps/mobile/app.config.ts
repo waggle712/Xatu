@@ -98,6 +98,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
               data: [
                 { scheme: 'https', host: linkHost, pathPrefix: '/p/' },
                 { scheme: 'https', host: linkHost, pathPrefix: '/s/' },
+                { scheme: 'https', host: linkHost, pathPrefix: '/r/' },
                 { scheme: 'https', host: linkHost, pathPrefix: '/together/' },
               ],
               category: ['BROWSABLE', 'DEFAULT'],
@@ -126,10 +127,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       'expo-image-picker',
       {
-        photosPermission: 'Your photos are used for your shop and product pictures.',
-        cameraPermission: 'The camera is used to photograph your products and shop.',
+        photosPermission:
+          'Your photos and videos are used for your shop, product pictures and the reels you post.',
+        cameraPermission:
+          'The camera is used to photograph your products and shop, and to record your reels.',
         // Not `false`: that removes RECORD_AUDIO from the Android build, which voice notes
-        // (expo-audio, below) need. The picker never records video, so it never asks.
+        // (expo-audio, below) and recording a reel with sound need. iOS asks for the
+        // microphone with the text set for expo-audio.
       },
     ],
     // Order updates (prompt 17). Android tints the small icon; the "orders" channel is made in code.
@@ -139,12 +143,17 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'expo-audio',
       {
         microphonePermission:
-          'The microphone records voice notes you choose to send, like a custom request or a gift message.',
+          'The microphone records voice notes you choose to send, like a custom request or a gift message, and the sound of reels you record.',
         // Voice notes play only while the screen is open: no background audio (Apple rejects an
         // unused "audio" background mode; Android would need a foreground-service declaration).
         enableBackgroundPlayback: false,
       },
     ],
+    // Seller reels: playback only while on screen (no background audio, no picture-in-picture).
+    ['expo-video', { supportsBackgroundPlayback: false, supportsPictureInPicture: false }],
+    // Compresses reel videos on the phone. Its plugin currently changes nothing in the native
+    // projects; it is listed as the library documents so a future version's changes apply.
+    'react-native-compressor',
     // Native crash reporting. Source maps upload only when SENTRY_AUTH_TOKEN is set (EAS secrets).
     [
       '@sentry/react-native/expo',

@@ -3,7 +3,22 @@
 import { useState, type ReactNode } from 'react';
 import { apiPost, newKey } from '@/lib/client/api';
 
-const MIN_REASON = 8;
+const DEFAULT_MIN_REASON = 8;
+
+/** Validates the reason, builds the body and posts it. Returns a problem to show, or the result. */
+export async function runAction<T>(a: {
+  path: string;
+  reason: string;
+  min: number;
+  key: string;
+  body: (reason: string) => object | string;
+}): Promise<{ error: string } | { result: T }> {
+  const reason = a.reason.trim();
+  if (reason.length < a.min) return { error: `Give a reason of at least ${a.min} characters.` };
+  const body = a.body(reason);
+  if (typeof body === 'string') return { error: body };
+  return { result: await apiPost<T>(a.path, body, a.key) };
+}
 
 /**
  * A staff action: extra fields, a required reason (kept in the audit log), the API error if any.
@@ -16,9 +31,12 @@ export function ActionForm<T>(props: {
   body: (reason: string) => object | string;
   reasonField?: string;
   danger?: boolean;
+  /** Shortest reason accepted (the API's own minimum for this action). */
+  minReason?: number;
   children?: ReactNode;
   onDone: (result: T) => void;
 }) {
+  const min = props.minReason ?? DEFAULT_MIN_REASON;
   const [reason, setReason] = useState('');
   const [key, setKey] = useState(newKey);
   const [busy, setBusy] = useState(false);
@@ -26,22 +44,17 @@ export function ActionForm<T>(props: {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (reason.trim().length < MIN_REASON) {
-      setError(`Give a reason of at least ${MIN_REASON} characters.`);
-      return;
-    }
-    const body = props.body(reason.trim());
-    if (typeof body === 'string') {
-      setError(body);
-      return;
-    }
     setBusy(true);
     setError('');
     try {
-      const result = await apiPost<T>(props.path, body, key);
+      const out = await runAction<T>({ path: props.path, reason, min, key, body: props.body });
+      if ('error' in out) {
+        setError(out.error);
+        return;
+      }
       setKey(newKey());
       setReason('');
-      props.onDone(result);
+      props.onDone(out.result);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong.');
     } finally {

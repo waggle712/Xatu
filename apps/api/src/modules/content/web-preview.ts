@@ -51,7 +51,7 @@ interface PageInput {
   title: string;
   description: string;
   imageUrl: string | null;
-  ogType: 'product' | 'profile';
+  ogType: 'product' | 'profile' | 'video.other';
   links: PreviewLinks;
   body: string;
 }
@@ -121,6 +121,35 @@ export function productPreviewHtml(product: PublicProduct, links: PreviewLinks):
     description,
     imageUrl: photo?.urls.card ?? null,
     ogType: 'product',
+    links,
+    body,
+  });
+}
+
+export function reelPreviewHtml(
+  reel: {
+    caption: string;
+    coverUrl: string | null;
+    shop: { handle: string; businessName: string; place: string };
+  },
+  links: PreviewLinks,
+): string {
+  const caption = clip(reel.caption, 400);
+  const title = `${reel.shop.businessName} · Reel`;
+  const description = clip(
+    `${caption ? `${caption} · ` : ''}${reel.shop.businessName}${reel.shop.place ? `, ${reel.shop.place}` : ''}`,
+    200,
+  );
+  const body = `
+      ${reel.coverUrl ? `<img class="photo" src="${escapeHtml(reel.coverUrl)}" alt="${escapeHtml(reel.shop.businessName)}">` : ''}
+      <h1>${escapeHtml(reel.shop.businessName)}</h1>
+      ${reel.shop.place ? `<p class="maker">${escapeHtml(reel.shop.place)}</p>` : ''}
+      ${caption ? `<p class="story">${escapeHtml(caption)}</p>` : ''}`;
+  return page({
+    title,
+    description,
+    imageUrl: reel.coverUrl,
+    ogType: 'video.other',
     links,
     body,
   });

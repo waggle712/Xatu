@@ -2,7 +2,15 @@ import { APP_NAME } from '@xatu/config/brand';
 import { Text, useTheme } from '@xatu/ui';
 import * as Haptics from 'expo-haptics';
 import type { BottomTabBarProps } from 'expo-router/tabs';
-import { Compass, Heart, Home, type LucideIcon, Store, User } from 'lucide-react-native';
+import {
+  Clapperboard,
+  Compass,
+  Heart,
+  Home,
+  type LucideIcon,
+  Store,
+  User,
+} from 'lucide-react-native';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -13,24 +21,29 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useServerFlag } from '../features/flags/api';
 
-/** The five visible tabs, in order. Only these routes live in the tab bar. */
-export const VISIBLE_TABS = ['home', 'discover', 'create', 'wishlist', 'profile'] as const;
+/** The visible tabs, in order. Only these routes live in the tab bar. Reels shows when its flag is on. */
+export const VISIBLE_TABS = ['home', 'discover', 'reels', 'create', 'wishlist', 'profile'] as const;
 
 const ICONS: Record<string, LucideIcon> = {
   home: Home,
   discover: Compass,
+  reels: Clapperboard,
   wishlist: Heart,
   profile: User,
 };
 
-/** Home, Discover, Sell on Varor (raised green circle), Wishlist, Profile. */
+/** Home, Discover, Reels (when open), Sell (raised green circle), Wishlist, Profile. */
 export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const theme = useTheme();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const c = theme.colors;
-  const routes = state.routes.filter((r) => (VISIBLE_TABS as readonly string[]).includes(r.name));
+  const reels = useServerFlag('reels');
+  const routes = state.routes.filter(
+    (r) => (VISIBLE_TABS as readonly string[]).includes(r.name) && (r.name !== 'reels' || reels),
+  );
   const focusedName = state.routes[state.index]?.name;
 
   return (

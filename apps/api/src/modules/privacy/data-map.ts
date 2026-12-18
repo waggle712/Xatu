@@ -156,4 +156,18 @@ export const DATA_MAP: Record<Prisma.ModelName, { action: DataAction; why: strin
     action: 'retain',
     why: 'Feature switches; holds only a staff id, kept for the audit.',
   },
+  Reel: {
+    action: 'anonymise',
+    why: "A seller's reels stay as rows but are marked deleted (deletedAt), and the caption and heldReason are cleared, when the shop is wiped; the video and cover files (public or private copy) are deleted with the owner's media. When a wiped person's likes are deleted, likeCount on other sellers' reels drops by one per like (never below 0).",
+  },
+  ReelProduct: { action: 'delete', why: "The wiped shop's reel-to-listing links are deleted." },
+  ReelLike: { action: 'delete', why: 'Reels the person liked.' },
+  ReelWatch: {
+    action: 'delete',
+    why: "The person's viewing marks (viewer key 'u:<userId>'). Every watch row, signed in or not, is kept only 8 IST days before today (daily prune, Ruling 26).",
+  },
+  ReelEdit: {
+    action: 'delete',
+    why: "The wiped shop's reel edit history (holds old captions) is deleted.",
+  },
 };
