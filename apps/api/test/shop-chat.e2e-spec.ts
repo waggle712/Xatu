@@ -399,6 +399,22 @@ describe('Shop chat (e2e)', () => {
     const delivery = await prisma.notificationDelivery.findFirstOrThrow({
       where: { notification: { userId: s.userId } },
     });
+    // The background worker sends it first: let that finish, then put it back to pending so
+    // only this test's two runners race for it (its BullMQ job is kept, so it won't run again).
+    await vi.waitFor(
+      async () => {
+        const row = await prisma.notificationDelivery.findUniqueOrThrow({
+          where: { id: delivery.id },
+        });
+        expect(row.status).toBe('sent');
+      },
+      { timeout: 5_000 },
+    );
+    await prisma.notificationDelivery.update({
+      where: { id: delivery.id },
+      data: { status: 'pending', attempts: 0, sentAt: null },
+    });
+    const pushesBefore = push.sent.filter((m) => m.to === sellerPush).length;
     const notifications = app.get(NotificationsService);
     let release!: () => void;
     push.gate = new Promise((r) => (release = r));
@@ -414,7 +430,7 @@ describe('Shop chat (e2e)', () => {
     } finally {
       push.gate = null;
     }
-    expect(push.sent.filter((m) => m.to === sellerPush)).toHaveLength(1);
+    expect(push.sent.filter((m) => m.to === sellerPush)).toHaveLength(pushesBefore + 1);
     const after = await prisma.notificationDelivery.findUniqueOrThrow({
       where: { id: delivery.id },
     });
