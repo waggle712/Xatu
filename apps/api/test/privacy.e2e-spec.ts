@@ -323,6 +323,12 @@ describe('Privacy: consent, export, account deletion (e2e)', () => {
       .set(f.auth(u.token))
       .send({ firebaseIdToken: `ok|priv-sms-${u.userId}|${u.phone}` })
       .expect(201);
+    // That SMS sign-in made a Firebase user: it is linked now, so the wipe deletes it.
+    const linked = await prisma.user.findUniqueOrThrow({ where: { id: u.userId } });
+    expect(linked.firebaseUid).toBe(`priv-sms-${u.userId}`);
+    await privacy.runDue(new Date(Date.now() + (DELETION_COOLING_OFF_DAYS + 1) * 86_400_000));
+    await f.settle();
+    expect(FakeFirebaseVerifier.deleted).toContain(`priv-sms-${u.userId}`);
   });
 
   it('deletion: a WhatsApp-only account is wiped without any Firebase delete', async () => {

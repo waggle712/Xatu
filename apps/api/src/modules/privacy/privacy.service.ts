@@ -14,7 +14,11 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { OutboxRelay } from '../../outbox/outbox.relay.js';
 import { phoneHash } from '../orders/gift-link.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { FirebaseVerifier, InvalidFirebaseTokenError } from '../identity/firebase-verifier.js';
+import {
+  FirebaseVerifier,
+  InvalidFirebaseTokenError,
+  type VerifiedPhoneIdentity,
+} from '../identity/firebase-verifier.js';
 import { OtpService } from '../identity/otp/otp.service.js';
 import { sellerAccountCode } from '../ledger/postings.js';
 import { MediaService } from '../media/media.service.js';
@@ -320,8 +324,8 @@ export class PrivacyService implements OnModuleInit {
    */
   async request(userId: string, body: DeletionRequest): Promise<DeletionScheduled> {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    let identity: VerifiedPhoneIdentity | null = null;
     if (body.phoneProof === undefined) {
-      let identity;
       try {
         if (body.firebaseIdToken === undefined) throw new InvalidFirebaseTokenError('no token');
         identity = await this.firebase.verify(body.firebaseIdToken);
@@ -343,6 +347,14 @@ export class PrivacyService implements OnModuleInit {
     const dueAt = new Date(Date.now() + DELETION_COOLING_OFF_DAYS * 86_400_000);
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+      if (identity && user.firebaseUid === null) {
+        // A WhatsApp-only account confirmed by SMS: that sign-in made a Firebase user for this
+        // number. Link it (as sign-in would), so the wipe deletes it too.
+        await tx.user.update({
+          where: { id: userId },
+          data: { firebaseUid: identity.firebaseUid },
+        });
+      }
       if (phoneProof !== undefined) {
         // Spent in this transaction, so a refusal below leaves it unused.
         const proof = await this.otp.consumeProofTx(tx, phoneProof);
