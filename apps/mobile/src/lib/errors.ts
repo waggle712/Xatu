@@ -76,6 +76,12 @@ const KNOWN_CODES = [
   'invalid_products',
   'feature_off',
   'idempotency_key_reused',
+  'otp_unavailable',
+  'otp_rate_limited',
+  'otp_wrong_code',
+  'otp_expired',
+  'otp_too_many_attempts',
+  'invalid_phone_proof',
 ] as const;
 
 /** Any error → a short message in the person's language. Never shows raw server text. */

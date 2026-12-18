@@ -20,4 +20,5 @@ first five minutes, then the cleanup. Rules that hold in every runbook:
 | Personal data exposed or suspected exposed | [data-breach.md](data-breach.md)             |
 | Bad deploy, or data damaged                | [restore.md](restore.md)                     |
 | Outbox events stuck or parked              | [outbox.md](outbox.md)                       |
+| WhatsApp login codes (setup, fallback)     | [whatsapp-otp.md](whatsapp-otp.md)           |
 | Releasing the app (builds, OTA rollout)    | [../release.md](../release.md)               |

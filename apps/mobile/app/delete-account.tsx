@@ -1,23 +1,27 @@
 import { DELETION_COOLING_OFF_DAYS, type DeletionBlocker, formatPaise } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { type TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { SimplePage } from '../src/components/SimplePage';
 import { ErrorState, LoadingState } from '../src/components/States';
 import { TextField } from '../src/components/TextField';
 import { Card } from '../src/components/varor';
 import { loginErrorMessage } from '../src/features/auth/errors';
+import { useAuthMethods } from '../src/features/auth/methods';
+import { sendCode } from '../src/features/auth/send';
 import {
+  CodeExpiredError,
+  type OtpChannel,
   type PendingVerification,
-  sendVerificationCode,
   signOutOfFirebase,
   WrongCodeError,
 } from '../src/features/auth/phone-auth';
 import { requestDeletion, useDeletionStatus, useLegalInfo } from '../src/features/privacy/api';
 import { setScheduledDeletion } from '../src/features/privacy/scheduled';
+import { ApiRequestError } from '../src/lib/api';
 import { errorMessage } from '../src/lib/errors';
 import { formatIndianPhone, isOtpCode } from '../src/lib/phone';
 import { useSession } from '../src/store/session';
@@ -39,22 +43,38 @@ export default function DeleteAccountScreen() {
   const { t } = useTranslation();
   const theme = useTheme();
   const user = useSession((s) => s.user);
+  const language = useSession((s) => s.language);
+  const whatsappOn = useAuthMethods().whatsapp;
   const status = useDeletionStatus();
   const years = useLegalInfo().data?.retentionYears ?? 8;
   const [step, setStep] = useState<Step>({ kind: 'explain' });
   const [code, setCode] = useState('');
+  const [left, setLeft] = useState(0);
+  const sendingRef = useRef(false);
+  useEffect(() => {
+    if (left <= 0) return;
+    const id = setTimeout(() => setLeft(left - 1), 1000);
+    return () => clearTimeout(id);
+  }, [left]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const sendCode = async () => {
-    if (!user) return;
+  const send = async (channel: OtpChannel) => {
+    if (!user || sendingRef.current) return;
+    sendingRef.current = true;
     setBusy(true);
     setError(null);
     try {
-      setStep({ kind: 'code', pending: await sendVerificationCode(user.phone) });
+      const { verification } = await sendCode(user.phone, channel, language, {
+        userChoice: channel === 'sms' && whatsappOn,
+      });
+      setStep({ kind: 'code', pending: verification });
+      setCode('');
+      setLeft(verification.resendInSeconds);
     } catch (err) {
       setError(loginErrorMessage(err, t));
     } finally {
+      sendingRef.current = false;
       setBusy(false);
     }
   };
@@ -64,8 +84,8 @@ export default function DeleteAccountScreen() {
     setBusy(true);
     setError(null);
     try {
-      const token = await step.pending.confirm(code);
-      const { dueAt } = await requestDeletion(token);
+      const credential = await step.pending.confirm(code);
+      const { dueAt } = await requestDeletion(credential);
       // Accepted: every session is already revoked on the server. Sign out here no matter
       // what (clears the cache, so nothing polls with a dead token), then show the date
       // outside the signed-in screens.
@@ -78,7 +98,13 @@ export default function DeleteAccountScreen() {
         .catch(() => undefined);
       setTimeout(() => router.replace('/deletion-scheduled' as never), 0);
     } catch (err) {
-      setError(err instanceof WrongCodeError ? loginErrorMessage(err, t) : errorMessage(err, t));
+      setError(
+        err instanceof WrongCodeError ||
+          err instanceof CodeExpiredError ||
+          (err instanceof ApiRequestError && err.code.startsWith('otp_'))
+          ? loginErrorMessage(err, t)
+          : errorMessage(err, t),
+      );
       void status.refetch();
     } finally {
       setBusy(false);
@@ -94,11 +120,37 @@ export default function DeleteAccountScreen() {
           </Text>
         ) : null}
         {step.kind === 'code' ? (
-          <Button
-            label={t('v.privacy.delete.confirm')}
-            loading={busy}
-            onPress={() => void confirm()}
-          />
+          <>
+            <Button
+              label={t('v.privacy.delete.confirm')}
+              loading={busy}
+              onPress={() => void confirm()}
+            />
+            {left <= 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={() => void send(step.pending.channel)}
+                style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Text variant="label" color="brand" style={{ textDecorationLine: 'underline' }}>
+                  {t('v.verify.resend')}
+                </Text>
+              </Pressable>
+            ) : null}
+            {left <= 0 && step.pending.channel === 'whatsapp' ? (
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={() => void send('sms')}
+                style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Text variant="label" color="brand" style={{ textDecorationLine: 'underline' }}>
+                  {t('login.verify.sendBySms')}
+                </Text>
+              </Pressable>
+            ) : null}
+          </>
         ) : (
           <Button
             variant="secondary"
@@ -106,7 +158,7 @@ export default function DeleteAccountScreen() {
               phone: user ? formatIndianPhone(user.phone) : '',
             })}
             loading={busy}
-            onPress={() => void sendCode()}
+            onPress={() => void send(whatsappOn ? 'whatsapp' : 'sms')}
           />
         )}
       </View>
@@ -145,6 +197,11 @@ export default function DeleteAccountScreen() {
             <Text>• {t('v.privacy.delete.step2', { days: DELETION_COOLING_OFF_DAYS })}</Text>
             <Text>• {t('v.privacy.delete.step3', { years })}</Text>
           </Card>
+          {step.kind === 'code' && step.pending.channel === 'whatsapp' && user ? (
+            <Text color="inkMuted">
+              {t('login.verify.sentWhatsapp')} {formatIndianPhone(user.phone)}
+            </Text>
+          ) : null}
           {step.kind === 'code' ? (
             <TextField
               label={t('v.privacy.delete.codeLabel')}

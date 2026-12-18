@@ -93,6 +93,33 @@ const envSchema = z.object({
   /** SMS fallback for critical notices. Provider not chosen yet: 'fake' logs and sends nothing. */
   SMS_PROVIDER: z.enum(['fake']).default('fake'),
   /**
+   * WhatsApp login codes (whatsapp_otp flag). fake = nothing is sent (development and tests; in
+   * production it reports WhatsApp as unavailable, so the app uses SMS). meta = Meta Cloud API.
+   */
+  WHATSAPP_PROVIDER: z.enum(['fake', 'meta']).default('fake'),
+  /** Meta Cloud API sender number id (WhatsApp Manager → API setup). Required for meta. */
+  WHATSAPP_PHONE_NUMBER_ID: z
+    .string()
+    .regex(/^\d*$/, 'WHATSAPP_PHONE_NUMBER_ID is digits')
+    .default(''),
+  /** System-user access token with whatsapp_business_messaging. Required for meta. */
+  WHATSAPP_ACCESS_TOKEN: z.string().default(''),
+  /** Name of the approved Authentication template (copy-code button), in en and ta. */
+  WHATSAPP_OTP_TEMPLATE: z.string().default(''),
+  /** Most WhatsApp login codes sent per IST day, all users together; past it people get SMS. */
+  WHATSAPP_OTP_DAILY_MAX: z.coerce.number().int().min(1).default(2000),
+  /** Graph API version, e.g. v23.0, copied from the Meta dashboard. No default (Ruling 1). */
+  WHATSAPP_GRAPH_VERSION: z
+    .string()
+    .regex(/^(v\d+\.\d+)?$/, 'WHATSAPP_GRAPH_VERSION looks like v23.0')
+    .default(''),
+  /**
+   * Hashes login codes and client IPs. At least 32 random characters
+   * (`openssl rand -base64 48`). Required in production; empty or unset in development and tests
+   * means a fixed development value.
+   */
+  OTP_CODE_SECRET: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(32).optional()),
+  /**
    * PAN / bank verification for seller KYC (prompt 19). No provider chosen yet: 'fake' accepts
    * any well-formed PAN and account, so it is refused in production.
    */
@@ -181,6 +208,21 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   }
   if (d.NODE_ENV === 'production' && !d.STAFF_MFA_KEY) {
     throw new Error('Invalid environment: STAFF_MFA_KEY is required in production');
+  }
+  if (d.WHATSAPP_PROVIDER === 'meta') {
+    const missing = (
+      [
+        'WHATSAPP_PHONE_NUMBER_ID',
+        'WHATSAPP_ACCESS_TOKEN',
+        'WHATSAPP_OTP_TEMPLATE',
+        'WHATSAPP_GRAPH_VERSION',
+      ] as const
+    ).filter((k) => !d[k]);
+    if (missing.length)
+      throw new Error(`Invalid environment: WHATSAPP_PROVIDER=meta needs ${missing.join(', ')}`);
+  }
+  if (d.NODE_ENV === 'production' && !d.OTP_CODE_SECRET) {
+    throw new Error('Invalid environment: OTP_CODE_SECRET is required in production');
   }
   if (parsed.data.AUTH_DEV_BYPASS && parsed.data.NODE_ENV === 'production') {
     throw new Error('Invalid environment: AUTH_DEV_BYPASS must never be enabled in production');

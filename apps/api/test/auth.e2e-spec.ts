@@ -13,6 +13,7 @@ import {
   type VerifiedPhoneIdentity,
 } from '../src/modules/identity/firebase-verifier.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { ageOtp, phoneProofFor } from './support/app.js';
 
 /** Accepts tokens shaped "ok|<uid>|<phone>"; anything else is invalid. */
 class FakeFirebaseVerifier extends FirebaseVerifier {
@@ -67,9 +68,16 @@ describe('Auth (e2e)', () => {
   beforeEach(clearRateLimits);
 
   afterAll(async () => {
+    // WhatsApp sign-ups have no Firebase id, so this run's phones are matched too.
     const users = await prisma.user.findMany({
-      where: { firebaseUid: { startsWith: `test-${run}` } },
+      where: {
+        OR: [
+          { firebaseUid: { startsWith: `test-${run}` } },
+          { phone: { startsWith: `+917${run}` } },
+        ],
+      },
     });
+    await prisma.featureFlag.deleteMany({ where: { key: 'whatsapp_otp' } });
     const ids = users.map((u) => u.id);
     await prisma.outboxEvent.deleteMany({ where: { aggregateId: { in: ids } } });
     await prisma.user.deleteMany({ where: { id: { in: ids } } });
@@ -106,7 +114,11 @@ describe('Auth (e2e)', () => {
     await signIn(10).expect(200);
     const mine = analyticsEvents.filter((e) => e.distinctId === first.body.user.id);
     expect(mine).toEqual([
-      { distinctId: first.body.user.id, event: 'buyer_signed_up', properties: { language: 'en' } },
+      {
+        distinctId: first.body.user.id,
+        event: 'buyer_signed_up',
+        properties: { language: 'en', method: 'sms' },
+      },
     ]);
     expect(JSON.stringify(mine)).not.toContain(phone(10).slice(3));
   });
@@ -211,6 +223,107 @@ describe('Auth (e2e)', () => {
       expect(user.firebaseUid).toBe(`test-${run}-real`);
     },
   );
+
+  // ── WhatsApp phone proof (POST /auth/otp/verify) instead of a Firebase token ──
+
+  const withProof = (phoneProof: string) =>
+    request(app.getHttpServer()).post('/auth/session').send({ phoneProof, language: 'en' });
+
+  it('a phone proof for a new phone signs up a user with no Firebase id', async () => {
+    const proof = await phoneProofFor(app, phone(20));
+    const res = await withProof(proof).expect(200);
+    expect(res.body).toMatchObject({
+      isNewUser: true,
+      accessToken: expect.any(String),
+      refreshToken: expect.any(String),
+      user: { phone: phone(20), language: 'en', roles: ['buyer'] },
+    });
+    const [row] = await prisma.$queryRaw<{ firebase_uid: string | null }[]>`
+      SELECT firebase_uid FROM users WHERE id = ${res.body.user.id}::uuid`;
+    expect(row).toEqual({ firebase_uid: null });
+    await request(app.getHttpServer())
+      .get('/me')
+      .set('Authorization', `Bearer ${res.body.accessToken}`)
+      .expect(200);
+    expect(analyticsEvents.filter((e) => e.distinctId === res.body.user.id)).toEqual([
+      {
+        distinctId: res.body.user.id,
+        event: 'buyer_signed_up',
+        properties: { language: 'en', method: 'whatsapp' },
+      },
+    ]);
+
+    // The proof is single use.
+    const again = await withProof(proof).expect(401);
+    expect(again.body.error.code).toBe('invalid_phone_proof');
+  });
+
+  it('two sign-ins racing with one proof: exactly one gets a session', async () => {
+    const proof = await phoneProofFor(app, phone(21));
+    const results = await Promise.all([withProof(proof), withProof(proof)]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 401]);
+    expect(results.find((r) => r.status === 401)!.body.error.code).toBe('invalid_phone_proof');
+    expect(await prisma.user.count({ where: { phone: phone(21) } })).toBe(1);
+  });
+
+  it('a phone proof for an existing Firebase user signs that same user in', async () => {
+    const first = await signIn(22).expect(200);
+    const users = await prisma.user.count();
+    const res = await withProof(await phoneProofFor(app, phone(22))).expect(200);
+    expect(res.body.isNewUser).toBe(false);
+    expect(res.body.user.id).toBe(first.body.user.id);
+    expect(await prisma.user.count()).toBe(users);
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: first.body.user.id } });
+    expect(user.firebaseUid).toBe(uid(22));
+  });
+
+  it('a WhatsApp user who later signs in by Firebase SMS stays the same user, now linked', async () => {
+    const created = await withProof(await phoneProofFor(app, phone(23))).expect(200);
+    // The production path (the development login may not link; see the next test).
+    const bypass = env.AUTH_DEV_BYPASS;
+    Object.assign(env, { AUTH_DEV_BYPASS: false });
+    try {
+      const res = await signIn(23).expect(200);
+      expect(res.body.isNewUser).toBe(false);
+      expect(res.body.user.id).toBe(created.body.user.id);
+    } finally {
+      Object.assign(env, { AUTH_DEV_BYPASS: bypass });
+    }
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: created.body.user.id } });
+    expect(user.firebaseUid).toBe(uid(23));
+    expect(await prisma.user.count({ where: { phone: phone(23) } })).toBe(1);
+  });
+
+  it.runIf(env.AUTH_DEV_BYPASS)(
+    'the development login never takes over a WhatsApp-only account',
+    async () => {
+      const created = await withProof(await phoneProofFor(app, phone(24))).expect(200);
+      const res = await signIn(24).expect(401);
+      expect(res.body.error.code).toBe('invalid_firebase_token');
+      const user = await prisma.user.findUniqueOrThrow({ where: { id: created.body.user.id } });
+      expect(user.firebaseUid).toBeNull();
+    },
+  );
+
+  it('a proof older than 10 minutes is refused', async () => {
+    const proof = await phoneProofFor(app, phone(25));
+    await ageOtp(app, phone(25), 601);
+    const res = await withProof(proof).expect(401);
+    expect(res.body.error.code).toBe('invalid_phone_proof');
+    expect(await prisma.user.count({ where: { phone: phone(25) } })).toBe(0);
+  });
+
+  it('a session takes exactly one of a Firebase token and a phone proof', async () => {
+    const proof = await phoneProofFor(app, phone(26));
+    const both = await request(app.getHttpServer())
+      .post('/auth/session')
+      .send({ firebaseIdToken: token(26), phoneProof: proof })
+      .expect(400);
+    expect(both.body.error.code).toBe('validation_failed');
+    await request(app.getHttpServer()).post('/auth/session').send({ language: 'en' }).expect(400);
+    // The refused request did not spend the proof.
+    await withProof(proof).expect(200);
+  });
 
   it('rate-limits sign-in attempts per IP', async () => {
     for (let i = 0; i < 10; i++) {

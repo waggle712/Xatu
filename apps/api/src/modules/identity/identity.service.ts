@@ -5,7 +5,12 @@ import { AppError } from '../../common/errors.js';
 import { env } from '../../config/env.js';
 import type { Prisma, User } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { FirebaseVerifier, InvalidFirebaseTokenError } from './firebase-verifier.js';
+import {
+  FirebaseVerifier,
+  InvalidFirebaseTokenError,
+  type VerifiedPhoneIdentity,
+} from './firebase-verifier.js';
+import { OtpService } from './otp/otp.service.js';
 import { cancelDeletionTx } from '../privacy/deletion-tx.js';
 import { hasRequiredConsents, recordDecisions } from '../privacy/consents.js';
 import { TokenService } from './token.service.js';
@@ -26,26 +31,28 @@ export class IdentityService {
     private readonly firebase: FirebaseVerifier,
     private readonly tokens: TokenService,
     private readonly analytics: AnalyticsService,
+    private readonly otp: OtpService,
   ) {}
 
-  /** Exchanges a Firebase phone-auth ID token for a Xatu session, creating the user if new. */
+  /**
+   * Exchanges a proof of the phone number for a Xatu session, creating the user if new. The
+   * proof is a Firebase phone-auth ID token (SMS) or a single-use WhatsApp phone proof.
+   */
   async createSession(input: CreateSessionRequest, client: ClientInfo): Promise<AuthSession> {
-    let identity;
-    try {
-      identity = await this.firebase.verify(input.firebaseIdToken);
-    } catch (err) {
-      if (err instanceof InvalidFirebaseTokenError) {
-        throw new AppError(
-          'invalid_firebase_token',
-          'Could not verify your phone sign-in. Please try again.',
-          HttpStatus.UNAUTHORIZED,
-        );
-      }
-      throw err;
-    }
+    const identity =
+      input.phoneProof === undefined ? await this.verifyFirebase(input.firebaseIdToken) : null;
 
     const { user, isNewUser, deletionCancelled } = await this.prisma.$transaction(async (tx) => {
-      const found = await this.findOrCreateTx(tx, identity, input);
+      // The proof is spent first, so two sign-ins racing with one proof get exactly one
+      // winner. If anything below fails the transaction rolls back and the proof stays usable;
+      // a refusal after the commit (assertCanSignIn) spends it, and the person asks for a new code.
+      const found = identity
+        ? await this.findOrCreateTx(tx, identity, input)
+        : await this.findOrCreateByPhoneTx(
+            tx,
+            (await this.otp.consumeProofTx(tx, input.phoneProof ?? '')).phone,
+            input,
+          );
       // Signing in again during the cooling-off period cancels a scheduled deletion.
       const deletionCancelled =
         !found.user.deletedAt && found.user.deletionRequestedAt
@@ -57,7 +64,12 @@ export class IdentityService {
     });
 
     this.assertCanSignIn(user);
-    if (isNewUser) this.analytics.capture(user.id, 'buyer_signed_up', { language: user.language });
+    if (isNewUser) {
+      this.analytics.capture(user.id, 'buyer_signed_up', {
+        language: user.language,
+        method: identity ? 'sms' : 'whatsapp',
+      });
+    }
     const full = await this.loadUser(user.id);
     const session = await this.issueSession(
       full,
@@ -65,6 +77,37 @@ export class IdentityService {
       isNewUser,
     );
     return deletionCancelled ? { ...session, deletionCancelled } : session;
+  }
+
+  private async verifyFirebase(idToken: string | undefined): Promise<VerifiedPhoneIdentity> {
+    try {
+      if (idToken === undefined) throw new InvalidFirebaseTokenError('no token');
+      return await this.firebase.verify(idToken);
+    } catch (err) {
+      if (err instanceof InvalidFirebaseTokenError) {
+        throw new AppError(
+          'invalid_firebase_token',
+          'Could not verify your phone sign-in. Please try again.',
+          HttpStatus.UNAUTHORIZED,
+        );
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * WhatsApp sign-in: the phone proof shows the person holds this number, so the account with
+   * this phone is theirs (its Firebase id, if any, is left alone). A new account has no Firebase
+   * id until a later SMS sign-in links one.
+   */
+  private async findOrCreateByPhoneTx(
+    tx: Prisma.TransactionClient,
+    phone: string,
+    input: CreateSessionRequest,
+  ): Promise<{ user: User; isNewUser: boolean }> {
+    const byPhone = await tx.user.findUnique({ where: { phone } });
+    if (byPhone) return { user: byPhone, isNewUser: false };
+    return { user: await this.createUserTx(tx, null, phone, input), isNewUser: true };
   }
 
   private async findOrCreateTx(
@@ -78,9 +121,14 @@ export class IdentityService {
     // Firebase has just proven ownership of this phone number, so link an existing
     // account with the same phone (e.g. a maker onboarded by the team) to this Firebase user.
     const byPhone = await tx.user.findUnique({ where: { phone: identity.phone } });
-    if (byPhone && env.AUTH_DEV_BYPASS && !/^(dev|seed)-/.test(byPhone.firebaseUid)) {
-      // The development login proves nothing about the phone, so it may never take over
-      // an account that belongs to a real Firebase user.
+    if (
+      byPhone &&
+      env.AUTH_DEV_BYPASS &&
+      (byPhone.firebaseUid === null || !/^(dev|seed)-/.test(byPhone.firebaseUid))
+    ) {
+      // The development login proves nothing about the phone, so it may never take over an
+      // account that belongs to a real person: a real Firebase user, or someone who signed up
+      // with a WhatsApp code (no Firebase id yet).
       throw new AppError(
         'invalid_firebase_token',
         'Development login cannot use this number.',
@@ -95,12 +143,18 @@ export class IdentityService {
       return { user: linked, isNewUser: false };
     }
 
+    const created = await this.createUserTx(tx, identity.firebaseUid, identity.phone, input);
+    return { user: created, isNewUser: true };
+  }
+
+  private async createUserTx(
+    tx: Prisma.TransactionClient,
+    firebaseUid: string | null,
+    phone: string,
+    input: CreateSessionRequest,
+  ): Promise<User> {
     const created = await tx.user.create({
-      data: {
-        firebaseUid: identity.firebaseUid,
-        phone: identity.phone,
-        language: input.language ?? 'ta',
-      },
+      data: { firebaseUid, phone, language: input.language ?? 'ta' },
     });
     await tx.outboxEvent.create({
       data: {
@@ -109,7 +163,7 @@ export class IdentityService {
         payload: { userId: created.id },
       },
     });
-    return { user: created, isNewUser: true };
+    return created;
   }
 
   /** Rotates a refresh token. Reusing an already-rotated token revokes every session of that user. */

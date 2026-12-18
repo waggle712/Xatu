@@ -9,6 +9,7 @@ import { GroupOrdersModule } from './orders/group-orders.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { ContentModule } from './content/content.module.js';
 import { IdentityModule } from './identity/identity.module.js';
+import { OtpModule } from './identity/otp/otp.module.js';
 import { LedgerModule } from './ledger/ledger.module.js';
 import { MediaModule } from './media/media.module.js';
 import { MessagingModule } from './messaging/messaging.module.js';
@@ -25,6 +26,7 @@ import { TrustModule } from './trust/trust.module.js';
 export const domainModules = [
   IdentityModule,
   FlagsModule,
+  OtpModule,
   MediaModule,
   ProfilesModule,
   ContentModule,
