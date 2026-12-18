@@ -78,21 +78,40 @@ export class PrivacyService implements OnModuleInit {
     const p = this.prisma;
     const user = await p.user.findUniqueOrThrow({ where: { id: userId } });
     const shop = await p.sellerProfile.findUnique({ where: { userId }, include: { kyc: true } });
-    const [consents, addresses, orders, messages, reviews, reports, grievances, disputes] =
-      await Promise.all([
-        p.consentRecord.findMany({ where: { userId }, orderBy: { grantedAt: 'asc' } }),
-        p.address.findMany({ where: { userId, deletedAt: null } }),
-        p.order.findMany({
-          where: { buyerId: userId },
-          include: { items: true, gift: { select: { id: true } } },
-          orderBy: { createdAt: 'asc' },
-        }),
-        p.orderMessage.findMany({ where: { senderId: userId }, orderBy: { createdAt: 'asc' } }),
-        p.review.findMany({ where: { buyerId: userId } }),
-        p.report.findMany({ where: { reporterId: userId } }),
-        p.grievance.findMany({ where: { userId } }),
-        p.dispute.findMany({ where: { buyerId: userId } }),
-      ]);
+    const [
+      consents,
+      addresses,
+      orders,
+      messages,
+      shopMessages,
+      reviews,
+      reports,
+      grievances,
+      disputes,
+    ] = await Promise.all([
+      p.consentRecord.findMany({ where: { userId }, orderBy: { grantedAt: 'asc' } }),
+      p.address.findMany({ where: { userId, deletedAt: null } }),
+      p.order.findMany({
+        where: { buyerId: userId },
+        include: { items: true, gift: { select: { id: true } } },
+        orderBy: { createdAt: 'asc' },
+      }),
+      p.orderMessage.findMany({ where: { senderId: userId }, orderBy: { createdAt: 'asc' } }),
+      p.shopMessage.findMany({
+        where: { senderId: userId, redactedAt: null },
+        orderBy: { createdAt: 'asc' },
+        select: {
+          body: true,
+          photoIds: true,
+          createdAt: true,
+          conversation: { select: { seller: { select: { handle: true } } } },
+        },
+      }),
+      p.review.findMany({ where: { buyerId: userId } }),
+      p.report.findMany({ where: { reporterId: userId } }),
+      p.grievance.findMany({ where: { userId } }),
+      p.dispute.findMany({ where: { buyerId: userId } }),
+    ]);
     const [saved, follows, notifications, sessions] = await Promise.all([
       p.savedProduct.findMany({ where: { userId }, select: { productId: true, createdAt: true } }),
       p.shopFollow.findMany({
@@ -149,6 +168,12 @@ export class PrivacyService implements OnModuleInit {
         completedAt: o.completedAt,
       })),
       chatMessages: messages.map((m) => ({ orderId: m.orderId, body: m.body, at: m.createdAt })),
+      shopMessages: shopMessages.map((m) => ({
+        shop: m.conversation.seller.handle,
+        body: m.body,
+        photos: m.photoIds.length,
+        at: m.createdAt,
+      })),
       reviews: reviews.map((r) => ({
         orderItemId: r.orderItemId,
         rating: r.rating,
@@ -589,6 +614,17 @@ async function wipeTx(
       where: { senderId: userId },
       data: { body: '', redactedAt: new Date() },
     })
+  ).count;
+  // Shop chat: the person's words and photo ids emptied (the other side's stay); blocks set by or
+  // against them (as the buyer, or as the owner of the shop) are removed.
+  counts.shop_messages = (
+    await tx.shopMessage.updateMany({
+      where: { senderId: userId },
+      data: { body: '', photoIds: [], redactedAt: new Date() },
+    })
+  ).count;
+  counts.chat_blocks = (
+    await tx.chatBlock.deleteMany({ where: { OR: [{ userId }, { seller: { userId } }] } })
   ).count;
   // Reviews stay (they are the maker's earned ratings), anonymised and without photos.
   counts.reviews = (

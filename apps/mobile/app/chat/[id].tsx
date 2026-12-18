@@ -1,16 +1,16 @@
 import { APP_NAME } from '@xatu/config/brand';
-import { MAX_CHAT_MESSAGE } from '@xatu/shared';
-import { Button, Text, useTheme } from '@xatu/ui';
+import { Text, useTheme } from '@xatu/ui';
 import { useLocalSearchParams } from 'expo-router';
-import { Send } from 'lucide-react-native';
 import { type ComponentRef, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BackButton } from '../../src/components/BackButton';
 import { EmptyState, ErrorState, LoadingState, OfflineBanner } from '../../src/components/States';
 import { timeOf } from '../../src/features/fulfilment/format';
 import { useChat, useSendMessage } from '../../src/features/messaging/api';
+import { Composer } from '../../src/features/messaging/Composer';
+import { MessageBubble } from '../../src/features/messaging/MessageBubble';
 import { ApiRequestError } from '../../src/lib/api';
 import { errorMessage } from '../../src/lib/errors';
 import { useSession } from '../../src/store/session';
@@ -77,86 +77,28 @@ export default function ChatScreen() {
                 chat.data.items.map((m) => {
                   const mine = m.from === chat.data.me;
                   return (
-                    <View
+                    <MessageBubble
                       key={m.id}
-                      accessible
-                      accessibilityLabel={`${mine ? t('chat.you') : t(`chat.from.${m.from}`)}: ${m.removed ? t('v.privacy.messageRemoved') : m.body}`}
-                      style={{
-                        alignSelf: mine ? 'flex-end' : 'flex-start',
-                        maxWidth: '85%',
-                        padding: theme.space[3],
-                        borderRadius: theme.radius.md,
-                        backgroundColor: mine ? theme.colors.blush : theme.colors.surfaceRaised,
-                        borderWidth: mine ? 0 : 1,
-                        borderColor: theme.colors.line,
-                        gap: 2,
-                      }}
-                    >
-                      {m.removed ? (
-                        <Text color="inkMuted" style={{ fontStyle: 'italic' }}>
-                          {t('v.privacy.messageRemoved')}
-                        </Text>
-                      ) : (
-                        <Text>{m.body}</Text>
-                      )}
-                      <Text variant="caption" color="inkMuted">
-                        {timeOf(new Date(m.createdAt), lang)}
-                      </Text>
-                    </View>
+                      mine={mine}
+                      senderLabel={mine ? t('chat.you') : t(`chat.from.${m.from}`)}
+                      body={m.body}
+                      removed={m.removed}
+                      time={timeOf(new Date(m.createdAt), lang)}
+                    />
                   );
                 })
               )}
             </ScrollView>
             {chat.data.open ? (
-              <View
-                style={{
-                  padding: theme.space[4],
-                  gap: theme.space[2],
-                  borderTopWidth: 1,
-                  borderColor: theme.colors.line,
-                }}
-              >
-                <Text variant="caption" color="inkMuted">
-                  {t('chat.maskNote', { app: APP_NAME })}
-                </Text>
-                {send.isError ? (
-                  <Text variant="caption" color="critical" accessibilityLiveRegion="polite">
-                    {errorMessage(send.error, t)}
-                  </Text>
-                ) : null}
-                <View style={{ flexDirection: 'row', gap: theme.space[2], alignItems: 'flex-end' }}>
-                  <TextInput
-                    accessibilityLabel={t('chat.placeholder')}
-                    placeholder={t('chat.placeholder')}
-                    placeholderTextColor={theme.colors.inkMuted}
-                    value={text}
-                    onChangeText={setText}
-                    multiline
-                    maxLength={MAX_CHAT_MESSAGE}
-                    style={{
-                      flex: 1,
-                      minHeight: 48,
-                      maxHeight: 140,
-                      paddingHorizontal: theme.space[3],
-                      paddingVertical: theme.space[2],
-                      borderRadius: theme.radius.md,
-                      borderWidth: 1,
-                      borderColor: theme.colors.line,
-                      backgroundColor: theme.colors.surfaceRaised,
-                      color: theme.colors.ink,
-                      fontFamily: 'HindMadurai_500Medium',
-                      fontSize: 17,
-                    }}
-                  />
-                  <Button
-                    label={t('chat.send')}
-                    icon={<Send size={20} strokeWidth={2} color={theme.colors.onMarigold} />}
-                    disabled={!text.trim() || send.isPending}
-                    loading={send.isPending}
-                    onPress={submit}
-                  />
-                </View>
-              </View>
+              <Composer
+                note={t('chat.maskNote', { app: APP_NAME })}
+                value={text}
+                onChange={setText}
+                onSend={submit}
+                canSend={!!text.trim()}
+                sending={send.isPending}
+                error={send.isError ? errorMessage(send.error, t) : null}
+              />
             ) : (
               <Text color="inkMuted" style={{ padding: theme.space[4] }}>
                 {t('chat.closed')}

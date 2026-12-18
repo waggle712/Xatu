@@ -4,6 +4,7 @@ import { OutboxRelay } from '../../outbox/outbox.relay.js';
 import { FlagsModule } from '../flags/flags.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { OrdersModule } from '../orders/orders.module.js';
+import { ShopChatModule } from '../shopchat/shopchat.module.js';
 import { NotificationsController } from './notifications.controller.js';
 import { NotificationsService } from './notifications.service.js';
 import { ExpoPushProvider, FakeSmsProvider, PUSH_PROVIDER, SMS_PROVIDER } from './providers.js';
@@ -20,6 +21,7 @@ export const NOTIFYING_TOPICS = [
   'order.completed',
   'payment.refunded',
   'chat.message',
+  'shop_chat.message',
   'dispute.opened',
   'dispute.decided',
 ] as const;
@@ -30,7 +32,7 @@ export const NOTIFYING_TOPICS = [
  * state: handlers only read orders (OrdersService) and write their own rows.
  */
 @Module({
-  imports: [IdentityModule, OrdersModule, FlagsModule],
+  imports: [IdentityModule, OrdersModule, FlagsModule, ShopChatModule],
   controllers: [NotificationsController],
   providers: [
     NotificationsService,

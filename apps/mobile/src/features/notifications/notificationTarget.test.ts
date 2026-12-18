@@ -1,0 +1,24 @@
+import { notificationTarget } from './api';
+
+const ID = '0192f0a4-0000-7000-8000-000000000001';
+
+describe('notificationTarget (shop chat)', () => {
+  it('opens the conversation for both the buyer and the seller template', () => {
+    for (const template of ['shop_chat_message', 'shop_chat_message_seller']) {
+      expect(notificationTarget({ template, orderId: null, conversationId: ID })).toBe(
+        `/messages/${ID}`,
+      );
+    }
+  });
+
+  it('falls back to the right inbox when there is no valid id', () => {
+    expect(
+      notificationTarget({
+        template: 'shop_chat_message_seller',
+        orderId: null,
+        conversationId: 'x',
+      }),
+    ).toBe('/messages?role=seller');
+    expect(notificationTarget({ template: 'shop_chat_message', orderId: null })).toBe('/messages');
+  });
+});

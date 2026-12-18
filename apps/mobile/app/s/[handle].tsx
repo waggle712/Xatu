@@ -30,6 +30,7 @@ import { distanceText } from '../../src/features/discovery/FeedParts';
 import { TileGrid } from '../../src/features/discovery/ProductTile';
 import { useBagCount, useCheckoutEnabled } from '../../src/features/orders/api';
 import { useMyShop, usePublicShop } from '../../src/features/shop/api';
+import { AskSellerButton } from '../../src/features/shopchat/AskSellerButton';
 import { FollowButton, ReportLink, ShareButton } from '../../src/features/social/SocialButtons';
 import { track, useFeatureFlag } from '../../src/lib/analytics';
 import { errorMessage } from '../../src/lib/errors';
@@ -118,6 +119,7 @@ export default function PublicShopScreen() {
           <View style={{ flex: 1 }}>
             <FollowButton handle={query.data.handle} businessName={query.data.businessName} />
           </View>
+          <AskSellerButton shopHandle={query.data.handle} />
           {checkout ? (
             <Button
               style={{ flex: 1.3 }}

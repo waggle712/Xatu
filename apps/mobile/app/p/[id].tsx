@@ -54,6 +54,7 @@ import {
 } from '../../src/features/orders/api';
 import { BagButton } from '../../src/features/orders/parts';
 import { useIsSaved, useToggleSave } from '../../src/features/social/api';
+import { AskSellerButton } from '../../src/features/shopchat/AskSellerButton';
 import { ReportLink, SaveButton, ShareButton } from '../../src/features/social/SocialButtons';
 import { track, useFeatureFlag } from '../../src/lib/analytics';
 import { ApiRequestError } from '../../src/lib/api';
@@ -544,6 +545,10 @@ function ProductDetails({
               </ScrollView>
             </View>
           ) : null}
+          <AskSellerButton
+            shopHandle={product.maker.handle}
+            context={{ type: 'product', id: product.id }}
+          />
           <ReportLink target={{ type: 'product', id: product.id }} />
         </View>
       </ScrollView>

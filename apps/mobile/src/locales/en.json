@@ -92,7 +92,13 @@
       "consent_version_outdated": "The text was updated. Please read the new version.",
       "deletion_blocked": "Some things need to finish before the account can be deleted.",
       "reauth_required": "Please confirm with a new code sent to your phone.",
-      "reauth_wrong_number": "Please confirm with the phone number of this account."
+      "reauth_wrong_number": "Please confirm with the phone number of this account.",
+      "chat_blocked": "This chat is blocked, so the message wasn't sent.",
+      "shop_unavailable": "This shop isn't taking messages right now.",
+      "cannot_message_own_shop": "You can't message your own shop.",
+      "conversation_daily_limit": "You've started the most chats allowed for today. Try again tomorrow.",
+      "invalid_context": "That product isn't from this shop.",
+      "chat_not_started": "You can reply once the buyer has written."
     }
   },
   "tabs": {
@@ -1573,5 +1579,53 @@
       "failed": "Couldn't update the group",
       "openGroup": "Part of a group order: see all"
     }
+  },
+  "shopChat": {
+    "ask": "Ask the seller",
+    "openFailed": "Couldn't open the chat",
+    "title": "Chat",
+    "paymentsNotice": "Pay only through the app. Never send money or share card or UPI details in chat.",
+    "maskNote": "Phone numbers, UPI ids and links are hidden here.",
+    "blocked": "This chat is blocked, so messages can't be sent.",
+    "unavailable": "This shop isn't taking messages right now.",
+    "block": "Block this chat",
+    "unblock": "Unblock this chat",
+    "report": "Report this chat",
+    "blockConfirmTitle": "Block this chat?",
+    "blockConfirmBody": "You won't get messages from this chat. You can unblock any time.",
+    "cancel": "Cancel",
+    "goneTitle": "Chat not found",
+    "goneBody": "It may have been removed.",
+    "emptyTitle": "No messages yet",
+    "emptyBodyBuyer": "Ask about sizes, colours, timing or custom work.",
+    "emptyBodySeller": "Reply when the buyer writes.",
+    "from": {
+      "buyer": "Buyer",
+      "seller": "Seller"
+    },
+    "photo": "Photo sent in chat",
+    "photoFailed": "The photo couldn't be added. Try again.",
+    "photosAttached": "Photos attached: {{count}}",
+    "photoUploading": "Adding photo…",
+    "removePhotos": "Remove attached photos",
+    "addPhoto": "Add a photo",
+    "aboutProduct": "About a product. Tap to open it.",
+    "aboutReel": "About a reel",
+    "inboxTitle": "Messages",
+    "shopInboxTitle": "Shop messages",
+    "rowWithUnread": "Messages · {{count}} new",
+    "inboxEmptyTitle": "No chats yet",
+    "inboxEmptyBuyer": "Tap Ask the seller on a shop or product to start one.",
+    "inboxEmptySeller": "Buyers' questions will show here.",
+    "noMessages": "No messages yet",
+    "unreadCount": "{{count}} unread",
+    "offTitle": "Messages aren't available",
+    "offBody": "Please check back later.",
+    "loadEarlier": "Load earlier messages",
+    "loadEarlierFailed": "Couldn't load earlier messages. Try again.",
+    "deletedBuyer": "Deleted user",
+    "buyerFallback": "Buyer",
+    "photoPreview": "Photo",
+    "blockFailed": "Couldn't change the block. Try again."
   }
 }

@@ -32,8 +32,11 @@ export function XImage({ image, aspectRatio, style, accessibilityLabel, borderRa
   const radius = borderRadius ?? theme.radius.lg;
 
   const onLayout = (e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width));
-  const uri =
-    image && width > 0 && !failed ? image.urls[pickVariant(width, PixelRatio.get())] : undefined;
+  const variant = pickVariant(width, PixelRatio.get());
+  const uri = image && width > 0 && !failed ? image.urls[variant] : undefined;
+  // Private (signed) URLs change on every fetch: key the cache on the media id and size instead,
+  // so a polled chat photo is not downloaded again.
+  const cacheKey = image?.id ? `${image.id}:${variant}` : undefined;
   // Demo builds: demo://name is a picture bundled with the app (no size to wait for).
   const bundled = image ? demoImageSource(image.urls.card) : null;
 
@@ -56,7 +59,10 @@ export function XImage({ image, aspectRatio, style, accessibilityLabel, borderRa
       {image ? (
         <Image
           style={{ width: '100%', height: '100%' }}
-          source={bundled ?? (uri ? { uri } : { blurhash: image.blurhash })}
+          source={
+            bundled ??
+            (uri ? { uri, ...(cacheKey ? { cacheKey } : {}) } : { blurhash: image.blurhash })
+          }
           placeholder={{ blurhash: image.blurhash }}
           contentFit="cover"
           transition={200}

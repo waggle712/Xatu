@@ -98,10 +98,17 @@ describe('chat masking', () => {
       'upi lakshmi.k@okicici',
       'mail me at lakshmi@example.com',
       'whatsapp wa.me/919876543210',
+      'call 9 8 4 4 1 2 3 4 5 6',
+      'pay to name@okaxis',
+      'wa.me/919844123456',
+      '௯௮௪௪௧௨௩௪௫௬',
+      'call 98441  23456',
+      'call 9844abc123456',
     ]) {
       const masked = maskContacts(text);
       expect(masked, text).not.toMatch(/\d{5}/);
       expect(masked, text).not.toMatch(/@[a-z]/i);
+      expect(masked, text).not.toMatch(/[௦-௯]{5}/);
       expect(masked, text).toContain('•••');
     }
   });
@@ -115,6 +122,70 @@ describe('chat masking', () => {
       'price 450 or 1200?',
     ]) {
       expect(maskContacts(text), text).toBe(text);
+    }
+  });
+});
+
+describe('chat link masking', () => {
+  it('masks payment and web links but not the app own domain', () => {
+    for (const text of [
+      'pay at rzp.io/l/abc123',
+      'pay paytm.me/abc now',
+      'see https://pay.example.com/x please',
+      'upi://pay?pa=x@y&am=100',
+      'open http://evil.test',
+      'visit www.example.com',
+      'try shop.example.in/pay/1',
+    ]) {
+      const masked = maskContacts(text);
+      expect(masked, text).toContain('•••');
+      expect(masked, text).not.toMatch(/rzp|paytm|example|evil|upi:|pa=/i);
+    }
+  });
+
+  it('keeps links to varorapp.com and ordinary text', () => {
+    for (const text of [
+      'see https://varorapp.com/shops/abc',
+      'see https://www.varorapp.com/p/1.',
+      'varorapp.com/shops/abc',
+      'Total ₹1,250',
+      'need 2 kg',
+      'ok.thanks see you',
+      'and/or 1.5/2 kg',
+    ]) {
+      expect(maskContacts(text), text).toBe(text);
+    }
+  });
+});
+
+describe('chat masking: residual cases', () => {
+  it('masks a link that only starts with the own domain', () => {
+    for (const text of [
+      'https://varorapp.com/,https://evil.com/pay',
+      'https://varorapp.com/x,evil.com',
+      'https://varorapp.com/x"https://evil.com"',
+      'https://varorapp.com/?r=evil.example',
+    ]) {
+      const masked = maskContacts(text);
+      expect(masked, text).not.toMatch(/evil/);
+      expect(masked, text).toContain('•••');
+    }
+  });
+
+  it('does not mistake lists and sizes for phone numbers', () => {
+    for (const text of [
+      '1. 250 2. 300 3. 450',
+      '1. 250\n2. 300\n3. 450',
+      '2\n\n1250\n\n620001',
+      'sizes 32  34  36  38  40',
+    ]) {
+      expect(maskContacts(text), text).toBe(text);
+    }
+  });
+
+  it('still masks spaced and tabbed numbers', () => {
+    for (const text of ['98441  23456', '98441\t23456', '+91  98441  23456']) {
+      expect(maskContacts(text), text).not.toMatch(/\d{4}/);
     }
   });
 });
@@ -140,5 +211,18 @@ describe('notification templates', () => {
     expect(() => renderNotification('order_new_for_seller', 'ta', { code: 'XT-1' })).toThrow(
       /total/,
     );
+  });
+});
+
+describe('shop chat notification', () => {
+  it('renders in Tamil without placeholders or message content', () => {
+    const r = renderNotification('shop_chat_message', 'ta', { shop: 'X' });
+    expect(`${r.title} ${r.body}`).not.toContain('{');
+    expect(`${r.title} ${r.body}`).toContain('X');
+  });
+
+  it('has a seller-facing template that does not name the shop', () => {
+    const r = renderNotification('shop_chat_message_seller', 'en', {});
+    expect(r.title).toBe('A buyer sent you a message');
   });
 });

@@ -7,3 +7,4 @@ apps/mobile/android/
 apps/mobile/expo-env.d.ts
 apps/admin/next-env.d.ts
 apps/admin/.next/
+.superpowers/

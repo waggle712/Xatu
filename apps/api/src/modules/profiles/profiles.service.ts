@@ -26,6 +26,16 @@ import { APP_NAME } from '@xatu/config/brand';
 
 type Tx = Prisma.TransactionClient;
 
+export type ChatShop = {
+  id: string;
+  ownerUserId: string;
+  handle: string;
+  businessName: string;
+  coverMediaId: string | null;
+  /** Buyers can see this shop (active or paused). */
+  isPublic: boolean;
+};
+
 /**
  * Shops (seller profiles). Every write checks that the acting user owns the shop;
  * the exact pickup point and address never leave this module in public responses.
@@ -271,6 +281,41 @@ export class ProfilesService {
       select: { id: true, status: true },
     });
     return shop && PUBLIC_SELLER_STATUSES.includes(shop.status) ? shop.id : null;
+  }
+
+  /** What shop chat needs about a shop: its owner, name, cover and whether buyers can see it. */
+  async chatShops(sellerIds: string[]): Promise<Map<string, ChatShop>> {
+    if (sellerIds.length === 0) return new Map();
+    const shops = await this.prisma.sellerProfile.findMany({
+      where: { id: { in: sellerIds } },
+      select: {
+        id: true,
+        userId: true,
+        handle: true,
+        businessName: true,
+        status: true,
+        coverMediaId: true,
+      },
+    });
+    return new Map(
+      shops.map((s) => [
+        s.id,
+        {
+          id: s.id,
+          ownerUserId: s.userId,
+          handle: s.handle,
+          businessName: s.businessName,
+          coverMediaId: s.coverMediaId,
+          isPublic: PUBLIC_SELLER_STATUSES.includes(s.status),
+        },
+      ]),
+    );
+  }
+
+  /** A shop buyers can see, by handle, for shop chat; null otherwise. */
+  async chatShopByHandle(handle: string): Promise<ChatShop | null> {
+    const id = await this.publicSellerId(handle);
+    return id ? ((await this.chatShops([id])).get(id) ?? null) : null;
   }
 
   // ───────────────────────────── Used by orders ─────────────────────────────
