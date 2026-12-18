@@ -389,6 +389,39 @@ describe('Shop chat (e2e)', () => {
     });
   });
 
+  it('a push being sent is not sent again by a second runner', async () => {
+    const s = await shop();
+    const buyer = await signInNewUser(app);
+    const sellerPush = await pushToken(s.token);
+    const conv = (await open(buyer.token, s.handle).expect(200)).body;
+    await send(buyer.token, conv.id, { body: 'Is it ready' }).expect(201);
+    await app.get(OutboxRelay).drain();
+    const delivery = await prisma.notificationDelivery.findFirstOrThrow({
+      where: { notification: { userId: s.userId } },
+    });
+    const notifications = app.get(NotificationsService);
+    let release!: () => void;
+    push.gate = new Promise((r) => (release = r));
+    try {
+      // The first runner claims it and waits inside the push call.
+      const first = notifications.deliver(delivery.id);
+      await new Promise((r) => setTimeout(r, 50));
+      // A second runner (BullMQ retry, the sweep, sendPendingNow) arrives meanwhile.
+      const second = notifications.deliver(delivery.id);
+      await new Promise((r) => setTimeout(r, 50));
+      release();
+      await Promise.all([first, second]);
+    } finally {
+      push.gate = null;
+    }
+    expect(push.sent.filter((m) => m.to === sellerPush)).toHaveLength(1);
+    const after = await prisma.notificationDelivery.findUniqueOrThrow({
+      where: { id: delivery.id },
+    });
+    expect(after.status).toBe('sent');
+    expect(after.attempts).toBe(1);
+  });
+
   it('no notification to a recipient who has blocked the sender', async () => {
     const s = await shop();
     const buyer = await signInNewUser(app);

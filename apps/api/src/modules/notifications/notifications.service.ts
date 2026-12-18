@@ -417,6 +417,11 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async sweep(): Promise<number> {
+    // A runner that died mid-send leaves its claim behind: after 2 minutes it is sendable again.
+    await this.prisma.notificationDelivery.updateMany({
+      where: { status: 'sending', updatedAt: { lte: new Date(Date.now() - 2 * 60_000) } },
+      data: { status: 'pending' },
+    });
     const stale = await this.prisma.notificationDelivery.findMany({
       where: {
         status: 'pending',
@@ -433,8 +438,9 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   // ───────────────────────────── 2. Sending ─────────────────────────────
 
   /**
-   * Sends one delivery. Claims it first (attempt counter compare-and-set), so two runners never
-   * both send. Throws on a provider failure so BullMQ retries with backoff; after 5 tries it is
+   * Sends one delivery. Claims it first by moving it from `pending` to `sending` (with the attempt
+   * counter as a compare-and-set), so a second runner that arrives mid-send finds it taken and
+   * never sends it again. Throws on a provider failure so BullMQ retries with backoff; after 5 tries it is
    * `failed`. Push that can't reach the phone falls back to SMS for critical templates.
    */
   async deliver(deliveryId: string): Promise<void> {
@@ -459,7 +465,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     }
     const claimed = await this.prisma.notificationDelivery.updateMany({
       where: { id: d.id, status: 'pending', attempts: d.attempts },
-      data: { attempts: d.attempts + 1 },
+      data: { status: 'sending', attempts: d.attempts + 1 },
     });
     if (claimed.count !== 1) return;
     const attempt = d.attempts + 1;
@@ -507,7 +513,8 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       const final = attempt >= MAX_ATTEMPTS;
       await this.prisma.notificationDelivery.update({
         where: { id: d.id },
-        data: { lastError: message, ...(final ? { status: 'failed' } : {}) },
+        // Not final: back to pending so the retry can claim it again.
+        data: { lastError: message, status: final ? 'failed' : 'pending' },
       });
       if (final) {
         if (d.channel === 'push') await this.fallBackToSms(n.id, template);
@@ -544,12 +551,14 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     const until = Date.now() + timeoutMs;
     while (Date.now() < until) {
       const pending = await this.prisma.notificationDelivery.findMany({
-        where: { status: 'pending' },
-        select: { id: true },
+        where: { status: { in: ['pending', 'sending'] } },
+        select: { id: true, status: true },
         orderBy: { createdAt: 'asc' },
       });
       if (pending.length === 0) return;
-      for (const { id } of pending) await this.deliver(id).catch(() => undefined);
+      for (const { id, status } of pending) {
+        if (status === 'pending') await this.deliver(id).catch(() => undefined);
+      }
       await new Promise((r) => setTimeout(r, 25));
     }
   }
