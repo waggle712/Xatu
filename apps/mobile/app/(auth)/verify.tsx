@@ -48,6 +48,9 @@ export default function VerifyScreen() {
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const shake = useSharedValue(0);
   const shakeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shake.value }] }));
+  const busy = useRef(false); // set synchronously: state is stale between two quick calls
+  const sendingRef = useRef(false);
+  const [sending, setSending] = useState(false);
   const pending = getPendingVerification();
   const [left, setLeft] = useState(pending?.verification.resendInSeconds ?? 30);
   useEffect(() => {
@@ -60,11 +63,12 @@ export default function VerifyScreen() {
   const whatsapp = pending.verification.channel === 'whatsapp';
 
   const submit = async (value = code) => {
-    if (verifying) return;
+    if (busy.current) return;
     if (!isOtpCode(value)) {
       setError(whatsapp ? t('login.verify.invalidWhatsapp') : t('verify.invalid'));
       return;
     }
+    busy.current = true;
     setError(null);
     setVerifying(true);
     try {
@@ -75,6 +79,7 @@ export default function VerifyScreen() {
       await signIn(session); // the root layout switches to the tabs
       if (session.deletionCancelled) toast(t('v.privacy.cancelled'));
     } catch (err) {
+      busy.current = false;
       setError(loginErrorMessage(err, t));
       setVerifying(false);
       shake.value = withSequence(
@@ -86,6 +91,17 @@ export default function VerifyScreen() {
     }
   };
   const sendAgain = async (channel: OtpChannel) => {
+    if (sendingRef.current || busy.current) return;
+    sendingRef.current = true;
+    setSending(true);
+    try {
+      await doSendAgain(channel);
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
+    }
+  };
+  const doSendAgain = async (channel: OtpChannel) => {
     let next: { verification: Awaited<ReturnType<typeof sendVerificationCode>>; fellBack: boolean };
     try {
       try {
@@ -104,6 +120,7 @@ export default function VerifyScreen() {
       setError(loginErrorMessage(err, t));
       return;
     }
+    if (busy.current) return; // signed in (or confirming) meanwhile: keep that state
     setPendingVerification({ phone: pending.phone, ...next });
     setLeft(next.verification.resendInSeconds);
     setCode('');
@@ -223,10 +240,10 @@ export default function VerifyScreen() {
               >
                 <MessageSquareText size={18} color={theme.colors.brand} />
                 <Text variant="caption" color="brand">
-                  {!whatsapp && (AUTH_MODE === 'dev' || DEMO_MODE)
-                    ? t('v.verify.demoHint', { code: DEMO_OTP })
-                    : pending.fellBack
-                      ? t('login.verify.fellBack')
+                  {pending.fellBack
+                    ? t('login.verify.fellBack')
+                    : !whatsapp && (AUTH_MODE === 'dev' || DEMO_MODE)
+                      ? t('v.verify.demoHint', { code: DEMO_OTP })
                       : t('v.verify.sent')}
                 </Text>
               </View>
@@ -249,7 +266,7 @@ export default function VerifyScreen() {
               </Text>
               <Pressable
                 accessibilityRole="button"
-                disabled={left > 0}
+                disabled={left > 0 || sending}
                 onPress={() => void sendAgain(pending.verification.channel)}
                 style={{ minHeight: 48, justifyContent: 'center' }}
               >
@@ -265,6 +282,7 @@ export default function VerifyScreen() {
             {whatsapp && left <= 0 ? (
               <Pressable
                 accessibilityRole="button"
+                disabled={sending}
                 onPress={() => void sendAgain('sms')}
                 style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
               >

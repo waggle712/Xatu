@@ -63,7 +63,7 @@ describe('verify screen timers', () => {
     const s = await wrap(<VerifyScreen />);
     expect(s.queryByText("Didn't get it? Send by SMS instead")).toBeNull();
     for (let i = 0; i < 30; i++) await act(async () => jest.advanceTimersByTime(1000));
-    fireEvent.press(s.getByText("Didn't get it? Send by SMS instead"));
+    await fireEvent.press(s.getByText("Didn't get it? Send by SMS instead"));
     await act(async () => undefined);
     expect(mockSend).toHaveBeenCalledWith('+919876543210', 'sms', expect.any(String));
     expect(getPendingVerification()?.verification.channel).toBe('sms');

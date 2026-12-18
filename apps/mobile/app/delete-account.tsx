@@ -21,6 +21,7 @@ import {
 } from '../src/features/auth/phone-auth';
 import { requestDeletion, useDeletionStatus, useLegalInfo } from '../src/features/privacy/api';
 import { setScheduledDeletion } from '../src/features/privacy/scheduled';
+import { ApiRequestError } from '../src/lib/api';
 import { errorMessage } from '../src/lib/errors';
 import { formatIndianPhone, isOtpCode } from '../src/lib/phone';
 import { useSession } from '../src/store/session';
@@ -91,7 +92,9 @@ export default function DeleteAccountScreen() {
       setTimeout(() => router.replace('/deletion-scheduled' as never), 0);
     } catch (err) {
       setError(
-        err instanceof WrongCodeError || err instanceof CodeExpiredError
+        err instanceof WrongCodeError ||
+          err instanceof CodeExpiredError ||
+          (err instanceof ApiRequestError && err.code.startsWith('otp_'))
           ? loginErrorMessage(err, t)
           : errorMessage(err, t),
       );

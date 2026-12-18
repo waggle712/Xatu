@@ -39,7 +39,8 @@ jest.mock('../phone-auth', () => ({
 const mockCreateSession = jest.fn();
 jest.mock('../api', () => ({ createSession: (...a: unknown[]) => mockCreateSession(...a) }));
 
-import { setPendingVerification } from '../pending';
+import { getPendingVerification, setPendingVerification } from '../pending';
+import { WhatsAppUnavailableError } from '../phone-auth';
 
 const wrap = (ui: React.ReactElement) => render(<ThemeProvider>{ui}</ThemeProvider>);
 
@@ -63,6 +64,23 @@ describe('phone screen', () => {
   });
 });
 
+describe('phone screen fallback', () => {
+  it('sends an SMS and marks the pending verification when WhatsApp is unavailable', async () => {
+    mockMethods.mockReturnValue({ whatsapp: true });
+    const smsPending = { channel: 'sms', resendInSeconds: 30, confirm: jest.fn() };
+    mockSend
+      .mockRejectedValueOnce(new WhatsAppUnavailableError('off'))
+      .mockResolvedValueOnce(smsPending);
+    const s = await wrap(<PhoneScreen />);
+    await fireEvent.changeText(s.getByLabelText('Mobile number'), '9876543210');
+    await fireEvent.press(s.getByText('Send code on WhatsApp'));
+    await act(async () => undefined);
+    expect(mockSend).toHaveBeenNthCalledWith(1, '+919876543210', 'whatsapp', expect.any(String));
+    expect(mockSend).toHaveBeenNthCalledWith(2, '+919876543210', 'sms', expect.any(String));
+    expect(getPendingVerification()?.fellBack).toBe(true);
+  });
+});
+
 describe('verify screen', () => {
   const confirm = jest.fn();
   beforeEach(() => {
@@ -77,10 +95,61 @@ describe('verify screen', () => {
   it('fills all six boxes from a pasted code and confirms once', async () => {
     const s = await wrap(<VerifyScreen />);
     const input = s.getByLabelText('6-digit code', { includeHiddenElements: true });
-    fireEvent.changeText(input, '123 456');
+    await fireEvent.changeText(input, '123 456');
     await act(async () => undefined);
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(confirm).toHaveBeenCalledWith('123456');
     for (const d of '123456') expect(s.getAllByText(d).length).toBeGreaterThan(0);
+  });
+
+  it('confirms once when two full codes arrive before a re-render', async () => {
+    confirm.mockReturnValue(new Promise(() => undefined));
+    const s = await wrap(<VerifyScreen />);
+    const input = s.getByLabelText('6-digit code', { includeHiddenElements: true });
+    await fireEvent.changeText(input, '123456');
+    await fireEvent.changeText(input, '123456');
+    await act(async () => undefined);
+    expect(confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the fell-back note ahead of the dev hint', async () => {
+    setPendingVerification({
+      phone: '+919876543210',
+      fellBack: true,
+      verification: { channel: 'sms', resendInSeconds: 30, confirm },
+    });
+    const s = await wrap(<VerifyScreen />);
+    expect(s.getByText("WhatsApp isn't available right now, so we sent an SMS.")).toBeTruthy();
+  });
+
+  it('sends the SMS once on a double press, then confirms with the SMS pending', async () => {
+    jest.useFakeTimers();
+    try {
+      const smsConfirm = jest.fn().mockResolvedValue({ firebaseIdToken: 't' });
+      let release!: (v: unknown) => void;
+      mockSend.mockReturnValue(
+        new Promise((r) => {
+          release = r;
+        }),
+      );
+      const s = await wrap(<VerifyScreen />);
+      for (let i = 0; i < 30; i++) await act(async () => jest.advanceTimersByTime(1000));
+      const link = s.getByText("Didn't get it? Send by SMS instead");
+      await fireEvent.press(link);
+      await fireEvent.press(link);
+      await act(async () => release({ channel: 'sms', resendInSeconds: 30, confirm: smsConfirm }));
+      expect(mockSend).toHaveBeenCalledTimes(1);
+      expect(s.queryByText("Didn't get it? Send by SMS instead")).toBeNull();
+      expect(s.getByText('Resend code in 00:30')).toBeTruthy();
+      await fireEvent.changeText(
+        s.getByLabelText('6-digit code', { includeHiddenElements: true }),
+        '654321',
+      );
+      await act(async () => undefined);
+      expect(smsConfirm).toHaveBeenCalledWith('654321');
+      expect(confirm).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
