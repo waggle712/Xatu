@@ -50,6 +50,7 @@ function Intro({ onDone }: { onDone: () => void }) {
   const theme = useTheme();
   const { width } = useWindowDimensions();
   const reduced = useReducedMotion();
+  const language = useSession((s) => s.language);
   const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [index, setIndex] = useState(0);
   const last = index === SLIDES.length - 1;
@@ -108,7 +109,12 @@ function Intro({ onDone }: { onDone: () => void }) {
               <Text
                 variant="display"
                 color="brand"
-                style={{ textAlign: 'center', fontSize: 34, lineHeight: 40 }}
+                style={{
+                  textAlign: 'center',
+                  // Tamil words are long: a smaller size keeps each word on one line.
+                  fontSize: language === 'ta' ? 28 : 34,
+                  lineHeight: language === 'ta' ? 38 : 40,
+                }}
                 accessibilityRole="header"
               >
                 {t(`v.intro.${s.key}.title`)}
@@ -282,11 +288,20 @@ function WelcomePage() {
         </View>
 
         <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[3] }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              flexWrap: 'wrap',
+              justifyContent: 'space-between',
+              columnGap: theme.space[2],
+            }}
+          >
             <Text variant="label">{t('welcome.chooseLanguage')}</Text>
-            <Text variant="caption" color="inkMuted">
-              மொழியைத் தேர்வு செய்யுங்கள்
-            </Text>
+            {language === 'en' ? (
+              <Text variant="caption" color="inkMuted">
+                மொழியைத் தேர்வு செய்யுங்கள்
+              </Text>
+            ) : null}
           </View>
           <View
             style={{ flexDirection: 'row', gap: theme.space[3] }}

@@ -85,7 +85,12 @@ export default function BagScreen() {
           <>
             <Rise>
               <Card style={{ gap: 0, padding: 0, overflow: 'hidden' }}>
-                {data.seller ? <MakerHeader seller={data.seller} /> : null}
+                {data.seller ? (
+                  <MakerHeader
+                    seller={data.seller}
+                    delivers={data.options.some((o) => o.mode === 'local_delivery')}
+                  />
+                ) : null}
                 <Divider />
                 {data.lines.map((line, i) => (
                   <View key={line.variantId}>
@@ -185,7 +190,14 @@ function Row({ label, value, muted }: { label: string; value: string; muted?: bo
   );
 }
 
-function MakerHeader({ seller }: { seller: NonNullable<Cart['seller']> }) {
+function MakerHeader({
+  seller,
+  delivers,
+}: {
+  seller: NonNullable<Cart['seller']>;
+  /** From the cart's real delivery options, not demo data. */
+  delivers: boolean;
+}) {
   const { t } = useTranslation();
   const theme = useTheme();
   const x = makerExtras(seller.handle);
@@ -231,9 +243,9 @@ function MakerHeader({ seller }: { seller: NonNullable<Cart['seller']> }) {
         </Text>
       </View>
       <Tag
-        label={x?.localDelivery ? t('v.bag.delivers') : t('v.bag.pickupOnly')}
+        label={delivers ? t('v.bag.delivers') : t('v.bag.pickupOnly')}
         icon={
-          x?.localDelivery ? (
+          delivers ? (
             <Bike size={12} color={theme.colors.brand} />
           ) : (
             <Store size={12} color={theme.colors.brand} />

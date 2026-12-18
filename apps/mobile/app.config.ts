@@ -119,7 +119,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'expo-location',
       {
         locationWhenInUsePermission:
-          'Your location is used to set your shop pickup point. Buyers only see your area.',
+          'Your location is used to show makers near you and, for makers, to set the shop pickup point. Only an area of about 1 km is shared.',
       },
     ],
     ['expo-maps', { requestLocationPermission: true }],
