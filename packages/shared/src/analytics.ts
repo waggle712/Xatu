@@ -71,6 +71,13 @@ export const analyticsEvents = {
     seller_id: id,
     minutes_to_sell_out: z.number().int().nonnegative(),
   }),
+  /**
+   * A login code went out on WhatsApp. Fired by the API; the distinct id is the challenge id
+   * (there is no user yet), never the phone.
+   */
+  otp_sent: z.strictObject({ channel: z.literal('whatsapp'), language: z.enum(['ta', 'en']) }),
+  /** The app sent the code by SMS instead of WhatsApp (the person chose it, or WhatsApp failed). */
+  otp_sms_fallback: z.strictObject({ reason: z.enum(['user_choice', 'whatsapp_unavailable']) }),
   /** A new account was created. Fired by the API on first sign-in. */
   buyer_signed_up: z.strictObject({ language: z.enum(['ta', 'en']) }),
   /** A seller profile was created. */

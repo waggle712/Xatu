@@ -18,6 +18,8 @@ export const SERVER_FEATURES = [
   'group_orders',
   'shop_chat',
   'reels',
+  /** Login and deletion re-check codes on WhatsApp first, SMS as the backup. */
+  'whatsapp_otp',
 ] as const;
 
 export const KILL_SWITCHES = ['checkout', 'seller_signups', 'push_campaigns'] as const;

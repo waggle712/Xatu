@@ -76,6 +76,7 @@ describe('AUTH_DEV_BYPASS', () => {
     PICKUP_CODE_SECRET: 'p'.repeat(48),
     ALLOW_FAKE_KYC: 'true',
     STAFF_MFA_KEY: Buffer.alloc(32, 7).toString('base64'),
+    OTP_CODE_SECRET: 'o'.repeat(48),
   };
 
   it('can never be enabled in production', () => {

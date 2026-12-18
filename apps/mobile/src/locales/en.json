@@ -104,7 +104,13 @@
       "invalid_media": "This video can't be used. Choose the video again and post.",
       "invalid_products": "Tag only your own products that are live.",
       "feature_off": "This isn't available yet.",
-      "idempotency_key_reused": "Something changed while posting. Please try again."
+      "idempotency_key_reused": "Something changed while posting. Please try again.",
+      "otp_unavailable": "WhatsApp isn't available right now. Get the code by SMS.",
+      "otp_rate_limited": "Please wait a little before asking for another code.",
+      "otp_wrong_code": "That code is not right. Check it and try again.",
+      "otp_expired": "This code has expired. Send a new one.",
+      "otp_too_many_attempts": "Too many wrong tries. Send a new code.",
+      "invalid_phone_proof": "Your phone check has expired. Send a new code."
     }
   },
   "tabs": {

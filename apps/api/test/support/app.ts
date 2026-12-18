@@ -23,6 +23,10 @@ import {
   InvalidFirebaseTokenError,
   type VerifiedPhoneIdentity,
 } from '../../src/modules/identity/firebase-verifier.js';
+import {
+  FakeOtpSender,
+  WhatsAppOtpSender,
+} from '../../src/modules/identity/otp/whatsapp-sender.js';
 
 /** Accepts tokens shaped "ok|<uid>|<phone>" (add "|stale" for a sign-in an hour old). */
 export class FakeFirebaseVerifier extends FirebaseVerifier {
@@ -78,8 +82,11 @@ export async function createTestApp(): Promise<{
   razorpay: FakeRazorpay;
   push: FakePush;
   sms: FakeSms;
+  /** The WhatsApp code sender: `lastCode(phone)` reads the code, `down` makes sends fail. */
+  whatsapp: FakeOtpSender;
 }> {
   const razorpay = new FakeRazorpay();
+  const whatsapp = new FakeOtpSender();
   const push = new FakePush();
   const sms = new FakeSms();
   const events: RecordedEvent[] = [];
@@ -98,11 +105,13 @@ export async function createTestApp(): Promise<{
     .useValue(push)
     .overrideProvider(SMS_PROVIDER)
     .useValue(sms)
+    .overrideProvider(WhatsAppOtpSender)
+    .useValue(whatsapp)
     .compile();
   const app = moduleRef.createNestApplication({ rawBody: true });
   configureApp(app);
   await app.init();
-  return { app, events, razorpay, push, sms };
+  return { app, events, razorpay, push, sms, whatsapp };
 }
 
 /** Clears rate-limit counters, since every test request comes from the same IP. */

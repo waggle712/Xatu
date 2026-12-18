@@ -724,6 +724,8 @@ async function wipeTx(
   }
   await tx.reelLike.deleteMany({ where: { userId } });
   await tx.reelWatch.deleteMany({ where: { viewerKey: `u:${userId}` } });
+  // WhatsApp login codes sent to the number (normally pruned within 24 hours anyway).
+  await tx.otpChallenge.deleteMany({ where: { phone: user.phone } });
   // Custom requests (prompt 26): the words and the point go; open ones are cancelled.
   await tx.customRequest.updateMany({
     where: { buyerId: userId, status: 'open' },

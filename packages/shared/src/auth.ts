@@ -17,6 +17,44 @@ export const createSessionRequestSchema = z.object({
 });
 export type CreateSessionRequest = z.infer<typeof createSessionRequestSchema>;
 
+/** An Indian mobile number already in E.164 (+91, then 6–9, then 9 more digits); no clean-up. */
+export const e164IndianMobileSchema = z.string().regex(/^\+91[6-9]\d{9}$/, 'Indian mobile number');
+
+/** WhatsApp login codes: how long a code lives, the gap before a new one, the tries allowed. */
+export const OTP_CODE_TTL_SECONDS = 300;
+export const OTP_RESEND_SECONDS = 30;
+export const OTP_MAX_ATTEMPTS = 5;
+/** How long a phone proof from POST /auth/otp/verify can be used (once). */
+export const PHONE_PROOF_TTL_SECONDS = 600;
+
+/** GET /auth/methods: which ways of sending the login code are on. SMS always is. */
+export type AuthMethods = { whatsapp: boolean };
+
+/** POST /auth/otp/start: send a login code on WhatsApp. */
+export const otpStartRequestSchema = z.object({
+  phone: e164IndianMobileSchema,
+  /** The template language. Anything other than ta or en falls back to Tamil (the default). */
+  language: languageSchema.optional().catch(undefined),
+});
+export type OtpStartRequest = z.infer<typeof otpStartRequestSchema>;
+
+export type OtpStartResponse = {
+  challengeId: string;
+  expiresInSeconds: number;
+  /** Seconds before a new code (or the SMS fallback) can be asked for. */
+  resendInSeconds: number;
+};
+
+/** POST /auth/otp/verify: check the code; the answer is a single-use phone proof. */
+export const otpVerifyRequestSchema = z.object({
+  challengeId: z.string().uuid(),
+  code: z.string().regex(/^\d{6}$/, '6 digits'),
+});
+export type OtpVerifyRequest = z.infer<typeof otpVerifyRequestSchema>;
+
+/** Proves "this phone just entered a code": usable once, for PHONE_PROOF_TTL_SECONDS. */
+export type OtpVerifyResponse = { phoneProof: string };
+
 /** POST /auth/refresh and POST /auth/logout. */
 export const refreshRequestSchema = z.object({
   refreshToken: z.string().min(20).max(200),

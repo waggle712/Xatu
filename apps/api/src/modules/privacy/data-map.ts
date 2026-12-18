@@ -170,4 +170,8 @@ export const DATA_MAP: Record<Prisma.ModelName, { action: DataAction; why: strin
     action: 'delete',
     why: "The wiped shop's reel edit history (holds old captions) is deleted.",
   },
+  OtpChallenge: {
+    action: 'delete',
+    why: 'WhatsApp login codes for the phone number (code and proof only as hashes, IP as an HMAC). Every row is kept only 24 hours (daily prune); the wipe deletes any left for the number.',
+  },
 };

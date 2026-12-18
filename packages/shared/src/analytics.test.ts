@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { analyticsEvents, FEATURE_FLAGS, parseAnalyticsEvent } from './analytics.ts';
 
 describe('analytics events', () => {
-  it('defines exactly the pilot, media, discovery and social events', () => {
+  it('defines exactly the pilot, media, discovery, social and login-code events', () => {
     expect(Object.keys(analyticsEvents).sort()).toEqual(
       [
         'buyer_signed_up',
@@ -50,6 +50,8 @@ describe('analytics events', () => {
         'group_order_created',
         'group_order_joined',
         'group_order_closed',
+        'otp_sent',
+        'otp_sms_fallback',
       ].sort(),
     );
   });

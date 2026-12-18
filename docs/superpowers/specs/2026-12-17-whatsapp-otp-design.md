@@ -3,9 +3,11 @@
 Date: 2026-12-17 · Status: approved by the owner ("WhatsApp first, SMS backup"; "Yes, build it")
 
 ## Why
+
 Today, login and the account-deletion re-check send a one-time code by SMS through Firebase phone auth. Most buyers and makers in Tamil Nadu use WhatsApp all day. A code on WhatsApp gets through more reliably, costs about ₹0.115 a message (before GST; see Meta's rate card), and has a one-tap "Copy code" button. SMS stays as the backup, so nobody is locked out when WhatsApp is slow, the number isn't on WhatsApp, or Meta is down.
 
 ## Goals
+
 - Send the login code on WhatsApp first, using a Meta Cloud API **authentication template** with a copy-code button.
 - After 30 s, offer "Send by SMS instead", which falls back to the existing Firebase SMS. If WhatsApp can't be used at all, fall back to SMS automatically.
 - Use the same path for the re-check before account deletion.
@@ -13,24 +15,29 @@ Today, login and the account-deletion re-check send a one-time code by SMS throu
 - Sign-in still issues the same Varor tokens as today (same `AuthSession`).
 
 ## Non-goals
+
 - The staff console login stays Firebase + TOTP.
 - No zero-tap or one-tap autofill templates yet (they need app-signature hashes). Copy-code is enough for now.
 - No Meta delivery webhooks. The 30 s fallback covers lost messages.
 - No marketing or order messages on WhatsApp. That is the separate `whatsapp_opt_in` work.
 
 ## Anti-goals (it fails if…)
+
 - A code is ever stored or logged in plain text in production, or a code can be guessed (≤5 tries, then the code is dead).
 - Someone can use WhatsApp sends to spam a number or run up Meta charges (per-phone and per-IP limits).
 - A person cannot log in because WhatsApp failed (SMS must always be one tap away).
 - A WhatsApp sign-in can take over a different person's account.
 
 ## Approaches considered
+
 1. **Server-issued code plus a single-use "phone proof" (chosen).** `POST /auth/otp/start` sends the code; `POST /auth/otp/verify` returns an opaque single-use `phoneProof`. `POST /auth/session` (and the deletion request) accept either `firebaseIdToken` or `phoneProof`. The code is checked in one place, and every flow that needs "proved this phone just now" reuses the proof.
 2. Verify returns a session directly. Simpler for login, but deletion re-check would need a second verify path.
 3. Mint a Firebase custom token after a WhatsApp check, so everything stays "Firebase". This ties the server to a Firebase service account, adds a round trip, and still needs our own code store. Rejected.
 
 ## Design
+
 **API (identity module)**
+
 - New table `otp_challenges`, kept 24 h then pruned daily. Fields:
   - `id`, `phone` (E.164), `channel` = `whatsapp`
   - `code_hash` = HMAC-SHA256(`OTP_CODE_SECRET`, id + code), `attempts`
@@ -63,6 +70,7 @@ Today, login and the account-deletion re-check send a one-time code by SMS throu
   - Settings: `WHATSAPP_PROVIDER=fake|meta`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_OTP_TEMPLATE`, `WHATSAPP_GRAPH_VERSION`, `OTP_CODE_SECRET`. All the `meta` ones are required when `WHATSAPP_PROVIDER=meta`, and `OTP_CODE_SECRET` is required in production. Secrets live only in `.env` or Secrets Manager.
 
 **Mobile**
+
 - The phone screen asks `/auth/methods`.
   - If `whatsapp` is on: the primary button is "Send code on WhatsApp", with a "Get the code by SMS" link.
   - If it is off, or the call fails, the screen works as today.
@@ -76,4 +84,5 @@ Today, login and the account-deletion re-check send a one-time code by SMS throu
 **Console:** `whatsapp_otp` appears in the flags page with the other flags (audited, as today).
 
 ## Left to the builder
+
 Exact file layout inside `identity/`, the prune job's mechanism (follow the existing repeatable-job pattern), and the analytics event names (`otp_sent`, `otp_sms_fallback`; channel on `buyer_signed_up`).

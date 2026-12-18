@@ -11,6 +11,7 @@
 **Spec:** `docs/superpowers/specs/2026-12-17-whatsapp-otp-design.md`
 
 ## Global Constraints
+
 - The code is 6 digits from `crypto.randomInt(0, 1_000_000)`, zero-padded. It is stored only as HMAC-SHA256(`OTP_CODE_SECRET`, `${challengeId}:${code}`) and compared with `timingSafeEqual`. It is never logged in production.
 - Code life is 300 s. After 5 wrong attempts the challenge is dead. The proof lives 600 s and works once.
 - Send limits:
@@ -21,14 +22,14 @@
 - Phone: `^\+91[6-9]\d{9}$`.
 - Error codes (register each in `errors.ts` with en and ta messages):
 
-  | Code | Status | Details |
-  |---|---|---|
-  | `otp_unavailable` | 503 | |
-  | `otp_rate_limited` | 429 | `retryAfterSeconds` |
-  | `otp_wrong_code` | 400 | `attemptsLeft` |
-  | `otp_expired` | 410 | |
-  | `otp_too_many_attempts` | 429 | |
-  | `invalid_phone_proof` | 401 | |
+  | Code                    | Status | Details             |
+  | ----------------------- | ------ | ------------------- |
+  | `otp_unavailable`       | 503    |                     |
+  | `otp_rate_limited`      | 429    | `retryAfterSeconds` |
+  | `otp_wrong_code`        | 400    | `attemptsLeft`      |
+  | `otp_expired`           | 410    |                     |
+  | `otp_too_many_attempts` | 429    |                     |
+  | `invalid_phone_proof`   | 401    |                     |
 
 - Env:
   - `WHATSAPP_PROVIDER` is `fake` or `meta` (default `fake`).
@@ -43,6 +44,7 @@
 - Staff console login is unchanged (Firebase + TOTP).
 
 ## Review Focus
+
 1. **A real person whose WhatsApp never delivers** (number not on WhatsApp, Meta outage). They must reach SMS in at most one tap after 30 s, or automatically on `otp_unavailable`. Tests: T3 verify-screen fallback, T1 Meta-error → 503.
 2. **A proof replayed or raced.** Two concurrent `POST /auth/session` with one proof: exactly one succeeds. Test: T2 e2e.
 3. **Account takeover.** A proof for phone A used to re-check deletion on account B → `reauth_wrong_number`. A WhatsApp login for a phone that belongs to an existing Firebase user signs in to that same account and creates no duplicate. Tests: T2 e2e.
@@ -54,6 +56,7 @@
 ### Task 1: Code challenges, sender and endpoints (API)
 
 **Files:**
+
 - Create:
   - `apps/api/src/modules/identity/otp/otp.service.ts`
   - `apps/api/src/modules/identity/otp/whatsapp-sender.ts`
@@ -74,6 +77,7 @@
   - `apps/api/test/support/*`: add a fake-sender handle so tests can read the last code
 
 **Interfaces:**
+
 - Produces, in `@xatu/shared`:
   - `otpStartRequestSchema {phone, language?: 'ta'|'en'}`
   - `OtpStartResponse {challengeId, expiresInSeconds, resendInSeconds}`
@@ -109,6 +113,7 @@
   ```
 
   A non-2xx response or a timeout (10 s via `AbortSignal.timeout`) throws `WhatsAppSendError`. The error message never contains the code or the token.
+
 - [ ] **Step 3: Run both and see them fail.**
   - `cd apps/api && pnpm vitest run --config ./vitest.config.e2e.ts test/otp.e2e-spec.ts`
   - `pnpm vitest run src/modules/identity/otp`
@@ -123,12 +128,14 @@
   - how to check that the SMS fallback works.
 
   It contains no secret values.
+
 - [ ] **Step 6: Run the tests until they pass**, then `pnpm --filter api lint typecheck` and `pnpm format:check`.
 - [ ] **Step 7: Commit** with `feat(api): WhatsApp login codes behind whatsapp_otp flag`.
 
 ### Task 2: Sign in and re-check deletion with a phone proof (API)
 
 **Files:**
+
 - Modify:
   - `packages/shared/src/auth.ts` (`createSessionRequestSchema`)
   - the deletion-request schema in `packages/shared/src/privacy.ts`
@@ -142,6 +149,7 @@
   - `packages/shared/src/auth.test.ts`
 
 **Interfaces:**
+
 - Consumes `OtpService.consumeProofTx` from Task 1.
 - Produces:
   - `createSessionRequestSchema`: `firebaseIdToken?` and `phoneProof?` (string, 20–200), refined to exactly one.
@@ -170,6 +178,7 @@
 ### Task 3: WhatsApp-first login in the app
 
 **Files:**
+
 - Modify:
   - `apps/mobile/src/features/auth/phone-auth.ts`
   - `apps/mobile/src/features/auth/api.ts`
@@ -185,6 +194,7 @@
   - `apps/mobile/app/(auth)/__tests__/verify.test.tsx` (or the repo's screen-test location)
 
 **Interfaces:**
+
 - Consumes the Task 1 routes and the Task 2 `createSession` body.
 - Produces:
   - `type PhoneCredential = { firebaseIdToken: string } | { phoneProof: string }`
