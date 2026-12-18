@@ -7,7 +7,7 @@
     "trustPay": "Pay safely inside the app",
     "trustReviews": "Reviews only from real buyers",
     "continuePhone": "Continue with phone number",
-    "otpNote": "We send a one-time code by SMS. No password to remember.",
+    "otpNote": "We send a one-time code on WhatsApp or by SMS. No password to remember.",
     "maker": "Are you a maker? Open your shop"
   },
   "phone": {
@@ -1755,6 +1755,22 @@
         "chats": "{{count}} chats"
       },
       "moreFailedRetry": "Couldn't load more reels. Try again."
+    }
+  },
+  "login": {
+    "phone": {
+      "sendWhatsapp": "Send code on WhatsApp",
+      "sendSms": "Get the code by SMS"
+    },
+    "verify": {
+      "sentWhatsapp": "We sent a code on WhatsApp to",
+      "sendBySms": "Didn't get it? Send by SMS instead",
+      "fellBack": "WhatsApp isn't available right now, so we sent an SMS.",
+      "wrongCodeLeft": "Wrong code. {{count}} tries left.",
+      "wrongCodeLeft_one": "Wrong code. {{count}} try left.",
+      "expired": "This code has expired. Send a new one.",
+      "tooManyMinutes": "Too many tries. Try again in {{minutes}} min.",
+      "invalidWhatsapp": "Enter the 6 digits from the WhatsApp message."
     }
   }
 }

@@ -10,10 +10,13 @@ import { ErrorState, LoadingState } from '../src/components/States';
 import { TextField } from '../src/components/TextField';
 import { Card } from '../src/components/varor';
 import { loginErrorMessage } from '../src/features/auth/errors';
+import { useAuthMethods } from '../src/features/auth/methods';
 import {
+  CodeExpiredError,
   type PendingVerification,
   sendVerificationCode,
   signOutOfFirebase,
+  WhatsAppUnavailableError,
   WrongCodeError,
 } from '../src/features/auth/phone-auth';
 import { requestDeletion, useDeletionStatus, useLegalInfo } from '../src/features/privacy/api';
@@ -39,6 +42,8 @@ export default function DeleteAccountScreen() {
   const { t } = useTranslation();
   const theme = useTheme();
   const user = useSession((s) => s.user);
+  const language = useSession((s) => s.language);
+  const whatsappOn = useAuthMethods().whatsapp;
   const status = useDeletionStatus();
   const years = useLegalInfo().data?.retentionYears ?? 8;
   const [step, setStep] = useState<Step>({ kind: 'explain' });
@@ -51,7 +56,14 @@ export default function DeleteAccountScreen() {
     setBusy(true);
     setError(null);
     try {
-      setStep({ kind: 'code', pending: await sendVerificationCode(user.phone) });
+      let pending: PendingVerification;
+      try {
+        pending = await sendVerificationCode(user.phone, whatsappOn ? 'whatsapp' : 'sms', language);
+      } catch (err) {
+        if (!(err instanceof WhatsAppUnavailableError)) throw err;
+        pending = await sendVerificationCode(user.phone, 'sms', language);
+      }
+      setStep({ kind: 'code', pending });
     } catch (err) {
       setError(loginErrorMessage(err, t));
     } finally {
@@ -64,8 +76,8 @@ export default function DeleteAccountScreen() {
     setBusy(true);
     setError(null);
     try {
-      const token = await step.pending.confirm(code);
-      const { dueAt } = await requestDeletion(token);
+      const credential = await step.pending.confirm(code);
+      const { dueAt } = await requestDeletion(credential);
       // Accepted: every session is already revoked on the server. Sign out here no matter
       // what (clears the cache, so nothing polls with a dead token), then show the date
       // outside the signed-in screens.
@@ -78,7 +90,11 @@ export default function DeleteAccountScreen() {
         .catch(() => undefined);
       setTimeout(() => router.replace('/deletion-scheduled' as never), 0);
     } catch (err) {
-      setError(err instanceof WrongCodeError ? loginErrorMessage(err, t) : errorMessage(err, t));
+      setError(
+        err instanceof WrongCodeError || err instanceof CodeExpiredError
+          ? loginErrorMessage(err, t)
+          : errorMessage(err, t),
+      );
       void status.refetch();
     } finally {
       setBusy(false);
@@ -145,6 +161,11 @@ export default function DeleteAccountScreen() {
             <Text>• {t('v.privacy.delete.step2', { days: DELETION_COOLING_OFF_DAYS })}</Text>
             <Text>• {t('v.privacy.delete.step3', { years })}</Text>
           </Card>
+          {step.kind === 'code' && step.pending.channel === 'whatsapp' && user ? (
+            <Text color="inkMuted">
+              {t('login.verify.sentWhatsapp')} {formatIndianPhone(user.phone)}
+            </Text>
+          ) : null}
           {step.kind === 'code' ? (
             <TextField
               label={t('v.privacy.delete.codeLabel')}

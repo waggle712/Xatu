@@ -27,12 +27,14 @@ import { decideAfterSignIn } from '../../src/features/auth/afterSignIn';
 import { createSession } from '../../src/features/auth/api';
 import { loginErrorMessage } from '../../src/features/auth/errors';
 import { getPendingVerification, setPendingVerification } from '../../src/features/auth/pending';
-import { sendVerificationCode } from '../../src/features/auth/phone-auth';
+import {
+  type OtpChannel,
+  sendVerificationCode,
+  WhatsAppUnavailableError,
+} from '../../src/features/auth/phone-auth';
 import { AUTH_MODE } from '../../src/lib/config';
 import { formatIndianPhone, isOtpCode } from '../../src/lib/phone';
 import { useSession } from '../../src/store/session';
-
-const RESEND_AFTER = 30;
 
 export default function VerifyScreen() {
   const { t } = useTranslation();
@@ -42,12 +44,12 @@ export default function VerifyScreen() {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [verifying, setVerifying] = useState(false);
-  const [left, setLeft] = useState(RESEND_AFTER);
   const [focused, setFocused] = useState(true);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const shake = useSharedValue(0);
   const shakeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shake.value }] }));
   const pending = getPendingVerification();
+  const [left, setLeft] = useState(pending?.verification.resendInSeconds ?? 30);
   useEffect(() => {
     if (left <= 0) return;
     const id = setTimeout(() => setLeft(left - 1), 1000);
@@ -55,17 +57,19 @@ export default function VerifyScreen() {
   }, [left]);
 
   if (!pending) return <Redirect href="/phone" />;
+  const whatsapp = pending.verification.channel === 'whatsapp';
 
   const submit = async (value = code) => {
+    if (verifying) return;
     if (!isOtpCode(value)) {
-      setError(t('verify.invalid'));
+      setError(whatsapp ? t('login.verify.invalidWhatsapp') : t('verify.invalid'));
       return;
     }
     setError(null);
     setVerifying(true);
     try {
-      const firebaseIdToken = await pending.verification.confirm(value);
-      const session = await createSession({ firebaseIdToken, language, deviceName: 'phone' });
+      const credential = await pending.verification.confirm(value);
+      const session = await createSession({ ...credential, language, deviceName: 'phone' });
       setPendingVerification(null);
       decideAfterSignIn(session.isNewUser);
       await signIn(session); // the root layout switches to the tabs
@@ -81,15 +85,29 @@ export default function VerifyScreen() {
       );
     }
   };
-  const resend = async () => {
+  const sendAgain = async (channel: OtpChannel) => {
+    let next: { verification: Awaited<ReturnType<typeof sendVerificationCode>>; fellBack: boolean };
     try {
-      const verification = await sendVerificationCode(pending.phone);
-      setPendingVerification({ phone: pending.phone, verification });
-      setLeft(RESEND_AFTER);
-      setCode('');
+      try {
+        next = {
+          verification: await sendVerificationCode(pending.phone, channel, language),
+          fellBack: false,
+        };
+      } catch (err) {
+        if (!(err instanceof WhatsAppUnavailableError)) throw err;
+        next = {
+          verification: await sendVerificationCode(pending.phone, 'sms', language),
+          fellBack: true,
+        };
+      }
     } catch (err) {
       setError(loginErrorMessage(err, t));
+      return;
     }
+    setPendingVerification({ phone: pending.phone, ...next });
+    setLeft(next.verification.resendInSeconds);
+    setCode('');
+    setError(null);
   };
 
   return (
@@ -112,7 +130,7 @@ export default function VerifyScreen() {
                 {t('v.verify.title')}
               </Text>
               <Text color="inkMuted" style={{ textAlign: 'center' }}>
-                {t('v.verify.sentTo')}
+                {whatsapp ? t('login.verify.sentWhatsapp') : t('v.verify.sentTo')}
               </Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
                 <Text variant="heading">{formatIndianPhone(pending.phone)}</Text>
@@ -177,7 +195,6 @@ export default function VerifyScreen() {
                 keyboardType="number-pad"
                 textContentType="oneTimeCode"
                 autoComplete="sms-otp"
-                maxLength={6}
                 autoFocus
                 caretHidden
                 style={{ position: 'absolute', opacity: 0.01, width: '100%', height: '100%' }}
@@ -206,9 +223,11 @@ export default function VerifyScreen() {
               >
                 <MessageSquareText size={18} color={theme.colors.brand} />
                 <Text variant="caption" color="brand">
-                  {AUTH_MODE === 'dev' || DEMO_MODE
+                  {!whatsapp && (AUTH_MODE === 'dev' || DEMO_MODE)
                     ? t('v.verify.demoHint', { code: DEMO_OTP })
-                    : t('v.verify.sent')}
+                    : pending.fellBack
+                      ? t('login.verify.fellBack')
+                      : t('v.verify.sent')}
                 </Text>
               </View>
             )}
@@ -231,7 +250,7 @@ export default function VerifyScreen() {
               <Pressable
                 accessibilityRole="button"
                 disabled={left > 0}
-                onPress={() => void resend()}
+                onPress={() => void sendAgain(pending.verification.channel)}
                 style={{ minHeight: 48, justifyContent: 'center' }}
               >
                 <Text
@@ -243,6 +262,21 @@ export default function VerifyScreen() {
                 </Text>
               </Pressable>
             </View>
+            {whatsapp && left <= 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void sendAgain('sms')}
+                style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Text
+                  variant="label"
+                  color="brand"
+                  style={{ textDecorationLine: 'underline', textAlign: 'center' }}
+                >
+                  {t('login.verify.sendBySms')}
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
           <Image
             source={DEMO_IMAGES['i-still-life-3']}

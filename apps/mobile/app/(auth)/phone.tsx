@@ -18,12 +18,20 @@ import { DEMO_IMAGES } from '../../src/demo/images';
 import { setWantsShop } from '../../src/features/auth/afterSignIn';
 import { loginErrorMessage } from '../../src/features/auth/errors';
 import { setPendingVerification } from '../../src/features/auth/pending';
-import { sendVerificationCode } from '../../src/features/auth/phone-auth';
+import { useAuthMethods } from '../../src/features/auth/methods';
+import {
+  type OtpChannel,
+  sendVerificationCode,
+  WhatsAppUnavailableError,
+} from '../../src/features/auth/phone-auth';
 import { toIndianE164 } from '../../src/lib/phone';
+import { useSession } from '../../src/store/session';
 
 export default function PhoneScreen() {
   const { t } = useTranslation();
   const theme = useTheme();
+  const language = useSession((s) => s.language);
+  const whatsapp = useAuthMethods().whatsapp;
   const { maker } = useLocalSearchParams<{ maker?: string }>();
   const [number, setNumber] = useState('');
   const [agreed, setAgreed] = useState(true);
@@ -32,7 +40,7 @@ export default function PhoneScreen() {
   useEffect(() => setWantsShop(maker === '1'), [maker]);
   const digits = number.replace(/\D/g, '');
 
-  const submit = async () => {
+  const submit = async (channel: OtpChannel = whatsapp ? 'whatsapp' : 'sms') => {
     const phone = toIndianE164(number);
     if (!phone) {
       setError(t('phone.invalid'));
@@ -41,8 +49,15 @@ export default function PhoneScreen() {
     setError(null);
     setSending(true);
     try {
-      const verification = await sendVerificationCode(phone);
-      setPendingVerification({ phone, verification });
+      try {
+        const verification = await sendVerificationCode(phone, channel, language);
+        setPendingVerification({ phone, verification });
+      } catch (err) {
+        if (!(err instanceof WhatsAppUnavailableError)) throw err;
+        // WhatsApp is down: send the SMS instead and say so on the next screen.
+        const verification = await sendVerificationCode(phone, 'sms', language);
+        setPendingVerification({ phone, verification, fellBack: true });
+      }
       router.push('/verify');
     } catch (err) {
       setError(loginErrorMessage(err, t));
@@ -126,12 +141,28 @@ export default function PhoneScreen() {
               </Text>
             ) : null}
             <Button
-              label={t('phone.send')}
+              label={whatsapp ? t('login.phone.sendWhatsapp') : t('phone.send')}
               icon={<Send size={18} color={theme.colors.onMarigold} />}
               loading={sending}
               disabled={!agreed || digits.length < 10}
               onPress={() => void submit()}
             />
+            {whatsapp ? (
+              <Pressable
+                accessibilityRole="button"
+                disabled={!agreed || digits.length < 10 || sending}
+                onPress={() => void submit('sms')}
+                style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Text
+                  variant="label"
+                  color={!agreed || digits.length < 10 ? 'taupe' : 'brand'}
+                  style={{ textDecorationLine: 'underline', textAlign: 'center' }}
+                >
+                  {t('login.phone.sendSms')}
+                </Text>
+              </Pressable>
+            ) : null}
             <Pressable
               accessibilityRole="checkbox"
               accessibilityState={{ checked: agreed }}

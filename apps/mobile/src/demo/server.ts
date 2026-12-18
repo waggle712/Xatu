@@ -777,6 +777,7 @@ export async function demoRequest(method: Method, rawPath: string, body: Body): 
   };
 
   // ── Auth ──
+  if (is('GET', '/auth/methods')) return { whatsapp: false }; // the demo signs in by SMS code
   if (is('POST', '/auth/session')) {
     const token = String(body?.firebaseIdToken ?? '');
     const [, phone, code] = token.split('|');

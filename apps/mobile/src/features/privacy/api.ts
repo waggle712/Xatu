@@ -10,6 +10,7 @@ import {
   REQUIRED_CONSENTS,
 } from '@xatu/shared';
 import { apiRequest } from '../../lib/api';
+import type { PhoneCredential } from '../auth/phone-auth';
 import { writeSecure } from '../../lib/secure';
 import { useSession } from '../../store/session';
 
@@ -81,10 +82,10 @@ export function useDeletionStatus() {
   });
 }
 
-export function requestDeletion(firebaseIdToken: string): Promise<DeletionScheduled> {
+export function requestDeletion(credential: PhoneCredential): Promise<DeletionScheduled> {
   return apiRequest<DeletionScheduled>('/me/deletion', {
     method: 'POST',
-    body: { firebaseIdToken },
+    body: credential,
   });
 }
 

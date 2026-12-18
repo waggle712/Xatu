@@ -1,20 +1,100 @@
+import type { Language, OtpStartResponse, OtpVerifyResponse } from '@xatu/shared';
+import { ApiRequestError, apiRequest } from '../../lib/api';
 import { AUTH_MODE, FIREBASE_TEST_NUMBERS_ONLY } from '../../lib/config';
 
-/** A code was sent; confirm() returns a Firebase ID token for POST /auth/session. */
+/** What proves the phone number: a Firebase ID token (SMS) or a WhatsApp phone proof. */
+export type PhoneCredential = { firebaseIdToken: string } | { phoneProof: string };
+
+export type OtpChannel = 'whatsapp' | 'sms';
+
+/** A code was sent; confirm() returns the credential for POST /auth/session (or deletion). */
 export interface PendingVerification {
-  confirm(code: string): Promise<string>;
+  channel: OtpChannel;
+  /** Seconds before a new code (or the other channel) can be asked for. */
+  resendInSeconds: number;
+  confirm(code: string): Promise<PhoneCredential>;
 }
 
-export class WrongCodeError extends Error {}
+export class WrongCodeError extends Error {
+  constructor(
+    message?: string,
+    readonly attemptsLeft?: number,
+  ) {
+    super(message);
+    this.name = 'WrongCodeError';
+  }
+}
+export class CodeExpiredError extends Error {
+  constructor(message?: string) {
+    super(message);
+    this.name = 'CodeExpiredError';
+  }
+}
+export class WhatsAppUnavailableError extends Error {
+  constructor(message?: string) {
+    super(message);
+    this.name = 'WhatsAppUnavailableError';
+  }
+}
+
+const SMS_RESEND_SECONDS = 30;
+
+async function sendWhatsApp(phone: string, language: Language): Promise<PendingVerification> {
+  let started: OtpStartResponse;
+  try {
+    started = await apiRequest<OtpStartResponse>('/auth/otp/start', {
+      method: 'POST',
+      body: { phone, language },
+      auth: false,
+    });
+  } catch (err) {
+    if (err instanceof ApiRequestError && err.code === 'otp_unavailable') {
+      throw new WhatsAppUnavailableError(err.message);
+    }
+    throw err;
+  }
+  return {
+    channel: 'whatsapp',
+    resendInSeconds: started.resendInSeconds,
+    confirm: async (code) => {
+      try {
+        const { phoneProof } = await apiRequest<OtpVerifyResponse>('/auth/otp/verify', {
+          method: 'POST',
+          body: { challengeId: started.challengeId, code },
+          auth: false,
+        });
+        return { phoneProof };
+      } catch (err) {
+        if (err instanceof ApiRequestError) {
+          if (err.code === 'otp_wrong_code') {
+            const left = (err.details as { attemptsLeft?: number } | undefined)?.attemptsLeft;
+            throw new WrongCodeError(err.message, left);
+          }
+          if (err.code === 'otp_expired') throw new CodeExpiredError(err.message);
+        }
+        throw err;
+      }
+    },
+  };
+}
 
 /**
  * Starts phone verification. With Firebase configured this sends a real SMS (or uses a
  * Firebase test number). In development mode no SMS is sent and the API's AUTH_DEV_BYPASS
  * accepts code 123456.
  */
-export async function sendVerificationCode(phoneE164: string): Promise<PendingVerification> {
+export async function sendVerificationCode(
+  phoneE164: string,
+  channel: OtpChannel = 'sms',
+  language: Language = 'ta',
+): Promise<PendingVerification> {
+  if (channel === 'whatsapp') return sendWhatsApp(phoneE164, language);
   if (AUTH_MODE === 'dev') {
-    return { confirm: async (code) => `dev|${phoneE164}|${code}` };
+    return {
+      channel: 'sms',
+      resendInSeconds: SMS_RESEND_SECONDS,
+      confirm: async (code) => ({ firebaseIdToken: `dev|${phoneE164}|${code}` }),
+    };
   }
 
   // Loaded lazily so development builds without Firebase files never touch the native module.
@@ -23,12 +103,14 @@ export async function sendVerificationCode(phoneE164: string): Promise<PendingVe
   if (FIREBASE_TEST_NUMBERS_ONLY) auth.settings.appVerificationDisabledForTesting = true;
   const confirmation = await signInWithPhoneNumber(auth, phoneE164);
   return {
+    channel: 'sms',
+    resendInSeconds: SMS_RESEND_SECONDS,
     confirm: async (code) => {
       try {
         const credential = await confirmation.confirm(code);
         const user = credential?.user ?? getAuth().currentUser;
         if (!user) throw new WrongCodeError('No Firebase user after confirming code');
-        return await user.getIdToken();
+        return { firebaseIdToken: await user.getIdToken() };
       } catch (err) {
         const code_ = (err as { code?: string }).code;
         if (code_ === 'auth/invalid-verification-code' || code_ === 'auth/session-expired') {
