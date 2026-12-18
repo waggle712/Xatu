@@ -50,7 +50,6 @@ function Intro({ onDone }: { onDone: () => void }) {
   const theme = useTheme();
   const { width } = useWindowDimensions();
   const reduced = useReducedMotion();
-  const language = useSession((s) => s.language);
   const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [index, setIndex] = useState(0);
   const last = index === SLIDES.length - 1;
@@ -109,12 +108,7 @@ function Intro({ onDone }: { onDone: () => void }) {
               <Text
                 variant="display"
                 color="brand"
-                style={{
-                  textAlign: 'center',
-                  // Tamil words are long: a smaller size keeps each word on one line.
-                  fontSize: language === 'ta' ? 28 : 34,
-                  lineHeight: language === 'ta' ? 38 : 40,
-                }}
+                style={{ textAlign: 'center', fontSize: 34, lineHeight: 40 }}
                 accessibilityRole="header"
               >
                 {t(`v.intro.${s.key}.title`)}
