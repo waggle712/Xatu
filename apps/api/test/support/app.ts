@@ -53,7 +53,10 @@ export class FakePush implements PushProvider {
   sent: PushMessage[] = [];
   down = false;
   dead = new Set<string>();
+  /** When set, every send waits for it (to test what happens while a push is in flight). */
+  gate: Promise<void> | null = null;
   async send(messages: PushMessage[]): Promise<PushResult[]> {
+    if (this.gate) await this.gate;
     if (this.down) throw new Error('push provider down');
     return messages.map((m) => {
       if (this.dead.has(m.to)) return { ok: false, error: 'DeviceNotRegistered', deadToken: true };
