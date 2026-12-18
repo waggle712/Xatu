@@ -349,11 +349,20 @@ export class PrivacyService implements OnModuleInit {
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
       if (identity && user.firebaseUid === null) {
         // A WhatsApp-only account confirmed by SMS: that sign-in made a Firebase user for this
-        // number. Link it (as sign-in would), so the wipe deletes it too.
-        await tx.user.update({
-          where: { id: userId },
-          data: { firebaseUid: identity.firebaseUid },
+        // number. Link it (as sign-in would), so the wipe deletes it too. Never take a uid that
+        // already belongs to another account, and never overwrite a uid linked meanwhile
+        // (conditional on the row, which is locked above).
+        const owner = await tx.user.findUnique({
+          where: { firebaseUid: identity.firebaseUid },
+          select: { id: true },
         });
+        if (owner && owner.id !== userId) throw wrongNumber();
+        if (!owner) {
+          await tx.user.updateMany({
+            where: { id: userId, firebaseUid: null, phone: identity.phone, deletedAt: null },
+            data: { firebaseUid: identity.firebaseUid },
+          });
+        }
       }
       if (phoneProof !== undefined) {
         // Spent in this transaction, so a refusal below leaves it unused.
