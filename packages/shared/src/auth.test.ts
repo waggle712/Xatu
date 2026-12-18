@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { otpStartRequestSchema, otpVerifyRequestSchema } from './auth.ts';
+import {
+  createSessionRequestSchema,
+  otpStartRequestSchema,
+  otpVerifyRequestSchema,
+} from './auth.ts';
+import { deletionRequestSchema } from './privacy.ts';
 import { SERVER_FEATURES, flagDefault } from './flags.ts';
 
 describe('WhatsApp login code contracts', () => {
@@ -35,5 +40,39 @@ describe('WhatsApp login code contracts', () => {
   it('whatsapp_otp is a feature flag that starts off', () => {
     expect(SERVER_FEATURES).toContain('whatsapp_otp');
     expect(flagDefault('whatsapp_otp')).toBe(false);
+  });
+});
+
+describe('signing in and confirming deletion take exactly one credential', () => {
+  const firebaseIdToken = 'firebase-id-token-from-the-sms-sign-in';
+  const phoneProof = 'Zm9vYmFyYmF6cXV4cXV1eGNvcmdlZ3JhdWx0Z2FycGx5';
+
+  it('a session takes a Firebase token or a WhatsApp phone proof', () => {
+    expect(createSessionRequestSchema.safeParse({ firebaseIdToken }).success).toBe(true);
+    expect(createSessionRequestSchema.safeParse({ phoneProof, language: 'ta' }).success).toBe(true);
+  });
+
+  it('a session refuses both at once, and neither', () => {
+    expect(createSessionRequestSchema.safeParse({ firebaseIdToken, phoneProof }).success).toBe(
+      false,
+    );
+    expect(createSessionRequestSchema.safeParse({ language: 'en' }).success).toBe(false);
+  });
+
+  it('a phone proof is 20 to 200 characters', () => {
+    expect(createSessionRequestSchema.safeParse({ phoneProof: 'x'.repeat(19) }).success).toBe(
+      false,
+    );
+    expect(createSessionRequestSchema.safeParse({ phoneProof: 'x'.repeat(201) }).success).toBe(
+      false,
+    );
+    expect(deletionRequestSchema.safeParse({ phoneProof: 'x'.repeat(19) }).success).toBe(false);
+  });
+
+  it('a deletion takes a Firebase token or a phone proof, exactly one', () => {
+    expect(deletionRequestSchema.safeParse({ firebaseIdToken }).success).toBe(true);
+    expect(deletionRequestSchema.safeParse({ phoneProof }).success).toBe(true);
+    expect(deletionRequestSchema.safeParse({ firebaseIdToken, phoneProof }).success).toBe(false);
+    expect(deletionRequestSchema.safeParse({}).success).toBe(false);
   });
 });

@@ -78,8 +78,14 @@ export const analyticsEvents = {
   otp_sent: z.strictObject({ channel: z.literal('whatsapp'), language: z.enum(['ta', 'en']) }),
   /** The app sent the code by SMS instead of WhatsApp (the person chose it, or WhatsApp failed). */
   otp_sms_fallback: z.strictObject({ reason: z.enum(['user_choice', 'whatsapp_unavailable']) }),
-  /** A new account was created. Fired by the API on first sign-in. */
-  buyer_signed_up: z.strictObject({ language: z.enum(['ta', 'en']) }),
+  /**
+   * A new account was created. Fired by the API on first sign-in; `method` is how the phone was
+   * proved (a WhatsApp code, or Firebase SMS).
+   */
+  buyer_signed_up: z.strictObject({
+    language: z.enum(['ta', 'en']),
+    method: z.enum(['whatsapp', 'sms']),
+  }),
   /** A seller profile was created. */
   seller_signed_up: z.strictObject({
     seller_id: id,

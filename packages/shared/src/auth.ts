@@ -7,14 +7,26 @@ export type Language = z.infer<typeof languageSchema>;
 export const userRoleSchema = z.enum(['buyer', 'seller', 'admin']);
 export type UserRole = z.infer<typeof userRoleSchema>;
 
-/** POST /auth/session: exchange a Firebase phone-auth ID token for Xatu tokens. */
-export const createSessionRequestSchema = z.object({
-  firebaseIdToken: z.string().min(1).max(4096),
-  deviceName: z.string().max(100).optional(),
-  language: languageSchema.optional(),
-  /** Choices made on the consent screen before signing in (recorded in the same step). */
-  consents: z.array(consentDecisionSchema).max(5).optional(),
-});
+/** A single-use phone proof from POST /auth/otp/verify (opaque). */
+export const phoneProofSchema = z.string().min(20).max(200);
+
+/**
+ * POST /auth/session: exchange a proof of the phone number for Xatu tokens. Exactly one of a
+ * Firebase phone-auth ID token (SMS) or a WhatsApp phone proof.
+ */
+export const createSessionRequestSchema = z
+  .object({
+    firebaseIdToken: z.string().min(1).max(4096).optional(),
+    phoneProof: phoneProofSchema.optional(),
+    deviceName: z.string().max(100).optional(),
+    language: languageSchema.optional(),
+    /** Choices made on the consent screen before signing in (recorded in the same step). */
+    consents: z.array(consentDecisionSchema).max(5).optional(),
+  })
+  .refine((b) => (b.firebaseIdToken === undefined) !== (b.phoneProof === undefined), {
+    message: 'Send exactly one of firebaseIdToken and phoneProof',
+    path: ['firebaseIdToken'],
+  });
 export type CreateSessionRequest = z.infer<typeof createSessionRequestSchema>;
 
 /** An Indian mobile number already in E.164 (+91, then 6–9, then 9 more digits); no clean-up. */

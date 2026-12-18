@@ -262,7 +262,8 @@ enum DevicePlatform {
 
 model User {
   id                  String        @id @default(uuid(7)) @db.Uuid
-  firebaseUid         String        @unique @map("firebase_uid")
+  /// Null for someone who has only signed in with a WhatsApp code (linked on a later SMS sign-in).
+  firebaseUid         String?       @unique @map("firebase_uid")
   phone               String        @unique
   name                String?
   language            Language      @default(ta)

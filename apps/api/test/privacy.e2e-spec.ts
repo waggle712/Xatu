@@ -2,7 +2,13 @@ import type { INestApplication } from '@nestjs/common';
 import { DELETION_COOLING_OFF_DAYS, LEGAL_VERSIONS } from '@xatu/shared';
 import { PrivacyService } from '../src/modules/privacy/privacy.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
-import { clearRateLimits, createTestApp, FakeFirebaseVerifier } from './support/app.js';
+import {
+  ageOtp,
+  clearRateLimits,
+  createTestApp,
+  FakeFirebaseVerifier,
+  phoneProofFor,
+} from './support/app.js';
 import { flows } from './support/flows.js';
 import { approvedKyc } from './support/kyc.js';
 import { withSlot } from './support/orders.js';
@@ -31,7 +37,10 @@ describe('Privacy: consent, export, account deletion (e2e)', () => {
     f = flows(app, razorpay, c.id);
   });
   beforeEach(async () => clearRateLimits(app));
-  afterAll(async () => app.close());
+  afterAll(async () => {
+    await prisma.featureFlag.deleteMany({ where: { key: 'whatsapp_otp' } });
+    await app.close();
+  });
 
   /** A brand-new phone signed in without accepting anything. */
   async function bareUser() {
@@ -229,6 +238,116 @@ describe('Privacy: consent, export, account deletion (e2e)', () => {
       .send({ firebaseIdToken: `${u.idToken}|stale` })
       .expect(401);
     expect(stale.body.error.code).toBe('reauth_required');
+  });
+
+  /** A fresh phone that has never signed in (+916…). */
+  function newPhone(): string {
+    n += 1;
+    return `+916${`${Date.now() % 1_000_000}`.padStart(6, '0')}${String(n).padStart(3, '0')}`;
+  }
+
+  /** A brand-new user who signed up with a WhatsApp code (no Firebase id). */
+  async function whatsAppUser() {
+    const phone = newPhone();
+    const res = await f
+      .http()
+      .post('/auth/session')
+      .send({ phoneProof: await phoneProofFor(app, phone) })
+      .expect(200);
+    // A new code for the same phone needs the 30 s gap: move the first one back in time.
+    await ageOtp(app, phone, 31);
+    return {
+      token: res.body.accessToken as string,
+      userId: res.body.user.id as string,
+      phone,
+    };
+  }
+
+  it('deletion: can be confirmed with a WhatsApp code for the same number', async () => {
+    const u = await bareUser();
+    const wrong = await f
+      .http()
+      .post('/me/deletion')
+      .set(f.auth(u.token))
+      .send({ phoneProof: await phoneProofFor(app, newPhone()) })
+      .expect(403);
+    expect(wrong.body.error.code).toBe('reauth_wrong_number');
+
+    const proof = await phoneProofFor(app, u.phone);
+    // Both kinds at once is refused.
+    await f
+      .http()
+      .post('/me/deletion')
+      .set(f.auth(u.token))
+      .send({ phoneProof: proof, firebaseIdToken: u.idToken })
+      .expect(400);
+    const res = await f
+      .http()
+      .post('/me/deletion')
+      .set(f.auth(u.token))
+      .send({ phoneProof: proof })
+      .expect(201);
+    const due = new Date(res.body.dueAt).getTime() - Date.now();
+    expect(Math.round(due / 86_400_000)).toBe(DELETION_COOLING_OFF_DAYS);
+    expect(
+      (await prisma.user.findUniqueOrThrow({ where: { id: u.userId } })).deletionRequestedAt,
+    ).not.toBeNull();
+    // The proof was spent.
+    await f.http().post('/auth/session').send({ phoneProof: proof }).expect(401);
+  });
+
+  it('deletion: a WhatsApp code older than 10 minutes is refused', async () => {
+    const u = await whatsAppUser();
+    const proof = await phoneProofFor(app, u.phone);
+    await ageOtp(app, u.phone, 601);
+    const res = await f
+      .http()
+      .post('/me/deletion')
+      .set(f.auth(u.token))
+      .send({ phoneProof: proof })
+      .expect(401);
+    expect(res.body.error.code).toBe('invalid_phone_proof');
+  });
+
+  it('deletion: a WhatsApp-only account can confirm by Firebase SMS with its number', async () => {
+    const u = await whatsAppUser();
+    await f
+      .http()
+      .post('/me/deletion')
+      .set(f.auth(u.token))
+      .send({ firebaseIdToken: `ok|priv-other-${u.userId}|${newPhone()}` })
+      .expect(403);
+    await f
+      .http()
+      .post('/me/deletion')
+      .set(f.auth(u.token))
+      .send({ firebaseIdToken: `ok|priv-sms-${u.userId}|${u.phone}` })
+      .expect(201);
+  });
+
+  it('deletion: a WhatsApp-only account is wiped without any Firebase delete', async () => {
+    const u = await whatsAppUser();
+    await f
+      .http()
+      .post('/me/deletion')
+      .set(f.auth(u.token))
+      .send({ phoneProof: await phoneProofFor(app, u.phone) })
+      .expect(201);
+    await privacy.runDue(new Date(Date.now() + (DELETION_COOLING_OFF_DAYS + 1) * 86_400_000));
+    await f.settle();
+
+    const gone = await prisma.user.findUniqueOrThrow({ where: { id: u.userId } });
+    expect(gone.deletedAt).not.toBeNull();
+    expect(gone.phone).not.toBe(u.phone);
+    expect(await prisma.otpChallenge.count({ where: { phone: u.phone } })).toBe(0);
+    const event = await prisma.outboxEvent.findFirstOrThrow({
+      where: { topic: 'identity.user_deleted', aggregateId: u.userId },
+    });
+    expect(event.payload).toMatchObject({ firebaseUid: null });
+    expect(event).toMatchObject({ publishedAt: expect.any(Date), deadAt: null, lastError: null });
+    expect(FakeFirebaseVerifier.deleted).not.toContain(null);
+    expect(FakeFirebaseVerifier.deleted).not.toContain(undefined);
+    expect(FakeFirebaseVerifier.deleted).not.toContain(`deleted:${u.userId}`);
   });
 
   it('deletion: signs out everywhere and hides the shop at once; signing in again cancels', async () => {

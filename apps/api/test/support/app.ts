@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { Redis } from 'ioredis';
@@ -8,6 +9,8 @@ import { AppModule } from '../../src/app.module.js';
 import { configureApp } from '../../src/app.setup.js';
 import { RATE_LIMIT_KEY_PREFIX } from '../../src/common/rate-limit.js';
 import { REDIS } from '../../src/redis/redis.module.js';
+import { FlagsService } from '../../src/modules/flags/flags.service.js';
+import { PrismaService } from '../../src/prisma/prisma.service.js';
 import { RAZORPAY_CLIENT } from '../../src/modules/payments/razorpay.client.js';
 import { FakeRazorpay } from './razorpay.js';
 import {
@@ -170,4 +173,45 @@ export async function staffSession(app: INestApplication, userToken: string): Pr
   );
   const res = await http().post('/admin/auth/session').set(auth).send({ code }).expect(201);
   return res.body.token as string;
+}
+
+/** Turns the whatsapp_otp flag on or off (the delete in afterAll puts it back to its default). */
+export async function setWhatsAppOtp(app: INestApplication, enabled: boolean): Promise<void> {
+  const data = { enabled, rolloutPercent: 100, reason: 'e2e test', updatedById: randomUUID() };
+  await app.get(PrismaService).featureFlag.upsert({
+    where: { key: 'whatsapp_otp' },
+    create: { key: 'whatsapp_otp', ...data },
+    update: data,
+  });
+  app.get(FlagsService).invalidate();
+}
+
+/**
+ * A fresh single-use phone proof for this phone, through the real routes: the flag is turned
+ * on, a code is sent with the fake WhatsApp sender, and the code is entered.
+ */
+export async function phoneProofFor(app: INestApplication, phone: string): Promise<string> {
+  const sender = app.get(WhatsAppOtpSender);
+  if (!(sender instanceof FakeOtpSender)) throw new Error('phoneProofFor needs the fake sender');
+  await setWhatsAppOtp(app, true);
+  const http = () => request(app.getHttpServer());
+  const started = await http().post('/auth/otp/start').send({ phone }).expect(200);
+  const code = sender.lastCode(phone);
+  if (!code) throw new Error('no WhatsApp code was sent');
+  const verified = await http()
+    .post('/auth/otp/verify')
+    .send({ challengeId: started.body.challengeId, code })
+    .expect(200);
+  return verified.body.phoneProof as string;
+}
+
+/** Moves a phone's codes and proofs back in time, as if `seconds` had passed. */
+export async function ageOtp(app: INestApplication, phone: string, seconds: number): Promise<void> {
+  await app.get(PrismaService).$executeRaw`
+    UPDATE otp_challenges
+       SET created_at = created_at - make_interval(secs => ${seconds}),
+           expires_at = expires_at - make_interval(secs => ${seconds}),
+           verified_at = verified_at - make_interval(secs => ${seconds}),
+           proof_expires_at = proof_expires_at - make_interval(secs => ${seconds})
+     WHERE phone = ${phone}`;
 }

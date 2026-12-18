@@ -78,9 +78,26 @@ describe('analytics events', () => {
     ).toThrow();
   });
 
+  it('buyer_signed_up says how the phone was proved: whatsapp or sms', () => {
+    for (const method of ['whatsapp', 'sms'] as const) {
+      expect(parseAnalyticsEvent('buyer_signed_up', { language: 'ta', method })).toEqual({
+        language: 'ta',
+        method,
+      });
+    }
+    expect(() =>
+      parseAnalyticsEvent('buyer_signed_up', { language: 'ta', method: 'email' } as never),
+    ).toThrow();
+    expect(() => parseAnalyticsEvent('buyer_signed_up', { language: 'ta' } as never)).toThrow();
+  });
+
   it('rejects unknown properties, so personal data cannot slip in', () => {
     expect(() =>
-      parseAnalyticsEvent('buyer_signed_up', { language: 'ta', phone: '+919876543210' } as never),
+      parseAnalyticsEvent('buyer_signed_up', {
+        language: 'ta',
+        method: 'sms',
+        phone: '+919876543210',
+      } as never),
     ).toThrow();
   });
 

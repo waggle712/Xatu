@@ -4,6 +4,7 @@ import {
   type ConsentState,
   DELETION_COOLING_OFF_DAYS,
   type DeletionBlocker,
+  type DeletionRequest,
   type DeletionScheduled,
   type DeletionStatus,
 } from '@xatu/shared';
@@ -14,13 +15,14 @@ import { OutboxRelay } from '../../outbox/outbox.relay.js';
 import { phoneHash } from '../orders/gift-link.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { FirebaseVerifier, InvalidFirebaseTokenError } from '../identity/firebase-verifier.js';
+import { OtpService } from '../identity/otp/otp.service.js';
 import { sellerAccountCode } from '../ledger/postings.js';
 import { MediaService } from '../media/media.service.js';
 import { consentStates, recordDecisions } from './consents.js';
 
 type Tx = Prisma.TransactionClient;
 
-/** A phone sign-in must be this recent to delete an account. */
+/** A phone sign-in (or a WhatsApp code check) must be this recent to delete an account. */
 const REAUTH_MAX_AGE_MS = 10 * 60_000;
 const OPEN_ORDER_STATUSES = [
   'awaiting_payment',
@@ -49,13 +51,20 @@ export class PrivacyService implements OnModuleInit {
     private readonly firebase: FirebaseVerifier,
     private readonly relay: OutboxRelay,
     private readonly media: MediaService,
+    private readonly otp: OtpService,
   ) {}
 
   onModuleInit(): void {
     // Side effects of a wipe, retried by the outbox (and parked if they keep failing).
     this.relay.on('identity.user_deleted', async (m) => {
-      const { firebaseUid, mediaIds } = m.payload as { firebaseUid: string; mediaIds: string[] };
-      if (firebaseUid) await this.firebase.deleteUser(firebaseUid);
+      const { firebaseUid, mediaIds } = m.payload as {
+        firebaseUid: string | null;
+        mediaIds: string[];
+      };
+      // Null: signed up with a WhatsApp code and never by SMS, so there is no Firebase user.
+      if (firebaseUid && !firebaseUid.startsWith('deleted:')) {
+        await this.firebase.deleteUser(firebaseUid);
+      }
       if (mediaIds?.length) await this.media.deleteFiles(mediaIds);
     });
   }
@@ -306,29 +315,40 @@ export class PrivacyService implements OnModuleInit {
   /**
    * Schedules the wipe after the cooling-off period and signs the person out everywhere at
    * once (refresh tokens, push tokens; access tokens die because AuthGuard checks the flag).
-   * The shop is closed (hidden) at once. Needs a fresh phone sign-in of the same number.
+   * The shop is closed (hidden) at once. Needs a fresh check of the same number: a Firebase SMS
+   * sign-in, or a WhatsApp phone proof (spent only if the deletion is scheduled).
    */
-  async request(userId: string, firebaseIdToken: string): Promise<DeletionScheduled> {
-    let identity;
-    try {
-      identity = await this.firebase.verify(firebaseIdToken);
-    } catch (err) {
-      if (err instanceof InvalidFirebaseTokenError) throw reauth();
-      throw err;
-    }
+  async request(userId: string, body: DeletionRequest): Promise<DeletionScheduled> {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
-    if (identity.firebaseUid !== user.firebaseUid || identity.phone !== user.phone) {
-      throw new AppError(
-        'reauth_wrong_number',
-        'Please confirm with the phone number of this account.',
-        HttpStatus.FORBIDDEN,
-      );
+    if (body.phoneProof === undefined) {
+      let identity;
+      try {
+        if (body.firebaseIdToken === undefined) throw new InvalidFirebaseTokenError('no token');
+        identity = await this.firebase.verify(body.firebaseIdToken);
+      } catch (err) {
+        if (err instanceof InvalidFirebaseTokenError) throw reauth();
+        throw err;
+      }
+      // An account made with a WhatsApp code has no Firebase id yet: the number decides.
+      if (
+        identity.phone !== user.phone ||
+        (user.firebaseUid !== null && identity.firebaseUid !== user.firebaseUid)
+      ) {
+        throw wrongNumber();
+      }
+      if (Date.now() - identity.authTime.getTime() > REAUTH_MAX_AGE_MS) throw reauth();
     }
-    if (Date.now() - identity.authTime.getTime() > REAUTH_MAX_AGE_MS) throw reauth();
+    const phoneProof = body.phoneProof;
 
     const dueAt = new Date(Date.now() + DELETION_COOLING_OFF_DAYS * 86_400_000);
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+      if (phoneProof !== undefined) {
+        // Spent in this transaction, so a refusal below leaves it unused.
+        const proof = await this.otp.consumeProofTx(tx, phoneProof);
+        if (proof.phone !== user.phone) throw wrongNumber();
+        if (Date.now() - proof.verifiedAt.getTime() > REAUTH_MAX_AGE_MS) throw reauth();
+      }
       const blockers = await this.blockers(tx, userId);
       if (blockers.length) {
         throw new AppError(
@@ -803,6 +823,14 @@ async function wipeTx(
 function plain<T = unknown>(value: unknown): T {
   return JSON.parse(
     JSON.stringify(value, (_k, v: unknown) => (typeof v === 'bigint' ? v.toString() : v)),
+  );
+}
+
+function wrongNumber(): AppError {
+  return new AppError(
+    'reauth_wrong_number',
+    'Please confirm with the phone number of this account.',
+    HttpStatus.FORBIDDEN,
   );
 }
 

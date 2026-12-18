@@ -88,10 +88,18 @@ export const deletionStatusSchema = z.object({
 });
 export type DeletionStatus = z.infer<typeof deletionStatusSchema>;
 
-export const deletionRequestSchema = z.object({
-  /** A Firebase phone sign-in from the last few minutes, for the same number. */
-  firebaseIdToken: z.string().min(10).max(5000),
-});
+/** Exactly one: a recent Firebase SMS sign-in, or a WhatsApp phone proof, for the same number. */
+export const deletionRequestSchema = z
+  .object({
+    /** A Firebase phone sign-in from the last few minutes, for the same number. */
+    firebaseIdToken: z.string().min(10).max(5000).optional(),
+    /** A single-use phone proof from POST /auth/otp/verify, for the same number. */
+    phoneProof: z.string().min(20).max(200).optional(),
+  })
+  .refine((b) => (b.firebaseIdToken === undefined) !== (b.phoneProof === undefined), {
+    message: 'Send exactly one of firebaseIdToken and phoneProof',
+    path: ['firebaseIdToken'],
+  });
 export type DeletionRequest = z.infer<typeof deletionRequestSchema>;
 
 export const deletionScheduledSchema = z.object({
