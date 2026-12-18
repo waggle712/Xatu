@@ -8,6 +8,12 @@ import { RATE_LIMIT_KEY_PREFIX } from '../src/common/rate-limit.js';
 import { localPath } from '../src/modules/media/local-storage.js';
 import { REDIS } from '../src/redis/redis.module.js';
 import { MediaService } from '../src/modules/media/media.service.js';
+import {
+  IMAGE_VARIANTS,
+  type ImageVariants,
+  MEDIA_STORAGE,
+  type MediaStorage,
+} from '../src/modules/media/storage.js';
 import { OutboxRelay } from '../src/outbox/outbox.relay.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { clearRateLimits, createTestApp, signInNewUser, staffSession } from './support/app.js';
@@ -986,6 +992,121 @@ describe('Seller reels (e2e)', () => {
       await app.get(OutboxRelay).drain();
       for (const f of await files(id)) {
         expect(f).toMatchObject({ publicExists: false, privateExists: true });
+      }
+    });
+
+    /** The row's key for each file exists on disk. */
+    async function keysExist(reelId: string) {
+      const r = await reelRow(reelId);
+      const out = [];
+      for (const id of [r.videoMediaId, r.coverMediaId]) {
+        const key = (await asset(id)).storageKey!;
+        out.push({ key, exists: existsSync(localPath(key)) });
+      }
+      return out;
+    }
+
+    it('a crash while going private, then a restore: the files survive and the reel plays', async () => {
+      const s = await shop();
+      const id = await liveReel(s);
+      const ops = await staff('ops');
+      const storage = app.get<MediaStorage>(MEDIA_STORAGE);
+      const variants = app.get<ImageVariants>(IMAGE_VARIANTS);
+      await app.get(OutboxRelay).drain();
+      // Every delete and size removal fails once while the reel is held.
+      const del = vi.spyOn(storage, 'delete').mockRejectedValueOnce(new Error('r2 down'));
+      const rm = vi.spyOn(variants, 'remove').mockRejectedValueOnce(new Error('r2 down'));
+      try {
+        await modPost(ops.token, id, { status: 'held', reason: 'Claims need checking' }).expect(
+          201,
+        );
+        await app.get(OutboxRelay).drain();
+      } finally {
+        del.mockRestore();
+        rm.mockRestore();
+      }
+      for (const f of await keysExist(id)) {
+        expect(f.key).toMatch(/^private\//);
+        expect(f.exists).toBe(true);
+      }
+      // The leftover public copies are removed by the retried outbox delete.
+      await prisma.outboxEvent.updateMany({
+        where: { publishedAt: null },
+        data: { nextAttemptAt: null },
+      });
+      await app.get(OutboxRelay).drain();
+      for (const f of await files(id)) expect(f.publicExists).toBe(false);
+
+      await modPost(ops.token, id, { status: 'live', reason: 'Checked, all fine' }).expect(201);
+      await app.get(OutboxRelay).drain();
+      for (const f of await keysExist(id)) {
+        expect(f.key).toMatch(/^media\/reels\//);
+        expect(f.exists).toBe(true);
+      }
+      const view = await http().get(`/reels/${id}`).expect(200);
+      await http().get(new URL(view.body.videoUrl).pathname).expect(200);
+    });
+
+    it('a live reel whose public copy is gone is republished from the private copy, never deleting it first', async () => {
+      const s = await shop();
+      const id = await liveReel(s);
+      const row = await reelRow(id);
+      const video = await asset(row.videoMediaId);
+      // The state an older crash could leave: the row names a public key with no file, and the
+      // private copy is still there.
+      const privateKey = `private/${video.id}.mp4`;
+      await app.get<MediaStorage>(MEDIA_STORAGE).copy(video.storageKey!, privateKey, 'video/mp4');
+      await app.get<MediaStorage>(MEDIA_STORAGE).delete(video.storageKey!);
+      const { ReelsService } = await import('../src/modules/reels/reels.service.js');
+      await app.get(ReelsService).syncFiles(id);
+      const after = await asset(video.id);
+      expect(after.storageKey).toMatch(/^media\/reels\//);
+      expect(after.storageKey).not.toBe(video.storageKey);
+      expect(existsSync(localPath(after.storageKey!))).toBe(true);
+      expect(existsSync(localPath(privateKey))).toBe(false);
+    });
+
+    it('a reel whose video file is gone stays pending and the relay keeps retrying', async () => {
+      const s = await shop();
+      const { videoId, coverId } = await media(s.token, s.userId);
+      await app.get<MediaStorage>(MEDIA_STORAGE).delete(`private/${videoId}.mp4`);
+      const created = (
+        await post(s.token, { videoId, coverId, caption: '', productIds: [] }).expect(201)
+      ).body;
+      // Its video can't be published: it stays pending (hidden), and the relay keeps retrying.
+      expect(created.status).toBe('processing');
+      await app.get(OutboxRelay).drain();
+      expect((await reelRow(created.id)).moderationStatus).toBe('pending');
+      await http().get(`/reels/${created.id}`).expect(404);
+      const event = await prisma.outboxEvent.findFirstOrThrow({
+        where: { topic: 'reel.files_sync', aggregateId: created.id },
+      });
+      expect(event.publishedAt).toBeNull();
+      expect(event.attempts).toBeGreaterThanOrEqual(1);
+      // The cover it could publish is still there.
+      expect(existsSync(localPath((await asset(coverId)).storageKey!))).toBe(true);
+    });
+
+    it('the public key suffix is fixed in the outbox event, so a retry reuses it', async () => {
+      const s = await shop();
+      const id = await liveReel(s);
+      const ops = await staff('ops');
+      await modPost(ops.token, id, { status: 'held', reason: 'Claims need checking' }).expect(201);
+      await app.get(OutboxRelay).drain();
+      await modPost(ops.token, id, { status: 'live', reason: 'Checked, all fine' }).expect(201);
+      const event = await prisma.outboxEvent.findFirstOrThrow({
+        where: { topic: 'reel.files_sync', aggregateId: id, publishedAt: null },
+      });
+      const suffix = (event.payload as { suffix: string }).suffix;
+      expect(suffix).toMatch(/^[A-Za-z0-9_-]{8,}$/);
+      // A like (which changes updatedAt) before the relay runs does not change the key.
+      const buyer = await signInNewUser(app);
+      await prisma.reelLike.create({ data: { userId: buyer.userId, reelId: id } });
+      await prisma.reel.update({ where: { id }, data: { likeCount: { increment: 1 } } });
+      await app.get(OutboxRelay).drain();
+      for (const f of await keysExist(id)) {
+        expect(f.key).toContain(`-${suffix}.`);
+        expect(f.exists).toBe(true);
       }
     });
 

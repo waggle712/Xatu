@@ -1,4 +1,4 @@
-import { Module, type OnModuleInit } from '@nestjs/common';
+import { Logger, Module, type OnModuleInit } from '@nestjs/common';
 import { IdempotencyInterceptor } from '../../common/idempotency.js';
 import { RateLimitGuard } from '../../common/rate-limit.js';
 import { OutboxRelay } from '../../outbox/outbox.relay.js';
@@ -51,6 +51,8 @@ import { REEL_FILES_DELETE, ReelsService } from './reels.service.js';
   exports: [ReelsService, ReelVisibilityModule],
 })
 export class ReelsModule implements OnModuleInit {
+  private readonly logger = new Logger(ReelsModule.name);
+
   constructor(
     private readonly relay: OutboxRelay,
     private readonly reels: ReelsService,
@@ -60,7 +62,15 @@ export class ReelsModule implements OnModuleInit {
   onModuleInit(): void {
     this.relay.on(REEL_FILES_DELETE, (m) => this.reels.deleteFiles(m));
     this.relay.on(REEL_FILES_SYNC, async (m) => {
-      await this.reels.syncFiles(m.aggregateId, 'relay');
+      const suffix = typeof m.payload.suffix === 'string' ? m.payload.suffix : undefined;
+      try {
+        await this.reels.syncFiles(m.aggregateId, 'relay', suffix);
+      } catch (e) {
+        // The relay retries (about 9 hours) and then parks the event with a Sentry alert; this
+        // names the reel whose files are not where its status says.
+        this.logger.error(`Reel ${m.aggregateId} files sync failed: ${String(e)}`);
+        throw e;
+      }
     });
     this.media.setReelUploadPolicy((userId) => this.reels.assertCanUpload(userId));
   }

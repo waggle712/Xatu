@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import {
   type CreateReel,
@@ -136,6 +136,7 @@ export class ReelsService {
     await this.requireProducts(shop.id, input.productIds);
 
     let row: ReelRow;
+    let suffix = '';
     try {
       row = await this.prisma.$transaction(async (tx) => {
         // One post at a time per shop, so two parallel posts can't both pass the daily limit.
@@ -170,7 +171,7 @@ export class ReelsService {
           },
           include,
         });
-        await queueReelFilesSync(tx, reel.id);
+        suffix = await queueReelFilesSync(tx, reel.id);
         return reel;
       });
     } catch (e) {
@@ -183,7 +184,7 @@ export class ReelsService {
     // Publish the files now, so the answer is normally 'live'. If storage fails, the reel stays
     // pending (hidden, shown to the seller as processing) and the relay retries the same event.
     try {
-      await this.syncFiles(row.id, 'inline');
+      await this.syncFiles(row.id, 'inline', suffix);
     } catch (e) {
       this.logger.warn(`Reel ${row.id} files not published yet, the relay retries: ${String(e)}`);
     }
@@ -203,7 +204,11 @@ export class ReelsService {
    * copied to their public keys and the rows pointed at them before the reel turns live; if any
    * step fails the reel stays pending and nothing public points at a missing file.
    */
-  async syncFiles(reelId: string, mode: 'inline' | 'relay' = 'relay'): Promise<boolean> {
+  async syncFiles(
+    reelId: string,
+    mode: 'inline' | 'relay' = 'relay',
+    suffix: string = randomBytes(9).toString('base64url'),
+  ): Promise<boolean> {
     return this.withFilesLock(reelId, mode, async () => {
       const reel = await this.prisma.reel.findUnique({
         where: { id: reelId },
@@ -212,18 +217,18 @@ export class ReelsService {
           deletedAt: true,
           videoMediaId: true,
           coverMediaId: true,
-          updatedAt: true,
         },
       });
       if (!reel || reel.deletedAt) return;
       const isPublic = reel.moderationStatus === 'pending' || reel.moderationStatus === 'live';
-      // A fresh public key for each publication (Ruling 28), the same one when this run is
-      // retried: every post, hold and restore changes the reel's updatedAt.
-      const suffix = createHash('sha256')
-        .update(`${reelId}:${reel.updatedAt.toISOString()}`)
-        .digest('base64url')
-        .slice(0, 12);
-      await this.media.setReelFilesPublic([reel.videoMediaId, reel.coverMediaId], isPublic, suffix);
+      // The suffix comes from the event, so a retry of it reuses the same public key.
+      const done = await this.media.setReelFilesPublic(
+        [reel.videoMediaId, reel.coverMediaId],
+        isPublic,
+        suffix,
+      );
+      // Live only when both files sit, existing, at public keys; else stay pending and retry.
+      if (!done) throw new Error(`Reel ${reelId} files are not all in place yet`);
       if (reel.moderationStatus === 'pending') {
         await this.prisma.reel.updateMany({
           where: { id: reelId, moderationStatus: 'pending', deletedAt: null },

@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { Injectable, Module } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -20,14 +21,20 @@ export const REEL_VISIBLE_SQL = Prisma.sql`r.deleted_at IS NULL
  */
 export const REEL_FILES_SYNC = 'reel.files_sync';
 
-/** Writes the REEL_FILES_SYNC event for this reel, inside the caller's transaction. */
+/**
+ * Writes the REEL_FILES_SYNC event for this reel, inside the caller's transaction. The event
+ * carries the suffix for the files' next public key (Ruling 28), chosen once here so a retry of
+ * the same event reuses the same key. Returns the suffix.
+ */
 export async function queueReelFilesSync(
   tx: Prisma.TransactionClient,
   reelId: string,
-): Promise<void> {
+): Promise<string> {
+  const suffix = randomBytes(9).toString('base64url');
   await tx.outboxEvent.create({
-    data: { topic: REEL_FILES_SYNC, aggregateId: reelId, payload: { reelId } },
+    data: { topic: REEL_FILES_SYNC, aggregateId: reelId, payload: { reelId, suffix } },
   });
+  return suffix;
 }
 
 /**

@@ -31,6 +31,8 @@ const UPLOAD_TICKET_SECONDS = 15 * 60;
 const UNATTACHED_REEL_MEDIA_MS = 24 * 3600_000;
 /** Outbox topic: delete these assets' files (both reel keys too). */
 export const MEDIA_FILES_DELETE = 'media.files_delete';
+/** Outbox topic: delete these old copies of reel files by key, after a move. */
+export const MEDIA_KEYS_DELETE = 'media.keys_delete';
 
 export interface MediaJob {
   mediaId: string;
@@ -70,6 +72,21 @@ export class MediaService implements OnModuleInit, OnModuleDestroy {
         return;
       }
       await this.deleteFiles(ids);
+    });
+    this.relay.on(MEDIA_KEYS_DELETE, async (m) => {
+      const keys = m.payload.keys;
+      if (!Array.isArray(keys) || !keys.every((k): k is string => typeof k === 'string')) {
+        this.logger.error(`Bad ${MEDIA_KEYS_DELETE} payload; skipped`);
+        return;
+      }
+      // A late retry must not delete a key that a row names again (held after a restore puts
+      // the file back at the same private key).
+      const inUse = await this.prisma.mediaAsset.findMany({
+        where: { storageKey: { in: keys } },
+        select: { storageKey: true },
+      });
+      const named = new Set(inUse.map((r) => r.storageKey));
+      await this.deleteKeys(keys.filter((k) => !named.has(k)));
     });
   }
 
@@ -262,51 +279,97 @@ export class MediaService implements OnModuleInit, OnModuleDestroy {
   /**
    * Moves reel files between their private key (private/<id>.<ext>) and a public one. Going public
    * always uses a fresh key, media/reels/<id>-<suffix>.<ext> (Ruling 28), so a URL cached before
-   * a takedown never serves the file again; pass the same `suffix` when retrying the same move.
-   * Safe to repeat and to resume after a crash: each step looks at where the file is now.
-   * - Public: copy (and prepare a cover's sizes), point the row at it, then delete the private copy.
-   * - Private: copy, delete the public copy (and sizes), then point the row at the private key. A
-   *   crash between the last two leaves the row naming a deleted key; the retry finds the private
-   *   copy already there and finishes.
-   * Throws on a storage error (retry).
+   * a takedown never serves the file again; the caller passes the same `suffix` on a retry.
+   *
+   * A source is never deleted before the row points at a copy that exists: copy, then point the
+   * row at the copy and queue the old key's deletion (outbox, same transaction), then delete it
+   * now (a failure is left to the outbox). A row naming a public key whose file is gone is
+   * republished from the private copy. Safe to repeat and to resume after a crash.
+   *
+   * Returns true when every file now sits, existing, at a key of the wanted kind (going public:
+   * a media/ key). Throws on a storage error.
    */
   async setReelFilesPublic(
     mediaIds: string[],
     isPublic: boolean,
     suffix: string = randomBytes(9).toString('base64url'),
-  ): Promise<void> {
+  ): Promise<boolean> {
     const rows = await this.prisma.mediaAsset.findMany({
       where: { id: { in: mediaIds }, status: 'ready' },
     });
+    let ok = rows.length === new Set(mediaIds).size;
     for (const a of rows) {
-      if (!a.storageKey || !isReelMediaPurpose(a.purpose)) continue;
+      if (!a.storageKey || !isReelMediaPurpose(a.purpose)) {
+        ok = false;
+        continue;
+      }
       const current = a.storageKey;
       const privateKey = privateReelKey(a.id, current);
-      const isImage = a.purpose === 'reel_cover';
       const currentIsPublic = !current.startsWith('private/');
+      const currentExists = await this.storage.exists(current);
       if (isPublic) {
-        if (!currentIsPublic) {
-          const target = `media/reels/${a.id}-${suffix}${extOf(current)}`;
-          if (!(await this.moved(a.id, current, target, a.contentType))) continue;
-          if (isImage) {
-            const body = await this.storage.read(target);
-            if (body) await this.variants.register(target, body);
-          }
-          await this.prisma.mediaAsset.updateMany({
-            where: { id: a.id, storageKey: current },
-            data: { storageKey: target },
-          });
+        if (currentIsPublic && currentExists) {
+          // Already public; the private copy goes only now that the public one is known to exist.
+          await this.storage.delete(privateKey);
+          continue;
         }
-        await this.storage.delete(privateKey);
+        // Private, or public but its file is gone: publish from the private copy.
+        const source = currentIsPublic ? privateKey : current;
+        const target = `media/reels/${a.id}-${suffix}${extOf(current)}`;
+        if (!(await this.moved(a.id, source, target, a.contentType))) {
+          ok = false;
+          continue;
+        }
+        if (a.purpose === 'reel_cover') {
+          const body = await this.storage.read(target);
+          if (body) await this.variants.register(target, body);
+        }
+        await this.repoint(a.id, current, target, [source]);
       } else if (currentIsPublic) {
-        if (!(await this.moved(a.id, current, privateKey, a.contentType))) continue;
-        await this.storage.delete(current);
-        if (isImage) await this.variants.remove(current);
-        await this.prisma.mediaAsset.updateMany({
-          where: { id: a.id, storageKey: current },
-          data: { storageKey: privateKey },
+        if (!(await this.moved(a.id, current, privateKey, a.contentType))) {
+          ok = false;
+          continue;
+        }
+        await this.repoint(a.id, current, privateKey, [current]);
+      } else if (!currentExists) {
+        this.logger.error(`Reel file ${a.id} missing at ${current}`);
+        ok = false;
+      }
+    }
+    return ok;
+  }
+
+  /**
+   * Points the row at `to` (only if it still names `from`) and queues the old copies' deletion in
+   * the same transaction, then tries the deletion now; if that fails the outbox retries it.
+   */
+  private async repoint(id: string, from: string, to: string, old: string[]): Promise<void> {
+    const keys = old.filter((k) => k !== to);
+    const moved = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.mediaAsset.updateMany({
+        where: { id, storageKey: from },
+        data: { storageKey: to },
+      });
+      if (count > 0 && keys.length > 0) {
+        await tx.outboxEvent.create({
+          data: { topic: MEDIA_KEYS_DELETE, aggregateId: id, payload: { keys } },
         });
       }
+      return count > 0;
+    });
+    if (!moved) return;
+    await this.deleteKeys(keys).catch((e: unknown) =>
+      this.logger.warn(
+        `Old reel copies of ${id} not deleted yet, the outbox retries: ${String(e)}`,
+      ),
+    );
+  }
+
+  /** Deletes stored objects by key (and the sizes of public ones). Missing ones count as gone. */
+  private async deleteKeys(keys: string[]): Promise<void> {
+    for (const key of keys) {
+      await this.storage.delete(key);
+      if (!key.startsWith('private/')) await this.variants.remove(key);
     }
   }
 
