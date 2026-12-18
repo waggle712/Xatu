@@ -282,11 +282,20 @@ function WelcomePage() {
         </View>
 
         <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[3] }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              flexWrap: 'wrap',
+              justifyContent: 'space-between',
+              columnGap: theme.space[2],
+            }}
+          >
             <Text variant="label">{t('welcome.chooseLanguage')}</Text>
-            <Text variant="caption" color="inkMuted">
-              மொழியைத் தேர்வு செய்யுங்கள்
-            </Text>
+            {language === 'en' ? (
+              <Text variant="caption" color="inkMuted">
+                மொழியைத் தேர்வு செய்யுங்கள்
+              </Text>
+            ) : null}
           </View>
           <View
             style={{ flexDirection: 'row', gap: theme.space[3] }}
