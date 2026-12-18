@@ -26,6 +26,7 @@ locked out.
 | `WHATSAPP_ACCESS_TOKEN`    | A system-user token with `whatsapp_business_messaging`                      |
 | `WHATSAPP_OTP_TEMPLATE`    | The approved template's name (below)                                        |
 | `WHATSAPP_GRAPH_VERSION`   | Graph API version from the Meta dashboard, e.g. `v23.0` (no default)        |
+| `WHATSAPP_OTP_DAILY_MAX`   | Most codes sent per IST day, everyone together (default 2000)               |
 | `OTP_CODE_SECRET`          | At least 32 random characters (`openssl rand -base64 48`); production only  |
 
 With `WHATSAPP_PROVIDER=meta` the API refuses to start unless all four `WHATSAPP_*` values are
@@ -71,6 +72,9 @@ Do this on staging before turning the flag on in production, and after any chang
 
 ## When it goes wrong
 
+- `WhatsApp daily cap of N codes reached` (logged once a day at error level): the cap
+  `WHATSAPP_OTP_DAILY_MAX` stopped WhatsApp sends until midnight IST; everyone gets SMS meanwhile.
+  Raise it if the volume is real, or look for abuse (per-IP limits are on the routes).
 - Many `WhatsApp code not sent` warnings in the API logs (each with an HTTP status and Meta's
   error number, never the code): check Meta's status page and the token's expiry. People are
   already falling back to SMS; turn the flag off if it lasts.

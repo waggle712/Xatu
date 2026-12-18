@@ -65,6 +65,34 @@ describe('WhatsApp login code', () => {
   });
 });
 
+describe('WhatsApp start falls back on rate limits', () => {
+  it.each(['otp_rate_limited', 'rate_limited'])('treats %s as unavailable', async (code) => {
+    mockApi.mockRejectedValueOnce(new ApiRequestError(429, code, 'slow down'));
+    await expect(sendVerificationCode('+919876543210', 'whatsapp', 'en')).rejects.toBeInstanceOf(
+      WhatsAppUnavailableError,
+    );
+  });
+});
+
+describe('phone proof reuse', () => {
+  afterEach(() => jest.useRealTimers());
+  it('reuses a verified proof on the next confirm for under 9 minutes, then verifies again', async () => {
+    jest.useFakeTimers({ now: new Date('2026-12-18T10:00:00Z') });
+    mockApi
+      .mockResolvedValueOnce({ challengeId: 'c1', expiresInSeconds: 300, resendInSeconds: 30 })
+      .mockResolvedValueOnce({ phoneProof: 'proof-1' })
+      .mockRejectedValueOnce(new ApiRequestError(410, 'otp_expired', 'gone'));
+    const pending = await sendVerificationCode('+919876543210', 'whatsapp', 'en');
+    await pending.confirm('123456');
+    jest.setSystemTime(new Date('2026-12-18T10:08:00Z'));
+    await expect(pending.confirm('123456')).resolves.toEqual({ phoneProof: 'proof-1' });
+    expect(mockApi).toHaveBeenCalledTimes(2); // start + one verify
+    jest.setSystemTime(new Date('2026-12-18T10:09:30Z'));
+    await expect(pending.confirm('123456')).rejects.toBeInstanceOf(CodeExpiredError);
+    expect(mockApi).toHaveBeenCalledTimes(3);
+  });
+});
+
 describe('SMS (dev mode)', () => {
   it('still returns a dev firebase token credential', async () => {
     const pending = await sendVerificationCode('+919876543210', 'sms', 'en');

@@ -2,7 +2,7 @@ import { Button, Text, useTheme } from '@xatu/ui';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Check, Send } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   KeyboardAvoidingView,
@@ -19,11 +19,8 @@ import { setWantsShop } from '../../src/features/auth/afterSignIn';
 import { loginErrorMessage } from '../../src/features/auth/errors';
 import { setPendingVerification } from '../../src/features/auth/pending';
 import { useAuthMethods } from '../../src/features/auth/methods';
-import {
-  type OtpChannel,
-  sendVerificationCode,
-  WhatsAppUnavailableError,
-} from '../../src/features/auth/phone-auth';
+import type { OtpChannel } from '../../src/features/auth/phone-auth';
+import { sendCode } from '../../src/features/auth/send';
 import { toIndianE164 } from '../../src/lib/phone';
 import { useSession } from '../../src/store/session';
 
@@ -37,6 +34,7 @@ export default function PhoneScreen() {
   const [agreed, setAgreed] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const sendingRef = useRef(false);
   useEffect(() => setWantsShop(maker === '1'), [maker]);
   const digits = number.replace(/\D/g, '');
 
@@ -46,22 +44,20 @@ export default function PhoneScreen() {
       setError(t('phone.invalid'));
       return;
     }
+    if (sendingRef.current) return;
     setError(null);
+    sendingRef.current = true;
     setSending(true);
     try {
-      try {
-        const verification = await sendVerificationCode(phone, channel, language);
-        setPendingVerification({ phone, verification });
-      } catch (err) {
-        if (!(err instanceof WhatsAppUnavailableError)) throw err;
-        // WhatsApp is down: send the SMS instead and say so on the next screen.
-        const verification = await sendVerificationCode(phone, 'sms', language);
-        setPendingVerification({ phone, verification, fellBack: true });
-      }
+      const { verification, fellBack } = await sendCode(phone, channel, language, {
+        userChoice: channel === 'sms' && whatsapp,
+      });
+      setPendingVerification({ phone, verification, fellBack });
       router.push('/verify');
     } catch (err) {
       setError(loginErrorMessage(err, t));
     } finally {
+      sendingRef.current = false;
       setSending(false);
     }
   };

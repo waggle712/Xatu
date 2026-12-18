@@ -38,6 +38,10 @@ export class WhatsAppUnavailableError extends Error {
 }
 
 const SMS_RESEND_SECONDS = 30;
+/** Starting a code can fail these ways and SMS is the answer: off, or limited (per phone or IP). */
+const UNAVAILABLE_ON_START = ['otp_unavailable', 'otp_rate_limited', 'rate_limited'];
+/** A phone proof lives 10 minutes on the server; reuse ours for 9 so it can't expire mid-request. */
+const PROOF_REUSE_MS = 9 * 60_000;
 
 async function sendWhatsApp(phone: string, language: Language): Promise<PendingVerification> {
   let started: OtpStartResponse;
@@ -48,21 +52,25 @@ async function sendWhatsApp(phone: string, language: Language): Promise<PendingV
       auth: false,
     });
   } catch (err) {
-    if (err instanceof ApiRequestError && err.code === 'otp_unavailable') {
+    if (err instanceof ApiRequestError && UNAVAILABLE_ON_START.includes(err.code)) {
       throw new WhatsAppUnavailableError(err.message);
     }
     throw err;
   }
+  let proof: { value: string; at: number } | null = null;
   return {
     channel: 'whatsapp',
     resendInSeconds: started.resendInSeconds,
     confirm: async (code) => {
+      // A verified code can't be checked twice, so keep its proof for a retry of sign-in.
+      if (proof && Date.now() - proof.at < PROOF_REUSE_MS) return { phoneProof: proof.value };
       try {
         const { phoneProof } = await apiRequest<OtpVerifyResponse>('/auth/otp/verify', {
           method: 'POST',
           body: { challengeId: started.challengeId, code },
           auth: false,
         });
+        proof = { value: phoneProof, at: Date.now() };
         return { phoneProof };
       } catch (err) {
         if (err instanceof ApiRequestError) {

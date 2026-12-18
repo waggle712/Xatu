@@ -27,11 +27,8 @@ import { decideAfterSignIn } from '../../src/features/auth/afterSignIn';
 import { createSession } from '../../src/features/auth/api';
 import { loginErrorMessage } from '../../src/features/auth/errors';
 import { getPendingVerification, setPendingVerification } from '../../src/features/auth/pending';
-import {
-  type OtpChannel,
-  sendVerificationCode,
-  WhatsAppUnavailableError,
-} from '../../src/features/auth/phone-auth';
+import type { OtpChannel } from '../../src/features/auth/phone-auth';
+import { sendCode } from '../../src/features/auth/send';
 import { AUTH_MODE } from '../../src/lib/config';
 import { formatIndianPhone, isOtpCode } from '../../src/lib/phone';
 import { useSession } from '../../src/store/session';
@@ -102,20 +99,11 @@ export default function VerifyScreen() {
     }
   };
   const doSendAgain = async (channel: OtpChannel) => {
-    let next: { verification: Awaited<ReturnType<typeof sendVerificationCode>>; fellBack: boolean };
+    let next;
     try {
-      try {
-        next = {
-          verification: await sendVerificationCode(pending.phone, channel, language),
-          fellBack: false,
-        };
-      } catch (err) {
-        if (!(err instanceof WhatsAppUnavailableError)) throw err;
-        next = {
-          verification: await sendVerificationCode(pending.phone, 'sms', language),
-          fellBack: true,
-        };
-      }
+      next = await sendCode(pending.phone, channel, language, {
+        userChoice: channel === 'sms' && whatsapp,
+      });
     } catch (err) {
       setError(loginErrorMessage(err, t));
       return;

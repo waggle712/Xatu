@@ -106,6 +106,8 @@ const envSchema = z.object({
   WHATSAPP_ACCESS_TOKEN: z.string().default(''),
   /** Name of the approved Authentication template (copy-code button), in en and ta. */
   WHATSAPP_OTP_TEMPLATE: z.string().default(''),
+  /** Most WhatsApp login codes sent per IST day, all users together; past it people get SMS. */
+  WHATSAPP_OTP_DAILY_MAX: z.coerce.number().int().min(1).default(2000),
   /** Graph API version, e.g. v23.0, copied from the Meta dashboard. No default (Ruling 1). */
   WHATSAPP_GRAPH_VERSION: z
     .string()

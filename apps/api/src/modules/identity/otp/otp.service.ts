@@ -91,6 +91,9 @@ type VerifyOutcome =
 @Injectable()
 export class OtpService {
   private readonly logger = new Logger(OtpService.name);
+  /** Most WhatsApp codes sent in one IST day, across everyone (WHATSAPP_OTP_DAILY_MAX). */
+  dailyMax = env.WHATSAPP_OTP_DAILY_MAX;
+  private capLoggedOn: string | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -114,6 +117,7 @@ export class OtpService {
 
     await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`otp:${phone}`}))`;
+      await this.checkDailyCapTx(tx);
       const retryAfter = await this.retryAfterTx(tx, phone);
       if (retryAfter > 0) throw otpErrors.rateLimited(retryAfter);
       await tx.$executeRaw`
@@ -135,12 +139,32 @@ export class OtpService {
       throw otpErrors.unavailable();
     }
 
-    this.analytics.capture(challengeId, 'otp_sent', { channel: 'whatsapp', language });
+    // One fixed anonymous id: a per-send id would create a new person on every send.
+    this.analytics.capture('otp-anon', 'otp_sent', { channel: 'whatsapp', language });
     return {
       challengeId,
       expiresInSeconds: OTP_CODE_TTL_SECONDS,
       resendInSeconds: OTP_RESEND_SECONDS,
     };
+  }
+
+  /**
+   * Global cost cap: once dailyMax codes were made since midnight IST, start answers
+   * otp_unavailable (the app falls back to SMS). Logged once per day, without any phone.
+   */
+  private async checkDailyCapTx(tx: Prisma.TransactionClient): Promise<void> {
+    const [row] = await tx.$queryRaw<{ n: number; day: string }[]>`
+      SELECT count(*)::int AS n, to_char(now() AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD') AS day
+        FROM otp_challenges
+       WHERE created_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata'`;
+    if (row!.n < this.dailyMax) return;
+    if (this.capLoggedOn !== row!.day) {
+      this.capLoggedOn = row!.day;
+      this.logger.error(
+        `WhatsApp daily cap of ${this.dailyMax} codes reached (WHATSAPP_OTP_DAILY_MAX); sending by SMS only until midnight IST`,
+      );
+    }
+    throw otpErrors.unavailable();
   }
 
   /** Checks a code. The row is locked, so parallel guesses can't go past OTP_MAX_ATTEMPTS. */

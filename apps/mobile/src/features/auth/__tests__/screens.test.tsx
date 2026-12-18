@@ -29,6 +29,10 @@ jest.mock('react-native-reanimated', () => {
   };
 });
 
+const mockTrack = jest.fn();
+jest.mock('../../../lib/analytics', () => ({
+  track: (...a: unknown[]) => mockTrack(...a),
+}));
 const mockMethods = jest.fn();
 jest.mock('../methods', () => ({ useAuthMethods: () => mockMethods() }));
 const mockSend = jest.fn();
@@ -78,6 +82,19 @@ describe('phone screen fallback', () => {
     expect(mockSend).toHaveBeenNthCalledWith(1, '+919876543210', 'whatsapp', expect.any(String));
     expect(mockSend).toHaveBeenNthCalledWith(2, '+919876543210', 'sms', expect.any(String));
     expect(getPendingVerification()?.fellBack).toBe(true);
+    expect(mockTrack).toHaveBeenCalledWith('otp_sms_fallback', { reason: 'whatsapp_unavailable' });
+  });
+
+  it('ignores a second submit from the keyboard while sending', async () => {
+    mockMethods.mockReturnValue({ whatsapp: true });
+    mockSend.mockReturnValue(new Promise(() => undefined));
+    const s = await wrap(<PhoneScreen />);
+    const input = s.getByLabelText('Mobile number');
+    await fireEvent.changeText(input, '9876543210');
+    await fireEvent(input, 'submitEditing');
+    await fireEvent(input, 'submitEditing');
+    await act(async () => undefined);
+    expect(mockSend).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -148,6 +165,7 @@ describe('verify screen', () => {
       await act(async () => undefined);
       expect(smsConfirm).toHaveBeenCalledWith('654321');
       expect(confirm).not.toHaveBeenCalled();
+      expect(mockTrack).toHaveBeenCalledWith('otp_sms_fallback', { reason: 'user_choice' });
     } finally {
       jest.useRealTimers();
     }

@@ -93,7 +93,7 @@ describe('WhatsApp login codes (e2e)', () => {
 
     const sent = events.filter((e) => e.event === 'otp_sent').at(-1);
     expect(sent).toEqual({
-      distinctId: res.body.challengeId,
+      distinctId: 'otp-anon',
       event: 'otp_sent',
       properties: { channel: 'whatsapp', language: 'ta' },
     });
@@ -277,6 +277,32 @@ describe('WhatsApp login codes (e2e)', () => {
       UPDATE otp_challenges SET proof_expires_at = proof_expires_at - interval '601 seconds'
        WHERE id = ${second.challengeId}::uuid`;
     await expect(consume(lateProof)).rejects.toMatchObject({ code: 'invalid_phone_proof' });
+  });
+
+  it('stops sending at the daily cap (503 otp_unavailable, SMS fallback) and logs it once', async () => {
+    const otp = app.get(OtpService);
+    const original = otp.dailyMax;
+    const errorLog = vi.spyOn(otp['logger'], 'error').mockImplementation(() => undefined);
+    try {
+      const [todayRow] = await prisma.$queryRaw<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM otp_challenges
+         WHERE created_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata'`;
+      const today = todayRow!.n;
+      otp.dailyMax = today + 1;
+      await started(newPhone()); // the last one under the cap
+      const phone = newPhone();
+      for (let i = 0; i < 2; i++) {
+        const res = await start(phone).expect(503);
+        expect(res.body.error.code).toBe('otp_unavailable');
+      }
+      expect(await prisma.otpChallenge.count({ where: { phone } })).toBe(0);
+      expect(errorLog).toHaveBeenCalledTimes(1);
+      expect(String(errorLog.mock.calls[0]![0])).toContain(String(today + 1));
+      expect(String(errorLog.mock.calls[0]![0])).not.toContain(phone);
+    } finally {
+      otp.dailyMax = original;
+      errorLog.mockRestore();
+    }
   });
 
   it('pruneExpired removes challenges older than 24 hours and keeps fresh ones', async () => {
