@@ -7,6 +7,7 @@ import {
   PENDING_MAX_AGE,
   PRODUCTION,
 } from '@/lib/server/config';
+import { fetchFor } from '@/lib/server/client-ip';
 import { startSignIn } from '@/lib/server/login';
 import { sameOrigin } from '@/lib/server/origin';
 
@@ -21,7 +22,7 @@ export async function POST(req: Request) {
     apiBase: API_BASE,
     firebaseIdToken: body.firebaseIdToken,
     production: PRODUCTION,
-    fetch,
+    fetch: fetchFor(req),
   });
   if (!r.ok) return NextResponse.json({ message: r.message }, { status: r.status });
   (await cookies()).set(PENDING_COOKIE, JSON.stringify(r.pending), cookieOptions(PENDING_MAX_AGE));

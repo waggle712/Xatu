@@ -7,6 +7,7 @@ import {
   SESSION_COOKIE,
   SESSION_MAX_AGE,
 } from '@/lib/server/config';
+import { fetchFor } from '@/lib/server/client-ip';
 import { finishSignIn, type PendingSignIn } from '@/lib/server/login';
 import { sameOrigin } from '@/lib/server/origin';
 
@@ -28,7 +29,7 @@ export async function POST(req: Request) {
   if (!/^\d{6}$/.test(code)) {
     return NextResponse.json({ message: 'Enter the 6-digit code.' }, { status: 400 });
   }
-  const r = await finishSignIn({ apiBase: API_BASE, pending, code, fetch });
+  const r = await finishSignIn({ apiBase: API_BASE, pending, code, fetch: fetchFor(req) });
   if (!r.ok) return NextResponse.json({ message: r.message }, { status: r.status });
   jar.delete(PENDING_COOKIE);
   const maxAge = Math.min(

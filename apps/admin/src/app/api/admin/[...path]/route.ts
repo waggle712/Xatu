@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
+import { fetchFor } from '@/lib/server/client-ip';
 import { API_BASE, SESSION_COOKIE } from '@/lib/server/config';
 import { buildProxyRequest } from '@/lib/server/proxy';
 
@@ -22,7 +23,7 @@ async function handle(req: Request, ctx: Ctx) {
   if (!r.ok) {
     return NextResponse.json({ error: { code: r.error, message: r.error } }, { status: r.status });
   }
-  const res = await fetch(r.url, { ...r.init, cache: 'no-store' });
+  const res = await fetchFor(req)(r.url, { ...r.init, cache: 'no-store' });
   // Signed out on the API (idle 30 min, 12 h cap, revoked): drop the cookie too.
   if (res.status === 401) jar.delete(SESSION_COOKIE);
   return new NextResponse(res.status === 204 ? null : await res.text(), {

@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
+import { fetchFor } from '@/lib/server/client-ip';
 import { API_BASE, SESSION_COOKIE } from '@/lib/server/config';
 import { sameOrigin } from '@/lib/server/origin';
 
@@ -8,7 +9,7 @@ export async function POST(req: Request) {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
   if (token) {
-    await fetch(`${API_BASE}/admin/auth/logout`, {
+    await fetchFor(req)(`${API_BASE}/admin/auth/logout`, {
       method: 'POST',
       headers: { authorization: `Bearer ${token}` },
     }).catch(() => undefined);
