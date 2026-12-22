@@ -50,6 +50,8 @@ jest.mock('../phone-auth', () => ({
   signOutOfFirebase: jest.fn(),
 }));
 
+import { WhatsAppUnavailableError } from '../phone-auth';
+
 describe('delete account: WhatsApp code with SMS switch', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -89,5 +91,19 @@ describe('delete account: WhatsApp code with SMS switch', () => {
     expect(smsConfirm).toHaveBeenCalledWith('654321');
     expect(waConfirm).not.toHaveBeenCalled();
     expect(mockRequestDeletion).toHaveBeenCalledWith({ firebaseIdToken: 'tok' });
+  });
+
+  it('says so when WhatsApp was unavailable and an SMS went instead', async () => {
+    mockSend
+      .mockRejectedValueOnce(new WhatsAppUnavailableError('off'))
+      .mockResolvedValueOnce({ channel: 'sms', resendInSeconds: 30, confirm: jest.fn() });
+    const s = await render(
+      <ThemeProvider>
+        <DeleteAccountScreen />
+      </ThemeProvider>,
+    );
+    await fireEvent.press(s.getByText(/Send code|send/i));
+    await act(async () => undefined);
+    expect(s.getByText("WhatsApp isn't available right now, so we sent an SMS.")).toBeTruthy();
   });
 });

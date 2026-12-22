@@ -1759,6 +1759,7 @@
   },
   "login": {
     "phone": {
+      "agreeFirst": "Tick the box to agree before we send the code.",
       "sendWhatsapp": "Send code on WhatsApp",
       "sendSms": "Get the code by SMS"
     },

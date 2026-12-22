@@ -33,7 +33,7 @@ const ORDER_BLOCKERS: string[] = [
   'refunds_in_progress',
 ];
 
-type Step = { kind: 'explain' } | { kind: 'code'; pending: PendingVerification };
+type Step = { kind: 'explain' } | { kind: 'code'; pending: PendingVerification; fellBack: boolean };
 
 /**
  * Account deletion (prompt 21): lists what must finish first; otherwise explains the 30-day
@@ -65,10 +65,10 @@ export default function DeleteAccountScreen() {
     setBusy(true);
     setError(null);
     try {
-      const { verification } = await sendCode(user.phone, channel, language, {
+      const { verification, fellBack } = await sendCode(user.phone, channel, language, {
         userChoice: channel === 'sms' && whatsappOn,
       });
-      setStep({ kind: 'code', pending: verification });
+      setStep({ kind: 'code', pending: verification, fellBack });
       setCode('');
       setLeft(verification.resendInSeconds);
     } catch (err) {
@@ -200,6 +200,11 @@ export default function DeleteAccountScreen() {
           {step.kind === 'code' && step.pending.channel === 'whatsapp' && user ? (
             <Text color="inkMuted">
               {t('login.verify.sentWhatsapp')} {formatIndianPhone(user.phone)}
+            </Text>
+          ) : null}
+          {step.kind === 'code' && step.fellBack ? (
+            <Text color="inkMuted" accessibilityLiveRegion="polite">
+              {t('login.verify.fellBack')}
             </Text>
           ) : null}
           {step.kind === 'code' ? (

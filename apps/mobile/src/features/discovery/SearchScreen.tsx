@@ -17,6 +17,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { EmptyState, ErrorState, OfflineBanner } from '../../components/States';
 import { Rise, Skeleton } from '../../components/varor';
+import { DEMO_MODE } from '../../demo/config';
 import { makerExtras, productExtras } from '../../demo/extras';
 import { DEMO_IMAGES } from '../../demo/images';
 import { track } from '../../lib/analytics';
@@ -276,18 +277,23 @@ export function SearchScreen() {
             onPress={() => setNear(!near)}
             icon={(c) => <MapPin size={16} color={c} />}
           />
-          <Chip
-            label={t('v.filter.fast')}
-            selected={fast}
-            onPress={() => setFast(!fast)}
-            icon={(c) => <Zap size={16} color={c} />}
-          />
-          <Chip
-            label={t('v.filter.top')}
-            selected={top}
-            onPress={() => setTop(!top)}
-            icon={(c) => <Star size={16} color={c} />}
-          />
+          {/* Real search results carry no delivery speed or rating yet: demo only. */}
+          {DEMO_MODE ? (
+            <>
+              <Chip
+                label={t('v.filter.fast')}
+                selected={fast}
+                onPress={() => setFast(!fast)}
+                icon={(c) => <Zap size={16} color={c} />}
+              />
+              <Chip
+                label={t('v.filter.top')}
+                selected={top}
+                onPress={() => setTop(!top)}
+                icon={(c) => <Star size={16} color={c} />}
+              />
+            </>
+          ) : null}
           <Chip
             label={t(`v.sort.${sort}`)}
             onPress={chooseSort}

@@ -68,6 +68,26 @@ describe('phone screen', () => {
   });
 });
 
+describe('phone screen consent', () => {
+  it('starts unticked, and Enter sends nothing until the terms are ticked', async () => {
+    mockMethods.mockReturnValue({ whatsapp: false });
+    mockSend.mockReturnValue(new Promise(() => undefined));
+    const s = await wrap(<PhoneScreen />);
+    expect(s.getByRole('checkbox').props.accessibilityState).toEqual({ checked: false });
+    const input = s.getByLabelText('Mobile number');
+    await fireEvent.changeText(input, '9876543210');
+    await fireEvent(input, 'submitEditing');
+    await act(async () => undefined);
+    expect(mockSend).not.toHaveBeenCalled();
+    expect(s.getByText('Tick the box to agree before we send the code.')).toBeTruthy();
+    await fireEvent.press(s.getByRole('checkbox'));
+    expect(s.queryByText('Tick the box to agree before we send the code.')).toBeNull();
+    await fireEvent(input, 'submitEditing');
+    await act(async () => undefined);
+    expect(mockSend).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('phone screen fallback', () => {
   it('sends an SMS and marks the pending verification when WhatsApp is unavailable', async () => {
     mockMethods.mockReturnValue({ whatsapp: true });
@@ -76,6 +96,7 @@ describe('phone screen fallback', () => {
       .mockRejectedValueOnce(new WhatsAppUnavailableError('off'))
       .mockResolvedValueOnce(smsPending);
     const s = await wrap(<PhoneScreen />);
+    await fireEvent.press(s.getByRole('checkbox'));
     await fireEvent.changeText(s.getByLabelText('Mobile number'), '9876543210');
     await fireEvent.press(s.getByText('Send code on WhatsApp'));
     await act(async () => undefined);
@@ -89,6 +110,7 @@ describe('phone screen fallback', () => {
     mockMethods.mockReturnValue({ whatsapp: true });
     mockSend.mockReturnValue(new Promise(() => undefined));
     const s = await wrap(<PhoneScreen />);
+    await fireEvent.press(s.getByRole('checkbox'));
     const input = s.getByLabelText('Mobile number');
     await fireEvent.changeText(input, '9876543210');
     await fireEvent(input, 'submitEditing');

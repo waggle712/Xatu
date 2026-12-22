@@ -31,7 +31,8 @@ export default function PhoneScreen() {
   const whatsapp = useAuthMethods().whatsapp;
   const { maker } = useLocalSearchParams<{ maker?: string }>();
   const [number, setNumber] = useState('');
-  const [agreed, setAgreed] = useState(true);
+  // Starts unticked: consent has to be the person's own action (DPDP).
+  const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const sendingRef = useRef(false);
@@ -42,6 +43,10 @@ export default function PhoneScreen() {
     const phone = toIndianE164(number);
     if (!phone) {
       setError(t('phone.invalid'));
+      return;
+    }
+    if (!agreed) {
+      setError(t('login.phone.agreeFirst'));
       return;
     }
     if (sendingRef.current) return;
@@ -162,7 +167,10 @@ export default function PhoneScreen() {
             <Pressable
               accessibilityRole="checkbox"
               accessibilityState={{ checked: agreed }}
-              onPress={() => setAgreed(!agreed)}
+              onPress={() => {
+                setAgreed(!agreed);
+                setError(null);
+              }}
               style={{
                 flexDirection: 'row',
                 alignItems: 'center',
