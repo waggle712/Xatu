@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Runs on the server: deploy.sh <image tag>. Migrates, starts the new version, and goes back to
+# the previous one if it is not healthy. Migrations are expand-only, so the old version still works.
+set -euo pipefail
+TAG=${1:?image tag}
+cd "$(dirname "$0")/.."
+STATE=${STATE_DIR:-/var/lib/varor}
+export ENV_DIR=${ENV_DIR:-/run/varor}
+: "${ECR_REPO:?}"
+mkdir -p "$STATE"
+
+[ -n "${SKIP_FETCH:-}" ] || server/fetch-env.sh
+set -a; . "$ENV_DIR/site.env"; set +a
+compose() { API_IMAGE="$ECR_REPO:$1" MIGRATE_IMAGE="$ECR_REPO:migrate-$1" docker compose "${@:2}"; }
+
+if [ -z "${SKIP_PULL:-}" ]; then
+  aws ecr get-login-password | docker login --username AWS --password-stdin "${ECR_REPO%%/*}" >/dev/null 2>&1
+  compose "$TAG" --profile tools pull -q
+fi
+
+echo "Migrating"
+compose "$TAG" run --rm migrate
+
+# The API signs in as a user that cannot change the schema or rewrite the ledger.
+docker run --rm -i --env-file "$ENV_DIR/owner.env" ${DB_NETWORK:+--network "$DB_NETWORK"} postgres:16-alpine \
+  sh -c 'psql -qv ON_ERROR_STOP=1 -v pw="$APP_DB_PASSWORD"' <<'SQL'
+SELECT 'CREATE ROLE xatu_api LOGIN IN ROLE xatu_app'
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'xatu_api') \gexec
+ALTER ROLE xatu_api PASSWORD :'pw';
+SQL
+
+healthy() {
+  for _ in $(seq 1 45); do
+    [ "$(docker inspect -f '{{.State.Health.Status}}' "$(compose "$1" ps -q api)" 2>/dev/null)" = healthy ] &&
+      [ "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$(compose "$1" ps -q worker)" 2>/dev/null)" = "true 0" ] &&
+      return 0
+    sleep 2
+  done
+  return 1
+}
+
+echo "Starting $TAG"
+if compose "$TAG" up -d --quiet-pull && healthy "$TAG"; then
+  previous=$(cat "$STATE/current" 2>/dev/null || true)
+  echo "$TAG" >"$STATE/current"
+  # Free disk space: only this app's own images, keeping this version and the one before it.
+  if [ -z "${SKIP_PULL:-}" ]; then
+    docker images "$ECR_REPO" --format '{{.Repository}}:{{.Tag}}' |
+      grep -vxF -e "$ECR_REPO:$TAG" -e "$ECR_REPO:migrate-$TAG" -e "$ECR_REPO:${previous:-$TAG}" |
+      xargs -r docker rmi >/dev/null 2>&1 || true
+  fi
+  echo "Live: $TAG"
+else
+  compose "$TAG" logs --tail 40 api worker >&2 || true
+  if [ -s "$STATE/current" ]; then
+    old=$(cat "$STATE/current")
+    echo "Not healthy; going back to $old" >&2
+    compose "$old" up -d
+  fi
+  exit 1
+fi
