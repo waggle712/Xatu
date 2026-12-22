@@ -94,3 +94,37 @@ describe('WhatsApp login code settings', () => {
     expect(loadEnv({ ...prod, OTP_CODE_SECRET: 's'.repeat(40) }).OTP_CODE_SECRET).toHaveLength(40);
   });
 });
+
+describe('FIREBASE_SERVICE_ACCOUNT', () => {
+  const key = {
+    type: 'service_account',
+    project_id: 'p',
+    client_email: 'api@p.iam.gserviceaccount.com',
+    private_key: 'PRIVATE-VALUE',
+  };
+
+  it('is optional, and accepts the key file of the same project', () => {
+    expect(loadEnv({ ...base }).FIREBASE_SERVICE_ACCOUNT).toBeUndefined();
+    expect(loadEnv({ ...base, FIREBASE_SERVICE_ACCOUNT: '' }).FIREBASE_SERVICE_ACCOUNT).toBe(
+      undefined,
+    );
+    expect(
+      loadEnv({ ...base, FIREBASE_SERVICE_ACCOUNT: JSON.stringify(key) }).FIREBASE_SERVICE_ACCOUNT,
+    ).toEqual({ projectId: 'p', clientEmail: key.client_email, privateKey: 'PRIVATE-VALUE' });
+  });
+
+  it.each([
+    ['not JSON', 'PRIVATE-VALUE{'],
+    ['incomplete', JSON.stringify({ ...key, client_email: undefined })],
+    ['another project', JSON.stringify({ ...key, project_id: 'other' })],
+  ])('refuses a key that is %s, without printing it', (_name, value) => {
+    let message = '';
+    try {
+      loadEnv({ ...base, FIREBASE_SERVICE_ACCOUNT: value });
+    } catch (err) {
+      message = (err as Error).message;
+    }
+    expect(message).toMatch(/FIREBASE_SERVICE_ACCOUNT/);
+    expect(message).not.toContain('PRIVATE-VALUE');
+  });
+});

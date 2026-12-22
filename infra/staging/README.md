@@ -26,7 +26,7 @@ ElastiCache). All 13 pre-launch tests must pass again on that setup before any r
 2. In Cloudflare, add an `A` record for the API domain pointing at the `ServerIp` output, **DNS only**
    (grey cloud). The server gets its own certificate, and rate limits need the real client address.
 3. `AWS_PROFILE=varor-staging API_DOMAIN=<api domain> infra/staging/init-secrets.sh`
-4. The owner fills in the empty values (R2, Razorpay **test** keys) in AWS console → Secrets
+4. The owner fills in the empty values (R2, the Firebase service account key, Razorpay **test** keys) in AWS console → Secrets
    Manager → `xatu/staging/app`. Never paste them in chat or a file.
 5. `AWS_PROFILE=varor-staging infra/staging/release.sh`
 

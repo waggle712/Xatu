@@ -22,7 +22,7 @@ fi
   printf 'API_DOMAIN=%s\n' "$API_DOMAIN"
   printf 'FIREBASE_PROJECT_ID=%s\n' "${FIREBASE_PROJECT_ID:-varor-edc6e}"
   # The owner adds these in the console.
-  printf '%s=\n' R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET MEDIA_PUBLIC_BASE_URL \
+  printf '%s=\n' FIREBASE_SERVICE_ACCOUNT R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET MEDIA_PUBLIC_BASE_URL \
     RAZORPAY_KEY_ID RAZORPAY_KEY_SECRET RAZORPAY_WEBHOOK_SECRET SENTRY_DSN POSTHOG_API_KEY
 } >"$tmp/new"
 jq -n --rawfile new "$tmp/new" --slurpfile old "$tmp/old" '

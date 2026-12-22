@@ -10,7 +10,7 @@ mkdir -p "$ENV_DIR"
 app=$(aws secretsmanager get-secret-value --secret-id "$APP_SECRET_ID" --query SecretString --output text)
 db=$(aws secretsmanager get-secret-value --secret-id "$DB_SECRET_ID" --query SecretString --output text)
 
-missing=$(jq -r '. as $s | ["API_DOMAIN","APP_DB_PASSWORD","FIREBASE_PROJECT_ID","JWT_SECRET","PICKUP_CODE_SECRET","OTP_CODE_SECRET","STAFF_MFA_KEY","R2_ACCOUNT_ID","R2_ACCESS_KEY_ID","R2_SECRET_ACCESS_KEY","R2_BUCKET","MEDIA_PUBLIC_BASE_URL"] | map(select(($s[.] // "") == "")) | join(", ")' <<<"$app")
+missing=$(jq -r '. as $s | ["API_DOMAIN","APP_DB_PASSWORD","FIREBASE_PROJECT_ID","FIREBASE_SERVICE_ACCOUNT","JWT_SECRET","PICKUP_CODE_SECRET","OTP_CODE_SECRET","STAFF_MFA_KEY","R2_ACCOUNT_ID","R2_ACCESS_KEY_ID","R2_SECRET_ACCESS_KEY","R2_BUCKET","MEDIA_PUBLIC_BASE_URL"] | map(select(($s[.] // "") == "")) | join(", ")' <<<"$app")
 [ -z "$missing" ] || { echo "Missing settings in $APP_SECRET_ID: $missing" >&2; exit 1; }
 
 # Everything except what is only used to build other values. One setting per line, as typed.
