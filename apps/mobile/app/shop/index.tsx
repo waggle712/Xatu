@@ -43,6 +43,7 @@ import { useMyShop, useShopAction } from '../../src/features/shop/api';
 import { useFeatureFlag } from '../../src/lib/analytics';
 import { errorMessage } from '../../src/lib/errors';
 import { useRefreshByUser } from '../../src/lib/useRefreshByUser';
+import { shopStatusKey } from '../../src/features/shop/status';
 import { useKyc } from '../../src/features/trust/api';
 
 const DETAILS = ['category', 'story'];
@@ -191,7 +192,11 @@ function ShopDashboard({ shop }: { shop: MyShop }) {
           {
             icon: BadgeCheck,
             label: t(
-              kyc.data?.status === 'approved' ? 'v.trust.kyc.cardVerified' : 'v.trust.kyc.card',
+              kyc.data?.status === 'approved'
+                ? 'v.trust.kyc.cardVerified'
+                : live
+                  ? 'v.trust.kyc.title'
+                  : 'v.trust.kyc.card',
             ),
             onPress: () => router.push('/shop/kyc' as never),
             done: kyc.data?.status === 'approved',
@@ -236,7 +241,7 @@ function ShopDashboard({ shop }: { shop: MyShop }) {
             />
           </View>
           <Text variant="caption" color={shop.status === 'suspended' ? 'critical' : 'inkMuted'}>
-            {t(`shop.status.${shop.status}`, { app: APP_NAME })}
+            {t(shopStatusKey(shop.status, kyc.data?.status), { app: APP_NAME })}
           </Text>
         </Card>
       </Rise>

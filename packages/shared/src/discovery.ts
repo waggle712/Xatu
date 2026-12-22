@@ -76,6 +76,7 @@ export const nearbyMakerSchema = makerSummarySchema.extend({
   location: point,
   distanceKm: z.number(),
   liveProducts: z.number().int(),
+  cover: imageSchema.nullable(),
 });
 export type NearbyMaker = z.infer<typeof nearbyMakerSchema>;
 

@@ -193,6 +193,7 @@
     "status": {
       "draft": "Draft: finish your shop and send it for review.",
       "kyc_pending": "In review: our team will check your shop and call you.",
+      "kyc_needed": "One more step: tap “Verify to open your shop” and send your details.",
       "active": "Live: buyers can see your shop.",
       "paused": "Paused: buyers can see your shop but can't order.",
       "suspended": "Suspended: contact {{app}} support."
@@ -1102,8 +1103,8 @@
       },
       "kyc": {
         "title": "Verify your shop",
-        "subtitle": "Needed before payouts. Verified shops get a badge buyers trust.",
-        "card": "Verify your shop to get paid",
+        "subtitle": "Needed before your shop opens and before payouts. Verified shops get a badge buyers trust.",
+        "card": "Verify to open your shop",
         "cardVerified": "Verified maker",
         "status": {
           "not_started": "Not started",

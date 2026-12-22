@@ -232,16 +232,20 @@ export class DiscoveryService {
         lng: number;
         meters: number;
         live_products: number;
+        cover_media_id: string | null;
       }[]
     >`
-      SELECT c.handle, c.business_name, c.verified, c.area_name, c.city,
+      SELECT c.handle, c.business_name, c.verified, c.area_name, c.city, s.cover_media_id,
              ST_Y(s.approx_location::geometry) AS lat, ST_X(s.approx_location::geometry) AS lng,
              min(c.meters) AS meters, count(*)::int AS live_products
       FROM (${this.candidates(point, radiusM, new Date(), extra)}) c
       JOIN seller_profiles s ON s.handle = c.handle
-      GROUP BY c.handle, c.business_name, c.verified, c.area_name, c.city, s.approx_location
+      GROUP BY c.handle, c.business_name, c.verified, c.area_name, c.city, s.cover_media_id, s.approx_location
       ORDER BY meters, c.handle
       LIMIT ${MAX_MAKERS}`;
+    const covers = await this.media.imagesFor(
+      rows.flatMap((r) => (r.cover_media_id ? [r.cover_media_id] : [])),
+    );
     return rows.map((r): NearbyMaker => ({
       handle: r.handle,
       businessName: r.business_name,
@@ -251,6 +255,7 @@ export class DiscoveryService {
       location: roundPoint({ lat: r.lat, lng: r.lng }),
       distanceKm: Math.round(r.meters / 100) / 10,
       liveProducts: r.live_products,
+      cover: (r.cover_media_id && covers.get(r.cover_media_id)) || null,
     }));
   }
 

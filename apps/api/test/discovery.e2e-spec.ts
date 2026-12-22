@@ -3,6 +3,7 @@ import { approximateLocation } from '@xatu/shared';
 import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { clearRateLimits, createTestApp, signInNewUser } from './support/app.js';
+import { readyPhoto } from './support/media.js';
 
 interface Item {
   id: string;
@@ -108,7 +109,7 @@ describe('Discovery: feed and search (e2e)', () => {
     it('shows only visible products of approved shops nearby, measured from the rounded point', async () => {
       const base = area();
       const near = await shop({ lat: base.lat + 0.001234, lng: base.lng + 0.004321 });
-      const far = await shop({ lat: base.lat + 1, lng: base.lng + 1 }); // ~150 km away
+      const far = await shop({ lat: base.lat + 1.25, lng: base.lng + 1.25 }); // ~190 km away, off the area() grid
       const paused = await shop({ lat: base.lat, lng: base.lng });
       const visible = await product(near.id, { title: 'Diya set' });
       await product(near.id, { status: 'draft' });
@@ -132,6 +133,27 @@ describe('Discovery: feed and search (e2e)', () => {
       const page = await http().get(`/shops/${near.handle}`).expect(200);
       expect(page.body.approximateLocation).toEqual(res.body.makers[0].location);
       expect(JSON.stringify(res.body)).not.toContain(String(base.lat + 0.001234));
+    });
+
+    it('sends each nearby shop with its cover photo, the same one as the shop page', async () => {
+      const base = area();
+      const withCover = await shop(base);
+      const without = await shop(base);
+      await product(withCover.id);
+      await product(without.id);
+      await http()
+        .patch(`/sellers/${withCover.id}`)
+        .set('Authorization', `Bearer ${withCover.token}`)
+        .send({ coverMediaId: await readyPhoto(app, withCover.token, 'shop_cover') })
+        .expect(200);
+
+      const res = await feed(base).expect(200);
+      const cover = (handle: string) =>
+        res.body.makers.find((m: { handle: string }) => m.handle === handle).cover;
+      const page = await http().get(`/shops/${withCover.handle}`).expect(200);
+      expect(page.body.cover).not.toBeNull();
+      expect(cover(withCover.handle)).toEqual(page.body.cover);
+      expect(cover(without.handle)).toBeNull();
     });
 
     it('every item opens as a product page', async () => {

@@ -905,6 +905,7 @@ export async function demoRequest(method: Method, rawPath: string, body: Body): 
             location: m.location,
             distanceKm: m.distanceKm,
             liveProducts: DEMO_PRODUCTS.filter((p) => p.maker === m.handle).length,
+            cover: null, // the card draws the bundled demo picture
           })).sort((a, b) => a.distanceKm - b.distanceKm),
     };
   }
