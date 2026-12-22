@@ -8,7 +8,7 @@ describe('analytics without a PostHog key', () => {
   });
 
   it('track() is a safe no-op', () => {
-    expect(() => track('buyer_signed_up', { language: 'ta' })).not.toThrow();
+    expect(() => track('buyer_signed_up', { language: 'ta', method: 'sms' })).not.toThrow();
   });
 
   it('feature flags stay off', async () => {

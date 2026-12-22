@@ -2,7 +2,7 @@ import { Button, Text, useTheme } from '@xatu/ui';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Check, Send } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   KeyboardAvoidingView,
@@ -18,35 +18,51 @@ import { DEMO_IMAGES } from '../../src/demo/images';
 import { setWantsShop } from '../../src/features/auth/afterSignIn';
 import { loginErrorMessage } from '../../src/features/auth/errors';
 import { setPendingVerification } from '../../src/features/auth/pending';
-import { sendVerificationCode } from '../../src/features/auth/phone-auth';
+import { useAuthMethods } from '../../src/features/auth/methods';
+import type { OtpChannel } from '../../src/features/auth/phone-auth';
+import { sendCode } from '../../src/features/auth/send';
 import { toIndianE164 } from '../../src/lib/phone';
+import { useSession } from '../../src/store/session';
 
 export default function PhoneScreen() {
   const { t } = useTranslation();
   const theme = useTheme();
+  const language = useSession((s) => s.language);
+  const whatsapp = useAuthMethods().whatsapp;
   const { maker } = useLocalSearchParams<{ maker?: string }>();
   const [number, setNumber] = useState('');
-  const [agreed, setAgreed] = useState(true);
+  // Starts unticked: consent has to be the person's own action (DPDP).
+  const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const sendingRef = useRef(false);
   useEffect(() => setWantsShop(maker === '1'), [maker]);
   const digits = number.replace(/\D/g, '');
 
-  const submit = async () => {
+  const submit = async (channel: OtpChannel = whatsapp ? 'whatsapp' : 'sms') => {
     const phone = toIndianE164(number);
     if (!phone) {
       setError(t('phone.invalid'));
       return;
     }
+    if (!agreed) {
+      setError(t('login.phone.agreeFirst'));
+      return;
+    }
+    if (sendingRef.current) return;
     setError(null);
+    sendingRef.current = true;
     setSending(true);
     try {
-      const verification = await sendVerificationCode(phone);
-      setPendingVerification({ phone, verification });
+      const { verification, fellBack } = await sendCode(phone, channel, language, {
+        userChoice: channel === 'sms' && whatsapp,
+      });
+      setPendingVerification({ phone, verification, fellBack });
       router.push('/verify');
     } catch (err) {
       setError(loginErrorMessage(err, t));
     } finally {
+      sendingRef.current = false;
       setSending(false);
     }
   };
@@ -126,16 +142,35 @@ export default function PhoneScreen() {
               </Text>
             ) : null}
             <Button
-              label={t('phone.send')}
+              label={whatsapp ? t('login.phone.sendWhatsapp') : t('phone.send')}
               icon={<Send size={18} color={theme.colors.onMarigold} />}
               loading={sending}
               disabled={!agreed || digits.length < 10}
               onPress={() => void submit()}
             />
+            {whatsapp ? (
+              <Pressable
+                accessibilityRole="button"
+                disabled={!agreed || digits.length < 10 || sending}
+                onPress={() => void submit('sms')}
+                style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Text
+                  variant="label"
+                  color={!agreed || digits.length < 10 ? 'taupe' : 'brand'}
+                  style={{ textDecorationLine: 'underline', textAlign: 'center' }}
+                >
+                  {t('login.phone.sendSms')}
+                </Text>
+              </Pressable>
+            ) : null}
             <Pressable
               accessibilityRole="checkbox"
               accessibilityState={{ checked: agreed }}
-              onPress={() => setAgreed(!agreed)}
+              onPress={() => {
+                setAgreed(!agreed);
+                setError(null);
+              }}
               style={{
                 flexDirection: 'row',
                 alignItems: 'center',

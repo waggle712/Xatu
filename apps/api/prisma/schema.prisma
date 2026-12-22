@@ -262,7 +262,8 @@ enum DevicePlatform {
 
 model User {
   id                  String        @id @default(uuid(7)) @db.Uuid
-  firebaseUid         String        @unique @map("firebase_uid")
+  /// Null for someone who has only signed in with a WhatsApp code (linked on a later SMS sign-in).
+  firebaseUid         String?       @unique @map("firebase_uid")
   phone               String        @unique
   name                String?
   language            Language      @default(ta)
@@ -1520,6 +1521,36 @@ model FeatureFlag {
   updatedAt      DateTime @updatedAt @map("updated_at")
 
   @@map("feature_flags")
+}
+
+enum OtpChannel {
+  whatsapp
+}
+
+/// A login code sent on WhatsApp (whatsapp_otp). The code and the phone proof are stored only as
+/// hashes. Rows are pruned 24 hours after they were made (OtpJobs, daily).
+model OtpChallenge {
+  id             String     @id @default(uuid(7)) @db.Uuid
+  /// E.164 Indian mobile number.
+  phone          String
+  channel        OtpChannel @default(whatsapp)
+  /// HMAC-SHA256(OTP_CODE_SECRET, "<id>:<code>"), hex.
+  codeHash       String     @map("code_hash")
+  /// Wrong codes entered; at 5 the challenge is dead.
+  attempts       Int        @default(0)
+  expiresAt      DateTime   @map("expires_at") @db.Timestamptz(3)
+  verifiedAt     DateTime?  @map("verified_at") @db.Timestamptz(3)
+  /// sha256 of the single-use phone proof, hex.
+  proofHash      String?    @unique @map("proof_hash")
+  proofExpiresAt DateTime?  @map("proof_expires_at") @db.Timestamptz(3)
+  usedAt         DateTime?  @map("used_at") @db.Timestamptz(3)
+  /// HMAC-SHA256(OTP_CODE_SECRET, client IP), hex: lets abuse be traced without keeping the IP.
+  ipHash         String?    @map("ip_hash")
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([phone, createdAt])
+  @@index([createdAt])
+  @@map("otp_challenges")
 }
 
 enum BatchStatus {

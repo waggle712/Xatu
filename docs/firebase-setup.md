@@ -12,6 +12,15 @@ Do this once for a **dev** project and again later for **prod**. The dev project
 4. **Authentication → Settings → SMS region policy → Allow** only **India (+91)**. This blocks SMS-pumping fraud from other countries.
 5. Real SMS needs the **Blaze (pay-as-you-go)** plan. Set a budget alert in Google Cloud Billing before switching.
 
+### Lowest-cost login codes before launch
+
+Checked on 22 Dec 2026 against Google's pricing pages:
+
+- **Team testing: free.** Give each tester their own made-up number under "Phone numbers for testing", with a fixed code (dev project only). No SMS is sent and Blaze isn't needed.
+- **Real SMS: the first 10 each day are free** on Blaze, then about US$0.07 per SMS to India. Every SMS sent counts, even if the code is never typed.
+- Firebase has no documented setting to stop at 10 a day, and a budget alert only warns: it does not stop sending. Keep real numbers to a few testers, and use test numbers for everyone else.
+- WhatsApp codes cost much less per message than Firebase SMS, but need the Meta setup in `docs/runbooks/whatsapp-otp.md`.
+
 ## 2. Android app
 
 1. **Project settings → Your apps → Add app → Android.** Package name: `in.varor.app` (must match `android.package` in `apps/mobile/app.config.ts`).

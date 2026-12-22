@@ -70,6 +70,6 @@ export class PrivacyController {
     @CurrentUser() user: AuthUser,
     @Body(new ZodValidationPipe(deletionRequestSchema)) body: DeletionRequest,
   ): Promise<DeletionScheduled> {
-    return this.privacy.request(user.id, body.firebaseIdToken);
+    return this.privacy.request(user.id, body);
   }
 }
