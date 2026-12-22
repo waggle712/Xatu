@@ -177,7 +177,7 @@ export default function VerifyScreen() {
                 keyboardType="number-pad"
                 textContentType="oneTimeCode"
                 autoComplete="sms-otp"
-                maxLength={6}
+                // No maxLength: a pasted "123 456" would be cut before the space is removed.
                 autoFocus
                 caretHidden
                 style={{ position: 'absolute', opacity: 0.01, width: '100%', height: '100%' }}
