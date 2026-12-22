@@ -11,11 +11,11 @@ git fetch -q origin
 
 out() { aws cloudformation describe-stacks --stack-name xatu-staging --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
 REPO=$(out RepositoryUri); SERVER=$(out ServerId)
-if ! aws ecr describe-images --repository-name xatu-api --image-ids "imageTag=migrate-$TAG" >/dev/null 2>&1; then
+if ! aws ecr describe-images --repository-name varor-staging --image-ids "imageTag=migrate-$TAG" >/dev/null 2>&1; then
   aws ecr get-login-password | docker login --username AWS --password-stdin "${REPO%%/*}" >/dev/null
   docker build --platform linux/arm64 -f apps/api/Dockerfile --target runtime -t "$REPO:$TAG" .
   docker build --platform linux/arm64 -f apps/api/Dockerfile --target migrate -t "$REPO:migrate-$TAG" .
-  aws ecr describe-images --repository-name xatu-api --image-ids "imageTag=$TAG" >/dev/null 2>&1 || docker push -q "$REPO:$TAG"
+  aws ecr describe-images --repository-name varor-staging --image-ids "imageTag=$TAG" >/dev/null 2>&1 || docker push -q "$REPO:$TAG"
   docker push -q "$REPO:migrate-$TAG"
 fi
 

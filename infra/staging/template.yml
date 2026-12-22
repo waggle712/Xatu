@@ -115,7 +115,7 @@ Resources:
   Repository:
     Type: AWS::ECR::Repository
     Properties:
-      RepositoryName: xatu-api
+      RepositoryName: varor-staging
       ImageTagMutability: IMMUTABLE
       ImageScanningConfiguration: { ScanOnPush: true }
       EmptyOnDelete: true
