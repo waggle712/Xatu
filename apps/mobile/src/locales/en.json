@@ -230,6 +230,8 @@
       "useCurrent": "Use my current location",
       "locating": "Finding you…",
       "permissionDenied": "Location permission is off. You can still type your area and pincode.",
+      "permissionNeeded": "Location permission is off. Turn it on in your phone's settings to set your pickup point.",
+      "notFound": "We couldn't find your location. Turn on Location on your phone, stand near a window and try again.",
       "noMap": "Map isn't set up on this build. Use your current location instead.",
       "pointSet": "Pickup point set",
       "area": "Area (shown to buyers)",

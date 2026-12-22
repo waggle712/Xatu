@@ -1,6 +1,7 @@
 import { roundPoint } from '@xatu/shared';
 import * as Location from 'expo-location';
 import { useCallback, useEffect, useState } from 'react';
+import { currentPosition } from '../../lib/location';
 import { decision, useConsents, useDecideConsents } from '../privacy/api';
 import type { Point } from './api';
 
@@ -20,9 +21,9 @@ export function useBuyerLocation() {
 
   const locate = useCallback(async () => {
     const known = await Location.getLastKnownPositionAsync({ maxAge: 10 * 60 * 1000 });
-    const pos =
-      known ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
-    lastPoint = roundPoint({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+    lastPoint = roundPoint(
+      known ? { lat: known.coords.latitude, lng: known.coords.longitude } : await currentPosition(),
+    );
     setPoint(lastPoint);
   }, []);
 
