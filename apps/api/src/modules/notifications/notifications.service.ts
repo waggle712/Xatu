@@ -29,6 +29,7 @@ import { FlagsService } from '../flags/flags.service.js';
 import { IdentityService } from '../identity/identity.service.js';
 import { allows } from '../privacy/consents.js';
 import { OrdersService } from '../orders/orders.service.js';
+import { ShopChatService } from '../shopchat/shopchat.service.js';
 import { PUSH_PROVIDER, type PushProvider, SMS_PROVIDER, type SmsProvider } from './providers.js';
 
 const MAX_ATTEMPTS = 5;
@@ -51,6 +52,8 @@ interface Planned {
   userId: string;
   template: NotificationTemplate;
   params: Record<string, string>;
+  /** Where a tap goes (ids only, never message text). */
+  data?: { conversationId: string };
 }
 
 /**
@@ -74,6 +77,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly identity: IdentityService,
     private readonly orders: OrdersService,
+    private readonly shopChat: ShopChatService,
     private readonly flags: FlagsService,
     @Inject(PUSH_PROVIDER) private readonly push: PushProvider,
     @Inject(SMS_PROVIDER) private readonly sms: SmsProvider,
@@ -127,6 +131,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async plan(m: OutboxMessage): Promise<Planned[]> {
+    if (m.topic === 'shop_chat.message') return this.planShopChat(m);
     const orderId = (m.payload.orderId as string | undefined) ?? m.aggregateId;
     const p = await this.orders.participants(orderId);
     if (!p) return [];
@@ -213,6 +218,24 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /** One push to the recipient: the shop's name only, never the text. Nothing to a blocker. */
+  private async planShopChat(m: OutboxMessage): Promise<Planned[]> {
+    const conversationId = m.payload.conversationId as string | undefined;
+    const recipientId = m.payload.recipientId as string | undefined;
+    if (!conversationId || !recipientId) return [];
+    const target = await this.shopChat.pushTarget(conversationId, recipientId);
+    if (!target || target.recipientBlocked) return [];
+    return [
+      {
+        userId: recipientId,
+        template:
+          target.recipientRole === 'seller' ? 'shop_chat_message_seller' : 'shop_chat_message',
+        params: target.recipientRole === 'seller' ? {} : { shop: target.shopName },
+        data: { conversationId },
+      },
+    ];
+  }
+
   private async record(dedupeKey: string, n: Planned, orderId: string | undefined): Promise<void> {
     // Fails loudly on a missing param here, not later at send time.
     renderNotification(n.template, 'en', n.params);
@@ -224,6 +247,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
             userId: n.userId,
             template: n.template,
             params: n.params,
+            ...(n.data ? { data: n.data } : {}),
             orderId: orderId ?? null,
             dedupeKey,
           },
@@ -393,6 +417,11 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async sweep(): Promise<number> {
+    // A runner that died mid-send leaves its claim behind: after 2 minutes it is sendable again.
+    await this.prisma.notificationDelivery.updateMany({
+      where: { status: 'sending', updatedAt: { lte: new Date(Date.now() - 2 * 60_000) } },
+      data: { status: 'pending' },
+    });
     const stale = await this.prisma.notificationDelivery.findMany({
       where: {
         status: 'pending',
@@ -409,8 +438,9 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   // ───────────────────────────── 2. Sending ─────────────────────────────
 
   /**
-   * Sends one delivery. Claims it first (attempt counter compare-and-set), so two runners never
-   * both send. Throws on a provider failure so BullMQ retries with backoff; after 5 tries it is
+   * Sends one delivery. Claims it first by moving it from `pending` to `sending` (with the attempt
+   * counter as a compare-and-set), so a second runner that arrives mid-send finds it taken and
+   * never sends it again. Throws on a provider failure so BullMQ retries with backoff; after 5 tries it is
    * `failed`. Push that can't reach the phone falls back to SMS for critical templates.
    */
   async deliver(deliveryId: string): Promise<void> {
@@ -435,7 +465,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     }
     const claimed = await this.prisma.notificationDelivery.updateMany({
       where: { id: d.id, status: 'pending', attempts: d.attempts },
-      data: { attempts: d.attempts + 1 },
+      data: { status: 'sending', attempts: d.attempts + 1 },
     });
     if (claimed.count !== 1) return;
     const attempt = d.attempts + 1;
@@ -483,7 +513,8 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       const final = attempt >= MAX_ATTEMPTS;
       await this.prisma.notificationDelivery.update({
         where: { id: d.id },
-        data: { lastError: message, ...(final ? { status: 'failed' } : {}) },
+        // Not final: back to pending so the retry can claim it again.
+        data: { lastError: message, status: final ? 'failed' : 'pending' },
       });
       if (final) {
         if (d.channel === 'push') await this.fallBackToSms(n.id, template);
@@ -520,12 +551,14 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     const until = Date.now() + timeoutMs;
     while (Date.now() < until) {
       const pending = await this.prisma.notificationDelivery.findMany({
-        where: { status: 'pending' },
-        select: { id: true },
+        where: { status: { in: ['pending', 'sending'] } },
+        select: { id: true, status: true },
         orderBy: { createdAt: 'asc' },
       });
       if (pending.length === 0) return;
-      for (const { id } of pending) await this.deliver(id).catch(() => undefined);
+      for (const { id, status } of pending) {
+        if (status === 'pending') await this.deliver(id).catch(() => undefined);
+      }
       await new Promise((r) => setTimeout(r, 25));
     }
   }
@@ -569,6 +602,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           orderId: r.orderId,
           productId: (r.data as { productId?: string } | null)?.productId ?? null,
           requestId: (r.data as { requestId?: string } | null)?.requestId ?? null,
+          conversationId: (r.data as { conversationId?: string } | null)?.conversationId ?? null,
           read: r.readAt !== null,
           createdAt: r.createdAt.toISOString(),
         };
@@ -587,10 +621,16 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
 
 /** Push payload: where a tap goes (product, batch or custom request). */
 function tapData(data: unknown): Record<string, string> {
-  const d = (data ?? {}) as { productId?: string; batchId?: string; requestId?: string };
+  const d = (data ?? {}) as {
+    productId?: string;
+    batchId?: string;
+    requestId?: string;
+    conversationId?: string;
+  };
   return {
     ...(d.productId ? { productId: d.productId } : {}),
     ...(d.batchId ? { batchId: d.batchId } : {}),
     ...(d.requestId ? { requestId: d.requestId } : {}),
+    ...(d.conversationId ? { conversationId: d.conversationId } : {}),
   };
 }

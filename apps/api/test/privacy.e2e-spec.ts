@@ -401,6 +401,88 @@ describe('Privacy: consent, export, account deletion (e2e)', () => {
     expect(JSON.stringify(log.summary)).not.toContain(buyer.phone);
   });
 
+  it("shop chat: a wiped buyer's messages are emptied and their blocks gone; the shop keeps the thread; export has their messages", async () => {
+    await f.setFlag('shop_chat', true);
+    const buyer = await bareUser();
+    const other = await f.user();
+    const maker = await f.shop();
+    const conv = await prisma.shopConversation.create({
+      data: { buyerId: buyer.userId, sellerId: maker.id, lastMessageAt: new Date() },
+    });
+    await prisma.shopMessage.createMany({
+      data: [
+        {
+          conversationId: conv.id,
+          senderId: buyer.userId,
+          senderRole: 'buyer',
+          body: 'Zyxbuyer words',
+          photoIds: [crypto.randomUUID()],
+        },
+        {
+          conversationId: conv.id,
+          senderId: maker.userId,
+          senderRole: 'seller',
+          body: 'Shop reply stays',
+        },
+      ],
+    });
+    await prisma.chatBlock.createMany({
+      data: [
+        { sellerId: maker.id, userId: buyer.userId, blockedBySeller: true },
+        { sellerId: maker.id, userId: other.userId, blockedBySeller: true },
+      ],
+    });
+
+    const exp = await f.http().get('/me/export').set(f.auth(buyer.token)).expect(200);
+    expect(exp.body.shopMessages.map((m: { body: string }) => m.body)).toEqual(['Zyxbuyer words']);
+
+    await f
+      .http()
+      .post('/me/deletion')
+      .set(f.auth(buyer.token))
+      .send({ firebaseIdToken: buyer.idToken })
+      .expect(201);
+    await privacy.runDue(new Date(Date.now() + (DELETION_COOLING_OFF_DAYS + 1) * 86_400_000));
+    await f.settle();
+
+    const mine = await prisma.shopMessage.findFirstOrThrow({
+      where: { conversationId: conv.id, senderId: buyer.userId },
+    });
+    expect(mine).toMatchObject({ body: '', photoIds: [] });
+    expect(mine.redactedAt).not.toBeNull();
+    const theirs = await prisma.shopMessage.findFirstOrThrow({
+      where: { conversationId: conv.id, senderId: maker.userId },
+    });
+    expect(theirs.body).toBe('Shop reply stays');
+    expect(await prisma.chatBlock.count({ where: { userId: buyer.userId } })).toBe(0);
+    expect(await prisma.chatBlock.count({ where: { userId: other.userId } })).toBe(1);
+    const inbox = await f
+      .http()
+      .get('/conversations?role=seller')
+      .set(f.auth(maker.token))
+      .expect(200);
+    expect(inbox.body.items.map((c: { id: string }) => c.id)).toContain(conv.id);
+    expect(await piiScan(['Zyxbuyer'])).toEqual([]);
+  });
+
+  it('shop chat: deleting a shop owner removes the blocks their shop set', async () => {
+    const buyer = await f.user();
+    const maker = await f.shop();
+    await approvedKyc(prisma, maker.id);
+    await prisma.chatBlock.create({
+      data: { sellerId: maker.id, userId: buyer.userId, blockedBySeller: true },
+    });
+    await f
+      .http()
+      .post('/me/deletion')
+      .set(f.auth(maker.token))
+      .send({ firebaseIdToken: maker.idToken })
+      .expect(201);
+    await privacy.runDue(new Date(Date.now() + (DELETION_COOLING_OFF_DAYS + 1) * 86_400_000));
+    await f.settle();
+    expect(await prisma.chatBlock.count({ where: { sellerId: maker.id } })).toBe(0);
+  });
+
   /** Every text, varchar, citext and JSON column holding any of `needles`, as "table.column". */
   async function piiScan(needles: string[]): Promise<string[]> {
     const cols = await prisma.$queryRaw<{ table_name: string; column_name: string }[]>`

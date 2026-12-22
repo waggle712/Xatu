@@ -20,6 +20,7 @@ import {
 } from '@nestjs/swagger';
 import {
   acknowledgeGrievanceSchema,
+  type ConversationView,
   createGrievanceSchema,
   createReviewSchema,
   type GrievanceOfficer,
@@ -35,6 +36,7 @@ import {
   resolveGrievanceSchema,
   resolveReportSchema,
   type ReviewView,
+  type ShopMessageView,
 } from '@xatu/shared';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -225,6 +227,15 @@ export class AdminTrustController {
     status?: ReportQueueItem['status'],
   ): Promise<{ items: ReportQueueItem[] }> {
     return this.reports.queue(status);
+  }
+
+  @Get('reports/:id/conversation')
+  @StaffRoles('support', 'ops', 'admin', 'super_admin')
+  reportedConversation(
+    @CurrentStaff() staff: StaffUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<{ conversation: ConversationView; messages: ShopMessageView[] }> {
+    return this.reports.conversationForStaff(staff, id);
   }
 
   @Post('reports/:id/resolve')

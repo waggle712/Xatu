@@ -57,6 +57,7 @@ enum MediaPurpose {
   request_photo
   request_voice_note
   gift_voice_note
+  chat_photo
 }
 
 /// Seller KYC (prompt 19): not_started → submitted → in_review → approved / rejected; approved → expired.
@@ -234,6 +235,7 @@ enum ReportTargetType {
   seller
   product
   review
+  conversation
 }
 
 enum ReportStatus {
@@ -289,6 +291,9 @@ model User {
   reservations       InventoryReservation[]
   reviews            Review[]
   reports            Report[]               @relation("Reporter")
+  chatsAsBuyer       ShopConversation[]     @relation("ConversationBuyer")
+  chatMessagesSent   ShopMessage[]          @relation("MessageSender")
+  chatBlocks         ChatBlock[]            @relation("ChatBlockUser")
   idempotencyRecords IdempotencyRecord[]
   cart               Cart?
   mediaAssets        MediaAsset[]
@@ -400,6 +405,8 @@ model RetainedRecord {
 // ───────────────────────────── Profiles ─────────────────────────────
 
 model SellerProfile {
+  chatConversations     ShopConversation[]                     @relation("ConversationSeller")
+  chatBlocks            ChatBlock[]                            @relation("ChatBlockSeller")
   id                    String                                 @id @default(uuid(7)) @db.Uuid
   userId                String                                 @unique @map("user_id") @db.Uuid
   handle                String                                 @unique @db.Citext
@@ -1771,4 +1778,63 @@ model GroupOrderMember {
   @@unique([groupOrderId, userId])
   @@index([userId])
   @@map("group_order_members")
+}
+
+/// Pre-order chat between a buyer and a shop (one thread per pair). contextType/contextId say what
+/// the buyer was looking at (e.g. a product); sourceReelId has no FK until the reels plan adds it.
+model ShopConversation {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  buyerId          String    @map("buyer_id") @db.Uuid
+  sellerId         String    @map("seller_id") @db.Uuid
+  contextType      String?   @map("context_type")
+  contextId        String?   @map("context_id") @db.Uuid
+  sourceReelId     String?   @map("source_reel_id") @db.Uuid
+  buyerLastReadAt  DateTime? @map("buyer_last_read_at")
+  sellerLastReadAt DateTime? @map("seller_last_read_at")
+  lastMessageAt    DateTime? @map("last_message_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  buyer    User          @relation("ConversationBuyer", fields: [buyerId], references: [id], onDelete: Restrict)
+  seller   SellerProfile @relation("ConversationSeller", fields: [sellerId], references: [id], onDelete: Restrict)
+  messages ShopMessage[]
+
+  @@unique([buyerId, sellerId])
+  @@index([sellerId, lastMessageAt])
+  @@index([buyerId, lastMessageAt])
+  @@map("shop_conversations")
+}
+
+model ShopMessage {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  conversationId String    @map("conversation_id") @db.Uuid
+  senderId       String    @map("sender_id") @db.Uuid
+  /// 'buyer' | 'seller'
+  senderRole     String    @map("sender_role")
+  body           String
+  photoIds       String[]  @default([]) @map("photo_ids")
+  redactedAt     DateTime? @map("redacted_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  conversation ShopConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User             @relation("MessageSender", fields: [senderId], references: [id], onDelete: Restrict)
+
+  @@index([conversationId, createdAt])
+  @@map("shop_messages")
+}
+
+/// A shop blocking a buyer from chat and/or a buyer muting a shop; each side's flag is
+/// independent. The row exists while either flag is set.
+model ChatBlock {
+  sellerId        String   @map("seller_id") @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  blockedBySeller Boolean  @default(false) @map("blocked_by_seller")
+  blockedByBuyer  Boolean  @default(false) @map("blocked_by_buyer")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  seller SellerProfile @relation("ChatBlockSeller", fields: [sellerId], references: [id], onDelete: Restrict)
+  user   User          @relation("ChatBlockUser", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([sellerId, userId])
+  @@map("chat_blocks")
 }

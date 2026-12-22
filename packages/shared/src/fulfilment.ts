@@ -91,16 +91,65 @@ export function respondBy(placedAt: Date): Date {
 
 const MASK = '•••';
 
+const OWN_DOMAIN = 'varorapp.com';
+const TRAILING_PUNCT = /[.,;:!?)\]'"]+$/;
+
+function isOwnHost(host: string): boolean {
+  const h = host.toLowerCase().replace(/:\d+$/, '');
+  return h === OWN_DOMAIN || h.endsWith(`.${OWN_DOMAIN}`);
+}
+
+/** Replaces a link with the mask unless it points at the app's own domain; keeps trailing punctuation. */
+function maskLink(match: string): string {
+  const trail = TRAILING_PUNCT.exec(match)?.[0] ?? '';
+  const link = trail ? match.slice(0, -trail.length) : match;
+  const host = link.replace(/^https?:\/\//i, '').split(/[/?#]/)[0] ?? '';
+  // Keep it only if the whole token is one clean own-domain URL: URL-safe characters, and no
+  // second scheme or host-like token hiding in the path, query or fragment.
+  const rest = link.slice(link.indexOf(host) + host.length);
+  const clean =
+    /^(?:https?:\/\/)?[a-z0-9.-]+(?::\d+)?(?:[/?#][A-Za-z0-9\-._~/%?#=&+:@]*)?$/i.test(link) &&
+    !/https?:|[a-z0-9-]+\.[a-z]{2,}/i.test(rest);
+  return isOwnHost(host) && clean ? match : `${MASK}${trail}`;
+}
+
+const PAYMENT_HOSTS =
+  'rzp\\.io|paytm\\.me|paytm\\.com|razorpay\\.com|phon\\.pe|phonepe\\.com|pay\\.google\\.com|gpay\\.app|bit\\.ly|tinyurl\\.com|imjo\\.in|instamojo\\.com|cashfree\\.com|payu\\.in|pytm\\.me';
+
 /**
- * Hides contact details in order chat (so buyers and makers keep the order on Xatu): phone
- * numbers in any common shape, UPI ids, emails and WhatsApp links. Prices, pincodes, order
- * codes, quantities and times are left alone. The server stores only the masked text.
+ * Hides contact details and off-app payment routes in order and shop chat (so buyers and makers
+ * keep the deal on Xatu): phone numbers in any common shape, UPI ids and links, emails, WhatsApp
+ * links and every web link except the app's own domain. Prices, pincodes, order codes, quantities
+ * and times are left alone. The server stores only the masked text.
  */
 export function maskContacts(text: string): string {
-  return text
-    .replace(/wa\.me\/\+?\d+/gi, `wa.me/${MASK}`)
-    .replace(/[\w.+-]+@[\w.-]+/g, MASK) // UPI ids and emails
-    .replace(/(?:\+?91[\s.-]?|\b0)?\b\d(?:[\s.-]?\d){9,}\b/g, MASK);
+  return (
+    text
+      .replace(/upi:\/\/\S*/gi, MASK)
+      .replace(/https?:\/\/\S+/gi, maskLink)
+      .replace(/wa\.me\/\+?\d+/gi, `wa.me/${MASK}`)
+      // bare payment hosts, www. links, and generic host.tld/path forms
+      .replace(
+        new RegExp(
+          `(?<![\\w@.-])(?:(?:${PAYMENT_HOSTS})(?:/\\S*)?|www\\.[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\S*|(?:[a-z0-9-]+\\.)+[a-z]{2,6}/[^\\s/]\\S*)`,
+          'gi',
+        ),
+        maskLink,
+      )
+      .replace(/[\w.+-]+@[\w.-]+/g, MASK) // UPI ids and emails
+      // groups of 3+ digits split by several spaces or tabs (same line only)
+      .replace(
+        /(?<![\d௦-௯])(?:\+?91[ \t]+)?[\d௦-௯]{3,}(?:[ \t]{2,}[\d௦-௯]{3,})+(?![\d௦-௯])/g,
+        (m) => ((m.match(/[\d௦-௯]/g) ?? []).length >= 10 ? MASK : m),
+      )
+      .replace(
+        /(?:\+?91[ \t.-]?|(?<![\d௦-௯])0)?(?<![\d௦-௯])[\d௦-௯](?:[ \t.-]?[\d௦-௯]){9,}(?![\d௦-௯])/g,
+        MASK,
+      ) // incl. Tamil digits
+      .replace(/(?<![\w])\d{3,}[A-Za-z]{1,4}\d{3,}(?:[A-Za-z]{1,4}\d{2,})*(?![\w])/g, (m) =>
+        (m.match(/\d/g) ?? []).length >= 9 ? MASK : m,
+      )
+  ); // digit runs broken by a few letters
 }
 
 export const MAX_CHAT_MESSAGE = 1_000;
@@ -431,6 +480,22 @@ export const NOTIFICATION_TEMPLATES = {
       body: `படித்துப் பதிலளிக்க ${APP_NAME}-ஐத் திறக்கவும்.`,
     },
   },
+  // Shop chat (pre-order enquiries): the message text is never put in a push.
+  shop_chat_message: {
+    en: { title: 'New message from {shop}', body: 'Open the app to read and reply.' },
+    ta: {
+      title: '{shop} கடையிலிருந்து புதிய செய்தி',
+      body: 'படித்துப் பதிலளிக்க செயலியைத் திறக்கவும்.',
+    },
+  },
+  // The same push, when the recipient is the shop's owner.
+  shop_chat_message_seller: {
+    en: { title: 'A buyer sent you a message', body: 'Open the app to read and reply.' },
+    ta: {
+      title: 'ஒரு வாங்குபவர் உங்களுக்குச் செய்தி அனுப்பியுள்ளார்',
+      body: 'படித்துப் பதிலளிக்க செயலியைத் திறக்கவும்.',
+    },
+  },
 } satisfies Record<string, { en: Template; ta: Template }>;
 
 export type NotificationTemplate = keyof typeof NOTIFICATION_TEMPLATES;
@@ -470,6 +535,8 @@ export const notificationViewSchema = z.object({
   productId: z.string().uuid().nullable().optional(),
   /** Custom requests (prompt 26): the request a tap opens. */
   requestId: z.string().uuid().nullable().optional(),
+  /** Shop chat: the conversation a tap opens. */
+  conversationId: z.string().uuid().nullable().optional(),
   read: z.boolean(),
   createdAt: z.string(),
 });

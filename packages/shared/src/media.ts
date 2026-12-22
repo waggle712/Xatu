@@ -14,6 +14,7 @@ export const mediaPurposeSchema = z.enum([
   'request_photo',
   'request_voice_note',
   'gift_voice_note',
+  'chat_photo',
 ]);
 export type MediaPurpose = z.infer<typeof mediaPurposeSchema>;
 
@@ -26,6 +27,7 @@ export const PRIVATE_MEDIA_PURPOSES: readonly MediaPurpose[] = [
   'request_photo',
   'request_voice_note',
   'gift_voice_note',
+  'chat_photo',
 ];
 
 /**

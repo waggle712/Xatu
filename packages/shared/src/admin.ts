@@ -100,6 +100,7 @@ export const ADMIN_ROUTE_ROLES = {
   'GET /admin/kyc': OPS,
   'POST /admin/kyc/:sellerId/decide': OPS,
   'GET /admin/reports': TRUST,
+  'GET /admin/reports/:id/conversation': TRUST,
   'POST /admin/reports/:id/resolve': TRUST,
   'GET /admin/grievances': TRUST,
   'POST /admin/grievances/:id/acknowledge': TRUST,

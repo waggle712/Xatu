@@ -64,6 +64,12 @@ const KNOWN_CODES = [
   'pickup_code_locked',
   'reply_deadline_passed',
   'chat_closed',
+  'chat_blocked',
+  'shop_unavailable',
+  'cannot_message_own_shop',
+  'conversation_daily_limit',
+  'invalid_context',
+  'chat_not_started',
 ] as const;
 
 /** Any error → a short message in the person's language. Never shows raw server text. */

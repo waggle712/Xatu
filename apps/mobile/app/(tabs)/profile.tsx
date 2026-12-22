@@ -1,6 +1,7 @@
 import { Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
 import { useServerFlag } from '../../src/features/flags/api';
+import { useShopChatUnread } from '../../src/features/shopchat/api';
 import {
   Bell,
   ChevronRight,
@@ -10,6 +11,7 @@ import {
   LogOut,
   type LucideIcon,
   MapPin,
+  MessageCircle,
   Package,
   Pencil,
   Settings,
@@ -48,6 +50,8 @@ export default function ProfileScreen() {
   const orders = useOrders();
   const saved = useSavedProducts();
   const unread = inbox.data?.unread ?? 0;
+  const shopChat = useServerFlag('shop_chat');
+  const chatUnread = useShopChatUnread('buyer');
   const name = user?.name ?? t('v.profile.guest');
   const initials = name
     .split(' ')
@@ -201,6 +205,17 @@ export default function ProfileScreen() {
               icon={Users}
               label={t('social.followingTitle')}
               onPress={() => router.push('/following')}
+            />
+          ) : null}
+          {shopChat ? (
+            <Item
+              icon={MessageCircle}
+              label={
+                chatUnread > 0
+                  ? t('shopChat.rowWithUnread', { count: chatUnread })
+                  : t('shopChat.inboxTitle')
+              }
+              onPress={() => router.push('/messages' as never)}
             />
           ) : null}
           {customRequests ? (

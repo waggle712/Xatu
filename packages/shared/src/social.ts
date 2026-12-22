@@ -58,6 +58,8 @@ export const reportTargetSchema = z.discriminatedUnion('type', [
   }),
   // Prompt 19: a review (abusive, fake, or someone's private details).
   z.strictObject({ type: z.literal('review'), id: z.string().uuid() }),
+  // Pre-order shop chat: a conversation (abuse, spam, off-platform payment asks).
+  z.strictObject({ type: z.literal('conversation'), id: z.string().uuid() }),
 ]);
 export type ReportTarget = z.infer<typeof reportTargetSchema>;
 

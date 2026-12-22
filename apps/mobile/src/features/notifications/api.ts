@@ -39,11 +39,17 @@ export function notificationTarget(n: {
   orderId: string | null;
   productId?: string | null;
   requestId?: string | null;
+  conversationId?: string | null;
 }): string | null {
   // Push data comes from outside the app: only real ids ever become a route.
   const productId = n.productId && UUID.test(n.productId) ? n.productId : null;
   const orderId = n.orderId && UUID.test(n.orderId) ? n.orderId : null;
   const requestId = n.requestId && UUID.test(n.requestId) ? n.requestId : null;
+  // Shop chat: the conversation when the push names one, else the inbox.
+  if (n.template === 'shop_chat_message' || n.template === 'shop_chat_message_seller') {
+    if (n.conversationId && UUID.test(n.conversationId)) return `/messages/${n.conversationId}`;
+    return n.template === 'shop_chat_message_seller' ? '/messages?role=seller' : '/messages';
+  }
   // Order Together (prompt 29).
   if (n.template === 'group_closed_for_seller') return '/shop/orders';
   if (n.template === 'group_closed_for_member' || n.template === 'group_cancelled_for_member') {

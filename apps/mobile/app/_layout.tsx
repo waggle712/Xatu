@@ -25,7 +25,7 @@ import { useFulfilmentEnabled } from '../src/features/fulfilment/api';
 import { DemoPaymentSheet } from '../src/features/payments/DemoPaymentSheet';
 import { restoreAppearance } from '../src/lib/appearance';
 import { registerForPush, usePushRouting } from '../src/features/notifications/push';
-import { setupOnlineManager } from '../src/lib/network';
+import { setupFocusManager, setupOnlineManager } from '../src/lib/network';
 import { takePendingLink } from '../src/lib/pendingLink';
 import {
   cacheBuster,
@@ -40,6 +40,7 @@ import { useSession } from '../src/store/session';
 
 initSentry();
 setupOnlineManager();
+setupFocusManager();
 void SplashScreen.preventAutoHideAsync();
 
 function RootLayout() {
@@ -150,6 +151,8 @@ function RootStack({ signedIn, consentRequired }: { signedIn: boolean; consentRe
           <Stack.Screen name="orders" />
           <Stack.Screen name="order/[id]" />
           <Stack.Screen name="chat/[id]" />
+          <Stack.Screen name="messages/index" />
+          <Stack.Screen name="messages/[id]" />
           <Stack.Screen name="notifications" />
           <Stack.Screen name="profile-edit" />
           <Stack.Screen name="addresses" />

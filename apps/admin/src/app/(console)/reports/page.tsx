@@ -1,9 +1,10 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import type { ReportQueueItem } from '@xatu/shared';
-import { ActionForm } from '@/components/action-form';
 import { ListView } from '@/components/list-view';
+import { ReportResolveForm } from '@/components/report-resolve-form';
 import { StatusFilter } from '@/components/status-filter';
 import { useList } from '@/components/use-list';
 import { when } from '@/lib/client/api';
@@ -11,8 +12,6 @@ import { when } from '@/lib/client/api';
 export default function Reports() {
   const [status, setStatus] = useState('open');
   const [open, setOpen] = useState<string | null>(null);
-  const [outcome, setOutcome] = useState<'actioned' | 'dismissed'>('actioned');
-  const [hold, setHold] = useState(true);
   const list = useList<ReportQueueItem>(`reports${status ? `?status=${status}` : ''}`);
   return (
     <>
@@ -37,6 +36,12 @@ export default function Reports() {
                 {r.targetType}
                 <br />
                 <code className="muted">{r.targetId}</code>
+                {r.targetType === 'conversation' && (
+                  <>
+                    <br />
+                    <Link href={`/reports/conversation/${r.id}`}>View conversation</Link>
+                  </>
+                )}
               </>
             ),
           },
@@ -70,39 +75,14 @@ export default function Reports() {
         ]}
         expanded={(r) =>
           open === r.id ? (
-            <ActionForm
-              label="Resolve report"
-              path={`reports/${r.id}/resolve`}
-              body={(reason) => ({
-                status: outcome,
-                resolution: reason,
-                holdContent:
-                  outcome === 'actioned' && ['product', 'review'].includes(r.targetType) && hold,
-              })}
+            <ReportResolveForm
+              reportId={r.id}
+              targetType={r.targetType}
               onDone={() => {
                 setOpen(null);
                 list.reload();
               }}
-            >
-              <StatusFilter
-                label="Outcome"
-                value={outcome}
-                options={['actioned', 'dismissed']}
-                all={false}
-                onChange={(v) => setOutcome(v as 'actioned' | 'dismissed')}
-              />
-              {outcome === 'actioned' && ['product', 'review'].includes(r.targetType) && (
-                <label style={{ flexDirection: 'row', alignItems: 'center', minHeight: '3rem' }}>
-                  <input
-                    type="checkbox"
-                    checked={hold}
-                    onChange={(e) => setHold(e.target.checked)}
-                    style={{ minHeight: 'auto', width: '1.5rem', height: '1.5rem' }}
-                  />
-                  Hide the {r.targetType} from buyers
-                </label>
-              )}
-            </ActionForm>
+            />
           ) : null
         }
       />

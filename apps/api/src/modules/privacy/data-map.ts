@@ -93,6 +93,15 @@ export const DATA_MAP: Record<Prisma.ModelName, { action: DataAction; why: strin
     action: 'anonymise',
     why: 'The person’s messages emptied; the other side’s stay.',
   },
+  ShopConversation: {
+    action: 'none',
+    why: 'Holds ids and read times only; the thread stays for the other side, the person’s words are in ShopMessage.',
+  },
+  ShopMessage: {
+    action: 'anonymise',
+    why: 'The person’s chat messages emptied (body, photos); the other side’s stay.',
+  },
+  ChatBlock: { action: 'delete', why: 'Chat blocks set by or against the person.' },
   Notification: { action: 'delete', why: 'The person’s inbox.' },
   NotificationDelivery: { action: 'delete', why: 'Removed with the notifications.' },
   StaffMember: { action: 'none', why: 'Deletion is refused while staff access is active.' },

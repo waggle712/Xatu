@@ -7,6 +7,7 @@ import { Platform } from 'react-native';
 import { apiRequest } from '../../lib/api';
 import { readSecure, writeSecure } from '../../lib/secure';
 import { track } from '../../lib/analytics';
+import { queryClient } from '../../lib/queryClient';
 import { notificationTarget } from './api';
 
 // Shown while the app is open too (a maker may be on another screen when an order comes in).
@@ -77,15 +78,25 @@ export function usePushRouting(enabled: boolean): void {
         orderId: typeof data?.orderId === 'string' ? data.orderId : null,
         productId: typeof data?.productId === 'string' ? data.productId : null,
         requestId: typeof data?.requestId === 'string' ? data.requestId : null,
+        conversationId: typeof data?.conversationId === 'string' ? data.conversationId : null,
       });
       if (typeof data?.batchId === 'string') track('batch_push_opened', { batch_id: data.batchId });
       if (target) setTimeout(() => router.push(target as never), 0);
     };
+    // A chat message arriving while the app is open refreshes the inbox and the open thread.
+    const received = Notifications.addNotificationReceivedListener((n) => {
+      const tpl = n.request.content.data?.template;
+      if (tpl === 'shop_chat_message' || tpl === 'shop_chat_message_seller')
+        void queryClient.invalidateQueries({ queryKey: ['shopchat'] });
+    });
     const last = Notifications.getLastNotificationResponse();
     if (last) open(last.notification.request.content.data);
     const sub = Notifications.addNotificationResponseReceivedListener((r) =>
       open(r.notification.request.content.data),
     );
-    return () => sub.remove();
+    return () => {
+      sub.remove();
+      received.remove();
+    };
   }, [enabled]);
 }
