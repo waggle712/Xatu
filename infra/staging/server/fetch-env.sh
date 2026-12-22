@@ -22,9 +22,9 @@ jq -r --arg host "$DB_HOST" '
   | .PUBLIC_WEB_URL = (.PUBLIC_WEB_URL // "https://\($s.API_DOMAIN)")
   | to_entries[] | select(.value != "") | "\(.key)=\(.value)"' <<<"$app" >"$ENV_DIR/app.env"
 
-jq -r --arg host "$DB_HOST" '"DATABASE_URL=postgresql://\(.username | @uri):\(.password | @uri)@\($host):5432/xatu?schema=public&sslmode=require"' <<<"$db" >"$ENV_DIR/migrate.env"
+jq -r --arg host "$DB_HOST" '"DATABASE_URL=postgresql://\(.username | @uri):\(.password | @uri)@\($host):5432/xatu?schema=public&sslmode=require&sslaccept=strict"' <<<"$db" >"$ENV_DIR/migrate.env"
 
 # For ensure-app-role: libpq settings as the owner, and the app user's password.
-jq -r --arg host "$DB_HOST" '"PGHOST=\($host)\nPGUSER=\(.username)\nPGPASSWORD=\(.password)\nPGDATABASE=xatu\nPGSSLMODE=require"' <<<"$db" >"$ENV_DIR/owner.env"
+jq -r --arg host "$DB_HOST" '"PGHOST=\($host)\nPGUSER=\(.username)\nPGPASSWORD=\(.password)\nPGDATABASE=xatu\nPGSSLMODE=verify-full\nPGSSLROOTCERT=/certs/db-ca.pem"' <<<"$db" >"$ENV_DIR/owner.env"
 jq -r '"APP_DB_PASSWORD=\(.APP_DB_PASSWORD)"' <<<"$app" >>"$ENV_DIR/owner.env"
 jq -r '"API_DOMAIN=\(.API_DOMAIN)"' <<<"$app" >"$ENV_DIR/site.env"

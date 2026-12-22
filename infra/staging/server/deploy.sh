@@ -22,7 +22,7 @@ echo "Migrating"
 compose "$TAG" run --rm migrate
 
 # The API signs in as a user that cannot change the schema or rewrite the ledger.
-docker run --rm -i --env-file "$ENV_DIR/owner.env" ${DB_NETWORK:+--network "$DB_NETWORK"} postgres:16-alpine \
+docker run --rm -i --env-file "$ENV_DIR/owner.env" -v "$ENV_DIR/db-ca.pem:/certs/db-ca.pem:ro" ${DB_NETWORK:+--network "$DB_NETWORK"} postgres:16-alpine \
   sh -c 'psql -qv ON_ERROR_STOP=1 -v pw="$APP_DB_PASSWORD"' <<'SQL'
 SELECT 'CREATE ROLE xatu_api LOGIN IN ROLE xatu_app'
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'xatu_api') \gexec

@@ -89,6 +89,11 @@ services:
     env_file:
       - path: ${ENV_DIR:-/run/varor}/migrate.env
         format: raw
+    environment:
+      # Prisma's sslcert setting reads only the first certificate; the RDS file holds several.
+      SSL_CERT_FILE: /certs/db-ca.pem
+    volumes:
+      - ${ENV_DIR:-/run/varor}/db-ca.pem:/certs/db-ca.pem:ro
     logging: *logging
 
 volumes:
