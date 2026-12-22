@@ -17,6 +17,7 @@ export const SERVER_FEATURES = [
   'gifts',
   'group_orders',
   'shop_chat',
+  'reels',
 ] as const;
 
 export const KILL_SWITCHES = ['checkout', 'seller_signups', 'push_campaigns'] as const;

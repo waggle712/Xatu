@@ -36,6 +36,12 @@ export default function Reports() {
                 {r.targetType}
                 <br />
                 <code className="muted">{r.targetId}</code>
+                {r.targetType === 'reel' && (
+                  <>
+                    <br />
+                    <Link href={`/reels/${r.targetId}`}>View reel</Link>
+                  </>
+                )}
                 {r.targetType === 'conversation' && (
                   <>
                     <br />

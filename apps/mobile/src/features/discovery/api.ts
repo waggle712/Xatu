@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import type { FeedPage, SearchPage } from '@xatu/shared';
+import { DEFAULT_RADIUS_KM, type FeedPage, type SearchPage } from '@xatu/shared';
 import { apiRequest } from '../../lib/api';
 
 export type Point = { lat: number; lng: number } | null;
@@ -13,7 +13,7 @@ export function useFeed(point: Point, category: string | null) {
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) =>
       apiRequest<FeedPage>(
-        `/feed?radiusKm=25${where(point)}${category ? `&category=${category}` : ''}${
+        `/feed?radiusKm=${DEFAULT_RADIUS_KM}${where(point)}${category ? `&category=${category}` : ''}${
           pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''
         }`,
         { auth: false },

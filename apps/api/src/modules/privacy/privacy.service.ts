@@ -116,7 +116,7 @@ export class PrivacyService implements OnModuleInit {
       p.savedProduct.findMany({ where: { userId }, select: { productId: true, createdAt: true } }),
       p.shopFollow.findMany({
         where: { userId },
-        select: { createdAt: true, seller: { select: { handle: true } } },
+        select: { createdAt: true, sourceReelId: true, seller: { select: { handle: true } } },
       }),
       p.notification.findMany({
         where: { userId },
@@ -130,6 +130,33 @@ export class PrivacyService implements OnModuleInit {
     const products = shop
       ? await p.product.findMany({ where: { sellerId: shop.id }, include: { variants: true } })
       : [];
+    // Reels: the shop's own (with tags and caption edits) and the reels the person liked.
+    const [reels, reelLikes, reelWatches] = await Promise.all([
+      shop
+        ? p.reel.findMany({
+            where: { sellerId: shop.id },
+            include: {
+              products: { orderBy: { position: 'asc' }, select: { productId: true } },
+              edits: {
+                orderBy: { createdAt: 'asc' },
+                select: { before: true, after: true, createdAt: true },
+              },
+            },
+            orderBy: { createdAt: 'asc' },
+          })
+        : [],
+      p.reelLike.findMany({
+        where: { userId },
+        select: { reelId: true, createdAt: true },
+        orderBy: { createdAt: 'asc' },
+      }),
+      // Watch history recorded while signed in (a signed-out phone's rows aren't tied to them).
+      p.reelWatch.findMany({
+        where: { viewerKey: `u:${userId}` },
+        select: { reelId: true, day: true, completed: true, lastSeenAt: true },
+        orderBy: [{ day: 'asc' }, { reelId: 'asc' }],
+      }),
+    ]);
 
     return plain<Record<string, unknown>>({
       exportedAt: new Date(),
@@ -204,7 +231,31 @@ export class PrivacyService implements OnModuleInit {
         createdAt: d.createdAt,
       })),
       savedProducts: saved,
-      following: follows.map((f) => ({ shop: f.seller.handle, since: f.createdAt })),
+      reels: reels.map((r) => ({
+        id: r.id,
+        caption: r.caption,
+        status: r.moderationStatus,
+        heldReason: r.heldReason,
+        durationMs: r.durationMs,
+        productIds: r.products.map((x) => x.productId),
+        edits: r.edits,
+        views: r.viewCount,
+        likes: r.likeCount,
+        createdAt: r.createdAt,
+        deletedAt: r.deletedAt,
+      })),
+      reelLikes,
+      reelWatches: reelWatches.map((w) => ({
+        reelId: w.reelId,
+        day: w.day.toISOString().slice(0, 10),
+        completed: w.completed,
+        lastSeenAt: w.lastSeenAt,
+      })),
+      following: follows.map((f) => ({
+        shop: f.seller.handle,
+        since: f.createdAt,
+        sourceReelId: f.sourceReelId,
+      })),
       notifications,
       signIns: sessions,
       shop: shop
@@ -592,6 +643,20 @@ async function wipeTx(
     });
     await tx.dispute.updateMany({ where: { sellerId: shop.id }, data: { sellerResponse: null } });
     await tx.shopFollow.deleteMany({ where: { sellerId: shop.id } });
+    // Reels: hidden for good, caption and old captions (edit history) gone, product links gone.
+    counts.reels = (
+      await tx.reel.updateMany({
+        where: { sellerId: shop.id, deletedAt: null },
+        data: { deletedAt: new Date() },
+      })
+    ).count;
+    // Every reel, including ones deleted earlier: caption and hold reason gone.
+    await tx.reel.updateMany({
+      where: { sellerId: shop.id },
+      data: { caption: '', heldReason: null },
+    });
+    await tx.reelProduct.deleteMany({ where: { reel: { sellerId: shop.id } } });
+    await tx.reelEdit.deleteMany({ where: { reel: { sellerId: shop.id } } });
     // Festival pre-orders (prompt 27): open windows close (their items were archived above).
     await tx.preorderWindow.updateMany({
       where: { sellerId: shop.id, status: 'open' },
@@ -649,6 +714,16 @@ async function wipeTx(
   await tx.deviceToken.deleteMany({ where: { userId } });
   await tx.savedProduct.deleteMany({ where: { userId } });
   await tx.shopFollow.deleteMany({ where: { userId } });
+  // Each reel the person liked loses one like (never below 0), then their likes go.
+  const likedReels = await tx.reelLike.findMany({ where: { userId }, select: { reelId: true } });
+  if (likedReels.length > 0) {
+    await tx.reel.updateMany({
+      where: { id: { in: likedReels.map((l) => l.reelId) }, likeCount: { gt: 0 } },
+      data: { likeCount: { decrement: 1 } },
+    });
+  }
+  await tx.reelLike.deleteMany({ where: { userId } });
+  await tx.reelWatch.deleteMany({ where: { viewerKey: `u:${userId}` } });
   // Custom requests (prompt 26): the words and the point go; open ones are cancelled.
   await tx.customRequest.updateMany({
     where: { buyerId: userId, status: 'open' },

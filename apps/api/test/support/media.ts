@@ -1,7 +1,12 @@
 import type { INestApplication } from '@nestjs/common';
 import type { MediaPurpose } from '@xatu/shared';
+import { randomUUID } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import sharp from 'sharp';
 import request from 'supertest';
+import { localPath } from '../../src/modules/media/local-storage.js';
+import type { PrismaService } from '../../src/prisma/prisma.service.js';
 
 /** Uploads a generated photo the way the phone does and waits until the worker marks it ready. */
 export async function readyPhoto(
@@ -88,4 +93,45 @@ export async function voiceNote(
     await new Promise((r) => setTimeout(r, 100));
   }
   throw new Error('Voice note never finished processing');
+}
+
+/**
+ * A ready reel video owned by `ownerId`, written straight to the database (the video worker has
+ * its own tests). `durationMs` defaults to 20 seconds. By default it is an unposted upload: its
+ * file sits under the private key, as the worker leaves it. `published: true` makes it look like
+ * the video of a posted reel (public key, no file), for tests that create reels directly.
+ */
+export async function readyReelVideo(
+  prisma: PrismaService,
+  ownerId: string,
+  durationMs = 20_000,
+  opts: { published?: boolean } = {},
+): Promise<string> {
+  const id = randomUUID();
+  const storageKey = opts.published ? `media/${id}.mp4` : `private/${id}.mp4`;
+  if (!opts.published) {
+    const path = localPath(storageKey);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, Buffer.from(`fake mp4 ${id}`));
+  }
+  await prisma.mediaAsset.create({
+    data: {
+      id,
+      ownerId,
+      purpose: 'reel_video',
+      status: 'ready',
+      uploadKey: `uploads/${id}`,
+      storageKey,
+      declaredType: 'video/mp4',
+      declaredBytes: 5_000_000,
+      contentType: 'video/mp4',
+      byteSize: 5_000_000,
+      width: 720,
+      height: 1280,
+      durationMs,
+      readyAt: new Date(),
+      ...(opts.published ? { attachedAt: new Date() } : {}),
+    },
+  });
+  return id;
 }

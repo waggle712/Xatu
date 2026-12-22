@@ -1,19 +1,22 @@
 import { Controller, Get, Param, Res, UseGuards } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { APP_ID, APP_SCHEME } from '@xatu/config/brand';
-import { parseShareLink, productSharePath, shareUrl, shopSharePath } from '@xatu/shared';
+import { parseShareLink, productSharePath, shareUrl, shopSharePath, sharePath } from '@xatu/shared';
 import type { Response } from 'express';
 import { AppError } from '../../common/errors.js';
 import { RateLimit, RateLimitGuard } from '../../common/rate-limit.js';
 import { env } from '../../config/env.js';
 import { CatalogService } from '../catalog/catalog.service.js';
 import { ProfilesService } from '../profiles/profiles.service.js';
+import { FlagsService } from '../flags/flags.service.js';
+import { ReelsService } from '../reels/reels.service.js';
 import { GroupOrdersService } from '../orders/group-orders.service.js';
 import {
   groupPreviewHtml,
   notFoundHtml,
   previewCsp,
   productPreviewHtml,
+  reelPreviewHtml,
   shopPreviewHtml,
 } from './web-preview.js';
 
@@ -44,6 +47,8 @@ export class WebController {
     private readonly catalog: CatalogService,
     private readonly profiles: ProfilesService,
     private readonly groups: GroupOrdersService,
+    private readonly reels: ReelsService,
+    private readonly flags: FlagsService,
   ) {}
 
   /** iOS universal links. Served as JSON at this exact path, no redirect, no extension. */
@@ -62,8 +67,13 @@ export class WebController {
             details: [
               {
                 appIDs: [`${env.APPLE_TEAM_ID}.${APP_ID}`],
-                // Only product, shop and group-order pages open the app.
-                components: [{ '/': '/p/*' }, { '/': '/s/*' }, { '/': '/together/*' }],
+                // Only product, shop, reel and group-order pages open the app.
+                components: [
+                  { '/': '/p/*' },
+                  { '/': '/s/*' },
+                  { '/': '/r/*' },
+                  { '/': '/together/*' },
+                ],
               },
             ],
           },
@@ -127,6 +137,29 @@ export class WebController {
       res,
       200,
       shopPreviewHtml(shop, {
+        webUrl: shareUrl(webBase(), path),
+        appPath: `${APP_SCHEME}:/${path}`,
+        appStoreUrl: env.APP_STORE_URL,
+      }),
+    );
+  }
+
+  @Get('r/:id')
+  @RateLimit({ name: 'web:preview', limit: 600, windowSeconds: 60 })
+  async reel(@Param('id') id: string, @Res() res: Response): Promise<void> {
+    const target = parseShareLink(`/r/${id}`);
+    if (target?.type !== 'reel') return this.notFound(res);
+    // With the reels flag off the page is "not available", like the app's own screens.
+    const preview = await this.flags
+      .require('reels')
+      .then(() => this.reels.sharePreview(target.id))
+      .catch(notFoundOr);
+    if (!preview) return this.notFound(res);
+    const path = sharePath(target);
+    this.send(
+      res,
+      200,
+      reelPreviewHtml(preview, {
         webUrl: shareUrl(webBase(), path),
         appPath: `${APP_SCHEME}:/${path}`,
         appStoreUrl: env.APP_STORE_URL,

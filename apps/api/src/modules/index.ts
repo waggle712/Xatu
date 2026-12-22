@@ -16,6 +16,7 @@ import { NotificationsModule } from './notifications/notifications.module.js';
 import { OrdersModule } from './orders/orders.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
 import { PrivacyModule } from './privacy/privacy.module.js';
+import { ReelsModule } from './reels/reels.module.js';
 import { ProfilesModule } from './profiles/profiles.module.js';
 import { ShopChatModule } from './shopchat/shopchat.module.js';
 import { SearchModule } from './search/search.module.js';
@@ -44,4 +45,5 @@ export const domainModules = [
   GiftsModule,
   GroupOrdersModule,
   ShopChatModule,
+  ReelsModule,
 ];

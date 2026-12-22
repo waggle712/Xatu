@@ -393,8 +393,12 @@ export class ProfilesService {
 
   // ───────────────────────────── Following ─────────────────────────────
 
-  /** Follows a public shop by handle. Safe to repeat. You can't follow your own shop. */
-  async follow(userId: string, handle: string): Promise<void> {
+  /**
+   * Follows a public shop by handle. Safe to repeat. You can't follow your own shop.
+   * `sourceReelId` records the reel the follow came from; the caller must have checked that it is
+   * a visible reel of this shop. It is set on a new follow only (an existing follow keeps its own).
+   */
+  async follow(userId: string, handle: string, sourceReelId?: string): Promise<void> {
     const shop = await this.prisma.sellerProfile.findUnique({
       where: { handle },
       select: { id: true, userId: true, status: true },
@@ -422,7 +426,7 @@ export class ProfilesService {
     }
     await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.shopFollow.createMany({
-        data: { userId, sellerId: shop.id },
+        data: { userId, sellerId: shop.id, sourceReelId: sourceReelId ?? null },
         skipDuplicates: true,
       });
       if (count === 1) {
@@ -469,6 +473,16 @@ export class ProfilesService {
 
   async unfollow(userId: string, handle: string): Promise<void> {
     await this.prisma.shopFollow.deleteMany({ where: { userId, seller: { handle } } });
+  }
+
+  /** Which of these shops the buyer follows (any status; callers only pass shops they show). */
+  async followedAmong(userId: string, sellerIds: string[]): Promise<Set<string>> {
+    if (sellerIds.length === 0) return new Set();
+    const rows = await this.prisma.shopFollow.findMany({
+      where: { userId, sellerId: { in: sellerIds } },
+      select: { sellerId: true },
+    });
+    return new Set(rows.map((r) => r.sellerId));
   }
 
   /** Handles of public shops the buyer follows. */

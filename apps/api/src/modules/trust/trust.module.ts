@@ -2,6 +2,7 @@ import { ShopChatModule } from '../shopchat/shopchat.module.js';
 import { Module } from '@nestjs/common';
 import { RateLimitGuard } from '../../common/rate-limit.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
+import { FlagsModule } from '../flags/flags.module.js';
 import { IdempotencyInterceptor } from '../../common/idempotency.js';
 import { AdminModule } from '../admin/admin.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
@@ -9,6 +10,7 @@ import { LedgerModule } from '../ledger/ledger.module.js';
 import { MediaModule } from '../media/media.module.js';
 import { OrdersModule } from '../orders/orders.module.js';
 import { ProfilesModule } from '../profiles/profiles.module.js';
+import { ReelVisibilityModule } from '../reels/reel-visibility.js';
 import { AdminDisputesController, DisputesController } from './disputes.controller.js';
 import { DisputesService } from './disputes.service.js';
 import { GrievancesService } from './grievances.service.js';
@@ -31,12 +33,14 @@ import { TrustJobs } from './trust.jobs.js';
   imports: [
     IdentityModule,
     CatalogModule,
+    FlagsModule,
     ProfilesModule,
     OrdersModule,
     MediaModule,
     LedgerModule,
     AdminModule,
     ShopChatModule,
+    ReelVisibilityModule,
   ],
   controllers: [
     ReportsController,

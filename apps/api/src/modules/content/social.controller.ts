@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Delete,
   Get,
@@ -12,6 +13,7 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   type FollowedShop,
+  followSourceSchema,
   handleRefSchema,
   type ProductPage,
   type SavedProductCard,
@@ -24,9 +26,12 @@ import { CatalogService } from '../catalog/catalog.service.js';
 import type { AuthUser } from '../identity/auth-user.js';
 import { AuthGuard, CurrentUser } from '../identity/auth.guard.js';
 import { ProfilesService } from '../profiles/profiles.service.js';
+import { ReelVisibility } from '../reels/reel-visibility.js';
 
 const cursorSchema = z.string().max(120).optional();
 const handleParam = z.string().trim().toLowerCase().pipe(handleRefSchema);
+/** Express gives an empty object when no body was sent. */
+const followBody = followSourceSchema.optional();
 
 /**
  * What a signed-in buyer keeps: saved products (catalog) and followed shops (profiles). Every
@@ -40,6 +45,7 @@ export class SocialController {
   constructor(
     private readonly catalog: CatalogService,
     private readonly profiles: ProfilesService,
+    private readonly reels: ReelVisibility,
   ) {}
 
   @Get('saved')
@@ -93,11 +99,22 @@ export class SocialController {
   @Put('following/:handle')
   @HttpCode(204)
   @RateLimit({ name: 'follow:toggle', limit: 300, windowSeconds: 60 })
-  follow(
+  async follow(
     @CurrentUser() user: AuthUser,
     @Param('handle', new ZodValidationPipe(handleParam)) handle: string,
+    @Body(new ZodValidationPipe(followBody)) body: z.output<typeof followBody>,
   ): Promise<void> {
-    return this.profiles.follow(user.id, handle);
+    // The reel the follow came from counts only if it is a visible reel of this very shop;
+    // anything else is dropped quietly (the follow itself still happens).
+    let sourceReelId: string | undefined;
+    if (body?.sourceReelId) {
+      const [reelShop, shopId] = await Promise.all([
+        this.reels.visibleReelSellerId(body.sourceReelId),
+        this.profiles.publicSellerId(handle),
+      ]);
+      if (reelShop && reelShop === shopId) sourceReelId = body.sourceReelId;
+    }
+    return this.profiles.follow(user.id, handle, sourceReelId);
   }
 
   @Delete('following/:handle')

@@ -466,7 +466,29 @@ describe('Shop chat (e2e)', () => {
     const buyer = await signInNewUser(app);
     const p1 = await product(s.id);
     const p2 = await product(s.id);
-    const reel = crypto.randomUUID();
+    const owner = await prisma.sellerProfile.findUniqueOrThrow({
+      where: { id: s.id },
+      select: { userId: true },
+    });
+    const media = (purpose: 'reel_video' | 'reel_cover') =>
+      prisma.mediaAsset.create({
+        data: {
+          ownerId: owner.userId,
+          purpose,
+          status: 'ready',
+          uploadKey: `up-${crypto.randomUUID()}`,
+          declaredType: purpose === 'reel_video' ? 'video/mp4' : 'image/jpeg',
+          declaredBytes: 1000,
+        },
+      });
+    const { id: reel } = await prisma.reel.create({
+      data: {
+        sellerId: s.id,
+        videoMediaId: (await media('reel_video')).id,
+        coverMediaId: (await media('reel_cover')).id,
+        durationMs: 15000,
+      },
+    });
     const a = await http()
       .post('/conversations')
       .set(auth(buyer.token))
@@ -491,6 +513,52 @@ describe('Shop chat (e2e)', () => {
     expect(d.body.context).toEqual({ type: 'product', id: p2.id });
     const row = await prisma.shopConversation.findUniqueOrThrow({ where: { id: a.body.id } });
     expect(row.sourceReelId).toBe(reel);
+  });
+
+  it('a reel context must be a visible reel of that shop, else 400 invalid_context', async () => {
+    const s = await shop();
+    const other = await shop();
+    const buyer = await signInNewUser(app);
+    const reelOf = async (sellerId: string, moderationStatus: 'live' | 'held' = 'live') => {
+      const ownerId = (await prisma.sellerProfile.findUniqueOrThrow({ where: { id: sellerId } }))
+        .userId;
+      const media = (purpose: 'reel_video' | 'reel_cover') =>
+        prisma.mediaAsset.create({
+          data: {
+            ownerId,
+            purpose,
+            status: 'ready',
+            uploadKey: `up-${crypto.randomUUID()}`,
+            declaredType: purpose === 'reel_video' ? 'video/mp4' : 'image/jpeg',
+            declaredBytes: 1000,
+          },
+        });
+      return (
+        await prisma.reel.create({
+          data: {
+            sellerId,
+            videoMediaId: (await media('reel_video')).id,
+            coverMediaId: (await media('reel_cover')).id,
+            durationMs: 15000,
+            moderationStatus,
+          },
+        })
+      ).id;
+    };
+    const openAbout = (id: string) =>
+      http()
+        .post('/conversations')
+        .set(auth(buyer.token))
+        .send({ shopHandle: s.handle, context: { type: 'reel', id } });
+    for (const id of [await reelOf(other.id), await reelOf(s.id, 'held'), crypto.randomUUID()]) {
+      const res = await openAbout(id).expect(400);
+      expect(res.body.error?.code ?? res.body.code).toBe('invalid_context');
+    }
+    expect(await prisma.shopConversation.count({ where: { buyerId: buyer.userId } })).toBe(0);
+    const own = await reelOf(s.id);
+    const ok = await openAbout(own).expect(200);
+    const row = await prisma.shopConversation.findUniqueOrThrow({ where: { id: ok.body.id } });
+    expect(row.sourceReelId).toBe(own);
   });
 
   it('a blocked buyer reopening with a new context leaves the context unchanged', async () => {

@@ -7,7 +7,7 @@ const fulfilmentMode = z.enum(['courier', 'pickup', 'local_delivery']);
 const mediaPurpose = mediaPurposeSchema;
 const shareTargetType = z.enum(['product', 'shop']);
 /** What a report can be about (a review is reported as itself; the app sends its own kind). */
-const reportTargetType = z.enum(['product', 'shop', 'review', 'conversation']);
+const reportTargetType = z.enum(['product', 'shop', 'review', 'conversation', 'reel']);
 const handle = z.string().max(30);
 
 /**

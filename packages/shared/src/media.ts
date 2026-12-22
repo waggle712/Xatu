@@ -15,6 +15,8 @@ export const mediaPurposeSchema = z.enum([
   'request_voice_note',
   'gift_voice_note',
   'chat_photo',
+  'reel_video',
+  'reel_cover',
 ]);
 export type MediaPurpose = z.infer<typeof mediaPurposeSchema>;
 
@@ -41,8 +43,30 @@ export function isAudioPurpose(purpose: MediaPurpose): purpose is AudioPurpose {
 }
 export const AUDIO_CONTENT_TYPE = 'audio/mp4';
 export const MAX_AUDIO_BYTES = 3 * 1024 * 1024;
+/**
+ * Seller reel videos: H.264/AAC in an MP4 container, compressed on the phone. The server reads
+ * the real length and checks the size against its own limit (REELS_MAX_BYTES, in GET /reels/config);
+ * MAX_VIDEO_UPLOAD_BYTES is only an outer bound for the request shape.
+ */
+export const VIDEO_CONTENT_TYPE = 'video/mp4';
+export const MAX_VIDEO_UPLOAD_BYTES = 100 * 1024 * 1024;
+export type VideoPurpose = 'reel_video';
+export function isVideoPurpose(purpose: MediaPurpose): purpose is VideoPurpose {
+  return purpose === 'reel_video';
+}
 export function isPrivateMediaPurpose(purpose: MediaPurpose): boolean {
   return PRIVATE_MEDIA_PURPOSES.includes(purpose);
+}
+
+/**
+ * A reel's video and cover: stored privately until a reel is posted with them, public while the
+ * reel is live, private again while staff hold or remove it. Not "private" in the evidence sense
+ * above: they are meant to be public once posted.
+ */
+export const REEL_MEDIA_PURPOSES = ['reel_video', 'reel_cover'] as const;
+export type ReelMediaPurpose = (typeof REEL_MEDIA_PURPOSES)[number];
+export function isReelMediaPurpose(purpose: MediaPurpose): purpose is ReelMediaPurpose {
+  return (REEL_MEDIA_PURPOSES as readonly MediaPurpose[]).includes(purpose);
 }
 
 export const mediaStatusSchema = z.enum(['pending', 'processing', 'ready', 'rejected']);
@@ -63,8 +87,8 @@ export function canTransitionMedia(from: MediaStatus, to: MediaStatus): boolean 
 export const createUploadSchema = z
   .strictObject({
     purpose: mediaPurposeSchema,
-    contentType: z.enum([...ALLOWED_IMAGE_TYPES, AUDIO_CONTENT_TYPE]),
-    byteSize: z.number().int().positive().max(MAX_IMAGE_BYTES),
+    contentType: z.enum([...ALLOWED_IMAGE_TYPES, AUDIO_CONTENT_TYPE, VIDEO_CONTENT_TYPE]),
+    byteSize: z.number().int().positive().max(MAX_VIDEO_UPLOAD_BYTES),
     /** Shot with the in-app camera (for the "Captured on Xatu" badge). */
     capturedInApp: z.boolean().optional(),
   })
@@ -72,10 +96,18 @@ export const createUploadSchema = z
     message: 'Voice notes are .m4a audio; everything else is a photo.',
     path: ['contentType'],
   })
+  .refine((v) => isVideoPurpose(v.purpose) === (v.contentType === VIDEO_CONTENT_TYPE), {
+    message: 'Reel videos are .mp4 video; everything else is a photo.',
+    path: ['contentType'],
+  })
   .refine((v) => !isAudioPurpose(v.purpose) || v.byteSize <= MAX_AUDIO_BYTES, {
     message: 'This voice note is too big.',
     path: ['byteSize'],
-  });
+  })
+  .refine(
+    (v) => isAudioPurpose(v.purpose) || isVideoPurpose(v.purpose) || v.byteSize <= MAX_IMAGE_BYTES,
+    { message: 'This photo is too big.', path: ['byteSize'] },
+  );
 export type CreateUploadRequest = z.infer<typeof createUploadSchema>;
 
 /** Where the phone PUTs the file. Short-lived and single-object. */

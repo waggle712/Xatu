@@ -483,6 +483,192 @@ describe('Privacy: consent, export, account deletion (e2e)', () => {
     expect(await prisma.chatBlock.count({ where: { sellerId: maker.id } })).toBe(0);
   });
 
+  it("reels: a wiped seller's reels end deleted with empty captions, links and edit history gone", async () => {
+    const maker = await f.shop();
+    await approvedKyc(prisma, maker.id);
+    const p = await f.product(maker);
+    const media = (purpose: 'reel_video' | 'reel_cover') =>
+      prisma.mediaAsset.create({
+        data: {
+          ownerId: maker.userId,
+          purpose,
+          status: 'ready',
+          uploadKey: `up-${crypto.randomUUID()}`,
+          declaredType: purpose === 'reel_video' ? 'video/mp4' : 'image/jpeg',
+          declaredBytes: 1000,
+        },
+      });
+    const reel = await prisma.reel.create({
+      data: {
+        sellerId: maker.id,
+        videoMediaId: (await media('reel_video')).id,
+        coverMediaId: (await media('reel_cover')).id,
+        caption: 'Fresh pots today',
+        durationMs: 10000,
+        products: { create: { productId: p.id, position: 0 } },
+        edits: {
+          create: { before: { caption: 'old pots' }, after: { caption: 'Fresh pots today' } },
+        },
+      },
+    });
+    const earlier = await prisma.reel.create({
+      data: {
+        sellerId: maker.id,
+        videoMediaId: (await media('reel_video')).id,
+        coverMediaId: (await media('reel_cover')).id,
+        caption: 'Old caption',
+        heldReason: 'reported',
+        durationMs: 8000,
+        deletedAt: new Date(Date.now() - 86_400_000),
+      },
+    });
+    await f
+      .http()
+      .post('/me/deletion')
+      .set(f.auth(maker.token))
+      .send({ firebaseIdToken: maker.idToken })
+      .expect(201);
+    await privacy.runDue(new Date(Date.now() + (DELETION_COOLING_OFF_DAYS + 1) * 86_400_000));
+    await f.settle();
+    const after = await prisma.reel.findUniqueOrThrow({ where: { id: reel.id } });
+    const old = await prisma.reel.findUniqueOrThrow({ where: { id: earlier.id } });
+    expect(old.caption).toBe('');
+    expect(old.heldReason).toBeNull();
+    expect(old.deletedAt!.getTime()).toBe(earlier.deletedAt!.getTime());
+    expect(after.deletedAt).not.toBeNull();
+    expect(after.caption).toBe('');
+    expect(await prisma.reelProduct.count({ where: { reelId: reel.id } })).toBe(0);
+    expect(await prisma.reelEdit.count({ where: { reelId: reel.id } })).toBe(0);
+    const files = await prisma.mediaAsset.findMany({
+      where: { id: { in: [reel.videoMediaId, reel.coverMediaId] } },
+    });
+    expect(files.every((m) => m.status === 'rejected')).toBe(true);
+  });
+
+  async function bareReel(
+    maker: { id: string; userId: string },
+    data: { caption?: string; likeCount?: number } = {},
+  ) {
+    const media = (purpose: 'reel_video' | 'reel_cover') =>
+      prisma.mediaAsset.create({
+        data: {
+          ownerId: maker.userId,
+          purpose,
+          status: 'ready',
+          uploadKey: `up-${crypto.randomUUID()}`,
+          declaredType: purpose === 'reel_video' ? 'video/mp4' : 'image/jpeg',
+          declaredBytes: 1000,
+        },
+      });
+    return prisma.reel.create({
+      data: {
+        sellerId: maker.id,
+        videoMediaId: (await media('reel_video')).id,
+        coverMediaId: (await media('reel_cover')).id,
+        caption: data.caption ?? '',
+        likeCount: data.likeCount ?? 0,
+        durationMs: 10000,
+      },
+    });
+  }
+
+  it("reels: a wiped buyer's likes and views go and each reel's like count drops by one (never below 0)", async () => {
+    const buyer = await bareUser();
+    const keep = await bareUser();
+    const maker = await f.shop();
+    const a = await bareReel(maker, { likeCount: 5 });
+    const b = await bareReel(maker, { likeCount: 1 });
+    // A count that was already out of step: the wipe must not push it below 0.
+    const c = await bareReel(maker, { likeCount: 0 });
+    const untouched = await bareReel(maker, { likeCount: 7 });
+    await prisma.reelLike.createMany({
+      data: [a, b, c].map((r) => ({ userId: buyer.userId, reelId: r.id })),
+    });
+    await prisma.reelLike.create({ data: { userId: keep.userId, reelId: a.id } });
+    await prisma.reelWatch.createMany({
+      data: [
+        {
+          reelId: a.id,
+          viewerKey: `u:${buyer.userId}`,
+          day: new Date('2026-01-02'),
+          lastSeenAt: new Date(),
+        },
+        {
+          reelId: a.id,
+          viewerKey: `u:${keep.userId}`,
+          day: new Date('2026-01-02'),
+          lastSeenAt: new Date(),
+        },
+      ],
+    });
+    const exp = await f.http().get('/me/export').set(f.auth(buyer.token)).expect(200);
+    expect(exp.body.reelLikes.map((l: { reelId: string }) => l.reelId).sort()).toEqual(
+      [a.id, b.id, c.id].sort(),
+    );
+    expect(exp.body.reels).toEqual([]);
+    // Their own watch history (never another person's) and the reel a follow came from.
+    expect(exp.body.reelWatches).toEqual([
+      { reelId: a.id, day: '2026-01-02', completed: false, lastSeenAt: expect.any(String) },
+    ]);
+    await prisma.shopFollow.create({
+      data: { userId: buyer.userId, sellerId: maker.id, sourceReelId: a.id },
+    });
+    const withFollow = await f.http().get('/me/export').set(f.auth(buyer.token)).expect(200);
+    expect(withFollow.body.following).toEqual([
+      { shop: expect.any(String), since: expect.any(String), sourceReelId: a.id },
+    ]);
+
+    await f
+      .http()
+      .post('/me/deletion')
+      .set(f.auth(buyer.token))
+      .send({ firebaseIdToken: buyer.idToken })
+      .expect(201);
+    await privacy.runDue(new Date(Date.now() + (DELETION_COOLING_OFF_DAYS + 1) * 86_400_000));
+    await f.settle();
+
+    const counts = async () =>
+      Object.fromEntries(
+        (
+          await prisma.reel.findMany({
+            where: { id: { in: [a, b, c, untouched].map((r) => r.id) } },
+          })
+        ).map((r) => [r.id, r.likeCount]),
+      );
+    expect(await counts()).toEqual({ [a.id]: 4, [b.id]: 0, [c.id]: 0, [untouched.id]: 7 });
+    expect(await prisma.reelLike.count({ where: { userId: buyer.userId } })).toBe(0);
+    expect(await prisma.reelLike.count({ where: { userId: keep.userId } })).toBe(1);
+    expect(await prisma.reelWatch.count({ where: { viewerKey: `u:${buyer.userId}` } })).toBe(0);
+    expect(await prisma.reelWatch.count({ where: { viewerKey: `u:${keep.userId}` } })).toBe(1);
+  });
+
+  it("reels: a seller's export lists their reels (with edits and tags) and nobody else's", async () => {
+    const maker = await f.shop();
+    const other = await f.shop();
+    const p = await f.product(maker);
+    const mine = await bareReel(maker, { caption: 'Zyxexport caption' });
+    await prisma.reelProduct.create({ data: { reelId: mine.id, productId: p.id, position: 0 } });
+    await prisma.reelEdit.create({
+      data: {
+        reelId: mine.id,
+        before: { caption: 'old' },
+        after: { caption: 'Zyxexport caption' },
+      },
+    });
+    await bareReel(other, { caption: 'Zyxsomeone else' });
+    const exp = await f.http().get('/me/export').set(f.auth(maker.token)).expect(200);
+    expect(exp.body.reels).toHaveLength(1);
+    expect(exp.body.reels[0]).toMatchObject({
+      id: mine.id,
+      caption: 'Zyxexport caption',
+      status: 'live',
+      productIds: [p.id],
+      edits: [{ before: { caption: 'old' }, after: { caption: 'Zyxexport caption' } }],
+    });
+    expect(JSON.stringify(exp.body)).not.toContain('Zyxsomeone');
+    expect(exp.body.reelLikes).toEqual([]);
+  });
+
   /** Every text, varchar, citext and JSON column holding any of `needles`, as "table.column". */
   async function piiScan(needles: string[]): Promise<string[]> {
     const cols = await prisma.$queryRaw<{ table_name: string; column_name: string }[]>`

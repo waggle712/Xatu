@@ -1,4 +1,10 @@
-import { AUDIO_PURPOSES, isAudioPurpose, isPrivateMediaPurpose } from '@xatu/shared';
+import {
+  AUDIO_PURPOSES,
+  isAudioPurpose,
+  isPrivateMediaPurpose,
+  isReelMediaPurpose,
+  isVideoPurpose,
+} from '@xatu/shared';
 import {
   Inject,
   Injectable,
@@ -14,6 +20,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { bullConnection, QUEUES } from '../../queue/queue.js';
 import { processAudio } from './audio-processor.js';
 import { processImage } from './image-processor.js';
+import { processVideo } from './video-processor.js';
 import type { MediaJob } from './media.service.js';
 import { IMAGE_VARIANTS, type ImageVariants, MEDIA_STORAGE, type MediaStorage } from './storage.js';
 
@@ -68,6 +75,11 @@ export class MediaWorker implements OnModuleInit, OnModuleDestroy {
       throw new Error(`Upload ${asset.uploadKey} not found`);
     }
 
+    if (isVideoPurpose(asset.purpose)) {
+      await this.finishVideo(asset, upload);
+      return;
+    }
+
     if (isAudioPurpose(asset.purpose)) {
       await this.finishAudio(asset, upload, AUDIO_PURPOSES[asset.purpose]);
       return;
@@ -80,8 +92,9 @@ export class MediaWorker implements OnModuleInit, OnModuleDestroy {
     }
 
     const ext = result.contentType === 'image/png' ? 'png' : 'jpg';
-    // Private photos (dispute evidence) get their own prefix and no public CDN variants.
-    const isPrivate = isPrivateMediaPurpose(asset.purpose);
+    // Private photos (dispute evidence) get their own prefix and no public CDN variants. A reel
+    // cover stays private too until a reel is posted with it (MediaService.setReelFilesPublic).
+    const isPrivate = isPrivateMediaPurpose(asset.purpose) || isReelMediaPurpose(asset.purpose);
     const storageKey = `${isPrivate ? 'private' : 'media'}/${asset.id}.${ext}`;
     await this.storage.write(storageKey, result.body, result.contentType);
     if (!isPrivate) await this.variants.register(storageKey, result.body);
@@ -124,17 +137,61 @@ export class MediaWorker implements OnModuleInit, OnModuleDestroy {
     }
     const storageKey = `private/${asset.id}.m4a`;
     await this.storage.write(storageKey, result.body, result.contentType);
+    await this.markReady(asset, {
+      storageKey,
+      contentType: result.contentType,
+      byteSize: result.body.length,
+      durationMs: result.durationMs,
+    });
+  }
+
+  /**
+   * Reel videos: checked (real MP4 with a video track, length and size within the reel limits),
+   * location and other metadata wiped, stored privately until a reel is posted with it (then
+   * MediaService.setReelFilesPublic moves it). Not transcoded, no image variants.
+   */
+  private async finishVideo(
+    asset: { id: string; uploadKey: string; purpose: string },
+    upload: Buffer,
+  ): Promise<void> {
+    // processVideo wipes metadata in place; upload is not used again after this.
+    const result = processVideo(upload, {
+      minMs: env.REELS_MIN_SECONDS * 1000,
+      maxMs: (env.REELS_MAX_SECONDS + 1) * 1000, // a second of slack for the phone's trimming
+      maxBytes: env.REELS_MAX_BYTES,
+    });
+    if (!result.ok) {
+      await this.reject(asset.id, asset.uploadKey, result.reason);
+      throw new UnrecoverableError(`Rejected: ${result.reason}`);
+    }
+    const storageKey = `private/${asset.id}.mp4`;
+    await this.storage.write(storageKey, result.body, result.contentType);
+    await this.markReady(asset, {
+      storageKey,
+      contentType: result.contentType,
+      byteSize: result.body.length,
+      durationMs: result.durationMs,
+      width: result.width,
+      height: result.height,
+    });
+  }
+
+  /** Marks the asset ready with its facts, announces it, and drops the original upload. */
+  private async markReady(
+    asset: { id: string; uploadKey: string; purpose: string },
+    facts: {
+      storageKey: string;
+      contentType: string;
+      byteSize: number;
+      durationMs?: number;
+      width?: number;
+      height?: number;
+    },
+  ): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       await tx.mediaAsset.update({
         where: { id: asset.id },
-        data: {
-          status: 'ready',
-          storageKey,
-          contentType: result.contentType,
-          byteSize: result.body.length,
-          durationMs: result.durationMs,
-          readyAt: new Date(),
-        },
+        data: { status: 'ready', ...facts, readyAt: new Date() },
       });
       await tx.outboxEvent.create({
         data: {

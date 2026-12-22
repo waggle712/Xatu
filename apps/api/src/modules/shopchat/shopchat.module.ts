@@ -5,6 +5,7 @@ import { FlagsModule } from '../flags/flags.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { MediaModule } from '../media/media.module.js';
 import { ProfilesModule } from '../profiles/profiles.module.js';
+import { ReelVisibilityModule } from '../reels/reel-visibility.js';
 import { ShopChatController } from './shopchat.controller.js';
 import { ShopChatService } from './shopchat.service.js';
 
@@ -13,7 +14,14 @@ import { ShopChatService } from './shopchat.service.js';
  * shop_messages and chat_blocks; learns about shops only through ProfilesService.
  */
 @Module({
-  imports: [CatalogModule, IdentityModule, FlagsModule, MediaModule, ProfilesModule],
+  imports: [
+    CatalogModule,
+    IdentityModule,
+    FlagsModule,
+    MediaModule,
+    ProfilesModule,
+    ReelVisibilityModule,
+  ],
   controllers: [ShopChatController],
   providers: [ShopChatService, RateLimitGuard],
   exports: [ShopChatService],

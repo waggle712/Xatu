@@ -107,6 +107,10 @@ export const ADMIN_ROUTE_ROLES = {
   'POST /admin/grievances/:id/resolve': TRUST,
   // Product moderation
   'POST /admin/products/:id/moderate': OPS,
+  // Seller reels: the list and detail for the trust team, moderation for ops
+  'GET /admin/reels': TRUST,
+  'GET /admin/reels/:id': TRUST,
+  'POST /admin/reels/:id/moderation': OPS,
   // Disputes and refunds (prompt 18/19)
   'GET /admin/disputes': ALL,
   'GET /admin/disputes/:id': ALL,

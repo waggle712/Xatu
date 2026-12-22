@@ -299,10 +299,7 @@ export class DiscoveryService {
   }
 
   private origin(query: { lat?: number; lng?: number }) {
-    if (query.lat === undefined || query.lng === undefined) {
-      return { ...TRICHY_CENTRE, approximate: true };
-    }
-    return { ...roundPoint({ lat: query.lat, lng: query.lng }), approximate: false };
+    return feedOrigin(query);
   }
 
   private checkCursor(
@@ -318,6 +315,21 @@ export class DiscoveryService {
       cursor.q === expected.q;
     if (!same) throw invalidCursor();
   }
+}
+
+/**
+ * Where "nearby" is measured from: the buyer's point rounded to about 1 km, or Trichy centre
+ * (approximate) when the phone sent none. The reels feed uses the same rule.
+ */
+export function feedOrigin(query: { lat?: number; lng?: number }): {
+  lat: number;
+  lng: number;
+  approximate: boolean;
+} {
+  if (query.lat === undefined || query.lng === undefined) {
+    return { ...TRICHY_CENTRE, approximate: true };
+  }
+  return { ...roundPoint({ lat: query.lat, lng: query.lng }), approximate: false };
 }
 
 function encodeCursor(cursor: Cursor): string {

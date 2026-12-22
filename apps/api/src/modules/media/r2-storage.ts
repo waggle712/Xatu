@@ -1,14 +1,17 @@
 import {
+  CopyObjectCommand,
   DeleteObjectCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   NoSuchKey,
+  NotFound,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { IMAGE_VARIANTS as SIZES } from '@xatu/shared';
 import { env } from '../../config/env.js';
-import type { ImageVariants, MediaStorage } from './storage.js';
+import { cacheControlFor, type ImageVariants, type MediaStorage } from './storage.js';
 
 /** Cloudflare R2 through its S3-compatible API. The bucket stays private. */
 export class R2Storage implements MediaStorage {
@@ -46,7 +49,10 @@ export class R2Storage implements MediaStorage {
   async read(key: string): Promise<Buffer | null> {
     try {
       const res = await this.s3.send(new GetObjectCommand({ Bucket: env.R2_BUCKET, Key: key }));
-      return res.Body ? Buffer.from(await res.Body.transformToByteArray()) : null;
+      if (!res.Body) return null;
+      // Wrap the bytes instead of copying them (reel videos are up to REELS_MAX_BYTES).
+      const bytes = await res.Body.transformToByteArray();
+      return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     } catch (err) {
       if (err instanceof NoSuchKey) return null;
       throw err;
@@ -60,15 +66,43 @@ export class R2Storage implements MediaStorage {
         Key: key,
         Body: body,
         ContentType: contentType,
-        CacheControl: key.startsWith('private/')
-          ? 'private, no-store'
-          : 'public, max-age=31536000, immutable',
+        CacheControl: cacheControlFor(key),
       }),
     );
   }
 
   async delete(key: string): Promise<void> {
     await this.s3.send(new DeleteObjectCommand({ Bucket: env.R2_BUCKET, Key: key }));
+  }
+
+  /** Server-side copy (a reel video never passes through the API); headers follow the new key. */
+  async copy(from: string, to: string, contentType: string): Promise<boolean> {
+    try {
+      await this.s3.send(
+        new CopyObjectCommand({
+          Bucket: env.R2_BUCKET,
+          Key: to,
+          CopySource: `${env.R2_BUCKET}/${encodeURIComponent(from).replace(/%2F/g, '/')}`,
+          MetadataDirective: 'REPLACE',
+          ContentType: contentType,
+          CacheControl: cacheControlFor(to),
+        }),
+      );
+      return true;
+    } catch (err) {
+      if (err instanceof NoSuchKey || (err as { name?: string }).name === 'NoSuchKey') return false;
+      throw err;
+    }
+  }
+
+  async exists(key: string): Promise<boolean> {
+    try {
+      await this.s3.send(new HeadObjectCommand({ Bucket: env.R2_BUCKET, Key: key }));
+      return true;
+    } catch (err) {
+      if (err instanceof NotFound || (err as { name?: string }).name === 'NotFound') return false;
+      throw err;
+    }
   }
 }
 
@@ -83,6 +117,11 @@ export class CloudflareImageVariants implements ImageVariants {
     const url = (width: number) =>
       `${this.base}/cdn-cgi/image/width=${width},fit=scale-down,quality=80,format=auto/${storageKey}`;
     return { thumb: url(SIZES.thumb), card: url(SIZES.card), full: url(SIZES.full) };
+  }
+
+  /** Served straight from the bucket through the zone; Cloudflare caches it and honours Range. */
+  publicUrl(storageKey: string): string {
+    return `${this.base}/${storageKey}`;
   }
 
   /** Requests each variant once so Cloudflare creates and caches it; a failure is retried by the job. */

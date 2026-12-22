@@ -19,6 +19,7 @@ const KNOWN_CODES = [
   'validation_failed',
   'rate_limited',
   'shop_not_found',
+  'reel_not_found',
   'category_not_found',
   'product_not_found',
   'product_incomplete',
@@ -70,6 +71,11 @@ const KNOWN_CODES = [
   'conversation_daily_limit',
   'invalid_context',
   'chat_not_started',
+  'reel_daily_limit',
+  'invalid_media',
+  'invalid_products',
+  'feature_off',
+  'idempotency_key_reused',
 ] as const;
 
 /** Any error → a short message in the person's language. Never shows raw server text. */

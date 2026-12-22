@@ -2,6 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { raw } from 'express';
 import { APP_NAME } from '@xatu/config/brand';
+import { MAX_IMAGE_BYTES } from '@xatu/shared';
 import { ApiExceptionFilter } from './common/api-exception.filter.js';
 import { env } from './config/env.js';
 
@@ -9,8 +10,9 @@ import { env } from './config/env.js';
 export function configureApp(app: INestApplication): void {
   app.useGlobalFilters(new ApiExceptionFilter());
   if (env.MEDIA_STORAGE === 'local') {
-    // Local stand-in for R2 uploads: the raw image body, at most 10 MB.
-    app.use('/media/local/upload', raw({ type: () => true, limit: '10mb' }));
+    // Local stand-in for R2 uploads: the raw body, at most a reel video (or 10 MB for photos).
+    const limit = Math.max(MAX_IMAGE_BYTES, env.REELS_MAX_BYTES);
+    app.use('/media/local/upload', raw({ type: () => true, limit }));
   }
   app.enableShutdownHooks();
 
