@@ -34,6 +34,7 @@ services:
     ports: ['80:80', '443:443']
     environment:
       API_DOMAIN: ${API_DOMAIN:?}
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN:?}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -59,6 +60,15 @@ services:
     healthcheck: { disable: true }
     depends_on:
       redis: { condition: service_healthy }
+
+  # Staff console. It gets no secrets: it only talks to the API, as the signed-in staff member.
+  admin:
+    image: ${ADMIN_IMAGE:?}
+    restart: unless-stopped
+    environment:
+      ADMIN_API_URL: http://api:3000
+    mem_limit: 320m
+    logging: *logging
 
   redis:
     image: redis:7-alpine

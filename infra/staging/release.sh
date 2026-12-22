@@ -15,7 +15,15 @@ if ! aws ecr describe-images --repository-name varor-staging --image-ids "imageT
   aws ecr get-login-password | docker login --username AWS --password-stdin "${REPO%%/*}" >/dev/null
   docker build --platform linux/arm64 -f apps/api/Dockerfile --target runtime -t "$REPO:$TAG" .
   docker build --platform linux/arm64 -f apps/api/Dockerfile --target migrate -t "$REPO:migrate-$TAG" .
+  # Public Firebase Web app values for the staff console's sign-in page.
+  app=$(aws secretsmanager get-secret-value --secret-id xatu/staging/app --query SecretString --output text)
+  val() { jq -er --arg k "$1" '.[$k] | select(. != null and . != "")' <<<"$app" || { echo "Missing $1 in xatu/staging/app" >&2; return 1; }; }
+  key=$(val ADMIN_FIREBASE_API_KEY); appid=$(val ADMIN_FIREBASE_APP_ID); project=$(val FIREBASE_PROJECT_ID)
+  docker build --platform linux/arm64 -f apps/admin/Dockerfile -t "$REPO:admin-$TAG" \
+    --build-arg NEXT_PUBLIC_FIREBASE_API_KEY="$key" --build-arg NEXT_PUBLIC_FIREBASE_APP_ID="$appid" \
+    --build-arg NEXT_PUBLIC_FIREBASE_PROJECT_ID="$project" --build-arg NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN="$project.firebaseapp.com" .
   aws ecr describe-images --repository-name varor-staging --image-ids "imageTag=$TAG" >/dev/null 2>&1 || docker push -q "$REPO:$TAG"
+  docker push -q "$REPO:admin-$TAG"
   docker push -q "$REPO:migrate-$TAG"
 fi
 

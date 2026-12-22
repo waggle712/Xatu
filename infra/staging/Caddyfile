@@ -2,3 +2,10 @@
 	encode gzip
 	reverse_proxy api:3000
 }
+
+# Staff console: phone code plus authenticator code. Kept out of search engines.
+{$ADMIN_DOMAIN} {
+	encode gzip
+	header X-Robots-Tag noindex
+	reverse_proxy admin:3100
+}

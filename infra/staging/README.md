@@ -11,7 +11,7 @@ ElastiCache). All 13 pre-launch tests must pass again on that setup before any r
 | `template.yml`        | CloudFormation: network, server, database, image store, secret, budget alert        |
 | `init-secrets.sh`     | Fills `xatu/staging/app` with random secrets once; never replaces an existing value |
 | `release.sh`          | Builds the current commit, pushes the image, deploys it                             |
-| `compose.yml`         | API, worker, Redis and the HTTPS proxy                                              |
+| `compose.yml`         | API, worker, staff console, Redis and the HTTPS proxy                               |
 | `server/deploy.sh`    | On the server: migrates, starts the new version, goes back if it is not healthy     |
 | `server/fetch-env.sh` | On the server: reads the secrets into memory-only files                             |
 
@@ -29,6 +29,17 @@ ElastiCache). All 13 pre-launch tests must pass again on that setup before any r
 4. The owner fills in the empty values (R2, the Firebase service account key, Razorpay **test** keys) in AWS console → Secrets
    Manager → `xatu/staging/app`. Never paste them in chat or a file.
 5. `AWS_PROFILE=varor-staging infra/staging/release.sh`
+
+## Staff console
+
+It runs at `ADMIN_DOMAIN` (same kind of DNS record as the API). Add `ADMIN_DOMAIN`,
+`ADMIN_FIREBASE_API_KEY` and `ADMIN_FIREBASE_APP_ID` to `xatu/staging/app`, and the domain to
+Firebase → Authentication → Settings → Authorised domains.
+
+The first staff member signs in once in the app, then on the server:
+`docker exec varor-staging-api-1 node dist/src/cli/staff.js grant --phone +91… --role super_admin --reason "First staff member"`.
+**They must open the console and set up their authenticator straight away**: until then, the phone
+code alone is enough to claim the account. Don't use a test number the team shares.
 
 ## Every release
 

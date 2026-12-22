@@ -11,7 +11,7 @@ mkdir -p "$STATE"
 
 [ -n "${SKIP_FETCH:-}" ] || server/fetch-env.sh
 set -a; . "$ENV_DIR/site.env"; set +a
-compose() { API_IMAGE="$ECR_REPO:$1" MIGRATE_IMAGE="$ECR_REPO:migrate-$1" docker compose "${@:2}"; }
+compose() { API_IMAGE="$ECR_REPO:$1" MIGRATE_IMAGE="$ECR_REPO:migrate-$1" ADMIN_IMAGE="$ECR_REPO:admin-$1" docker compose "${@:2}"; }
 
 if [ -z "${SKIP_PULL:-}" ]; then
   aws ecr get-login-password | docker login --username AWS --password-stdin "${ECR_REPO%%/*}" >/dev/null 2>&1
@@ -32,6 +32,7 @@ SQL
 healthy() {
   for _ in $(seq 1 45); do
     [ "$(docker inspect -f '{{.State.Health.Status}}' "$(compose "$1" ps -q api)" 2>/dev/null)" = healthy ] &&
+      [ "$(docker inspect -f '{{.State.Health.Status}}' "$(compose "$1" ps -q admin)" 2>/dev/null)" = healthy ] &&
       [ "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$(compose "$1" ps -q worker)" 2>/dev/null)" = "true 0" ] &&
       return 0
     sleep 2
@@ -46,16 +47,19 @@ if compose "$TAG" up -d --quiet-pull && healthy "$TAG"; then
   # Free disk space: only this app's own images, keeping this version and the one before it.
   if [ -z "${SKIP_PULL:-}" ]; then
     docker images "$ECR_REPO" --format '{{.Repository}}:{{.Tag}}' |
-      grep -vxF -e "$ECR_REPO:$TAG" -e "$ECR_REPO:migrate-$TAG" -e "$ECR_REPO:${previous:-$TAG}" |
+      grep -vxF -e "$ECR_REPO:$TAG" -e "$ECR_REPO:migrate-$TAG" -e "$ECR_REPO:admin-$TAG" \
+        -e "$ECR_REPO:${previous:-$TAG}" -e "$ECR_REPO:admin-${previous:-$TAG}" |
       xargs -r docker rmi >/dev/null 2>&1 || true
   fi
   echo "Live: $TAG"
 else
-  compose "$TAG" logs --tail 40 api worker >&2 || true
+  compose "$TAG" logs --tail 40 api worker admin >&2 || true
   if [ -s "$STATE/current" ]; then
     old=$(cat "$STATE/current")
     echo "Not healthy; going back to $old" >&2
-    compose "$old" up -d
+    compose "$old" up -d caddy api worker redis
+    # Apart from the rest: versions before the staff console have no image for it.
+    compose "$old" up -d admin || true
   fi
   exit 1
 fi

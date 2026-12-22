@@ -1,8 +1,16 @@
+import path from 'node:path';
 import type { NextConfig } from 'next';
 
 const config: NextConfig = {
   // Shared code ships as raw TypeScript.
   transpilePackages: ['@xatu/shared', '@xatu/config'],
+  // The Docker image runs a self-contained server; laptops and `next start` don't need it.
+  ...(process.env.NEXT_OUTPUT === 'standalone'
+    ? {
+        output: 'standalone' as const,
+        outputFileTracingRoot: path.join(import.meta.dirname, '../..'),
+      }
+    : {}),
   poweredByHeader: false,
   // No generated AGENTS.md / upgrade notes in the repo.
   agentRules: false,
