@@ -23,6 +23,13 @@ it('"No thanks" to Google Location Accuracy: tries plain GPS without asking agai
   expect(get).toHaveBeenLastCalledWith({ accuracy: 4, mayShowUserSettingsDialog: false });
 });
 
+it('never shows the Google prompt when nobody tapped anything', async () => {
+  get.mockResolvedValue(pos);
+  await currentPosition({ mayAsk: false });
+  expect(get).toHaveBeenCalledTimes(1);
+  expect(get).toHaveBeenCalledWith({ accuracy: 4, mayShowUserSettingsDialog: false });
+});
+
 it('fails when GPS is off too', async () => {
   get.mockRejectedValue(new Error('off'));
   await expect(currentPosition()).rejects.toThrow('off');

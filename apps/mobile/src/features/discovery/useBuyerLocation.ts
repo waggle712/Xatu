@@ -19,10 +19,12 @@ export function useBuyerLocation() {
   const [point, setPoint] = useState<Point>(lastPoint);
   const [status, setStatus] = useState<Status>(lastPoint ? 'granted' : 'checking');
 
-  const locate = useCallback(async () => {
+  const locate = useCallback(async (mayAsk: boolean) => {
     const known = await Location.getLastKnownPositionAsync({ maxAge: 10 * 60 * 1000 });
     lastPoint = roundPoint(
-      known ? { lat: known.coords.latitude, lng: known.coords.longitude } : await currentPosition(),
+      known
+        ? { lat: known.coords.latitude, lng: known.coords.longitude }
+        : await currentPosition({ mayAsk }),
     );
     setPoint(lastPoint);
   }, []);
@@ -48,7 +50,7 @@ export function useBuyerLocation() {
     void Location.getForegroundPermissionsAsync().then(async (perm) => {
       if (perm.granted) {
         setStatus('granted');
-        await locate().catch(() => undefined);
+        await locate(false).catch(() => undefined);
       } else {
         setStatus(perm.canAskAgain ? 'undetermined' : 'denied');
       }
@@ -72,7 +74,7 @@ export function useBuyerLocation() {
       return;
     }
     setStatus('granted');
-    await locate().catch(() => undefined);
+    await locate(true).catch(() => undefined);
   }, [locate, consented, decide]);
 
   return { point, status, request };
