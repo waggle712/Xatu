@@ -124,7 +124,9 @@ The owner agreed to A on 2026-12-15.
      visitors use the location they set on the location screen), ranked by a simple score
      (likes and product taps per view, decaying with age). Courier shops outside the radius
      are not included in this part.
-  3. A reel already watched to the end is not shown again for 7 days.
+  3. Then the reels this viewer watched to the end in the last 7 days, the one watched longest
+     ago first (owner's decision, 2026-12-23; before, they were hidden for 7 days, which left the
+     tab empty while there are few reels).
 - Signed-out visitors can watch the feed; liking, following and chatting ask them to sign in.
 - States: loading, empty ("No reels yet in your city"), offline, failed video (skip to next),
   removed reel (from a share link: "This reel is no longer available").

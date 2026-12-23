@@ -243,7 +243,7 @@ describe('Reels feed (e2e)', () => {
     expect(ids((await feed({ ...o, radiusKm: 5 }).expect(200)).body)).toEqual([liked, plain, old]);
   });
 
-  it('reel completed today is not returned again; one viewed but not completed still is', async () => {
+  it('a reel watched to the end comes after the others; one viewed but not completed keeps its place', async () => {
     const o = newArea();
     const s = await shop(north(o, 1));
     const done = await reel(s);
@@ -258,7 +258,7 @@ describe('Reels feed (e2e)', () => {
       .send({ watchedMs: 3_000, completed: false, deviceId })
       .expect(204);
     const mine = await feed({ ...o, radiusKm: 5, deviceId }).expect(200);
-    expect(ids(mine.body)).toEqual([partly]);
+    expect(ids(mine.body)).toEqual([partly, done]);
     // Another device still sees both.
     const other = await feed({ ...o, radiusKm: 5, deviceId: 'another-device-1' }).expect(200);
     expect(ids(other.body).sort()).toEqual([done, partly].sort());
@@ -271,26 +271,101 @@ describe('Reels feed (e2e)', () => {
       .send({ watchedMs: 20_000, completed: true, deviceId })
       .expect(204);
     const signedIn = await feed({ ...o, radiusKm: 5 }, viewer.token).expect(200);
-    expect(ids(signedIn.body)).toEqual([done]);
-    // With the phone's device id too, the device's completions also count.
+    expect(ids(signedIn.body)).toEqual([done, partly]);
+    // With the phone's device id too, the device's completions also count: both are watched, so the one
+    // watched longest ago comes first.
     const withDevice = await feed({ ...o, radiusKm: 5, deviceId }, viewer.token).expect(200);
-    expect(ids(withDevice.body)).toEqual([]);
+    expect(ids(withDevice.body)).toEqual([done, partly]);
     const rows = await prisma.reelWatch.findMany({ where: { reelId: partly } });
     expect(rows.map((r) => r.viewerKey).sort()).toEqual([`d:${deviceId}`, `u:${viewer.userId}`]);
-    // Watched signed out, then signed in on the same phone: still hidden.
+    // Watched signed out, then signed in on the same phone: still last.
     const fresh = await signInNewUser(app);
     const both = await feed({ ...o, radiusKm: 5, deviceId }, fresh.token).expect(200);
-    expect(ids(both.body)).toEqual([partly]);
+    expect(ids(both.body)).toEqual([partly, done]);
     expect(ids((await feed({ ...o, radiusKm: 5 }, fresh.token).expect(200)).body).sort()).toEqual(
       [done, partly].sort(),
     );
-    // A completion 8 days ago no longer hides the reel.
+    // A completion 8 days ago no longer counts: the more liked reel is first again.
+    await prisma.reel.update({ where: { id: partly }, data: { likeCount: 30 } });
+    const before = await feed({ ...o, radiusKm: 5 }, viewer.token).expect(200);
+    expect(ids(before.body)).toEqual([done, partly]);
     await prisma.reelWatch.updateMany({
       where: { reelId: partly, viewerKey: `u:${viewer.userId}` },
       data: { lastSeenAt: new Date(Date.now() - 8 * 86_400_000) },
     });
     const later = await feed({ ...o, radiusKm: 5 }, viewer.token).expect(200);
-    expect(ids(later.body).sort()).toEqual([done, partly].sort());
+    expect(ids(later.body)).toEqual([partly, done]);
+  });
+
+  it('watched reels follow the same rules: hidden, far and old ones stay out, followed shops stay in', async () => {
+    const o = newArea();
+    const near = await shop(north(o, 1));
+    const far = await shop(north(o, 80));
+    const followed = await shop(north(o, 90));
+    const viewer = await signInNewUser(app);
+    await http().put(`/me/following/${followed.handle}`).set(auth(viewer.token)).expect(204);
+    const held = await reel(near, { moderationStatus: 'held' });
+    const old = await reel(near, { createdAt: new Date(Date.now() - 61 * 86_400_000) });
+    const away = await reel(far);
+    const mine = await reel(followed);
+    const shown = await reel(near);
+    const now = Date.now();
+    await prisma.reelWatch.createMany({
+      data: [held, old, away, mine, shown].map((reelId, i) => ({
+        reelId,
+        viewerKey: `u:${viewer.userId}`,
+        day: new Date(now),
+        completed: true,
+        lastSeenAt: new Date(now - (60 - i) * 60_000),
+      })),
+    });
+    const res = await feed({ ...o, radiusKm: 5 }, viewer.token).expect(200);
+    expect(ids(res.body)).toEqual([mine, shown]);
+  });
+
+  it('pages stay in step while the viewer watches: new reels once, then the watched ones', async () => {
+    const o = newArea();
+    const s = await shop(north(o, 1));
+    const viewer = await signInNewUser(app);
+    const watched: string[] = [];
+    for (let i = 0; i < 12; i++) watched.push(await reel(s));
+    const now = Date.now();
+    await prisma.reelWatch.createMany({
+      data: watched.map((reelId, i) => ({
+        reelId,
+        viewerKey: `u:${viewer.userId}`,
+        day: new Date(now - 86_400_000),
+        completed: true,
+        lastSeenAt: new Date(now - 86_400_000 + i * 1000),
+      })),
+    });
+    const fresh: string[] = [];
+    for (let i = 0; i < 4; i++) fresh.push(await reel(s));
+
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    let pages = 0;
+    do {
+      const q: Record<string, string | number> = { ...o, radiusKm: 5 };
+      if (cursor) q.cursor = cursor;
+      const res = await feed(q, viewer.token).expect(200);
+      const page = ids(res.body);
+      seen.push(...page);
+      // Everything on the page is watched to the end before the next one is asked for.
+      for (const id of page) {
+        await http()
+          .post(`/reels/${id}/view`)
+          .set(auth(viewer.token))
+          .send({ watchedMs: 20_000, completed: true })
+          .expect(204);
+      }
+      cursor = res.body.next;
+      pages += 1;
+    } while (cursor && pages < 10);
+    expect(pages).toBe(2);
+    expect(seen.slice(0, 4).sort()).toEqual([...fresh].sort());
+    // Then the watched ones, the one watched longest ago first.
+    expect(seen.slice(4)).toEqual(watched);
   });
 
   it('held, removed, deleted reels and reels of suspended shops never appear', async () => {
@@ -520,6 +595,7 @@ describe('Reels feed (e2e)', () => {
       forge({ asOf: stale }),
       forge({ s: '9999999999999999999' }),
       forge({ s: '-9999999999999999999' }),
+      forge({ p: 4 }),
     ]) {
       const res = await feed({ ...o, radiusKm: 5, cursor }, viewer.token).expect(400);
       expect(res.body.error?.code ?? res.body.code).toBe('invalid_cursor');
