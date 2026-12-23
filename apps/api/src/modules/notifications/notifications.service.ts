@@ -146,6 +146,8 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     ];
     switch (m.topic) {
       case 'order.placed':
+        // Customised pieces were approved before payment: nothing to accept, start making.
+        if (p.approved) return seller('customise_paid_for_seller', { code: p.code, total });
         // A group's orders are announced once, at the close (prompt 29).
         return p.respondBy && !p.groupOrderId
           ? seller('order_new_for_seller', {
@@ -163,6 +165,8 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           : [];
       case 'order.accepted':
         return buyer('order_accepted_for_buyer', base);
+      case 'order.preparing':
+        return p.approved ? buyer('customise_started_for_buyer', base) : [];
       case 'order.ready_for_pickup':
         return buyer('order_ready_for_buyer', base);
       case 'order.out_for_delivery':

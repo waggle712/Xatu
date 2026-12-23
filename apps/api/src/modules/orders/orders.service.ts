@@ -1,5 +1,6 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import {
+  type CustomisationSnapshot,
   canTransitionOrder,
   type CreateOrderRequest,
   GIFT_CLAIM_HOURS,
@@ -48,6 +49,18 @@ import { assertRequiredConsents } from '../privacy/consents.js';
 type Tx = Prisma.TransactionClient;
 type OrderRow = Order & { items: OrderItem[]; gift: GiftOrder | null };
 const ORDER_INCLUDE = { items: true, gift: true } as const;
+/** Enough of an order to tell whether the maker approved all of it before payment. */
+const APPROVED_SELECT = {
+  groupOrderId: true,
+  gift: { select: { id: true } },
+  items: { select: { customisation: true } },
+} as const;
+const isApproved = (o: {
+  groupOrderId: string | null;
+  gift: unknown;
+  items: { customisation: unknown }[];
+}): boolean =>
+  !o.groupOrderId && !o.gift && o.items.length > 0 && o.items.every((i) => !!i.customisation);
 type TimelineRow = { toStatus: OrderStatus; createdAt: Date };
 
 /** Paid and waiting for the maker; the buyer may still cancel (decided 12 Nov 2026). */
@@ -388,6 +401,7 @@ export class OrdersService {
             commissionBps: l.commissionBps,
             commissionPaise: totals.lines[i]!.commissionPaise,
             commissionRuleId: l.rule?.id ?? null,
+            ...(l.customisation ? { customisation: l.customisation } : {}),
           })),
         },
       },
@@ -864,6 +878,31 @@ export class OrdersService {
     return this.sellerGet(userId, orderId);
   }
 
+  /**
+   * A paid order of customised pieces only: the maker already approved each one (price and days),
+   * so it is accepted at once. Anything else in the bag, a gift or a group order waits for the
+   * maker as usual. Safe to run twice.
+   */
+  async acceptApproved(orderId: string): Promise<void> {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      select: { status: true, sellerId: true, ...APPROVED_SELECT },
+    });
+    if (!order || order.status !== 'placed' || !isApproved(order)) return;
+    const owner = (await this.profiles.ownerUserIds([order.sellerId])).get(order.sellerId);
+    if (owner) await this.accept(owner, orderId);
+  }
+
+  /** The buyer's unpaid, still open order that holds this product, if there is one. */
+  async awaitingPaymentFor(buyerId: string, productId: string): Promise<string | null> {
+    const order = await this.prisma.order.findFirst({
+      where: { buyerId, status: 'awaiting_payment', items: { some: { productId } } },
+      select: { id: true },
+      orderBy: { createdAt: 'desc' },
+    });
+    return order?.id ?? null;
+  }
+
   /** Reject a paid order before accepting: stock back on sale, the buyer refunded automatically. */
   async reject(
     userId: string,
@@ -1230,6 +1269,8 @@ export class OrdersService {
     groupOrderId: string | null;
     /** False while the order's group hasn't closed (or was cancelled): the maker doesn't know it. */
     makerSees: boolean;
+    /** Customised pieces the maker approved before payment: accepted without asking again. */
+    approved: boolean;
     /** Paid at some point (chat and the maker only ever deal with those). */
     wasPlaced: boolean;
     endedAt: Date | null;
@@ -1248,8 +1289,8 @@ export class OrdersService {
         completedAt: true,
         totalPaise: true,
         respondBy: true,
-        groupOrderId: true,
         groupOrder: { select: { status: true } },
+        ...APPROVED_SELECT,
       },
     });
     if (!o) return null;
@@ -1278,6 +1319,7 @@ export class OrdersService {
       respondBy: o.respondBy,
       groupOrderId: o.groupOrderId,
       makerSees: !o.groupOrder || o.groupOrder.status === 'closed',
+      approved: isApproved(o),
       wasPlaced: placedAt !== null,
       endedAt: ended ? (o.completedAt ?? o.updatedAt) : null,
     };
@@ -1670,6 +1712,7 @@ function baseView(o: OrderRow, timeline: TimelineRow[], photos?: Map<string, Ima
       quantity: i.quantity,
       lineTotalPaise: paiseToNumber(i.lineTotalPaise),
       photo: photos?.get(i.productId) ?? null,
+      customisation: i.customisation as CustomisationSnapshot | null,
     })),
     subtotalPaise: paiseToNumber(o.subtotalPaise),
     deliveryFeePaise: paiseToNumber(o.deliveryFeePaise),

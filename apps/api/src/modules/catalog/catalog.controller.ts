@@ -13,6 +13,8 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
+  type CustomiseSettings,
+  customiseSettingsSchema,
   type CreateProductRequest,
   createProductSchema,
   type ProductCard,
@@ -107,6 +109,20 @@ export class CatalogController {
     @Body(new ZodValidationPipe(productDraftSchema)) body: ProductDraft,
   ): Promise<SellerProduct> {
     return this.catalog.update(user.id, id, body);
+  }
+
+  @Put('seller/products/:id/customise')
+  @UseGuards(AuthGuard, RateLimitGuard)
+  @RateLimit({ name: 'catalog:customise', limit: 120, windowSeconds: 3600, perUser: true })
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'What buyers may change on this product, the fee and the days' })
+  @ApiBody({ schema: jsonSchema(customiseSettingsSchema) })
+  setCustomise(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(customiseSettingsSchema)) body: CustomiseSettings,
+  ): Promise<SellerProduct> {
+    return this.catalog.setCustomise(user.id, id, body);
   }
 
   @Put('seller/products/:id/photos')

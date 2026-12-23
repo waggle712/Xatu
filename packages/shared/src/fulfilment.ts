@@ -472,6 +472,98 @@ export const NOTIFICATION_TEMPLATES = {
       body: 'வாங்குபவர் பணம் செலுத்தியதும் ஆர்டர் உங்களுக்கு வரும்.',
     },
   },
+  // Customise this product: the maker approves first, then the buyer pays.
+  customise_request_for_seller: {
+    en: {
+      title: 'New custom order request: {item}',
+      body: 'Check the details and send your price within 48 hours.',
+    },
+    ta: {
+      title: 'புதிய கஸ்டம் ஆர்டர் கோரிக்கை: {item}',
+      body: 'விவரங்களைப் பார்த்து 48 மணி நேரத்துக்குள் விலையை அனுப்புங்கள்.',
+    },
+  },
+  customise_answer_for_seller: {
+    en: { title: 'The buyer replied about {item}', body: 'Read it, then send your price.' },
+    ta: {
+      title: '{item} பற்றி வாங்குபவர் பதிலளித்தார்',
+      body: 'படித்துவிட்டு உங்கள் விலையை அனுப்புங்கள்.',
+    },
+  },
+  customise_cancelled_for_seller: {
+    en: {
+      title: 'Custom request cancelled: {item}',
+      body: 'The buyer cancelled it. Nothing to do.',
+    },
+    ta: {
+      title: 'கஸ்டம் கோரிக்கை ரத்து: {item}',
+      body: 'வாங்குபவர் ரத்து செய்தார். நீங்கள் எதுவும் செய்ய வேண்டாம்.',
+    },
+  },
+  customise_paid_for_seller: {
+    en: {
+      title: 'Custom order {code} is paid: {total}',
+      body: 'You already approved it. You can start making it.',
+    },
+    ta: {
+      title: 'கஸ்டம் ஆர்டர் {code} பணம் செலுத்தப்பட்டது: {total}',
+      body: 'நீங்கள் ஏற்கனவே ஒப்புதல் அளித்துவிட்டீர்கள். செய்யத் தொடங்கலாம்.',
+    },
+  },
+  customise_question_for_buyer: {
+    en: { title: '{shop} has a question about {item}', body: 'Reply so they can give a price.' },
+    ta: {
+      title: '{item} பற்றி {shop} ஒரு கேள்வி கேட்டுள்ளார்',
+      body: 'விலை சொல்ல உங்கள் பதில் தேவை.',
+    },
+  },
+  customise_approved_for_buyer: {
+    en: {
+      title: '{shop} approved your custom {item}: {price}',
+      body: 'Pay within 48 hours to start the work.',
+    },
+    ta: {
+      title: 'உங்கள் கஸ்டம் {item}: {shop} ஒப்புதல் அளித்தார், {price}',
+      body: 'வேலை தொடங்க 48 மணி நேரத்துக்குள் பணம் செலுத்துங்கள்.',
+    },
+  },
+  customise_changed_for_buyer: {
+    en: {
+      title: '{shop} sent a new offer for {item}: {price}',
+      body: 'The price or the time is different. Check it before you pay.',
+    },
+    ta: {
+      title: '{item}: {shop} புதிய விலை அனுப்பினார், {price}',
+      body: 'விலை அல்லது நாட்கள் மாறியுள்ளது. பணம் செலுத்தும் முன் பாருங்கள்.',
+    },
+  },
+  customise_declined_for_buyer: {
+    en: {
+      title: "{shop} can't make your custom {item}",
+      body: 'Open the request to see why. You have not paid anything.',
+    },
+    ta: {
+      title: 'உங்கள் கஸ்டம் {item}-ஐ {shop} செய்ய இயலவில்லை',
+      body: 'காரணத்தைப் பார்க்கக் கோரிக்கையைத் திறக்கவும். நீங்கள் பணம் எதுவும் செலுத்தவில்லை.',
+    },
+  },
+  customise_expired_for_buyer: {
+    en: {
+      title: 'Your custom request for {item} has closed',
+      body: 'It was open for 48 hours. You can send it again.',
+    },
+    ta: {
+      title: '{item} கஸ்டம் கோரிக்கை முடிந்தது',
+      body: '48 மணி நேரம் முடிந்துவிட்டது. மீண்டும் அனுப்பலாம்.',
+    },
+  },
+  customise_started_for_buyer: {
+    en: { title: '{shop} started making order {code}', body: "We'll tell you when it is ready." },
+    ta: {
+      title: 'ஆர்டர் {code}: {shop} செய்யத் தொடங்கிவிட்டார்',
+      body: 'தயாரானதும் சொல்கிறோம்.',
+    },
+  },
   // The message text is never put in a push or SMS (lock screens); the app shows it.
   chat_message: {
     en: { title: 'New message about order {code}', body: `Open ${APP_NAME} to read and reply.` },

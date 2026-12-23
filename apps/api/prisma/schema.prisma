@@ -291,6 +291,7 @@ model User {
   addresses          Address[]
   ordersAsBuyer      Order[]                @relation("BuyerOrders")
   customRequests     CustomRequest[]
+  customisations     Customisation[]
   customProducts     Product[]              @relation("CustomFor")
   reservations       InventoryReservation[]
   reviews            Review[]
@@ -461,6 +462,7 @@ model SellerProfile {
 
   batches         Batch[]
   quotes          Quote[]
+  customisations  Customisation[]
   preorderWindows PreorderWindow[]
   customReports   CustomRequestReport[]
   groupOrders     GroupOrder[]
@@ -537,6 +539,8 @@ model Product {
   status           ProductStatus    @default(draft)
   /// For status = custom only: the one buyer who may buy it.
   customForId      String?          @map("custom_for_id") @db.Uuid
+  /// For a customised one-off item: what was agreed (CustomisationSnapshot). Copied to the order.
+  customisation    Json?
   /// For status = preorder: the only day it can be handed over (pickup slots are on this day).
   availableOn      DateTime?        @map("available_on") @db.Date
   moderationStatus ModerationStatus @default(pending) @map("moderation_status")
@@ -555,10 +559,13 @@ model Product {
   reelProducts ReelProduct[]
 
   batches         Batch[]
-  customFor       User?            @relation("CustomFor", fields: [customForId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "products_custom_for_fkey")
+  customFor       User?             @relation("CustomFor", fields: [customForId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "products_custom_for_fkey")
   customQuote     Quote?
-  preorderWindow  PreorderWindow?  @relation("PreorderItem")
-  preorderSources PreorderWindow[] @relation("PreorderSource")
+  customise       ProductCustomise?
+  customisations  Customisation[]   @relation("CustomisedProduct")
+  customisedAs    Customisation?    @relation("CustomisedItem")
+  preorderWindow  PreorderWindow?   @relation("PreorderItem")
+  preorderSources PreorderWindow[]  @relation("PreorderSource")
 
   @@unique([sellerId, sku])
   @@index([sellerId, status])
@@ -688,6 +695,7 @@ model MediaAsset {
   batches           Batch[]
   requestVoiceNotes CustomRequest[] @relation("RequestVoice")
   requestPhotos     CustomRequest[] @relation("RequestPhoto")
+  customisePhotos   Customisation[]
   giftNotes         GiftOrder[]
 
   @@index([ownerId, createdAt])
@@ -855,6 +863,9 @@ model OrderItem {
   /// Commission in basis points (500 = 5%) from the rule active at purchase time.
   commissionBps    Int      @map("commission_bps")
   commissionRuleId String?  @map("commission_rule_id") @db.Uuid
+  /// A customised piece: what was agreed (CustomisationSnapshot). A trigger refuses any change
+  /// except clearing it when the buyer deletes their account.
+  customisation    Json?
   createdAt        DateTime @default(now()) @map("created_at")
   updatedAt        DateTime @updatedAt @map("updated_at")
 
@@ -1682,6 +1693,105 @@ model CustomRequestReport {
 
   @@unique([requestId, sellerId])
   @@map("custom_request_reports")
+}
+
+enum CustomisePhoto {
+  off
+  optional
+  required
+}
+
+/// What buyers may change on a product ("Customise this product"). Owned by catalog; one per
+/// product, off until the maker turns it on. Options and text are checked by
+/// customiseSettingsSchema in @xatu/shared.
+model ProductCustomise {
+  productId    String         @id @map("product_id") @db.Uuid
+  enabled      Boolean        @default(false)
+  description  String?
+  options      Json           @default("[]")
+  text         Json?
+  photo        CustomisePhoto @default(off)
+  allowNote    Boolean        @default(true) @map("allow_note")
+  feePaise     BigInt         @default(0) @map("fee_paise")
+  minDays      Int            @map("min_days")
+  maxDays      Int            @map("max_days")
+  restrictions String?
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "product_customise_product_fkey")
+
+  @@map("product_customise")
+}
+
+enum CustomisationStatus {
+  /// Waiting for the maker.
+  requested
+  /// The maker asked something; waiting for the buyer.
+  question
+  /// The maker approved a price and days; waiting for the buyer.
+  offered
+  /// The buyer said yes; the one-off item waits for payment.
+  accepted
+  ordered
+  declined
+  cancelled
+  expired
+}
+
+/// One buyer asking one maker to customise one product. The maker approves first, then the buyer
+/// pays. Owned by the customs module.
+model Customisation {
+  id              String              @id @default(uuid(7)) @db.Uuid
+  productId       String              @map("product_id") @db.Uuid
+  sellerId        String              @map("seller_id") @db.Uuid
+  buyerId         String              @map("buyer_id") @db.Uuid
+  status          CustomisationStatus @default(requested)
+  quantity        Int
+  /// CustomisationLine[]: every choice in words with its price when asked.
+  lines           Json
+  note            String?
+  photoId         String?             @map("photo_id") @db.Uuid
+  neededBy        DateTime?           @map("needed_by") @db.Date
+  estimatePaise   BigInt              @map("estimate_paise")
+  minDays         Int                 @map("min_days")
+  maxDays         Int                 @map("max_days")
+  offerPaise      BigInt?             @map("offer_paise")
+  offerDays       Int?                @map("offer_days")
+  offerNote       String?             @map("offer_note")
+  declineReason   String?             @map("decline_reason")
+  /// The one-off item made when the buyer accepted.
+  customProductId String?             @unique @map("custom_product_id") @db.Uuid
+  orderId         String?             @map("order_id") @db.Uuid
+  expiresAt       DateTime?           @map("expires_at")
+  createdAt       DateTime            @default(now()) @map("created_at")
+  updatedAt       DateTime            @updatedAt @map("updated_at")
+
+  product       Product                @relation("CustomisedProduct", fields: [productId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "customisations_product_fkey")
+  seller        SellerProfile          @relation(fields: [sellerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "customisations_seller_fkey")
+  buyer         User                   @relation(fields: [buyerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "customisations_buyer_fkey")
+  photo         MediaAsset?            @relation(fields: [photoId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "customisations_photo_fkey")
+  customProduct Product?               @relation("CustomisedItem", fields: [customProductId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "customisations_custom_product_fkey")
+  messages      CustomisationMessage[]
+
+  @@index([buyerId, createdAt])
+  @@index([sellerId, status, createdAt])
+  @@index([status, expiresAt])
+  @@map("customisations")
+}
+
+/// A question from the maker or an answer from the buyer.
+model CustomisationMessage {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  customisationId String   @map("customisation_id") @db.Uuid
+  fromBuyer       Boolean  @map("from_buyer")
+  body            String
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  customisation Customisation @relation(fields: [customisationId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "customisation_messages_customisation_fkey")
+
+  @@index([customisationId, createdAt])
+  @@map("customisation_messages")
 }
 
 /// Festival Pre-order Calendar (prompt 27). Owned by the festivals module.

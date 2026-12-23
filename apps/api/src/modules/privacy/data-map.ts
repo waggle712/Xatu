@@ -135,6 +135,18 @@ export const DATA_MAP: Record<Prisma.ModelName, { action: DataAction; why: strin
     action: 'anonymise',
     why: 'Kept for moderation history; the free-text note is cleared.',
   },
+  ProductCustomise: {
+    action: 'none',
+    why: 'What buyers may change on a product; no personal data. Turned off with the shop.',
+  },
+  Customisation: {
+    action: 'anonymise',
+    why: "Orders point to it; the buyer's words and choices are cleared, open ones cancelled (or declined when the shop goes). The photo goes with the person's media.",
+  },
+  CustomisationMessage: {
+    action: 'anonymise',
+    why: 'The person’s questions and answers emptied; the other side’s stay.',
+  },
   GroupOrder: {
     action: 'retain',
     why: 'A group order (prompt 29): the maker, the organiser, a title and times. No personal data beyond the organiser link; kept with the orders it grouped.',

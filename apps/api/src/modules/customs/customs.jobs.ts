@@ -4,6 +4,7 @@ import { Queue, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { env } from '../../config/env.js';
 import { bullConnection, QUEUES } from '../../queue/queue.js';
+import { CustomisationsService } from './customisations.service.js';
 import { CustomsService } from './customs.service.js';
 
 const SCHEDULES = [{ name: 'expire', pattern: '*/5 * * * *' }] as const;
@@ -16,7 +17,10 @@ export class CustomsJobs implements OnModuleInit, OnModuleDestroy {
   private worker?: Worker;
   private connection?: Redis;
 
-  constructor(private readonly customs: CustomsService) {}
+  constructor(
+    private readonly customs: CustomsService,
+    private readonly customisations: CustomisationsService,
+  ) {}
 
   async onModuleInit(): Promise<void> {
     if (!env.RUN_WORKERS) return;
@@ -32,7 +36,9 @@ export class CustomsJobs implements OnModuleInit, OnModuleDestroy {
     this.worker = new Worker(
       QUEUES.customs,
       async (job) => {
-        if (job.name === 'expire') await this.customs.expire();
+        if (job.name !== 'expire') return;
+        await this.customs.expire();
+        await this.customisations.expire();
       },
       { connection: bullConnection() },
     );

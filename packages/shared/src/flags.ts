@@ -22,7 +22,14 @@ export const SERVER_FEATURES = [
   'whatsapp_otp',
 ] as const;
 
-export const KILL_SWITCHES = ['checkout', 'seller_signups', 'push_campaigns'] as const;
+export const KILL_SWITCHES = [
+  'checkout',
+  'seller_signups',
+  'push_campaigns',
+  /** New "Customise this product" requests (open ones carry on). */
+  'custom_products',
+] as const;
+export type KillSwitchKey = (typeof KILL_SWITCHES)[number];
 
 export const FLAG_KEYS = [...SERVER_FEATURES, ...KILL_SWITCHES] as const;
 export type FlagKey = (typeof FLAG_KEYS)[number];
