@@ -98,7 +98,7 @@ function Request({ r }: { r: CustomisationView }) {
 
       <Card style={{ gap: theme.space[2] }}>
         <Text variant="label">{t('customise.details')}</Text>
-        <AskedLines {...r} />
+        <AskedLines {...r} photoLabel="customise.photo" />
         <Line label={t('customise.estimate')} value={formatPaise(r.estimatePaise)} />
         <Text variant="caption" color="inkMuted">
           {t('customise.about', { time: daysText(t, r.minDays, r.maxDays) })}

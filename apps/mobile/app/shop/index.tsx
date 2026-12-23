@@ -302,34 +302,34 @@ function ShopDashboard({ shop }: { shop: MyShop }) {
         <Text variant="title">{t('v.maker.quick')}</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[3] }}>
           {actions.map((a) => (
-            <Press
-              key={a.label}
-              accessibilityRole="button"
-              accessibilityLabel={a.label}
-              onPress={a.onPress}
-              style={{
-                width: 100,
-                flexGrow: 1,
-                minHeight: 96,
-                padding: theme.space[3],
-                gap: theme.space[2],
-                alignItems: 'center',
-                justifyContent: 'center',
-                borderRadius: theme.radius.md,
-                backgroundColor: theme.colors.surfaceRaised,
-                borderWidth: 1,
-                borderColor: a.done === false ? theme.colors.coral : theme.colors.line,
-              }}
-            >
-              <a.icon size={24} color={theme.colors.brand} />
-              <Text
-                variant="caption"
-                style={{ textAlign: 'center', fontFamily: 'HindMadurai_600SemiBold' }}
-                numberOfLines={3}
+            // Three across, filling the row; Press styles only its inside, so the width sits here.
+            <View key={a.label} style={{ flexBasis: '30%', flexGrow: 1, maxWidth: '32%' }}>
+              <Press
+                accessibilityRole="button"
+                accessibilityLabel={a.label}
+                onPress={a.onPress}
+                style={{
+                  minHeight: 96,
+                  padding: theme.space[3],
+                  gap: theme.space[2],
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: theme.radius.md,
+                  backgroundColor: theme.colors.surfaceRaised,
+                  borderWidth: 1,
+                  borderColor: a.done === false ? theme.colors.coral : theme.colors.line,
+                }}
               >
-                {a.label}
-              </Text>
-            </Press>
+                <a.icon size={24} color={theme.colors.brand} />
+                <Text
+                  variant="caption"
+                  style={{ textAlign: 'center', fontFamily: 'HindMadurai_600SemiBold' }}
+                  numberOfLines={3}
+                >
+                  {a.label}
+                </Text>
+              </Press>
+            </View>
           ))}
         </View>
       </View>
