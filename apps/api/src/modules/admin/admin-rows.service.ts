@@ -335,12 +335,15 @@ export class AdminRowsService {
     }));
   }
 
-  /** Staff actions on one thing, newest first; null for roles without the audit log. */
+  /**
+   * Staff actions on one thing, newest first; null for roles without the audit log. Page views
+   * are left out here: the audit log page has them.
+   */
   async history(role: StaffRole, targetId: string): Promise<AdminAuditRow[] | null> {
     if (!seesAudit(role)) return null;
     return this.audit(
       await this.prisma.adminAuditLog.findMany({
-        where: { targetId },
+        where: { targetId, NOT: { action: { endsWith: '.view' } } },
         orderBy: { id: 'desc' },
         take: 20,
       }),

@@ -17,6 +17,7 @@ import { AppError } from '../../common/errors.js';
 import type {
   FulfilmentMode,
   OrderStatus,
+  PaymentStatus,
   Prisma,
   SellerStatus,
   SettlementBatch,
@@ -125,6 +126,21 @@ export class AdminConsoleService {
     }));
   }
 
+  /** Writes down that a staff member opened a page with someone's contact details or address. */
+  private viewed(by: StaffUser, target: 'user' | 'seller' | 'order', id: string, reason: string) {
+    return this.prisma.$transaction((tx) =>
+      this.staff.audit(tx, {
+        adminId: by.userId,
+        action: `${target}.view`,
+        targetType: target,
+        targetId: id,
+        before: null,
+        after: null,
+        reason,
+      }),
+    );
+  }
+
   /** One person: contact, addresses, orders and support history. Opening it is audited. */
   async user(by: StaffUser, id: string): Promise<AdminUserDetail> {
     const u = await this.prisma.user.findUnique({
@@ -144,17 +160,7 @@ export class AdminConsoleService {
       },
     });
     if (!u) throw notFound('user_not_found', 'No such person.');
-    await this.prisma.$transaction((tx) =>
-      this.staff.audit(tx, {
-        adminId: by.userId,
-        action: 'user.view',
-        targetType: 'user',
-        targetId: id,
-        before: null,
-        after: null,
-        reason: 'Opened the customer page',
-      }),
-    );
+    await this.viewed(by, 'user', id, 'Opened the customer page');
     const [[row], orders, disputes] = await Promise.all([
       this.userRows([u]),
       this.rows.orders(by.role, {
@@ -226,7 +232,10 @@ export class AdminConsoleService {
     return page(rows);
   }
 
-  /** One shop. The maker's contact and KYC only for roles that may open those lists. */
+  /**
+   * One shop. The maker's contact only for roles that may open the customer list; the exact
+   * address and KYC only for roles that decide KYC. Opening it with either is audited.
+   */
   async seller(by: StaffUser, id: string): Promise<AdminSellerDetail> {
     const people = seesPeople(by.role);
     const kyc = staffMay(by.role, 'GET /admin/kyc');
@@ -239,6 +248,7 @@ export class AdminConsoleService {
       },
     });
     if (!s) throw notFound('seller_not_found', 'No such shop.');
+    if (people || kyc) await this.viewed(by, 'seller', id, 'Opened the maker page');
     const kycRow = kyc ? s.kyc : null;
     const [[row], owner, cover, rating, products, orders, sums, shelf, recent, reviewer, history] =
       await Promise.all([
@@ -284,7 +294,7 @@ export class AdminConsoleService {
       storyEn: s.storyEn,
       storyTa: s.storyTa,
       pincode: s.pincode,
-      pickupAddress: people
+      pickupAddress: kyc
         ? [s.pickupAddressLine, s.pickupLandmark].filter(Boolean).join(', ') || null
         : null,
       pickupAvailable: s.pickupAvailable,
@@ -328,6 +338,8 @@ export class AdminConsoleService {
     f: {
       status?: OrderStatus | undefined;
       mode?: FulfilmentMode | undefined;
+      payment?: PaymentStatus | undefined;
+      refund?: 'to_approve' | undefined;
       q?: string | undefined;
       sellerId?: string | undefined;
       from?: Date | undefined;
@@ -355,6 +367,8 @@ export class AdminConsoleService {
       where: {
         ...(f.status ? { status: f.status } : {}),
         ...(f.mode ? { fulfilmentMode: f.mode } : {}),
+        ...(f.payment ? { payments: { some: { status: f.payment } } } : {}),
+        ...(f.refund ? { refundRequests: { some: { kind: 'staff', status: 'requested' } } } : {}),
         ...(f.sellerId ? { sellerId: f.sellerId } : {}),
         ...between(f.from, f.to),
         ...search,
@@ -381,6 +395,7 @@ export class AdminConsoleService {
       },
     });
     if (!o) throw notFound('order_not_found', 'No such order.');
+    if (seesPeople(by.role)) await this.viewed(by, 'order', id, 'Opened the order page');
     const money = seesMoney(by.role);
     const [[row], photos, line] = await Promise.all([
       this.rows.orders(by.role, { where: { id } }),

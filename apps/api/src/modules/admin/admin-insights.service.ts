@@ -261,7 +261,14 @@ export class AdminInsightsService {
             take: 5,
           })
         : null,
-      seesAudit(role) ? p.adminAuditLog.findMany({ orderBy: { id: 'desc' }, take: 8 }) : null,
+      seesAudit(role)
+        ? p.adminAuditLog.findMany({
+            // Changes only: opened pages would push them out of this short list.
+            where: { NOT: { action: { endsWith: '.view' } } },
+            orderBy: { id: 'desc' },
+            take: 8,
+          })
+        : null,
     ]);
 
     const orderBy = new Map(orderDays.map((d) => [d.day, d]));

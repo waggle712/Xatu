@@ -14,6 +14,7 @@ import {
   ADMIN_ROUTE_ROLES as R,
   auditSearchSchema,
   orderStatusSchema,
+  PAYMENT_STATUSES,
   productModerationSchema,
   sellerStatusSchema,
 } from '@xatu/shared';
@@ -51,6 +52,9 @@ const ordersQuery = z.object({
   cursor,
   status: orderStatusSchema.optional(),
   mode: z.enum(['pickup', 'local_delivery', 'courier']).optional(),
+  payment: z.enum(PAYMENT_STATUSES).optional(),
+  /** Orders with a staff refund that waits for a second person. */
+  refund: z.enum(['to_approve']).optional(),
   sellerId: z.string().uuid().optional(),
   from: day.optional(),
   to: day.optional(),

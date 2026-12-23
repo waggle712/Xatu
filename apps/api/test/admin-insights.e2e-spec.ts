@@ -182,8 +182,27 @@ describe('Admin console: dashboard, search and detail pages (e2e)', () => {
     expect(admin.products[0]).toMatchObject({ fromPaise: expect.any(Number) });
     expect(admin.history).toEqual(expect.any(Array));
 
+    await prisma.sellerProfile.update({
+      where: { id: o.seller.id },
+      data: { pickupAddressLine: '12 Secret Street' },
+    });
+    const ops = await get(`/admin/sellers/${o.seller.id}`, 'ops');
+    expect(ops.pickupAddress).toBe('12 Secret Street');
+    // Support helps buyers, but doesn't decide KYC: no exact address.
     const support = await get(`/admin/sellers/${o.seller.id}`, 'support');
-    expect(support).toMatchObject({ kyc: null, salesPaise: null, history: null });
+    expect(support).toMatchObject({
+      kyc: null,
+      pickupAddress: null,
+      salesPaise: null,
+      history: null,
+    });
+    const views = (adminId: string) =>
+      prisma.adminAuditLog.count({
+        where: { action: 'seller.view', targetId: o.seller.id, adminId },
+      });
+    expect(await views(staff.support.userId)).toBe(1);
+    // The short history on the page shows changes, not who looked.
+    expect(admin.history.filter((h: { action: string }) => /view$/.test(h.action))).toEqual([]);
     const finance = await get(`/admin/sellers/${o.seller.id}`, 'finance');
     expect(finance).toMatchObject({
       kyc: null,
@@ -192,6 +211,8 @@ describe('Admin console: dashboard, search and detail pages (e2e)', () => {
       owner: { name: null, phone: null },
       salesPaise: o.total,
     });
+    // Finance saw no contact details, so there is nothing to write down.
+    expect(await views(staff.finance.userId)).toBe(0);
   });
 
   it('an order shows its buyer, address and commission by role, and says who did what', async () => {
@@ -205,6 +226,10 @@ describe('Admin console: dashboard, search and detail pages (e2e)', () => {
     expect(finance.buyer).toMatchObject({ name: null, phone: null });
     expect(finance.deliveryAddress).toBeNull();
     expect(finance.commissionPaise).toEqual(expect.any(Number));
+    const views = await prisma.adminAuditLog.findMany({
+      where: { action: 'order.view', targetId: o.orderId },
+    });
+    expect(views.map((v) => v.adminId)).toEqual([staff.support.userId]);
 
     const day = new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
     const q = `q=${support.code}`;
@@ -213,6 +238,9 @@ describe('Admin console: dashboard, search and detail pages (e2e)', () => {
     expect(await ids(`from=${day}&to=${day}`)).toEqual([o.orderId]);
     expect(await ids('to=2020-01-01')).toEqual([]);
     expect(await ids(`mode=${support.fulfilmentMode}`)).toEqual([o.orderId]);
+    expect(await ids(`payment=${support.paymentStatus}`)).toEqual([o.orderId]);
+    expect(await ids('payment=failed')).toEqual([]);
+    expect(await ids('refund=to_approve')).toEqual([]);
     await get('/admin/orders?from=yesterday', 'support', 400);
   });
 
