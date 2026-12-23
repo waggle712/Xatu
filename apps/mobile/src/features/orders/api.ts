@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Address, AddressInput, Cart, CreateOrderRequest, OrderView } from '@xatu/shared';
 import { useRef } from 'react';
 import { ApiRequestError, apiRequest } from '../../lib/api';
@@ -109,10 +109,16 @@ export function usePlaceOrder() {
 
 export function useOrders() {
   const enabled = useCheckoutEnabled();
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: orderKeys.list,
     enabled,
-    queryFn: async () => (await apiRequest<{ items: OrderView[] }>('/orders')).items,
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) =>
+      apiRequest<{ items: OrderView[]; nextCursor?: string | null }>(
+        `/orders${pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : ''}`,
+      ),
+    getNextPageParam: (last) => last.nextCursor,
+    select: (d) => d.pages.flatMap((p) => p.items),
   });
 }
 

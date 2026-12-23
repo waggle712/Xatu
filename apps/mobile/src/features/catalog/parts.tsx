@@ -60,7 +60,7 @@ export function Stepper({
         accessible
         accessibilityRole="adjustable"
         accessibilityLabel={label}
-        accessibilityValue={{ min, max, now: value }}
+        accessibilityValue={{ min, max, now: value, text: String(value) }}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
         onAccessibilityAction={(e) => {
           if (e.nativeEvent.actionName === 'increment' && value < max) onChange(value + 1);

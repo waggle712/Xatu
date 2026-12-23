@@ -258,9 +258,11 @@ export function SectionTitle({
     <View
       style={{
         flexDirection: 'row',
+        // Large text: the action drops below the title instead of squeezing it to one letter a line.
+        flexWrap: 'wrap',
         alignItems: 'center',
         justifyContent: 'space-between',
-        gap: theme.space[2],
+        columnGap: theme.space[2],
       }}
     >
       <Text variant="title" accessibilityRole="header" style={{ flexShrink: 1 }}>

@@ -11,6 +11,7 @@ import {
   ParseUUIDPipe,
   Post,
   Put,
+  Query,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
@@ -31,6 +32,7 @@ import { AuthGuard, CurrentUser } from '../identity/auth.guard.js';
 import { CartService } from './cart.service.js';
 import { OrdersService } from './orders.service.js';
 
+const cursorSchema = z.string().max(120).optional();
 const idempotencyHeader = {
   name: 'Idempotency-Key',
   required: true,
@@ -113,8 +115,11 @@ export class OrdersController {
   }
 
   @Get('orders')
-  list(@CurrentUser() user: AuthUser): Promise<{ items: OrderView[] }> {
-    return this.orders.list(user.id);
+  list(
+    @CurrentUser() user: AuthUser,
+    @Query('cursor', new ZodValidationPipe(cursorSchema)) cursor?: string,
+  ): Promise<{ items: OrderView[]; nextCursor: string | null }> {
+    return this.orders.list(user.id, cursor);
   }
 
   @Get('orders/:id')

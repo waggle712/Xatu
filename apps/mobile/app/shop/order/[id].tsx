@@ -166,7 +166,7 @@ function Details({ order }: { order: SellerOrderView }) {
             <Text style={{ flex: 1, minWidth: 160 }}>
               {pieces(i)} ×{' '}
               {(lang === 'ta' ? i.titleTa || i.title : i.title) +
-                (i.variantLabel ? ` (${i.variantLabel})` : '')}
+                (i.variantLabel && !i.customisation ? ` (${i.variantLabel})` : '')}
             </Text>
             <Text variant="label">{formatPaise(i.lineTotalPaise)}</Text>
           </View>
@@ -284,7 +284,7 @@ function Details({ order }: { order: SellerOrderView }) {
 
       <OrderTimeline
         order={order}
-        makerName={t('sellerOrder.you')}
+        makerName={null}
         slotLabel={order.pickupSlot ? slotText(order.pickupSlot) : null}
       />
       <Button

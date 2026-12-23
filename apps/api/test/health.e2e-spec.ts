@@ -25,6 +25,16 @@ describe('API (e2e)', () => {
     expect(res.body).toEqual({ status: 'ok', database: 'ok' });
   });
 
+  it('sends safety headers and does not say what the server runs on', async () => {
+    const res = await request(app.getHttpServer()).get('/health').expect(200);
+    expect(res.headers).toMatchObject({
+      'x-content-type-options': 'nosniff',
+      'x-frame-options': 'DENY',
+      'referrer-policy': 'strict-origin-when-cross-origin',
+    });
+    expect(res.headers).not.toHaveProperty('x-powered-by');
+  });
+
   it('serves the OpenAPI document', async () => {
     const res = await request(app.getHttpServer()).get('/docs/openapi.json').expect(200);
     expect(res.body.info.title).toBe(`${APP_NAME} API`);

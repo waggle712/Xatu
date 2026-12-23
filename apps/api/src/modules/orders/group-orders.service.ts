@@ -2,6 +2,7 @@ import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import {
   type CreateGroupOrder,
   formatPaise,
+  givenName,
   GROUP_MAX_MEMBERS,
   GROUP_MAX_OPEN_DAYS,
   GROUP_MIN_OPEN_MINUTES,
@@ -496,7 +497,7 @@ export class GroupOrdersService {
       shareUrl: groupShareUrl(g.id),
       title: g.title,
       status: g.status,
-      organiserName: (g.organiser.name ?? '').trim().split(/\s+/)[0] || 'Someone',
+      organiserName: givenName(g.organiser.name) ?? 'Someone',
       isOrganiser: g.organiserId === userId,
       isMember: !!me,
       shop: g.seller,

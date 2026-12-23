@@ -668,6 +668,8 @@ describe('Seller reels (e2e)', () => {
         heldReason: 'Claims need checking',
       });
       await modPost(ops.token, id, { status: 'live', reason: 'Checked, all fine' }).expect(201);
+      // Its files come back from the private folder through the outbox (2 s in the real app).
+      await app.get(OutboxRelay).drain();
       await http().get(`/reels/${id}`).expect(200);
       expect(await reelRow(id)).toMatchObject({ moderationStatus: 'live', heldReason: null });
       const audits = await prisma.adminAuditLog.findMany({

@@ -214,7 +214,8 @@ export function OrderTimeline({
     fulfilmentMode: 'pickup' | 'local_delivery';
     timeline: { status: OrderStatus; at: string }[];
   };
-  makerName: string;
+  /** null on the maker's own screen: "You accepted". */
+  makerName: string | null;
   slotLabel: string | null;
 }) {
   const { t } = useTranslation();
@@ -239,7 +240,10 @@ export function OrderTimeline({
             : s.state === 'current'
               ? theme.colors.marigold
               : 'transparent';
-        const title = t(`fulfil.steps.${s.key}`, { name: makerName });
+        const title =
+          s.key === 'accepted' && makerName === null
+            ? t('fulfil.youAccepted')
+            : t(`fulfil.steps.${s.key}`, { name: makerName ?? '' });
         const sub = s.at
           ? when(s.at)
           : s.key === 'ready_for_pickup' && slotLabel

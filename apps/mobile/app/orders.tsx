@@ -117,6 +117,14 @@ export default function OrdersScreen() {
             </Rise>
           ))
         )}
+        {orders.hasNextPage ? (
+          <Button
+            variant="secondary"
+            label={t('v.orders.older')}
+            loading={orders.isFetchingNextPage}
+            onPress={() => void orders.fetchNextPage()}
+          />
+        ) : null}
         <Skyline height={70} variant="line" />
       </ScrollView>
     </SafeAreaView>

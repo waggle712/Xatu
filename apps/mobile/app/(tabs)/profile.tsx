@@ -33,6 +33,7 @@ import { useOrders } from '../../src/features/orders/api';
 import { useMyShop } from '../../src/features/shop/api';
 import { useSavedProducts, useSocialEnabled } from '../../src/features/social/api';
 import { useFeatureFlag } from '../../src/lib/analytics';
+import { countOf } from '../../src/lib/count';
 import { formatIndianPhone } from '../../src/lib/phone';
 import { useSession } from '../../src/store/session';
 
@@ -62,13 +63,20 @@ export default function ProfileScreen() {
     .slice(0, 2)
     .toUpperCase();
   const stats = [
-    { label: t('orders.title'), value: orders.data?.length ?? 0, to: '/orders' },
+    {
+      label: t('orders.title'),
+      value: countOf(orders.data?.length, orders.hasNextPage),
+      to: '/orders',
+    },
     {
       label: t('v.wishlist.title'),
-      value: saved.data?.pages[0]?.items.length ?? 0,
+      value: countOf(
+        saved.data?.pages.reduce((n, p) => n + p.items.length, 0),
+        saved.hasNextPage,
+      ),
       to: '/wishlist',
     },
-    { label: t('notifications.title'), value: unread, to: '/notifications' },
+    { label: t('notifications.title'), value: countOf(inbox.data?.unread), to: '/notifications' },
   ];
 
   return (
@@ -131,7 +139,7 @@ export default function ProfileScreen() {
                     backgroundColor: theme.colors.surfaceRaised,
                   }}
                 >
-                  <Text variant="title">{String(s.value)}</Text>
+                  <Text variant="title">{s.value}</Text>
                   <Text variant="caption" color="inkMuted" numberOfLines={1}>
                     {s.label}
                   </Text>

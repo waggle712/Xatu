@@ -391,6 +391,46 @@ describe('Cart, stock holds and orders (e2e)', () => {
       expect(list.body.items[0].items[0].photo).toEqual(one.body.items[0].photo);
     });
 
+    it('the order list goes back past the first 50, each order once', async () => {
+      const s = await shop();
+      const p = await product(s.id);
+      const b = await buyer();
+      await addToCart(b.token, p.variantIds[0]!, 1).expect(200);
+      const made = await placeOrder(b.token, {
+        fulfilmentMode: 'pickup',
+        expectedTotalPaise: 45_000,
+      }).expect(201);
+      const {
+        id: _id,
+        code: _code,
+        ...row
+      } = await prisma.order.findUniqueOrThrow({
+        where: { id: made.body.id },
+      });
+      const day = 86_400_000;
+      await prisma.order.createMany({
+        data: Array.from({ length: 54 }, (_, i) => ({
+          ...row,
+          code: `XT-PG${String(i).padStart(4, '0')}`,
+          status: 'expired' as const,
+          // Two share each moment, so the page break can't lose or repeat one.
+          createdAt: new Date(row.createdAt.getTime() - (1 + Math.floor(i / 2)) * day),
+        })) as never,
+      });
+      const one = await http().get('/orders').set(auth(b.token)).expect(200);
+      expect(one.body.items).toHaveLength(50);
+      expect(one.body.items[0].id).toBe(made.body.id);
+      const two = await http()
+        .get(`/orders?cursor=${one.body.nextCursor}`)
+        .set(auth(b.token))
+        .expect(200);
+      expect(two.body.items).toHaveLength(5);
+      expect(two.body.nextCursor).toBeNull();
+      const ids = [...one.body.items, ...two.body.items].map((o: { id: string }) => o.id);
+      expect(new Set(ids).size).toBe(55);
+      await http().get('/orders?cursor=nonsense').set(auth(b.token)).expect(400);
+    });
+
     it('needs an Idempotency-Key, replays the same response for a retry, and refuses a reused key with a different body', async () => {
       const s = await shop();
       const p = await product(s.id);

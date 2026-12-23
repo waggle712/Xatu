@@ -18,6 +18,7 @@ import {
 } from '@xatu/shared';
 import { randomInt } from 'node:crypto';
 import { AnalyticsService } from '../../analytics/analytics.service.js';
+import { decodeCursor, encodeCursor } from '../../common/cursor.js';
 import { AppError } from '../../common/errors.js';
 import { paiseToNumber } from '../../common/money.js';
 import {
@@ -125,6 +126,8 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I
  * a compare-and-set on the current status and writes an order_events row and an outbox row in
  * the same transaction. Payment (prompt 15) is the only way to `placed`.
  */
+const ORDERS_PAGE = 50;
+
 @Injectable()
 export class OrdersService {
   private readonly logger = new Logger(OrdersService.name);
@@ -433,19 +436,37 @@ export class OrdersService {
     });
   }
 
-  async list(buyerId: string): Promise<{ items: OrderView[] }> {
-    const rows = await this.prisma.order.findMany({
-      where: { buyerId },
+  /** The buyer's orders, newest first, a page at a time. */
+  async list(
+    buyerId: string,
+    cursor?: string,
+  ): Promise<{ items: OrderView[]; nextCursor: string | null }> {
+    const after = cursor === undefined ? null : decodeCursor(cursor);
+    const found = await this.prisma.order.findMany({
+      where: {
+        buyerId,
+        ...(after
+          ? {
+              OR: [
+                { createdAt: { lt: after.createdAt } },
+                { createdAt: after.createdAt, id: { lt: after.id } },
+              ],
+            }
+          : {}),
+      },
       include: ORDER_INCLUDE,
-      orderBy: { createdAt: 'desc' },
-      take: 50,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: ORDERS_PAGE + 1,
     });
+    const rows = found.slice(0, ORDERS_PAGE);
+    const last = rows[rows.length - 1];
     const [timelines, photos] = await Promise.all([
       this.timelines(rows.map((r) => r.id)),
       this.photosFor(rows),
     ]);
     return {
       items: rows.map((r) => toView(r, { timeline: timelines.get(r.id) ?? [], photos })),
+      nextCursor: found.length > ORDERS_PAGE && last ? encodeCursor(last) : null,
     };
   }
 
@@ -1224,6 +1245,7 @@ export class OrdersService {
         id: true,
         productId: true,
         titleSnapshot: true,
+        product: { select: { customisedAs: { select: { productId: true } } } },
         order: {
           select: { id: true, buyerId: true, sellerId: true, status: true, completedAt: true },
         },
@@ -1232,7 +1254,9 @@ export class OrdersService {
     if (!item) return null;
     return {
       orderItemId: item.id,
-      productId: item.productId,
+      // A customised piece is a hidden one-off product: its review belongs to the listing it was
+      // made from, where other buyers can read it.
+      productId: item.product.customisedAs?.productId ?? item.productId,
       title: item.titleSnapshot,
       orderId: item.order.id,
       buyerId: item.order.buyerId,

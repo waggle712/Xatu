@@ -143,7 +143,8 @@ export class AdminConsoleService {
         id: i.id,
         title: i.titleSnapshot,
         variant: i.variantSnapshot,
-        quantity: i.quantity,
+        // A customised order is one line at the agreed price for however many pieces were agreed.
+        quantity: (i.customisation as { quantity?: number } | null)?.quantity ?? i.quantity,
         unitPricePaise: paise(i.unitPricePaise),
         lineTotalPaise: paise(i.lineTotalPaise),
         commissionBps: i.commissionBps,

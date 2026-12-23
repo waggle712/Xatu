@@ -350,6 +350,23 @@ describe('Customise this product (e2e)', () => {
     );
   });
 
+  it('a review of the finished piece shows on the listing it was made from', async () => {
+    const s = await agreed(1_20_000, 6);
+    const { orderId, providerOrderId, total } = await checkout(s);
+    await f.pay({ providerOrderId, total, orderId });
+    await prisma.order.update({
+      where: { id: orderId },
+      data: { status: 'completed', completedAt: new Date() },
+    });
+    const item = await prisma.orderItem.findFirstOrThrow({ where: { orderId } });
+    await post(s.buyer, '/reviews', { orderItemId: item.id, rating: 4, body: 'Lovely' }).expect(
+      201,
+    );
+    const seen = (await get(s.buyer, `/products/${s.product.id}/reviews`).expect(200)).body;
+    expect(seen.summary).toEqual({ average: 4, count: 1 });
+    expect(seen.items[0]).toMatchObject({ rating: 4, body: 'Lovely' });
+  });
+
   it('nobody else can buy the one-off item', async () => {
     const s = await agreed();
     const stranger = await f.user();

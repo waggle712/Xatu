@@ -1,4 +1,4 @@
-import type { FeedItem } from '@xatu/shared';
+import { type FeedItem, givenName } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
@@ -76,7 +76,7 @@ export function HomeFeed() {
   const makers = pages[0]?.makers ?? [];
   const fresh = pick(items, (x) => !!productExtras(x.id)?.freshToday, 0, 6);
   const trending = pick(items, (x) => !!productExtras(x.id)?.trending, 6, 6);
-  const firstName = user?.name?.split(' ')[0];
+  const firstName = givenName(user?.name);
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.surface }}>

@@ -616,6 +616,7 @@
     "codeBody": "Show this to {{name}} when you collect. Entering it confirms you got your order. Never share it before you have the item.",
     "placeAfterAccept": "The exact spot is shared when the maker accepts.",
     "directions": "Directions",
+    "youAccepted": "You accepted",
     "progress": "Order progress",
     "steps": {
       "placed": "Paid",
@@ -718,7 +719,6 @@
     "codeWrong_one": "That code doesn't match. {{count}} try left.",
     "codeWrong_other": "That code doesn't match. {{count}} tries left.",
     "complete": "Confirm handover",
-    "you": "you",
     "cancel": "Cancel this order",
     "cancelTitle": "Can't complete this order?",
     "cancelBody": "The buyer gets a full refund automatically and the items go back on sale. Cancelling often can affect your shop.",
@@ -902,6 +902,7 @@
       "subtitle": "Order {{code}}",
       "items": "Items",
       "chat": "Chat with maker",
+      "madeForYou": "Made for you",
       "qty": "Qty {{count}}",
       "reorder": "Reorder",
       "reordered": "Items added to your bag",
@@ -930,6 +931,7 @@
       "partially_refunded": "Partly refunded"
     },
     "orders": {
+      "older": "Show older orders",
       "subtitle": "Track and manage your orders",
       "all": "All",
       "ongoing": "Ongoing",

@@ -1,7 +1,7 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import * as Sentry from '@sentry/nestjs';
 import { APP_NAME } from '@xatu/config/brand';
-import { type GiftClaim, GIFT_NOTE_DAYS, type GiftMetrics } from '@xatu/shared';
+import { type GiftClaim, GIFT_NOTE_DAYS, type GiftMetrics, givenName } from '@xatu/shared';
 import { AnalyticsService } from '../../analytics/analytics.service.js';
 import { AppError } from '../../common/errors.js';
 import type { OutboxMessage } from '../../outbox/outbox.relay.js';
@@ -24,7 +24,7 @@ const DAY_MS = 86_400_000;
  * carry a link or a domain. Else "Someone".
  */
 export function safeFirstName(name: string | null | undefined): string {
-  const first = (name ?? '').trim().split(/\s+/)[0] ?? '';
+  const first = givenName(name) ?? '';
   return /^[\p{L}][\p{L}\p{M}'’-]{0,19}$/u.test(first) ? first : 'Someone';
 }
 /** Orders a recipient can still answer for (paid, and making hasn't started). */

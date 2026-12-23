@@ -481,7 +481,10 @@ function OrderDetails({ order, autoPay }: { order: OrderView; autoPay: boolean }
                   {language === 'ta' ? i.titleTa || i.title : i.title}
                 </Text>
                 <Text variant="caption" color="inkMuted">
-                  {[i.variantLabel, t('v.order.qty', { count: pieces(i) })]
+                  {[
+                    i.customisation ? t('v.order.madeForYou') : i.variantLabel,
+                    t('v.order.qty', { count: pieces(i) }),
+                  ]
                     .filter(Boolean)
                     .join(' · ')}
                 </Text>

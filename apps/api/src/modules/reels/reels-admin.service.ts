@@ -1,3 +1,4 @@
+import { decodeCursor, encodeCursor } from '../../common/cursor.js';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { AdminReelDetail, AdminReelItem, AdminReelPage, AdminReelsQuery } from '@xatu/shared';
 import { AppError } from '../../common/errors.js';
@@ -9,7 +10,6 @@ import { CatalogService } from '../catalog/catalog.service.js';
 import { MediaService } from '../media/media.service.js';
 import { ProfilesService } from '../profiles/profiles.service.js';
 import { queueReelFilesSync } from './reel-visibility.js';
-import { decodeCursor, encodeCursor } from './reels.service.js';
 
 const PAGE_SIZE = 30;
 const OPEN = ['open', 'reviewing'] as const;

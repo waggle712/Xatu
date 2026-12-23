@@ -139,7 +139,8 @@ function ProductDetails({
   const { t } = useTranslation();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
+  const largeText = fontScale >= 1.4;
   const language = useSession((s) => s.language);
   const checkout = useCheckoutEnabled();
   const cart = useCart();
@@ -350,7 +351,14 @@ function ProductDetails({
           ) : null}
 
           {/* Maker */}
-          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
+          <Card
+            style={{
+              flexDirection: 'row',
+              flexWrap: largeText ? 'wrap' : 'nowrap',
+              alignItems: 'center',
+              gap: theme.space[3],
+            }}
+          >
             <View
               style={{
                 width: 56,
@@ -395,6 +403,7 @@ function ProductDetails({
               size="small"
               variant="secondary"
               label={t('v.product.visitStore')}
+              style={largeText ? { flexBasis: '100%' } : undefined}
               onPress={() => router.push(`/s/${product.maker.handle}`)}
             />
           </Card>
@@ -588,13 +597,16 @@ function ProductDetails({
           borderTopColor: theme.colors.line,
         }}
       >
-        <Button
-          style={{ flex: 1 }}
-          variant="secondary"
-          label={saved ? t('v.product.inWishlist') : t('v.product.addWishlist')}
-          loading={toggleSave.isPending}
-          onPress={() => toggleSave.mutate({ on: !saved })}
-        />
+        {/* Large text: one full-width button; the heart on the photo still saves. */}
+        {largeText ? null : (
+          <Button
+            style={{ flex: 1 }}
+            variant="secondary"
+            label={saved ? t('v.product.inWishlist') : t('v.product.addWishlist')}
+            loading={toggleSave.isPending}
+            onPress={() => toggleSave.mutate({ on: !saved })}
+          />
+        )}
         {canBuy ? (
           <Button
             style={{ flex: 1 }}
