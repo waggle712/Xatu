@@ -727,6 +727,11 @@ describe('Seller reels (e2e)', () => {
       });
       expect(list.body.items[1].openReports).toBe(0);
       expect(list.body.nextCursor).toBeNull();
+      const reported = await http()
+        .get(`/admin/reels?shop=${s.handle}&reported=true`)
+        .set(auth(support.token))
+        .expect(200);
+      expect(reported.body.items.map((i: { id: string }) => i.id)).toEqual([newer]);
       const held = await http()
         .get(`/admin/reels?status=held&shop=${s.id}`)
         .set(auth(support.token))

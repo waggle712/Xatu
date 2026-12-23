@@ -42,7 +42,15 @@ export class ReelsAdminService {
       if (!id) return { items: [], nextCursor: null };
       sellerId = id;
     }
+    const reported = query.reported
+      ? await this.prisma.report.findMany({
+          where: { targetType: 'reel', status: { in: [...OPEN] } },
+          distinct: ['targetId'],
+          select: { targetId: true },
+        })
+      : null;
     const where: Prisma.ReelWhereInput = {
+      ...(reported ? { id: { in: reported.map((r) => r.targetId) } } : {}),
       ...(query.status ? { moderationStatus: query.status } : {}),
       ...(sellerId ? { sellerId } : {}),
       ...(after
@@ -179,7 +187,7 @@ export class ReelsAdminService {
     if (rows.length === 0) return [];
     const [covers, shops, counts] = await Promise.all([
       this.rows.reelCovers(rows.map((r) => r.coverMediaId)),
-      this.profiles.chatShops([...new Set(rows.map((r) => r.sellerId))]),
+      this.rows.shops(rows.map((r) => r.sellerId)),
       this.prisma.report.groupBy({
         by: ['targetId'],
         where: {
@@ -202,6 +210,7 @@ export class ReelsAdminService {
           id: r.sellerId,
           handle: shop?.handle ?? '',
           businessName: shop?.businessName ?? '',
+          photoUrl: shop?.photoUrl ?? null,
         },
         openReports: open.get(r.id) ?? 0,
         deleted: r.deletedAt !== null,

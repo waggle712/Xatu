@@ -172,7 +172,8 @@ export class DisputesService {
   ): Promise<{ items: AdminDisputeView[] }> {
     const rows = await this.prisma.dispute.findMany({
       where: status ? { status } : { status: { in: OPEN } },
-      orderBy: { createdAt: 'asc' },
+      // Open ones oldest first; closed ones newest first.
+      orderBy: { createdAt: status && !OPEN.includes(status) ? 'desc' : 'asc' },
       take: 100,
     });
     return { items: await this.staffViews(by, rows) };

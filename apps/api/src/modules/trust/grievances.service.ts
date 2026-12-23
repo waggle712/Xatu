@@ -109,7 +109,8 @@ export class GrievancesService {
   ): Promise<{ items: AdminGrievanceView[] }> {
     const rows = await this.prisma.grievance.findMany({
       where: status ? { status } : { status: { in: ['open', 'acknowledged'] } },
-      orderBy: { createdAt: 'asc' },
+      // Waiting ones oldest first; resolved ones newest first, or the first 100 never change.
+      orderBy: { createdAt: status === 'resolved' ? 'desc' : 'asc' },
       take: 100,
     });
     const [people, names, orders] = await Promise.all([

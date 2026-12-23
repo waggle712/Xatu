@@ -61,7 +61,8 @@ export class ReportsService {
   ): Promise<{ items: AdminReportItem[] }> {
     const rows = await this.prisma.report.findMany({
       where: status ? { status } : { status: { in: [...OPEN] } },
-      orderBy: { createdAt: 'asc' },
+      // Open ones oldest first; closed ones newest first.
+      orderBy: { createdAt: status === 'actioned' || status === 'dismissed' ? 'desc' : 'asc' },
       take: 100,
     });
     const counts = await this.prisma.report.groupBy({
