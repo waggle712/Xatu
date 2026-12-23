@@ -542,6 +542,7 @@
     "place": "Place order"
   },
   "address": {
+    "editTitle": "Change address",
     "title": "New address",
     "subtitle": "For local delivery.",
     "name": "Name",
@@ -982,6 +983,7 @@
       "version": "Version {{version}}"
     },
     "addresses": {
+      "edit": "Change {{name}}",
       "title": "Saved addresses",
       "subtitle": "Where makers deliver your orders",
       "none": "No saved addresses",

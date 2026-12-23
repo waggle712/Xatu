@@ -2,7 +2,7 @@ import { formatPaise, type OrderView } from '@xatu/shared';
 import { Button, Chip, Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
 import { Bell, ChevronRight, MapPin, MessageCircle, Package, RotateCcw } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -51,11 +51,6 @@ export default function OrdersScreen() {
   const pull = useRefreshByUser(orders.refetch);
   const [filter, setFilter] = useState<Filter>('all');
   const list = orders.data ?? [];
-  const counts = useMemo(() => {
-    const c = { all: list.length, ongoing: 0, completed: 0, cancelled: 0 };
-    for (const o of list) c[group(o)]++;
-    return c;
-  }, [list]);
   const shown = filter === 'all' ? list : list.filter((o) => group(o) === filter);
 
   return (
@@ -86,7 +81,8 @@ export default function OrdersScreen() {
           {(['all', 'ongoing', 'completed', 'cancelled'] as Filter[]).map((f) => (
             <Chip
               key={f}
-              label={t('v.orders.filter', { name: t(`v.orders.${f}`), count: counts[f] })}
+              label={t(`v.orders.${f}`)}
+              accessibilityLabel={t('v.orders.filter', { name: t(`v.orders.${f}`) })}
               selected={filter === f}
               onPress={() => setFilter(f)}
             />

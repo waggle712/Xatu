@@ -62,11 +62,15 @@ export function useAddresses() {
   });
 }
 
-export function useCreateAddress() {
+/** Adds an address, or changes the one with `id`. */
+export function useSaveAddress(id?: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: AddressInput) =>
-      apiRequest<Address>('/me/addresses', { method: 'POST', body }),
+      apiRequest<Address>(id ? `/me/addresses/${id}` : '/me/addresses', {
+        method: id ? 'PATCH' : 'POST',
+        body,
+      }),
     onSuccess: () => qc.invalidateQueries({ queryKey: orderKeys.addresses }),
   });
 }
