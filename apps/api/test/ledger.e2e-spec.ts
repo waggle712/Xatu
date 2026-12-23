@@ -10,7 +10,7 @@ import { WebhookProcessor } from '../src/modules/payments/webhook.processor.js';
 import { OutboxRelay } from '../src/outbox/outbox.relay.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { approvedKyc } from './support/kyc.js';
-import { clearRateLimits, createTestApp, signInNewUser } from './support/app.js';
+import { clearRateLimits, createTestApp, signInNewUser, staffSession } from './support/app.js';
 import { withSlot } from './support/orders.js';
 import { type FakeRazorpay, sign, webhookBody } from './support/razorpay.js';
 
@@ -350,10 +350,7 @@ describe('Ledger, refunds, settlements and reconciliation (e2e)', () => {
     await settle(); // the refund call "times out" after Razorpay made the refund
     const first = await prisma.refundRequest.findFirstOrThrow({ where: { paymentId: payment.id } });
     expect(first.providerRefundId).toBeNull();
-    await prisma.refundRequest.updateMany({
-      where: { id: first.id },
-      data: { attempts: first.attempts },
-    });
+    await prisma.$executeRaw`UPDATE refund_requests SET updated_at = now() - interval '2 minutes' WHERE id = ${first.id}::uuid`;
     await app.get(PaymentsPoller).pollOnce(); // retries: finds the refund Razorpay already made
     await settle();
     expect(razorpay.refunds.get(late.id)).toHaveLength(1);
@@ -362,6 +359,61 @@ describe('Ledger, refunds, settlements and reconciliation (e2e)', () => {
       status: 'processing',
       providerRefundId: razorpay.refunds.get(late.id)![0]!.id,
     });
+  });
+
+  it('a refund Razorpay refuses (low balance) is never given up: reason kept, longer gaps, staff see it', async () => {
+    razorpay.refundRefusal =
+      'Your account does not have enough balance to carry out the refund operation.';
+    try {
+      const { payment, late } = await latePaymentNoStock();
+      await settle();
+      const poll = () => app.get(PaymentsPoller).pollOnce();
+      const row = () => prisma.refundRequest.findFirstOrThrow({ where: { paymentId: payment.id } });
+      const waited = async (attempts: number, minutes: number) =>
+        prisma.$executeRaw`UPDATE refund_requests SET attempts = ${attempts},
+          updated_at = now() - make_interval(mins => ${minutes}::int) WHERE payment_id = ${payment.id}::uuid`;
+
+      const first = await row();
+      expect(first).toMatchObject({ status: 'requested', attempts: 1 });
+      expect(first.failureReason).toContain('does not have enough balance');
+
+      // Not again straight away: the 5th try waits 16 minutes.
+      await waited(5, 10);
+      await poll();
+      expect((await row()).attempts).toBe(5);
+      await waited(5, 17);
+      await poll();
+      expect((await row()).attempts).toBe(6);
+
+      // Long past the old limit of 10 tries it still goes on, every 6 hours.
+      await waited(40, 5 * 60);
+      await poll();
+      expect((await row()).attempts).toBe(40);
+
+      const staff = await signInNewUser(app);
+      await prisma.staffMember.create({ data: { userId: staff.userId, role: 'finance' } });
+      const waiting = await http()
+        .get('/admin/refunds/waiting')
+        .set(auth(await staffSession(app, staff.token)))
+        .expect(200);
+      expect(waiting.body.items).toContainEqual(
+        expect.objectContaining({
+          id: first.id,
+          attempts: 40,
+          orderCode: expect.stringMatching(/^XT-/),
+          failureReason: expect.stringContaining('does not have enough balance'),
+        }),
+      );
+
+      // Money came in: the next try goes through, once.
+      razorpay.refundRefusal = null;
+      await waited(40, 6 * 60 + 1);
+      await poll();
+      expect(await row()).toMatchObject({ status: 'processing', failureReason: null });
+      expect(razorpay.refunds.get(late.id)).toHaveLength(1);
+    } finally {
+      razorpay.refundRefusal = null;
+    }
   });
 
   it('a processed refund is found by the poller when its webhook never comes', async () => {

@@ -117,6 +117,7 @@ export const ADMIN_ROUTE_ROLES = {
   'POST /admin/disputes/:id/decide': ['ops', 'finance', 'admin', 'super_admin'],
   'GET /admin/orders/:id/refunds': ALL,
   'POST /admin/orders/:id/refunds': ALL,
+  'GET /admin/refunds/waiting': ALL,
   'POST /admin/refunds/:id/approve': MONEY,
   'POST /admin/refunds/:id/reject': MONEY,
   // Commission

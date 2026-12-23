@@ -16,11 +16,13 @@ import {
   REFUND_APPROVERS,
   type RefundView,
   STAFF_ROLES,
+  type WaitingRefund,
 } from '@xatu/shared';
 import { z } from 'zod';
 import { Idempotent, IdempotencyInterceptor } from '../../common/idempotency.js';
 import { RateLimit, RateLimitGuard } from '../../common/rate-limit.js';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
+import { RefundsService } from '../payments/refunds.service.js';
 import { AdminRefundsService } from './admin-refunds.service.js';
 import { CurrentStaff, StaffGuard, StaffRoles, type StaffUser } from './staff.guard.js';
 
@@ -37,12 +39,22 @@ const idempotencyHeader = {
 @UseGuards(StaffGuard, RateLimitGuard)
 @UseInterceptors(IdempotencyInterceptor)
 export class AdminRefundsController {
-  constructor(private readonly refunds: AdminRefundsService) {}
+  constructor(
+    private readonly refunds: AdminRefundsService,
+    private readonly sender: RefundsService,
+  ) {}
 
   @Get('orders/:id/refunds')
   @StaffRoles(...STAFF_ROLES)
   list(@Param('id', ParseUUIDPipe) id: string): Promise<{ items: RefundView[] }> {
     return this.refunds.list(id);
+  }
+
+  @Get('refunds/waiting')
+  @StaffRoles(...STAFF_ROLES)
+  @ApiOperation({ summary: "Refunds Razorpay refused: the buyer's money hasn't gone back yet" })
+  async waiting(): Promise<{ items: WaitingRefund[] }> {
+    return { items: await this.sender.waiting() };
   }
 
   @Post('orders/:id/refunds')

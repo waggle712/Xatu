@@ -74,6 +74,20 @@ export const refundViewSchema = z.object({
 });
 export type RefundView = z.infer<typeof refundViewSchema>;
 
+/** A refund Razorpay refused, for staff: the money hasn't gone back yet. */
+export type WaitingRefund = Pick<
+  RefundView,
+  'id' | 'orderId' | 'amountPaise' | 'kind' | 'status'
+> & {
+  orderCode: string;
+  attempts: number;
+  /** Razorpay's own words, e.g. a balance below the refund. */
+  failureReason: string | null;
+  /** When it is tried again by itself; null = never, a person has to act. */
+  nextTryAt: string | null;
+  createdAt: string;
+};
+
 export const sellerCancelSchema = z.strictObject({
   reason: z.enum(['out_of_stock', 'cannot_make_in_time', 'shop_closed', 'damaged', 'other']),
 });

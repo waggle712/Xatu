@@ -120,23 +120,25 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
                 {rupees(r.amountPaise)} · <span className="badge">{r.status}</span> · {r.reason} ·{' '}
                 {when(r.createdAt)}
               </p>
-              {r.status === 'requested' && may('POST /admin/refunds/:id/approve') && (
-                <div className="row">
-                  <ActionForm
-                    label="Approve refund"
-                    path={`refunds/${r.id}/approve`}
-                    body={(reason) => ({ reason })}
-                    onDone={() => void load()}
-                  />
-                  <ActionForm
-                    label="Reject refund"
-                    danger
-                    path={`refunds/${r.id}/reject`}
-                    body={(reason) => ({ reason })}
-                    onDone={() => void load()}
-                  />
-                </div>
-              )}
+              {r.kind === 'staff' &&
+                r.status === 'requested' &&
+                may('POST /admin/refunds/:id/approve') && (
+                  <div className="row">
+                    <ActionForm
+                      label="Approve refund"
+                      path={`refunds/${r.id}/approve`}
+                      body={(reason) => ({ reason })}
+                      onDone={() => void load()}
+                    />
+                    <ActionForm
+                      label="Reject refund"
+                      danger
+                      path={`refunds/${r.id}/reject`}
+                      body={(reason) => ({ reason })}
+                      onDone={() => void load()}
+                    />
+                  </div>
+                )}
             </div>
           ))
         )}
