@@ -135,6 +135,38 @@ describe('Discovery: feed and search (e2e)', () => {
       expect(JSON.stringify(res.body)).not.toContain(String(base.lat + 0.001234));
     });
 
+    it('an item someone is paying for right now does not count as in stock, in the feed or in search', async () => {
+      const base = area();
+      const maker = await shop(base);
+      const p = await product(maker.id, { title: 'Holdable lamp' });
+      const variant = await prisma.productVariant.findFirstOrThrow({ where: { productId: p.id } });
+      const buyer = await signInNewUser(app);
+      const inStock = async () => {
+        const nearby = await feed(base).expect(200);
+        const found = await http()
+          .get(`/search?q=holdable&lat=${base.lat}&lng=${base.lng}`)
+          .expect(200);
+        return [nearby.body.items[0].inStock, found.body.items[0].inStock];
+      };
+      const hold = (quantity: number, status: 'active' | 'released', minutes: number) =>
+        prisma.inventoryReservation.create({
+          data: {
+            productId: p.id,
+            variantId: variant.id,
+            buyerId: buyer.userId,
+            quantity,
+            status,
+            expiresAt: new Date(Date.now() + minutes * 60_000),
+          },
+        });
+      await hold(4, 'active', 10);
+      await hold(5, 'released', 10);
+      await hold(5, 'active', -1);
+      expect(await inStock()).toEqual([true, true]); // 5 in stock, 4 held
+      await hold(1, 'active', 10);
+      expect(await inStock()).toEqual([false, false]);
+    });
+
     it('sends each nearby shop with its cover photo, the same one as the shop page', async () => {
       const base = area();
       const withCover = await shop(base);

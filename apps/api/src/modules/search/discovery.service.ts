@@ -207,9 +207,15 @@ export class DiscoveryService {
       FROM products p
       JOIN seller_profiles s ON s.id = p.seller_id
       JOIN LATERAL (
-        SELECT min(price_paise) AS min_price, coalesce(sum(stock), 0)::int AS total_stock,
-               count(*)::int AS variant_count
-        FROM product_variants WHERE product_id = p.id AND deleted_at IS NULL
+        -- Units someone is paying for right now are not free (as in the catalog's heldUnits).
+        SELECT min(pv.price_paise) AS min_price, count(*)::int AS variant_count,
+               coalesce(sum(greatest(pv.stock - coalesce(h.held, 0), 0)), 0)::int AS total_stock
+        FROM product_variants pv
+        LEFT JOIN LATERAL (
+          SELECT sum(quantity) AS held FROM inventory_reservations
+          WHERE variant_id = pv.id AND status = 'active' AND expires_at > now()
+        ) h ON true
+        WHERE pv.product_id = p.id AND pv.deleted_at IS NULL
       ) v ON v.variant_count > 0
       WHERE p.status = 'active' AND p.moderation_status = 'live'
         AND p.title IS NOT NULL AND p.published_at IS NOT NULL AND p.published_at <= ${asOf}

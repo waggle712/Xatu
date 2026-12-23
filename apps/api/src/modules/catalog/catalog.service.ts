@@ -384,7 +384,10 @@ export class CatalogService {
         HttpStatus.NOT_FOUND,
       );
     }
-    const images = await this.media.imagesFor(row.media.map((m) => m.mediaId));
+    const [images, held] = await Promise.all([
+      this.media.imagesFor(row.media.map((m) => m.mediaId)),
+      heldUnits(this.prisma, variantIdsOf([row])),
+    ]);
     return {
       id: row.id,
       title: row.title,
@@ -396,7 +399,7 @@ export class CatalogService {
       leadTimeDays: row.leadTimeDays,
       // Never offer a mode the shop has since turned off.
       fulfilmentModes: row.fulfilmentModes.filter((m) => maker.offeredModes.includes(m)),
-      variants: row.variants.map(toVariantView),
+      variants: row.variants.map((v) => toBuyerVariantView(v, held)),
       photos: row.media.flatMap((m) => images.get(m.mediaId) ?? []),
       maker: {
         handle: maker.handle,
@@ -504,9 +507,12 @@ export class CatalogService {
       take: PAGE_SIZE + 1,
     });
     const page = rows.slice(0, PAGE_SIZE);
-    const images = await this.media.imagesFor(page.flatMap((r) => r.media.map((m) => m.mediaId)));
+    const [images, held] = await Promise.all([
+      this.media.imagesFor(page.flatMap((r) => r.media.map((m) => m.mediaId))),
+      heldUnits(this.prisma, variantIdsOf(page)),
+    ]);
     return {
-      items: page.map((row) => ({ ...this.card(row, images), title: row.title! })),
+      items: page.map((row) => ({ ...this.card(row, images, held), title: row.title! })),
       nextCursor: rows.length > PAGE_SIZE ? encodeCursor(page[page.length - 1]!) : null,
     };
   }
@@ -590,16 +596,17 @@ export class CatalogService {
       take: PAGE_SIZE + 1,
     });
     const page = saved.slice(0, PAGE_SIZE);
-    const [makers, images] = await Promise.all([
+    const [makers, images, held] = await Promise.all([
       this.profiles.publicSellers([...new Set(page.map((s) => s.product.sellerId))]),
       this.media.imagesFor(page.flatMap((s) => s.product.media.map((m) => m.mediaId))),
+      heldUnits(this.prisma, variantIdsOf(page.map((s) => s.product))),
     ]);
     const items: SavedProductCard[] = [];
     for (const { product } of page) {
       const maker = makers.get(product.sellerId);
       if (!maker) continue; // the shop is no longer public
       items.push({
-        ...this.card(product, images),
+        ...this.card(product, images, held),
         title: product.title!,
         maker: { handle: maker.handle, businessName: maker.businessName, verified: maker.verified },
       });
@@ -1571,8 +1578,13 @@ export class CatalogService {
     };
   }
 
-  private card(row: ProductRow, images: Map<string, ProductCard['photo'] & object>) {
-    const variants = row.variants.map(toVariantView);
+  /** `held`: units in other people's checkouts, for buyers. Left out on the maker's own list. */
+  private card(
+    row: ProductRow,
+    images: Map<string, ProductCard['photo'] & object>,
+    held: Map<string, number> = new Map(),
+  ) {
+    const variants = row.variants.map((v) => toBuyerVariantView(v, held));
     const first = row.media[0];
     return {
       id: row.id,
@@ -1607,9 +1619,17 @@ function toVariantView(v: ProductVariant) {
   };
 }
 
+/** What buyers may see: the stock less the units someone is paying for right now. */
+function toBuyerVariantView(v: ProductVariant, held: Map<string, number>) {
+  return { ...toVariantView(v), stock: Math.max(0, v.stock - (held.get(v.id) ?? 0)) };
+}
+
+const variantIdsOf = (rows: ProductRow[]): string[] =>
+  rows.flatMap((r) => r.variants.map((v) => v.id));
+
 /**
  * Units held right now by unpaid orders, per variant: active holds that haven't expired by the
- * DATABASE clock. The one count used by checkout and by seller stock edits.
+ * DATABASE clock. The one count used by checkout, by seller stock edits and by buyers' pages.
  */
 async function heldUnits(
   db: Tx | PrismaService,
