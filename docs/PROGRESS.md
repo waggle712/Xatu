@@ -51,6 +51,16 @@ Branch `feat/varor-ui`, stacked on `feat/refunds`. The owner asked for the whole
 - Motion respects reduced motion; Tamil and English for every new string (locale test checks both match); 48dp targets.
 - **Not real yet**: ratings and reviews on product and store pages show only in demo mode (labelled as samples); editing the profile name needs `PATCH /me`, which only the demo server has; the logo was cut from the reference screens because the brand PDF could not be read.
 
+## Staff console redesign (23 Dec 2026, outside the numbered prompts)
+
+Every page of `apps/admin` was redesigned in the app's own colours and type, with new dashboard, customer, maker, product, order, dispute, reel, settlement, staff and settings pages, one search box and a menu that follows the role. The API got read-only routes for them (`admin-insights`, `admin-rows`, `admin-console`); no database migration. Roles, reasons, confirmations and the audit log work as before, and opening a customer, maker, order or reported chat is logged.
+
+Checked in a browser on a local server with made-up data: all pages at three widths, five roles, first authenticator setup, and the actions that change data. Not checked: sign-in with a real Firebase code on this version, and a refund that really reaches Razorpay.
+
+The console says so where the server has nothing to show: KYC documents, the order chat in a dispute, a refund after the order is in a payout. Settlement approval and staff accounts stay command-line tools.
+
+Rollback: release the earlier commit; nothing in the database changes.
+
 ## Gaps against the permanent rules in CLAUDE.md
 
 The rules were added after prompts 1–5. These parts of the existing code don't meet them yet. Each is fixed in the prompt where it belongs (bigint money with prompt 11, the order state machine and `idempotency_records` with prompt 14), and always before real money:
