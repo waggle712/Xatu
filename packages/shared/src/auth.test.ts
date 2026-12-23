@@ -81,14 +81,30 @@ describe('signing in and confirming deletion take exactly one credential', () =>
 describe("a person's name", () => {
   it.each([
     'Meena',
-    'S.Meena',
+    'S. Meena',
     'K. R. Vijay',
-    'Md.Ali',
     "D'Souza",
     'Anne-Marie',
+    'Comal',
     'மீனா',
-    'எஸ்.மீனா',
-  ])('takes %s', (name) => expect(personNameSchema.parse(` ${name} `)).toBe(name));
+    'எஸ். மீனா',
+    'ക്\u200dഷമ', // a joiner after a virama belongs to the spelling
+  ])('takes %s as it is', (name) => expect(personNameSchema.parse(` ${name} `)).toBe(name));
+
+  it.each([
+    ['S.Meena', 'S. Meena'],
+    ['K.R.Vijay', 'K. R. Vijay'],
+    ['Smt.Lakshmi', 'Smt. Lakshmi'],
+    ['S.Income', 'S. Income'],
+    ['எஸ்.மீனா', 'எஸ். மீனா'],
+    ['Mee\u200dna', 'Meena'],
+    // Unknown endings and lookalike letters: nothing glued to a dot is ever stored.
+    ['meena.clothing', 'meena. clothing'],
+    ['meena.\u0441om', 'meena. \u0441om'], // Cyrillic "c"
+  ])('tidies %s', (typed, kept) => {
+    expect(personNameSchema.parse(typed)).toBe(kept);
+    expect(personNameSchema.parse(kept)).toBe(kept);
+  });
 
   it.each([
     'M',
@@ -101,7 +117,16 @@ describe("a person's name", () => {
     'meena@upi',
     'meenaclay.com',
     'Call meena.shop',
+    'clay-co.in',
+    't.me',
+    'wa.me',
     'wa.me/91',
+    'ab.co.in',
+    'meená.com',
+    'meena\u0301.com',
+    'meena\u200d.com',
+    'meena\u0301\u200d.com',
+    'meena.c\u200dom',
     'Meena\nR',
     'Meena \u202Eevil',
     '...',

@@ -193,6 +193,12 @@ describe('Auth (e2e)', () => {
       expect(me.body).toEqual(tamil.body);
     });
 
+    it('keeps a space after an initial, so a name never reads as a web address', async () => {
+      const session = await signIn(45).expect(200);
+      const res = await patch(session.body.accessToken, { name: 'S.Meena' }).expect(200);
+      expect(res.body.name).toBe('S. Meena');
+    });
+
     it('refuses an empty change, a bad name and an unknown language', async () => {
       const session = await signIn(41).expect(200);
       for (const body of [
@@ -202,6 +208,7 @@ describe('Auth (e2e)', () => {
         { name: 'Meena \u202Eevil' },
         { name: 'Meena 98765 43210' },
         { name: 'meenaclay.com' },
+        { name: 't.me' },
         { language: 'fr' },
       ]) {
         const res = await patch(session.body.accessToken, body).expect(400);
