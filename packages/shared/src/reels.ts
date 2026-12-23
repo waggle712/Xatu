@@ -143,14 +143,14 @@ export type AdminReelItem = {
   openReports: number;
   deleted: boolean;
   createdAt: string;
+  coverUrl: string | null;
+  durationMs: number;
+  stats: { views: number; likes: number; productTaps: number };
 };
 export type AdminReelPage = { items: AdminReelItem[]; nextCursor: string | null };
 
 export type AdminReelDetail = AdminReelItem & {
   videoUrl: string | null;
-  coverUrl: string | null;
-  durationMs: number;
-  stats: { views: number; likes: number; productTaps: number };
   products: { id: string; title: string | null; status: string; moderationStatus: string }[];
   edits: { before: unknown; after: unknown; createdAt: string }[];
   reports: {

@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
+  type AdminDisputeView,
   decideDisputeSchema,
   DISPUTE_STATUSES,
   type DisputeStatus,
@@ -108,16 +109,20 @@ export class AdminDisputesController {
   @Get()
   @StaffRoles(...STAFF_ROLES)
   list(
+    @CurrentStaff() staff: StaffUser,
     @Query('status', new ZodValidationPipe(z.enum(DISPUTE_STATUSES).optional()))
     status: DisputeStatus | undefined,
-  ): Promise<{ items: DisputeView[] }> {
-    return this.disputes.staffList(status);
+  ): Promise<{ items: AdminDisputeView[] }> {
+    return this.disputes.staffList(staff, status);
   }
 
   @Get(':id')
   @StaffRoles(...STAFF_ROLES)
-  get(@Param('id', ParseUUIDPipe) id: string): Promise<DisputeView> {
-    return this.disputes.staffGet(id);
+  get(
+    @CurrentStaff() staff: StaffUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<AdminDisputeView> {
+    return this.disputes.staffGet(staff, id);
   }
 
   @Post(':id/decide')

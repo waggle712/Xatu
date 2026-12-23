@@ -19,6 +19,9 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import {
+  type AdminGrievanceView,
+  type AdminKycItem,
+  type AdminReportItem,
   acknowledgeGrievanceSchema,
   type ConversationView,
   createGrievanceSchema,
@@ -26,13 +29,11 @@ import {
   type GrievanceOfficer,
   type GrievanceView,
   kycDecisionSchema,
-  type KycQueueItem,
   kycStatusSchema,
   type KycStatus,
   type KycView,
   type RatingSummary,
   replyReviewSchema,
-  type ReportQueueItem,
   resolveGrievanceSchema,
   resolveReportSchema,
   type ReviewView,
@@ -198,9 +199,10 @@ export class AdminTrustController {
   @Get('kyc')
   @StaffRoles('ops', 'admin', 'super_admin')
   kycQueue(
+    @CurrentStaff() staff: StaffUser,
     @Query('status', new ZodValidationPipe(kycStatusSchema.optional())) status?: KycStatus,
-  ): Promise<{ items: KycQueueItem[] }> {
-    return this.kyc.queue(status);
+  ): Promise<{ items: AdminKycItem[] }> {
+    return this.kyc.queue(staff, status);
   }
 
   @Post('kyc/:sellerId/decide')
@@ -220,13 +222,14 @@ export class AdminTrustController {
   @Get('reports')
   @StaffRoles('support', 'ops', 'admin', 'super_admin')
   reportQueue(
+    @CurrentStaff() staff: StaffUser,
     @Query(
       'status',
       new ZodValidationPipe(z.enum(['open', 'reviewing', 'actioned', 'dismissed']).optional()),
     )
-    status?: ReportQueueItem['status'],
-  ): Promise<{ items: ReportQueueItem[] }> {
-    return this.reports.queue(status);
+    status?: AdminReportItem['status'],
+  ): Promise<{ items: AdminReportItem[] }> {
+    return this.reports.queue(staff, status);
   }
 
   @Get('reports/:id/conversation')
@@ -255,10 +258,11 @@ export class AdminTrustController {
   @Get('grievances')
   @StaffRoles('support', 'ops', 'admin', 'super_admin')
   grievanceQueue(
+    @CurrentStaff() staff: StaffUser,
     @Query('status', new ZodValidationPipe(z.enum(['open', 'acknowledged', 'resolved']).optional()))
     status?: 'open' | 'acknowledged' | 'resolved',
-  ): Promise<{ items: GrievanceView[] }> {
-    return this.grievances.queue(status);
+  ): Promise<{ items: AdminGrievanceView[] }> {
+    return this.grievances.queue(staff, status);
   }
 
   @Post('grievances/:id/acknowledge')

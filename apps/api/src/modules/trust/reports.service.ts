@@ -1,10 +1,10 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import {
+  type AdminReportItem,
   type ConversationView,
   type CreateReport,
   REEL_AUTOHIDE_REASON,
   REEL_HELD_AFTER_REPORT,
-  type ReportQueueItem,
   type ReportReceipt,
   type resolveReportSchema,
   type ShopMessageView,
@@ -17,6 +17,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { CatalogService } from '../catalog/catalog.service.js';
 import { FlagsService } from '../flags/flags.service.js';
 import type { StaffUser } from '../admin/staff.guard.js';
+import { AdminRowsService } from '../admin/admin-rows.service.js';
 import { StaffService } from '../admin/staff.service.js';
 import { ProfilesService } from '../profiles/profiles.service.js';
 import { ReelVisibility } from '../reels/reel-visibility.js';
@@ -48,12 +49,16 @@ export class ReportsService {
     private readonly shopChat: ShopChatService,
     private readonly reels: ReelVisibility,
     private readonly flags: FlagsService,
+    private readonly rows: AdminRowsService,
   ) {}
 
   // ───────────────────────────── Staff queue ─────────────────────────────
 
   /** Open reports by default, oldest first, with how many are open on the same target. */
-  async queue(status?: ReportQueueItem['status']): Promise<{ items: ReportQueueItem[] }> {
+  async queue(
+    by: StaffUser,
+    status?: AdminReportItem['status'],
+  ): Promise<{ items: AdminReportItem[] }> {
     const rows = await this.prisma.report.findMany({
       where: status ? { status } : { status: { in: [...OPEN] } },
       orderBy: { createdAt: 'asc' },
@@ -65,6 +70,10 @@ export class ReportsService {
       _count: { _all: true },
     });
     const open = new Map(counts.map((c) => [`${c.targetType}:${c.targetId}`, c._count._all]));
+    const [targets, names] = await Promise.all([
+      this.rows.reportTargets(by.role, rows),
+      this.rows.staffNames(rows.map((r) => r.handledById)),
+    ]);
     return {
       items: rows.map((r) => ({
         id: r.id,
@@ -76,6 +85,8 @@ export class ReportsService {
         resolution: r.resolution,
         openOnTarget: open.get(`${r.targetType}:${r.targetId}`) ?? 0,
         createdAt: r.createdAt.toISOString(),
+        target: targets.get(r.targetId) ?? null,
+        handledByName: r.handledById ? (names.get(r.handledById) ?? null) : null,
       })),
     };
   }

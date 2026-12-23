@@ -15,6 +15,7 @@ export * from './refunds.ts';
 export * from './earnings.ts';
 export * from './trust.ts';
 export * from './admin.ts';
+export * from './admin-views.ts';
 export * from './privacy.ts';
 export * from './legal.ts';
 export * from './flags.ts';

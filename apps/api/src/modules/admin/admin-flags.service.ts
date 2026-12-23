@@ -9,6 +9,7 @@ import {
 } from '@xatu/shared';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { FlagsService } from '../flags/flags.service.js';
+import { AdminRowsService } from './admin-rows.service.js';
 import type { StaffUser } from './staff.guard.js';
 import { StaffService } from './staff.service.js';
 
@@ -19,12 +20,14 @@ export class AdminFlagsService {
     private readonly prisma: PrismaService,
     private readonly flags: FlagsService,
     private readonly staff: StaffService,
+    private readonly people: AdminRowsService,
   ) {}
 
   async list(): Promise<{ items: FlagAdminView[] }> {
     const rows = new Map(
       (await this.prisma.featureFlag.findMany()).map((r) => [r.key, r] as const),
     );
+    const names = await this.people.staffNames([...rows.values()].map((r) => r.updatedById));
     const items = FLAG_KEYS.map((key) => {
       const r = rows.get(key);
       return {
@@ -34,6 +37,7 @@ export class AdminFlagsService {
         rolloutPercent: r?.rolloutPercent ?? 100,
         updatedAt: r?.updatedAt.toISOString() ?? null,
         updatedById: r?.updatedById ?? null,
+        updatedByName: r?.updatedById ? (names.get(r.updatedById) ?? null) : null,
         reason: r?.reason ?? null,
       };
     });

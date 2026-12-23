@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto';
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import * as Sentry from '@sentry/nestjs';
 import {
+  type AdminGrievanceView,
   type createGrievanceSchema,
   GRIEVANCE_ACK_HOURS,
   GRIEVANCE_RESOLVE_DAYS,
@@ -14,6 +15,7 @@ import { env } from '../../config/env.js';
 import type { Grievance } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type { StaffUser } from '../admin/staff.guard.js';
+import { AdminRowsService } from '../admin/admin-rows.service.js';
 import { StaffService } from '../admin/staff.service.js';
 import { OrdersService } from '../orders/orders.service.js';
 
@@ -35,6 +37,7 @@ export class GrievancesService {
     private readonly prisma: PrismaService,
     private readonly orders: OrdersService,
     private readonly staff: StaffService,
+    private readonly rows: AdminRowsService,
   ) {}
 
   /** The officer's details from config; `configured` is false until the owner fills them in. */
@@ -100,13 +103,35 @@ export class GrievancesService {
 
   // ───────────────────────────── Officer (staff) ─────────────────────────────
 
-  async queue(status?: Grievance['status']): Promise<{ items: GrievanceView[] }> {
+  async queue(
+    by: StaffUser,
+    status?: Grievance['status'],
+  ): Promise<{ items: AdminGrievanceView[] }> {
     const rows = await this.prisma.grievance.findMany({
       where: status ? { status } : { status: { in: ['open', 'acknowledged'] } },
       orderBy: { createdAt: 'asc' },
       take: 100,
     });
-    return { items: rows.map(toView) };
+    const [people, names, orders] = await Promise.all([
+      this.rows.people(
+        by.role,
+        rows.map((g) => g.userId),
+      ),
+      this.rows.staffNames(rows.map((g) => g.handledById)),
+      this.prisma.order.findMany({
+        where: { id: { in: rows.flatMap((g) => (g.orderId ? [g.orderId] : [])) } },
+        select: { id: true, code: true },
+      }),
+    ]);
+    const order = new Map(orders.map((o) => [o.id, o]));
+    return {
+      items: rows.map((g) => ({
+        ...toView(g),
+        person: people.get(g.userId) ?? { id: g.userId, name: null, phone: null },
+        order: g.orderId ? (order.get(g.orderId) ?? null) : null,
+        handledByName: g.handledById ? (names.get(g.handledById) ?? null) : null,
+      })),
+    };
   }
 
   async acknowledge(staff: StaffUser, id: string, note: string): Promise<GrievanceView> {

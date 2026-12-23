@@ -4,6 +4,7 @@ import type { AdminReelDetail, AdminReelItem, AdminReelPage, AdminReelsQuery } f
 import { AppError } from '../../common/errors.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { AdminRowsService } from '../admin/admin-rows.service.js';
 import type { StaffUser } from '../admin/staff.guard.js';
 import { StaffService } from '../admin/staff.service.js';
 import { CatalogService } from '../catalog/catalog.service.js';
@@ -27,6 +28,7 @@ export class ReelsAdminService {
     private readonly profiles: ProfilesService,
     private readonly catalog: CatalogService,
     private readonly media: MediaService,
+    private readonly rows: AdminRowsService,
   ) {}
 
   async list(query: AdminReelsQuery): Promise<AdminReelPage> {
@@ -74,7 +76,7 @@ export class ReelsAdminService {
       },
     });
     if (!reel) throw reelNotFound();
-    const [[item], assets, lines, reports, privateCovers] = await Promise.all([
+    const [[item], assets, lines, reports] = await Promise.all([
       this.items([reel]),
       this.prisma.mediaAsset.findMany({
         where: { id: reel.videoMediaId },
@@ -85,21 +87,11 @@ export class ReelsAdminService {
         where: { targetType: 'reel', targetId: reelId },
         orderBy: { createdAt: 'asc' },
       }),
-      this.media.privateCoverUrls([reel.coverMediaId]),
     ]);
-    const images = await this.media.imagesFor([reel.coverMediaId]);
     // A held or removed reel's files are private: staff review them through short-lived links.
     return {
       ...item!,
       videoUrl: await this.media.reelVideoUrl(assets[0]?.storageKey ?? null, true),
-      coverUrl:
-        images.get(reel.coverMediaId)?.urls.card ?? privateCovers.get(reel.coverMediaId) ?? null,
-      durationMs: reel.durationMs,
-      stats: {
-        views: reel.viewCount,
-        likes: reel.likeCount,
-        productTaps: reel.productTapCount,
-      },
       products: reel.products.flatMap((p) => {
         const line = lines.get(p.productId);
         return line ? [line] : [];
@@ -177,10 +169,16 @@ export class ReelsAdminService {
       caption: string;
       deletedAt: Date | null;
       createdAt: Date;
+      coverMediaId: string;
+      durationMs: number;
+      viewCount: number;
+      likeCount: number;
+      productTapCount: number;
     }[],
   ): Promise<AdminReelItem[]> {
     if (rows.length === 0) return [];
-    const [shops, counts] = await Promise.all([
+    const [covers, shops, counts] = await Promise.all([
+      this.rows.reelCovers(rows.map((r) => r.coverMediaId)),
       this.profiles.chatShops([...new Set(rows.map((r) => r.sellerId))]),
       this.prisma.report.groupBy({
         by: ['targetId'],
@@ -208,6 +206,10 @@ export class ReelsAdminService {
         openReports: open.get(r.id) ?? 0,
         deleted: r.deletedAt !== null,
         createdAt: r.createdAt.toISOString(),
+        // A held or removed reel's cover is private: staff get a short-lived link.
+        coverUrl: covers.get(r.coverMediaId) ?? null,
+        durationMs: r.durationMs,
+        stats: { views: r.viewCount, likes: r.likeCount, productTaps: r.productTapCount },
       };
     });
   }

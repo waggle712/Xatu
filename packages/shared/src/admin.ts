@@ -81,14 +81,25 @@ const ADMINS = ['admin', 'super_admin'] as const;
 export const ADMIN_ROUTE_ROLES = {
   'GET /admin/me': ALL,
   'POST /admin/auth/logout': ALL,
+  // Dashboard, menu badges and search (each part is left out for roles that may not see it)
+  'GET /admin/overview': ALL,
+  'GET /admin/counts': ALL,
+  'GET /admin/search': ALL,
   // Lists for the console
   'GET /admin/users': TRUST,
+  'GET /admin/users/:id': TRUST,
   'GET /admin/sellers': ALL,
+  'GET /admin/sellers/:id': ALL,
   'GET /admin/orders': ALL,
   'GET /admin/orders/:id': ALL,
   'GET /admin/products': TRUST,
+  'GET /admin/products/:id': TRUST,
   'GET /admin/settlements': MONEY,
+  'GET /admin/settlements/:id': MONEY,
   'GET /admin/reconciliation': MONEY,
+  'GET /admin/reconciliation/summary': MONEY,
+  'GET /admin/reconciliation/items': MONEY,
+  'GET /admin/staff': ADMINS,
   'GET /admin/audit': ADMINS,
   // Sellers
   'GET /admin/sellers/:id/open-orders': ALL,
@@ -122,6 +133,7 @@ export const ADMIN_ROUTE_ROLES = {
   'POST /admin/refunds/:id/reject': MONEY,
   // Commission
   'GET /admin/commission': MONEY,
+  'GET /admin/commission/makers': MONEY,
   'POST /admin/commission/proposals': ADMINS,
   'POST /admin/commission/proposals/:id/approve': ADMINS,
   'POST /admin/commission/proposals/:id/reject': ADMINS,

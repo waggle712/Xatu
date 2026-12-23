@@ -61,5 +61,6 @@ export type FlagAdminView = {
   rolloutPercent: number;
   updatedAt: string | null;
   updatedById: string | null;
+  updatedByName: string | null;
   reason: string | null;
 };

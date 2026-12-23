@@ -3,12 +3,15 @@ import { IdempotencyInterceptor } from '../../common/idempotency.js';
 import { RateLimitGuard } from '../../common/rate-limit.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { LedgerModule } from '../ledger/ledger.module.js';
+import { MediaModule } from '../media/media.module.js';
 import { OrdersModule } from '../orders/orders.module.js';
 import { PaymentsModule } from '../payments/payments.module.js';
 import { ProfilesModule } from '../profiles/profiles.module.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
 import { AdminConsoleController } from './admin-console.controller.js';
 import { AdminConsoleService } from './admin-console.service.js';
+import { AdminInsightsService } from './admin-insights.service.js';
+import { AdminRowsService } from './admin-rows.service.js';
 import { AdminCommissionController } from './admin-commission.controller.js';
 import { AdminCommissionService } from './admin-commission.service.js';
 import { AdminSellersController } from './admin-sellers.controller.js';
@@ -48,6 +51,7 @@ import { StaffService } from './staff.service.js';
     FestivalsModule,
     GiftsModule,
     GroupOrdersModule,
+    MediaModule,
   ],
   controllers: [
     AdminFlagsController,
@@ -71,9 +75,11 @@ import { StaffService } from './staff.service.js';
     AdminSellersService,
     AdminCommissionService,
     AdminConsoleService,
+    AdminInsightsService,
+    AdminRowsService,
     RateLimitGuard,
     IdempotencyInterceptor,
   ],
-  exports: [StaffService, AdminAuthService, StaffGuard, AdminRefundsService],
+  exports: [AdminRowsService, StaffService, AdminAuthService, StaffGuard, AdminRefundsService],
 })
 export class AdminModule {}
