@@ -57,6 +57,16 @@ const page: Record<string, (id: string) => string> = {
 const ist = (d: string, plus = 0) =>
   d ? new Date(Date.parse(`${d}T00:00:00+05:30`) + plus * 86_400_000).toISOString() : '';
 
+/** The word staff know a thing by; the log itself keeps the technical name. */
+const target = (type: string) =>
+  ({ seller: 'Maker', user: 'Customer', shop_conversation: 'Chat', refund_request: 'Refund' })[
+    type
+  ] ?? words(type);
+
+/** Some page views store only an id as their reason; the About column already has it. */
+const said = (reason: string | null) =>
+  !reason || /^[0-9a-f]{8}-[0-9a-f-]{27}$/.test(reason) ? '—' : reason;
+
 export default function Audit() {
   const may = useMay();
   const { values: f, set, any } = useFilters(KEYS);
@@ -140,7 +150,7 @@ export default function Audit() {
               const href = page[a.targetType]?.(a.targetId);
               return (
                 <>
-                  {href ? <Link href={href}>{words(a.targetType)}</Link> : words(a.targetType)}
+                  {href ? <Link href={href}>{target(a.targetType)}</Link> : target(a.targetType)}
                   <div className="muted small">
                     <code>{a.targetId.slice(0, 18)}</code>
                   </div>
@@ -148,7 +158,7 @@ export default function Audit() {
               );
             },
           },
-          { label: 'Reason', cell: (a) => <span className="prose">{a.reason ?? '—'}</span> },
+          { label: 'Reason', cell: (a) => <span className="prose">{said(a.reason)}</span> },
           {
             label: '',
             end: true,
@@ -169,12 +179,12 @@ export default function Audit() {
                 ['When', when(open.createdAt)],
                 ['Action', <code key="a">{open.action}</code>],
                 [
-                  words(open.targetType),
+                  target(open.targetType),
                   <code key="t" style={{ overflowWrap: 'anywhere' }}>
                     {open.targetId}
                   </code>,
                 ],
-                ['Reason', open.reason],
+                ['Reason', said(open.reason)],
               ]}
             />
             {(open.before !== null || open.after !== null) && (

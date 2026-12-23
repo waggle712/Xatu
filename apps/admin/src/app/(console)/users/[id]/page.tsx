@@ -61,7 +61,7 @@ export default function Customer({ params }: { params: Promise<{ id: string }> }
       <PageHeader
         title={
           <span className="row">
-            <Avatar name={u.name ?? '?'} lg />
+            <Avatar name={u.name} lg />
             {u.name ?? 'No name yet'}
           </span>
         }

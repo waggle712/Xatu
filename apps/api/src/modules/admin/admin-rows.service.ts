@@ -251,7 +251,7 @@ export class AdminRowsService {
   ): Promise<Map<string, { title: string; detail: string | null; photoUrl: string | null }>> {
     const ids = (type: string) =>
       uniq(reports.filter((r) => r.targetType === type).map((r) => r.targetId));
-    const [products, shops, reels, reviews, people] = await Promise.all([
+    const [products, shops, reels, reviews, chats, people] = await Promise.all([
       this.products({ where: { id: { in: ids('product') } } }),
       this.shops(ids('seller')),
       this.prisma.reel.findMany({
@@ -267,9 +267,17 @@ export class AdminRowsService {
         where: { id: { in: ids('review') } },
         select: { id: true, body: true, rating: true, seller: { select: { businessName: true } } },
       }),
+      // Only which shop: opening the chat itself is audited (ReportsService.conversationForStaff).
+      this.prisma.shopConversation.findMany({
+        where: { id: { in: ids('conversation') } },
+        select: { id: true, sellerId: true },
+      }),
       this.people(role, ids('user')),
     ]);
-    const covers = await this.reelCovers(reels.map((r) => r.coverMediaId));
+    const [covers, chatShops] = await Promise.all([
+      this.reelCovers(reels.map((r) => r.coverMediaId)),
+      this.shops(uniq(chats.map((c) => c.sellerId))),
+    ]);
     return new Map<string, { title: string; detail: string | null; photoUrl: string | null }>([
       ...products.map(
         (p) =>
@@ -300,6 +308,17 @@ export class AdminRowsService {
             {
               title: r.body ?? 'Rating without words',
               detail: `${r.rating} of 5 for ${r.seller.businessName}`,
+              photoUrl: null,
+            },
+          ] as const,
+      ),
+      ...chats.map(
+        (c) =>
+          [
+            c.id,
+            {
+              title: `Chat with ${chatShops.get(c.sellerId)?.businessName ?? 'a shop'}`,
+              detail: null,
               photoUrl: null,
             },
           ] as const,

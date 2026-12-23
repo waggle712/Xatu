@@ -76,7 +76,7 @@ export default function Flags() {
           )}
         </div>
       ) : (
-        <div className="grid cols-2">
+        <div className="grid cols-2 top">
           <Card
             title="Kill switches"
             note="Normally on. Turn one off to stop that part at once when something is wrong. Operations and admins can change them."
@@ -124,7 +124,7 @@ function Change(props: { f: FlagAdminView; onClose: () => void; onDone: () => vo
             ? `Change ${name}`
             : `Turn on ${name}?`
       }
-      lead={info(f.key).about}
+      lead={f.killSwitch && turnOn ? 'It works again for everyone at once.' : info(f.key).about}
       label={turnOn ? (f.enabled ? 'Save the share' : 'Turn on') : 'Turn off'}
       danger={!turnOn}
       minReason={5}

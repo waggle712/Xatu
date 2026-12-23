@@ -21,6 +21,7 @@ import {
   Status,
   Tabs,
 } from '@/components/ui/primitives';
+import { DETAIL_ID, showDetail } from '@/components/ui/show-detail';
 import { useList } from '@/components/use-list';
 import { when } from '@/lib/client/api';
 import { ago, day } from '@/lib/client/format';
@@ -88,7 +89,10 @@ export default function Kyc() {
                 type="button"
                 className="queue-item"
                 aria-current={k.sellerId === picked.sellerId}
-                onClick={() => set({ shop: k.sellerId })}
+                onClick={() => {
+                  set({ shop: k.sellerId });
+                  showDetail();
+                }}
               >
                 <Avatar name={k.shop.businessName} src={k.photoUrl} />
                 <span className="grow">
@@ -103,15 +107,17 @@ export default function Kyc() {
               </button>
             ))}
           </div>
-          <Review
-            key={picked.sellerId}
-            item={picked}
-            onDecided={() => {
-              set({ shop: '' });
-              list.reload();
-              refresh();
-            }}
-          />
+          <div className="detail" id={DETAIL_ID}>
+            <Review
+              key={picked.sellerId}
+              item={picked}
+              onDecided={() => {
+                set({ shop: '' });
+                list.reload();
+                refresh();
+              }}
+            />
+          </div>
         </div>
       )}
     </>

@@ -4,14 +4,17 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   CircleAlert,
+  LockKeyhole,
   Info,
   LoaderCircle,
   type LucideIcon,
   RotateCw,
   TriangleAlert,
   CircleCheck,
+  UserRound,
 } from 'lucide-react';
 import Link from 'next/link';
+import { NO_ACCESS } from '@/lib/client/api';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { statusLabel, type StatusKind, type Tone } from '@/lib/client/labels';
 
@@ -84,10 +87,15 @@ const initials = (name: string) =>
     .toUpperCase();
 
 /** A person or shop: their real photo when there is one, else their initials. */
-export function Avatar({ name, src, lg }: { name: string; src?: string | null; lg?: boolean }) {
+export function Avatar(props: { name: string | null; src?: string | null; lg?: boolean }) {
+  const { name, src, lg } = props;
   return (
     <span className={cls('avatar', lg && 'lg')} aria-hidden>
-      {src ? <img src={src} alt="" loading="lazy" /> : initials(name) || '?'}
+      {src ? (
+        <img src={src} alt="" loading="lazy" />
+      ) : (
+        initials(name ?? '') || <UserRound size={lg ? 26 : 18} />
+      )}
     </span>
   );
 }
@@ -208,19 +216,23 @@ export function Kpi(props: {
 }
 
 /** Change against the period before. Nothing when there is nothing to compare with. */
-export function Delta({ now, before, days }: { now: number; before: number; days: number }) {
-  if (before === 0)
-    return <>{now === 0 ? `None in ${days} days` : `None the ${days} days before`}</>;
-  const pct = Math.round(((now - before) / before) * 100);
-  if (pct === 0) return <>Same as the {days} days before</>;
+export function Delta(props: { now: number; before: number; days: number; text: string }) {
+  const { now, before, days } = props;
+  const pct = before === 0 ? 0 : Math.round(((now - before) / before) * 100);
   const Icon = pct > 0 ? ArrowUpRight : ArrowDownRight;
   return (
     <>
-      <span className={cls('delta', pct > 0 ? 'up' : 'down')}>
-        <Icon size={15} aria-hidden />
-        {pct > 0 ? `${pct}% more` : `${-pct}% less`}
-      </span>{' '}
-      than the {days} days before
+      {props.text} in {days} days{' '}
+      {pct !== 0 && (
+        <span
+          className={cls('delta', pct > 0 ? 'up' : 'down')}
+          title={`${Math.abs(pct)}% ${pct > 0 ? 'more' : 'less'} than the ${days} days before`}
+        >
+          <Icon size={15} aria-hidden />
+          <span className="sr-only">{pct > 0 ? 'up' : 'down'} </span>
+          {Math.abs(pct)}%
+        </span>
+      )}
     </>
   );
 }
@@ -284,6 +296,13 @@ export function Empty(props: {
   );
 }
 export function ErrorState({ message, retry }: { message: string; retry?: () => void }) {
+  // Asking again can't give a role what it may not see.
+  if (message === NO_ACCESS)
+    return (
+      <Empty icon={LockKeyhole} title="Your role can’t open this">
+        Settings lists what each role may do.
+      </Empty>
+    );
   return (
     <div className="empty bad" role="alert">
       <span className="ico">

@@ -23,6 +23,7 @@ import {
   Tabs,
   Timeline,
 } from '@/components/ui/primitives';
+import { DETAIL_ID, showDetail } from '@/components/ui/show-detail';
 import { useList } from '@/components/use-list';
 import { when } from '@/lib/client/api';
 import { ago } from '@/lib/client/format';
@@ -107,7 +108,10 @@ export default function Grievances() {
                 type="button"
                 className="queue-item"
                 aria-current={g.id === picked.id}
-                onClick={() => set({ ticket: g.ticket })}
+                onClick={() => {
+                  set({ ticket: g.ticket });
+                  showDetail();
+                }}
               >
                 <span className="grow">
                   <span className="strong">{g.ticket}</span>
@@ -123,14 +127,16 @@ export default function Grievances() {
               </button>
             ))}
           </div>
-          <Case
-            key={picked.id}
-            g={picked}
-            onChanged={() => {
-              list.reload();
-              refresh();
-            }}
-          />
+          <div className="detail" id={DETAIL_ID}>
+            <Case
+              key={picked.id}
+              g={picked}
+              onChanged={() => {
+                list.reload();
+                refresh();
+              }}
+            />
+          </div>
         </div>
       )}
     </>
@@ -160,7 +166,7 @@ function Case({ g, onChanged }: { g: AdminGrievanceView; onChanged: () => void }
               [
                 'From',
                 <span key="p" className="row tight">
-                  <Avatar name={g.person.name ?? '?'} />
+                  <Avatar name={g.person.name} />
                   <span>
                     {may('GET /admin/users/:id') ? (
                       <Link href={`/users/${g.person.id}`}>{g.person.name ?? 'No name yet'}</Link>

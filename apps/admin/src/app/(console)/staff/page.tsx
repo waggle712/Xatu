@@ -55,7 +55,7 @@ export default function Staff() {
                 label: 'Person',
                 cell: (s) => (
                   <Who
-                    photo={<Avatar name={s.name ?? '?'} />}
+                    photo={<Avatar name={s.name} />}
                     title={
                       <>
                         {s.name ?? 'No name yet'}

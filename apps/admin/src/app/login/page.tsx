@@ -3,7 +3,7 @@
 import QRCode from 'qrcode';
 import { useEffect, useRef, useState } from 'react';
 import { APP_NAME } from '@xatu/config/brand';
-import emblem from '@/assets/emblem-dark.png';
+import emblem from '@/assets/emblem-large-dark.png';
 import { Button, Notice } from '@/components/ui/primitives';
 import { firebaseConfigured, phoneSignIn } from '@/lib/client/firebase';
 
@@ -111,7 +111,7 @@ export default function LoginPage() {
     <main className="login">
       <div className="login-brand">
         <h1>{APP_NAME} staff console</h1>
-        <img className="emblem" src={emblem.src} alt="" width={578} height={434} />
+        <img className="emblem" src={emblem.src} alt="" width={1000} height={811} />
         <p>For staff only. Everything you do here is written to the audit log.</p>
       </div>
       <div className="login-form">

@@ -51,7 +51,8 @@ export class ReelsAdminService {
       : null;
     const where: Prisma.ReelWhereInput = {
       ...(reported ? { id: { in: reported.map((r) => r.targetId) } } : {}),
-      ...(query.status ? { moderationStatus: query.status } : {}),
+      // A deleted reel is in the full list only: nobody can watch it, whatever its state was.
+      ...(query.status ? { moderationStatus: query.status, deletedAt: null } : {}),
       ...(sellerId ? { sellerId } : {}),
       ...(after
         ? {

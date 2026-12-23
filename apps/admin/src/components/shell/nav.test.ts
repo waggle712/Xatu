@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { STAFF_ROLES} from '@xatu/shared';
+import type { STAFF_ROLES } from '@xatu/shared';
 import { ADMIN_ROUTE_ROLES, type AdminCounts, staffMay } from '@xatu/shared';
-import { attention, NAV, pageOf, PAGES } from './nav';
+import { attention, closedPage, NAV, pageOf, PAGES } from './nav';
 
 const none: AdminCounts = {
   kyc: null,
@@ -53,6 +53,11 @@ describe('menu', () => {
     expect(seen('support')).not.toContain('/settlements');
     expect(seen('ops')).not.toContain('/staff');
     expect(seen('super_admin')).toHaveLength(PAGES.length);
+  });
+  it('closes a page only to the roles that may not open it', () => {
+    expect(closedPage('/kyc', 'support')?.label).toBe('KYC verification');
+    expect(closedPage('/kyc', 'ops')).toBeUndefined();
+    expect(closedPage('/', 'support')).toBeUndefined();
   });
   it('finds the page of a detail address, and nothing for an unknown one', () => {
     expect(pageOf('/orders/123')?.href).toBe('/orders');

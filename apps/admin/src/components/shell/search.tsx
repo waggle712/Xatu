@@ -55,7 +55,7 @@ function groups(r: AdminSearchResults): { title: string; hits: Hit[] }[] {
       })),
     },
     {
-      title: 'Customers',
+      title: 'People',
       hits: (r.users ?? []).map((u) => ({
         key: u.id,
         href: `/users/${u.id}`,

@@ -339,6 +339,14 @@ describe('Admin console: dashboard, search and detail pages (e2e)', () => {
 
     const makers = await get('/admin/commission/makers?days=30', 'finance');
     expect(makers.items.length).toBeGreaterThan(0);
+    // The commission page and the dashboard count the same orders on the same days.
+    const overview = await get('/admin/overview?days=30', 'finance');
+    expect(makers.totalPaise).toBe(
+      overview.series.reduce(
+        (a: number, d: { commissionPaise: number }) => a + d.commissionPaise,
+        0,
+      ),
+    );
   });
 
   it('lists staff for admins only, without anything secret', async () => {

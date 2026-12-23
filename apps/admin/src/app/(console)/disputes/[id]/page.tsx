@@ -111,7 +111,7 @@ export default function Dispute({ params }: { params: Promise<{ id: string }> })
           <Card title="Buyer">
             {d.buyer.phone ? (
               <Who
-                photo={<Avatar name={d.buyer.name ?? '?'} />}
+                photo={<Avatar name={d.buyer.name} />}
                 title={<Link href={`/users/${d.buyer.id}`}>{d.buyer.name ?? 'No name yet'}</Link>}
                 sub={d.buyer.phone}
               />

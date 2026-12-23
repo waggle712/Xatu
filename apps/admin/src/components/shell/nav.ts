@@ -1,4 +1,4 @@
-import type { AdminCounts, AdminRoute } from '@xatu/shared';
+import { type AdminCounts, type AdminRoute, staffMay, type StaffRole } from '@xatu/shared';
 import {
   BadgeCheck,
   Boxes,
@@ -31,6 +31,10 @@ export interface NavItem {
   /** How many things there wait for a person. */
   waiting?: (c: AdminCounts) => number;
 }
+
+/** The page at this exact address, when this role may not open it (an old or shared link). */
+export const closedPage = (path: string, role: StaffRole) =>
+  PAGES.find((p) => p.href === path && !staffMay(role, p.route));
 
 export const NAV: { title: string; items: NavItem[] }[] = [
   {

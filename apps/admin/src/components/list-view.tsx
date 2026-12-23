@@ -79,7 +79,7 @@ export function ListView<T>(props: {
             <tr key={props.rowKey(row)} className="data">
               {columns.map((c) => (
                 <td key={c.label} data-label={c.label} className={css(c)}>
-                  {c.cell(row)}
+                  <div className="v">{c.cell(row)}</div>
                 </td>
               ))}
             </tr>

@@ -56,7 +56,9 @@ export default function Commission() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [proposing, setProposing] = useState(false);
   const [days, setDays] = useState<number>(30);
-  const makers = useData<{ items: AdminMakerCommission[] }>(`commission/makers?days=${days}`);
+  const makers = useData<{ items: AdminMakerCommission[]; totalPaise: number }>(
+    `commission/makers?days=${days}`,
+  );
   useEffect(() => {
     fetch('/api/categories')
       .then((r) => (r.ok ? (r.json() as Promise<Category[]>) : []))
@@ -89,7 +91,7 @@ export default function Commission() {
   const special = current.filter((r) => r.categoryId !== null);
   const waiting = data.proposals.filter((p) => p.status === 'pending');
   const decided = data.proposals.filter((p) => p.status !== 'pending');
-  const earned = makers.data?.items.reduce((a, m) => a + m.commissionPaise, 0);
+  const earned = makers.data?.totalPaise;
   return (
     <>
       <PageHeader

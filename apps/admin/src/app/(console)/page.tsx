@@ -102,7 +102,10 @@ export default function Dashboard() {
             </div>
           </div>
           <div className="grid cols-2">
-            {o.grievances && <Grievances o={o} />}
+            <div className="stack loose">
+              {o.grievances && <Grievances o={o} />}
+              <Payouts />
+            </div>
             {o.activity && may('GET /admin/audit') && <Activity o={o} />}
           </div>
         </div>
@@ -128,7 +131,14 @@ function Totals({ o, days }: { o: AdminOverview; days: number }) {
           icon={IndianRupee}
           label="Total sales"
           value={money(t.salesPaise)}
-          note={<Delta now={period.salesPaise} before={previous.salesPaise} days={days} />}
+          note={
+            <Delta
+              text={money(period.salesPaise)}
+              now={period.salesPaise}
+              before={previous.salesPaise}
+              days={days}
+            />
+          }
         />
       )}
       {t.commissionPaise !== null && (
@@ -144,7 +154,14 @@ function Totals({ o, days }: { o: AdminOverview; days: number }) {
         icon={ShoppingBag}
         label="Paid orders"
         value={count(t.orders)}
-        note={<Delta now={period.orders} before={previous.orders} days={days} />}
+        note={
+          <Delta
+            text={count(period.orders)}
+            now={period.orders}
+            before={previous.orders}
+            days={days}
+          />
+        }
         href="/orders"
       />
       <Kpi
@@ -159,7 +176,14 @@ function Totals({ o, days }: { o: AdminOverview; days: number }) {
           icon={Users}
           label="Customers"
           value={count(t.customers)}
-          note={<Delta now={period.customers} before={previous.customers} days={days} />}
+          note={
+            <Delta
+              text={`${count(period.customers)} new`}
+              now={period.customers}
+              before={previous.customers}
+              days={days}
+            />
+          }
           href="/users?show=customers"
         />
       )}
@@ -167,7 +191,14 @@ function Totals({ o, days }: { o: AdminOverview; days: number }) {
         icon={Store}
         label="Makers"
         value={count(t.makers)}
-        note={<Delta now={period.makers} before={previous.makers} days={days} />}
+        note={
+          <Delta
+            text={`${count(period.makers)} new`}
+            now={period.makers}
+            before={previous.makers}
+            days={days}
+          />
+        }
         href="/sellers"
       />
       <Kpi
@@ -213,6 +244,43 @@ function Totals({ o, days }: { o: AdminOverview; days: number }) {
   );
 }
 
+/** Money that is on its way to makers, by the step it waits in. */
+function Payouts() {
+  const { counts } = useCounts();
+  const s = counts?.settlements;
+  if (!s) return null;
+  const steps = (['pending_approval', 'approved', 'exported'] as const).map((k) => ({
+    k,
+    count: s[k]?.count ?? 0,
+    paise: s[k]?.netPaise ?? 0,
+  }));
+  return (
+    <Card
+      title="Payouts to finish"
+      action={<MoreLink href="/settlements">All settlements</MoreLink>}
+      flush
+    >
+      {steps.every((x) => x.count === 0) ? (
+        <Empty icon={Wallet} title="Every maker is paid" small />
+      ) : (
+        <ul className="mini-list">
+          {steps.map((x) => (
+            <li key={x.k}>
+              <Link className="row-link" href={`/settlements?status=${x.k}`}>
+                <Status kind="settlement" value={x.k} />
+              </Link>
+              <div className="end">
+                <div className="strong num">{money(x.paise)}</div>
+                <div className="muted small">{plural(x.count, 'payout')}</div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
 /** The newest real listings, standing on a shelf. Photos are the makers' own. */
 function Shelf({ o }: { o: AdminOverview }) {
   const items = o.newProducts?.filter((p) => p.photoUrl) ?? [];
@@ -249,7 +317,7 @@ type Measure = 'salesPaise' | 'orders' | 'commissionPaise' | 'customers' | 'make
 const MEASURES: { key: Measure; label: string; money?: boolean }[] = [
   { key: 'salesPaise', label: 'Sales', money: true },
   { key: 'orders', label: 'Orders' },
-  { key: 'commissionPaise', label: 'Commission', money: true },
+  { key: 'commissionPaise', label: 'Commission earned', money: true },
   { key: 'customers', label: 'New customers' },
   { key: 'makers', label: 'New makers' },
 ];
@@ -353,19 +421,35 @@ function Categories({ o, days }: { o: AdminOverview; days: number }) {
 }
 
 function OrderStates({ o, days }: { o: AdminOverview; days: number }) {
+  // The biggest ones; the Orders page has a tab for every state.
+  const top = o.statuses.slice(0, 6);
+  const rest = o.statuses.slice(6).reduce((a, s) => a + s.count, 0);
   return (
     <Card title="Where orders are" note={`Orders placed in the last ${days} days`}>
       {o.statuses.length === 0 ? (
         <Empty icon={ClipboardList} title={`No orders in the last ${days} days`} small />
       ) : (
         <BarList
-          rows={o.statuses.map((s) => ({
-            key: s.status,
-            name: statusLabel('order', s.status).label,
-            value: s.count,
-            text: count(s.count),
-            href: `/orders?status=${s.status}`,
-          }))}
+          rows={[
+            ...top.map((s) => ({
+              key: s.status,
+              name: statusLabel('order', s.status).label,
+              value: s.count,
+              text: count(s.count),
+              href: `/orders?status=${s.status}`,
+            })),
+            ...(rest > 0
+              ? [
+                  {
+                    key: 'rest',
+                    name: 'Every other state',
+                    value: rest,
+                    text: count(rest),
+                    href: '/orders',
+                  },
+                ]
+              : []),
+          ]}
         />
       )}
     </Card>
@@ -430,7 +514,7 @@ function NewMakers({ o }: { o: AdminOverview }) {
         <Empty icon={Store} title="No makers yet" small />
       ) : (
         <ul className="mini-list">
-          {o.newMakers.map((s) => (
+          {o.newMakers.slice(0, 4).map((s) => (
             <li key={s.id}>
               <Who
                 photo={<Avatar name={s.businessName} src={s.photoUrl} />}

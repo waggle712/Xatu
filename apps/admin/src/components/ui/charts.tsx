@@ -191,10 +191,12 @@ export function BarList(props: {
             <span className="name">{r.name}</span>
             <span className="val">{r.text}</span>
             <span className="track" aria-hidden>
-              <span
-                className="fill"
-                style={{ display: 'block', width: `${(r.value / max) * 100}%` }}
-              />
+              {r.value > 0 && (
+                <span
+                  className="fill"
+                  style={{ display: 'block', width: `${(r.value / max) * 100}%` }}
+                />
+              )}
             </span>
           </>
         );

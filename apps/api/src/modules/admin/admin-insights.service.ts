@@ -34,6 +34,9 @@ const OPEN_REPORTS = ['open', 'reviewing'] as const;
 const istDay = (d: Date) => new Date(d.getTime() + IST_MS).toISOString().slice(0, 10);
 /** The instant an IST calendar day starts. */
 const istStart = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) - IST_MS);
+/** The start of a period of `days` Indian days that ends today. */
+const periodStart = (days: number, now = new Date()) =>
+  new Date(istStart(istDay(now)).getTime() - (days - 1) * DAY_MS);
 const istDate = (column: Prisma.Sql) =>
   Prisma.sql`to_char(${column} + interval '5 hours 30 minutes', 'YYYY-MM-DD')`;
 const sales = Prisma.sql`status::text = ANY(${[...SALE_STATUSES]}::text[])`;
@@ -94,11 +97,14 @@ export class AdminInsightsService {
         ? p.product.groupBy({ by: ['moderationStatus'], _count: { _all: true } })
         : null,
       may('GET /admin/reels')
-        ? p.reel.groupBy({
-            by: ['moderationStatus'],
-            where: { deletedAt: null },
-            _count: { _all: true },
-          })
+        ? Promise.all([
+            p.reel.groupBy({
+              by: ['moderationStatus'],
+              where: { deletedAt: null },
+              _count: { _all: true },
+            }),
+            p.reel.count({ where: { deletedAt: { not: null } } }),
+          ])
         : null,
       may('GET /admin/reels')
         ? p.report.groupBy({
@@ -143,7 +149,11 @@ export class AdminInsightsService {
       refunds: { toApprove, notSent: notSent.length },
       kyc: kyc && byKey(kyc, status),
       products: products && byKey(products, moderation),
-      reels: reels && { ...byKey(reels, moderation), reported: reported.length },
+      reels: reels && {
+        ...byKey(reels[0], moderation),
+        deleted: reels[1],
+        reported: reported.length,
+      },
       reports: reports && byKey(reports, status),
       grievances: grievances && { ...byKey(grievances, status), late },
       settlements:
@@ -163,8 +173,7 @@ export class AdminInsightsService {
     const p = this.prisma;
     const people = seesPeople(role);
     const money = seesMoney(role);
-    const today = istDay(now);
-    const from = new Date(istStart(today).getTime() - (days - 1) * DAY_MS);
+    const from = periodStart(days, now);
     const before = new Date(from.getTime() - days * DAY_MS);
     const statuses = { in: [...SALE_STATUSES] };
 
@@ -185,6 +194,7 @@ export class AdminInsightsService {
       openOrders,
       done,
       orderDays,
+      commissionDays,
       customerDays,
       makerDays,
       categories,
@@ -209,10 +219,19 @@ export class AdminInsightsService {
         where: { status: { in: ['completed', 'partially_refunded'] } },
         _sum: { commissionPaise: true },
       }),
-      p.$queryRaw<{ day: string; n: number; total: bigint; commission: bigint }[]>`
+      p.$queryRaw<{ day: string; n: number; total: bigint }[]>`
         SELECT ${istDate(Prisma.sql`created_at`)} AS day, count(*)::int AS n,
-               sum(total_paise)::bigint AS total, sum(commission_paise)::bigint AS commission
+               sum(total_paise)::bigint AS total
         FROM orders WHERE created_at >= ${before}::timestamp AND ${sales} GROUP BY 1`,
+      // Earned on the day an order is completed, not the day it is placed.
+      money
+        ? p.$queryRaw<{ day: string; n: bigint }[]>`
+            SELECT ${istDate(Prisma.sql`completed_at`)} AS day, sum(commission_paise)::bigint AS n
+            FROM orders
+            WHERE completed_at >= ${before}::timestamp
+              AND status IN ('completed', 'partially_refunded')
+            GROUP BY 1`
+        : [],
       people ? daily(Prisma.sql`users`, customer) : [],
       daily(Prisma.sql`seller_profiles`, Prisma.sql`true`),
       p.$queryRaw<{ id: string | null; name: string | null; items: number; total: bigint }[]>`
@@ -272,6 +291,7 @@ export class AdminInsightsService {
     ]);
 
     const orderBy = new Map(orderDays.map((d) => [d.day, d]));
+    const commissionBy = new Map(commissionDays.map((d) => [d.day, d.n]));
     const customerBy = new Map(customerDays.map((d) => [d.day, d.n]));
     const makerBy = new Map(makerDays.map((d) => [d.day, d.n]));
     const all: AdminDay[] = Array.from({ length: days * 2 }, (_, i) => {
@@ -283,7 +303,7 @@ export class AdminInsightsService {
         customers: customerBy.get(day) ?? 0,
         makers: makerBy.get(day) ?? 0,
         salesPaise: money ? paise(o?.total) : null,
-        commissionPaise: money ? paise(o?.commission) : null,
+        commissionPaise: money ? paise(commissionBy.get(day)) : null,
       };
     });
     const sum = (part: AdminDay[]) => ({
@@ -461,21 +481,25 @@ export class AdminInsightsService {
   }
 
   /** Commission recorded on each maker's completed orders in the last `days` days. */
-  async commissionByMaker(days: number): Promise<{ items: AdminMakerCommission[] }> {
+  async commissionByMaker(
+    days: number,
+  ): Promise<{ items: AdminMakerCommission[]; totalPaise: number }> {
     const groups = await this.prisma.order.groupBy({
       by: ['sellerId'],
       where: {
         status: { in: ['completed', 'partially_refunded'] },
-        completedAt: { gte: new Date(Date.now() - days * DAY_MS) },
+        completedAt: { gte: periodStart(days) },
       },
       _count: { _all: true },
       _sum: { subtotalPaise: true, commissionPaise: true },
       orderBy: { _sum: { commissionPaise: 'desc' } },
-      take: 50,
     });
-    const shops = await this.rows.shops(groups.map((g) => g.sellerId));
+    const top = groups.slice(0, 50);
+    const shops = await this.rows.shops(top.map((g) => g.sellerId));
     return {
-      items: groups.flatMap((g) => {
+      // Every maker counts here, also those below the first 50.
+      totalPaise: groups.reduce((a, g) => a + paise(g._sum.commissionPaise), 0),
+      items: top.flatMap((g) => {
         const shop = shops.get(g.sellerId);
         return shop
           ? [

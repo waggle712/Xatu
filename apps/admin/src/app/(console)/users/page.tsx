@@ -5,7 +5,7 @@ import { UserRound } from 'lucide-react';
 import { useCallback } from 'react';
 import { ListView } from '@/components/list-view';
 import { SearchField, SelectField, useFilters, withQuery } from '@/components/ui/filters';
-import { Avatar, Badge, PageHeader, Status, Tabs, Thumb, Who } from '@/components/ui/primitives';
+import { Avatar, Badge, PageHeader, Status, Tabs, Who } from '@/components/ui/primitives';
 import { useList } from '@/components/use-list';
 import { count, day, money } from '@/lib/client/format';
 import { ROLE_NAMES } from '@/lib/client/labels';
@@ -66,7 +66,7 @@ export default function Customers() {
             label: 'Person',
             cell: (u) => (
               <Who
-                photo={u.name ? <Avatar name={u.name} /> : <Thumb src={null} icon={UserRound} />}
+                photo={<Avatar name={u.name} />}
                 href={`/users/${u.id}`}
                 title={u.name ?? 'No name yet'}
                 sub={u.phone}

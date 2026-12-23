@@ -1,10 +1,11 @@
 import type { AdminReelDetail } from '@xatu/shared';
-import { Flag, VideoOff } from 'lucide-react';
+import { Flag } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { when } from '@/lib/client/api';
-import { ago, clock, count } from '@/lib/client/format';
+import { ago, clock, count, plural } from '@/lib/client/format';
 import { REPORT_REASON, words } from '@/lib/client/labels';
+import { ReelVideo } from './reel-video';
 import {
   Avatar,
   Badge,
@@ -37,28 +38,16 @@ export function ReelDetailView({ reel, actions }: { reel: AdminReelDetail; actio
         badges={
           <>
             <Status kind="moderation" value={reel.status} />
-            {reel.openReports > 0 && <Badge tone="bad">{reel.openReports} open reports</Badge>}
+            {reel.openReports > 0 && (
+              <Badge tone="bad">{plural(reel.openReports, 'open report')}</Badge>
+            )}
             {reel.deleted && <Badge>Deleted by the maker</Badge>}
           </>
         }
       />
       <div className="reel-layout">
         <div className="phone">
-          {reel.videoUrl ? (
-            <video
-              controls
-              playsInline
-              preload="metadata"
-              src={reel.videoUrl}
-              poster={reel.coverUrl ?? undefined}
-              aria-label={`Reel by ${reel.shop.businessName}`}
-            />
-          ) : (
-            <div className="stack" style={{ justifyItems: 'center', textAlign: 'center' }}>
-              <VideoOff size={34} aria-hidden style={{ margin: '0 auto' }} />
-              <p>The video is not available.</p>
-            </div>
-          )}
+          <ReelVideo reel={reel} src={reel.videoUrl} />
         </div>
         <div className="stack loose">
           {reel.heldReason && (

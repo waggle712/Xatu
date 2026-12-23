@@ -39,7 +39,11 @@ export function ReelCard({ reel: r, onPlay }: { reel: AdminReelItem; onPlay?: ()
           <VideoOff size={30} aria-hidden />
         )}
         <div className="on tl">
-          <Status kind="moderation" value={r.status} />
+          {r.deleted ? (
+            <Badge>Deleted by the maker</Badge>
+          ) : (
+            <Status kind="moderation" value={r.status} />
+          )}
           {r.openReports > 0 && (
             <Badge tone="bad">
               <Flag size={12} aria-hidden /> {plural(r.openReports, 'report')}
@@ -69,7 +73,6 @@ export function ReelCard({ reel: r, onPlay }: { reel: AdminReelItem; onPlay?: ()
           </div>
         </div>
         <Engagement stats={r.stats} />
-        {r.deleted && <Badge>Deleted by the maker</Badge>}
       </div>
     </article>
   );

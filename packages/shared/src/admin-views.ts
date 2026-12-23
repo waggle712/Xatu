@@ -23,7 +23,8 @@ export interface AdminPersonRef {
 export interface AdminCounts {
   kyc: Record<string, number> | null;
   products: Record<string, number> | null;
-  reels: (Record<string, number> & { reported: number }) | null;
+  /** By state; a reel its maker deleted counts only under `deleted`. */
+  reels: (Record<string, number> & { reported: number; deleted: number }) | null;
   disputes: Record<string, number>;
   reports: Record<string, number> | null;
   grievances: (Record<string, number> & { late: number }) | null;

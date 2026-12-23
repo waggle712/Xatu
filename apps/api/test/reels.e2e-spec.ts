@@ -761,6 +761,18 @@ describe('Seller reels (e2e)', () => {
       expect(detail.body.reports).toHaveLength(1);
       expect(detail.body.reports[0]).toMatchObject({ reason: 'offensive', status: 'open' });
       await http().get(`/admin/reels/${randomUUID()}`).set(auth(support.token)).expect(404);
+
+      // Deleted by its maker: marked in the full list, and no longer among the live ones.
+      await http().delete(`/seller/reels/${older}`).set(auth(s.token)).expect(204);
+      const ids = async (query: string) =>
+        (
+          await http().get(`/admin/reels?shop=${s.handle}${query}`).set(auth(support.token))
+        ).body.items.map((i: { id: string; deleted: boolean }) => [i.id, i.deleted]);
+      expect(await ids('')).toEqual([
+        [newer, false],
+        [older, true],
+      ]);
+      expect(await ids('&status=live')).toEqual([[newer, false]]);
     });
 
     it('restoring to live closes the open reports, so one new reporter does not re-hide it', async () => {

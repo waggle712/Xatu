@@ -10,6 +10,9 @@ export class ApiError extends Error {
   }
 }
 
+/** What the API says when a role may not use a route. */
+export const NO_ACCESS = "You don't have access to this.";
+
 function signedOut(): never {
   window.location.assign('/login?expired=1');
   throw new ApiError(401, 'signed_out', 'Your session ended. Sign in again.');
@@ -21,11 +24,14 @@ async function parse<T>(res: Response): Promise<T> {
   const body = (await res.json().catch(() => null)) as
     (T & { error?: { code?: string; message?: string } }) | null;
   if (!res.ok) {
+    const said = body?.error?.message;
     throw new ApiError(
       res.status,
       body?.error?.code ?? 'error',
-      body?.error?.message ??
-        (res.status === 403 ? "You don't have access to this." : 'Something went wrong.'),
+      // A mistyped or cut-off link reaches the API as an id it can't read.
+      said && /uuid is expected/i.test(said)
+        ? 'This link is not complete. Open the page from its list instead.'
+        : (said ?? (res.status === 403 ? NO_ACCESS : 'Something went wrong.')),
     );
   }
   return body as T;

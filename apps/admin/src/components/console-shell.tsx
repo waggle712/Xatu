@@ -1,14 +1,17 @@
 'use client';
 
+import { LockKeyhole } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { apiGet } from '@/lib/client/api';
 import { CountsProvider } from './shell/counts';
+import { closedPage } from './shell/nav';
 import { SearchPalette } from './shell/search';
 import { Sidebar } from './shell/sidebar';
 import { CrumbProvider, Topbar } from './shell/topbar';
 import { type Me, StaffContext } from './staff-context';
-import { ErrorState, Loading } from './ui/primitives';
+import { ROLE_NAMES } from '@/lib/client/labels';
+import { Empty, ErrorState, LinkButton, Loading } from './ui/primitives';
 import { ToastProvider } from './ui/toast';
 
 const COLLAPSED = 'varor-console-menu';
@@ -72,6 +75,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
       </main>
     );
   }
+  const closed = closedPage(path, me.role);
   return (
     <StaffContext.Provider value={me}>
       <CountsProvider>
@@ -106,7 +110,22 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
               onSignOut={() => void signOut()}
             />
             <main className="page" id="content" tabIndex={-1} style={{ outline: 'none' }}>
-              <CrumbProvider onName={setCrumb}>{children}</CrumbProvider>
+              <CrumbProvider onName={setCrumb}>
+                {closed ? (
+                  <div className="card">
+                    <Empty
+                      icon={LockKeyhole}
+                      title={`${closed.label} is not open to your role`}
+                      action={<LinkButton href="/">Open the dashboard</LinkButton>}
+                    >
+                      You are signed in as {ROLE_NAMES[me.role]}. Settings lists what each role may
+                      do.
+                    </Empty>
+                  </div>
+                ) : (
+                  children
+                )}
+              </CrumbProvider>
             </main>
           </div>
           {searching && <SearchPalette onClose={() => setSearching(false)} />}

@@ -87,7 +87,7 @@ export default function Maker({ params }: { params: Promise<{ id: string }> }) {
         onChange={setView}
         tabs={[
           { value: 'about', label: 'Overview' },
-          { value: 'products', label: 'Products', n: sum(s.productsByStatus) },
+          { value: 'products', label: 'Products', n: s.productCount },
           { value: 'orders', label: 'Orders', n: sum(s.ordersByStatus) },
           ...(s.kyc ? [{ value: 'kyc' as const, label: 'KYC' }] : []),
           ...(s.history ? [{ value: 'history' as const, label: 'Staff history' }] : []),
@@ -130,7 +130,7 @@ function About({ s }: { s: AdminSellerDetail }) {
   ].filter(Boolean);
   return (
     <div className="stack loose">
-      <div className="kpis">
+      <div className="kpis tight">
         {s.salesPaise !== null && <Kpi label="Sales" value={money(s.salesPaise)} />}
         {s.commissionPaise !== null && (
           <Kpi label="Commission" value={money(s.commissionPaise)} href="/commission" />

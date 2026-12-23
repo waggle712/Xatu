@@ -4,6 +4,7 @@ import type { AdminReelDetail, AdminReelItem } from '@xatu/shared';
 import { Clapperboard, Flag } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { ReelCard } from '@/components/reel-card';
+import { ReelVideo } from '@/components/reel-video';
 import { useCounts } from '@/components/shell/counts';
 import { Modal } from '@/components/ui/dialog';
 import { SearchField, useFilters, withQuery } from '@/components/ui/filters';
@@ -44,7 +45,9 @@ export default function Reels() {
   );
   const [playing, setPlaying] = useState<AdminReelItem | null>(null);
   const search = useCallback((shop: string) => set({ shop }), [set]);
-  const total = n ? (n.live ?? 0) + (n.held ?? 0) + (n.removed ?? 0) + (n.pending ?? 0) : undefined;
+  const total = n
+    ? (n.live ?? 0) + (n.held ?? 0) + (n.removed ?? 0) + (n.pending ?? 0) + n.deleted
+    : undefined;
   const numbers: Record<string, number | undefined> = {
     '': total,
     reported: n?.reported,
@@ -62,7 +65,11 @@ export default function Reels() {
       <div className="stack loose">
         {n && (
           <div className="kpis">
-            <Kpi label="All reels" value={count(total ?? 0)} />
+            <Kpi
+              label="All reels"
+              value={count(total ?? 0)}
+              note={n.deleted ? `${count(n.deleted)} deleted by the maker` : undefined}
+            />
             <Kpi label="Live" value={count(n.live ?? 0)} note="Buyers can watch these" />
             <Kpi label="On hold" value={count(n.held ?? 0)} note="Hidden while staff check" />
             <Kpi label="Removed" value={count(n.removed ?? 0)} />
@@ -169,18 +176,10 @@ function Preview({ reel, onClose }: { reel: AdminReelItem; onClose: () => void }
           <ErrorState message={error} retry={reload} />
         ) : !data ? (
           <Loading rows={2} tall />
-        ) : data.videoUrl ? (
-          <div className="phone in-modal">
-            <video
-              controls
-              autoPlay
-              playsInline
-              src={data.videoUrl}
-              poster={data.coverUrl ?? undefined}
-            />
-          </div>
         ) : (
-          <Empty icon={Clapperboard} title="The video is not available" small />
+          <div className="phone in-modal">
+            <ReelVideo reel={data} src={data.videoUrl} autoPlay />
+          </div>
         )}
         <div className="modal-actions">
           <LinkButton href={`/reels/${reel.id}`} variant="primary">

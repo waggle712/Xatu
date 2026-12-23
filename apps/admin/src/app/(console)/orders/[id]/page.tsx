@@ -63,6 +63,7 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
   const given = list
     .filter((r) => !['rejected', 'failed'].includes(r.status))
     .reduce((a, r) => a + r.amountPaise, 0);
+  const asked = list.filter((r) => r.status === 'requested').reduce((a, r) => a + r.amountPaise, 0);
   const left = Math.max(0, o.totalPaise - given);
   const refundable = ['completed', 'partially_refunded'].includes(o.status);
   const slot = o.pickupSlotStart
@@ -81,6 +82,7 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
         }
         actions={
           refundable &&
+          !o.settlement &&
           left > 0 &&
           may('POST /admin/orders/:id/refunds') && (
             <Button variant="danger" icon={Undo2} onClick={() => setRefunding(true)}>
@@ -133,7 +135,8 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
                       `Our commission (${[...new Set(o.items.map((i) => percent(i.commissionBps)))].join(', ')} of the items)`,
                       money(o.commissionPaise),
                     ],
-                    given > 0 && ['Refunded or on its way back', money(given)],
+                    given > asked && ['Refunded or on its way back', money(given - asked)],
+                    asked > 0 && ['Refund waiting for approval', money(asked)],
                   ]}
                 />
               </div>
@@ -155,16 +158,16 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
                             </>
                           )}
                         </div>
-                        {p.failureReason && <div className="error small">{p.failureReason}</div>}
-                      </div>
-                      <div className="end">
-                        <Status kind="payment" value={p.status} />
                         {p.verifiedBy && (
                           <div className="muted small">
                             Confirmed by{' '}
                             {p.verifiedBy === 'webhook' ? 'Razorpay’s message' : 'asking Razorpay'}
                           </div>
                         )}
+                        {p.failureReason && <div className="error small">{p.failureReason}</div>}
+                      </div>
+                      <div className="end">
+                        <Status kind="payment" value={p.status} />
                       </div>
                     </li>
                   ))}
@@ -185,13 +188,18 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
                   ))}
                 </ul>
               )}
+              {refundable && o.settlement && (
+                <p className="card-note">
+                  This order is already in a payout to the maker, so it can&apos;t be refunded here.
+                </p>
+              )}
             </Card>
           </div>
           <div className="stack loose side-col">
             <Card title="Buyer">
               {o.buyer.phone ? (
                 <Who
-                  photo={<Avatar name={o.buyer.name ?? '?'} />}
+                  photo={<Avatar name={o.buyer.name} />}
                   title={
                     may('GET /admin/users/:id') ? (
                       <Link href={`/users/${o.buyer.id}`}>{o.buyer.name ?? 'No name yet'}</Link>
@@ -313,7 +321,7 @@ function RefundRow({ refund: r, onChanged }: { refund: RefundView; onChanged: ()
           path={`refunds/${r.id}/${open}`}
           body={(reason) => ({ reason })}
           done={
-            open === 'approve' ? 'Refund approved. Razorpay is sending it.' : 'Refund turned down'
+            open === 'approve' ? 'Refund approved. It goes to Razorpay next.' : 'Refund turned down'
           }
           onClose={() => setOpen(null)}
           onDone={onChanged}
@@ -349,7 +357,7 @@ function RefundForm(props: {
       done={(r) =>
         r.status === 'requested'
           ? 'Refund requested. Finance or an admin must approve it.'
-          : 'Refund accepted. Razorpay is sending it.'
+          : 'Refund approved. It goes to Razorpay next.'
       }
       onClose={props.onClose}
       onDone={props.onDone}

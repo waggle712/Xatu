@@ -288,6 +288,15 @@ button {
   display: grid;
   gap: 1.25rem;
 }
+.card-note {
+  margin: 0;
+  padding: 0.75rem 1.25rem 1.1rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.grid.top {
+  align-items: start;
+}
 .cols-2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -569,8 +578,8 @@ kbd {
 }
 .icon-btn .dot {
   position: absolute;
-  top: 0.25rem;
-  right: 0.2rem;
+  top: -0.05rem;
+  left: 1.35rem;
   min-width: 1.1rem;
   padding: 0 0.25rem;
   border-radius: 99px;
@@ -853,6 +862,9 @@ select.input {
   padding: 0;
   border: 0;
 }
+.choices.row {
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+}
 .choices legend {
   padding: 0 0 0.4rem;
   font-size: 0.875rem;
@@ -895,10 +907,10 @@ select.input {
   margin-bottom: 1rem;
 }
 .toolbar .field {
-  flex: 0 1 11rem;
+  flex: 0 1 9.75rem;
 }
 .toolbar .field.grow {
-  flex: 1 1 17rem;
+  flex: 1 1 15rem;
   max-width: 30rem;
 }
 .search-field {
@@ -1019,6 +1031,11 @@ select.input {
   gap: 1rem;
   padding: 1rem 1.25rem 0;
 }
+@media (max-width: 480px) {
+  .card-head:has(.who-cell) {
+    flex-wrap: wrap;
+  }
+}
 .card-head p {
   color: var(--muted);
   font-size: 0.8125rem;
@@ -1039,6 +1056,9 @@ select.input {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr));
   gap: 1rem;
+}
+.kpis.tight {
+  grid-template-columns: repeat(auto-fit, minmax(8.6rem, 1fr));
 }
 .kpi {
   display: flex;
@@ -1083,6 +1103,7 @@ a.kpi:hover {
 }
 .delta {
   display: inline-flex;
+  vertical-align: bottom;
   align-items: center;
   gap: 0.2rem;
   font-weight: 600;
@@ -1183,6 +1204,10 @@ a.kpi:hover {
   height: 2.4rem;
   border-radius: 50%;
   font-size: 0.85rem;
+}
+/* On the page itself, not on a card, the usual fill would not be seen. */
+.page-head .avatar {
+  background: var(--card);
 }
 .avatar.lg {
   width: 4.25rem;
@@ -1370,6 +1395,13 @@ a.kpi:hover {
   }
   .table td[data-label=''] {
     padding-top: 0.5rem;
+  }
+  .table .v {
+    min-width: 0;
+  }
+  .table td[data-label=''] .v {
+    display: flex;
+    flex: 1;
   }
   .table td[data-label=''] .btn,
   .table td[data-label=''] .row {
@@ -2032,6 +2064,8 @@ dialog::backdrop {
 .reel-card .cover .on.tl {
   top: 0.6rem;
   left: 0.6rem;
+  flex-wrap: wrap;
+  max-width: calc(100% - 1.2rem);
 }
 .reel-card .cover .on.br {
   right: 0.6rem;
@@ -2049,6 +2083,9 @@ dialog::backdrop {
   flex-direction: column;
   gap: 0.6rem;
   padding: 0.85rem 0.95rem 0.95rem;
+}
+.reel-card .who-cell .clip {
+  display: block;
 }
 .reel-card .caption {
   display: -webkit-box;
@@ -2094,6 +2131,14 @@ dialog::backdrop {
   display: grid;
   place-items: center;
 }
+.no-video {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  max-width: 15rem;
+  padding: 1.5rem;
+  text-align: center;
+}
 .phone video {
   width: 100%;
   height: 100%;
@@ -2121,6 +2166,9 @@ dialog::backdrop {
   .kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.75rem;
+  }
+  .kpis > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
   .kpi {
     padding: 0.8rem 0.85rem;
@@ -2165,6 +2213,10 @@ dialog::backdrop {
   max-height: calc(100dvh - var(--top-h) - 12rem);
   overflow: auto;
 }
+.workspace > .detail {
+  min-width: 0;
+  scroll-margin-top: calc(var(--top-h) + 1rem);
+}
 .queue-item {
   display: flex;
   align-items: center;
@@ -2195,7 +2247,7 @@ dialog::backdrop {
     grid-template-columns: minmax(0, 1fr);
   }
   .queue {
-    max-height: none;
+    max-height: 17rem;
   }
 }
 
@@ -2263,6 +2315,12 @@ dialog::backdrop {
 .switch[aria-checked='true']::after {
   transform: translateX(1.15rem);
 }
+/* The switch looks small, but a finger has the full 44px. */
+.switch::before {
+  content: '';
+  position: absolute;
+  inset: -0.6rem -0.4rem;
+}
 .switch:disabled {
   opacity: 0.6;
   cursor: not-allowed;
@@ -2290,6 +2348,22 @@ dialog::backdrop {
   }
 }
 
+.lost {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 1rem;
+}
+.lost .card {
+  width: min(26rem, 100%);
+}
+.lost h1 {
+  font-size: 1.25rem;
+}
+.lost .btn {
+  margin-top: 0.75rem;
+}
+
 /* ───────────────────────────── Sign in ───────────────────────────── */
 .login {
   display: grid;
@@ -2311,7 +2385,8 @@ dialog::backdrop {
   font-weight: 600;
 }
 .login-brand .emblem {
-  width: min(23rem, 88%);
+  width: min(26rem, 92%);
+  height: auto;
 }
 .login-form {
   display: grid;
@@ -2320,6 +2395,9 @@ dialog::backdrop {
 }
 .login-form > div {
   width: min(25rem, 100%);
+}
+.login-form h2 {
+  font-size: 1.5rem;
 }
 .login-form .btn {
   min-height: 3rem;
