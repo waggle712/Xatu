@@ -1067,12 +1067,10 @@
       "subtitle": "Your shop at a glance",
       "newOrders": "New orders",
       "inProgress": "In progress",
-      "sales": "Completed sales",
       "liveProducts": "Live products",
       "quick": "Quick actions",
       "needsReply": "Needs your reply",
-      "payoutsTitle": "Payouts",
-      "payoutsBody": "Payouts for completed orders are sent to your bank account on the payout schedule.",
+      "payoutsBody": "See what you get for each payout, after deductions.",
       "status": {
         "draft": "Draft",
         "kyc_pending": "Under review",
@@ -1778,5 +1776,36 @@
       "tooManyMinutes": "Too many tries. Try again in {{minutes}} min.",
       "invalidWhatsapp": "Enter the 6 digits from the WhatsApp message."
     }
+  },
+  "earnings": {
+    "title": "Earnings",
+    "subtitle": "What your shop gets after all deductions",
+    "toBePaid": "To be paid to you",
+    "paidSoFar": "{{amount}} paid so far",
+    "paused": "Our team has paused payouts for your shop. Your earnings are still counted here.",
+    "kycNeeded": "Finish your ID and bank check to receive payouts.",
+    "waitingTitle": "Finished orders",
+    "waitingHint": "Each order joins a payout 48 hours after it is finished.",
+    "orders_one": "{{count}} order",
+    "orders_other": "{{count}} orders",
+    "gross": "Buyers paid",
+    "commission": "{{app}} fee",
+    "commissionGst": "GST on the fee",
+    "tcs": "GST collected at source (TCS)",
+    "tds": "Income tax deducted (TDS)",
+    "net": "You get",
+    "underReview_one": "{{count}} order has a problem or refund being checked, so it is not counted yet.",
+    "underReview_other": "{{count}} orders have a problem or refund being checked, so they are not counted yet.",
+    "payouts": "Payouts",
+    "none": "No payouts yet",
+    "noneBody": "Your payouts show here once your first order is finished.",
+    "status": {
+      "checking": "Being checked",
+      "sending": "On its way",
+      "paid": "Paid"
+    },
+    "reference": "Bank reference {{ref}}",
+    "showDetails": "Show details",
+    "hideDetails": "Hide details"
   }
 }

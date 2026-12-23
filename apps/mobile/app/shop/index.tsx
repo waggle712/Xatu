@@ -39,7 +39,7 @@ import { CoverPhotoEditor } from '../../src/features/media/CoverPhotoEditor';
 import { OrderStatusPill } from '../../src/features/orders/parts';
 import { useServerFlag } from '../../src/features/flags/api';
 import { useShopChatUnread } from '../../src/features/shopchat/api';
-import { useMyShop, useShopAction } from '../../src/features/shop/api';
+import { useMyShop, useSellerEarnings, useShopAction } from '../../src/features/shop/api';
 import { useFeatureFlag } from '../../src/lib/analytics';
 import { errorMessage } from '../../src/lib/errors';
 import { useRefreshByUser } from '../../src/lib/useRefreshByUser';
@@ -108,12 +108,9 @@ function ShopDashboard({ shop }: { shop: MyShop }) {
   const live = shop.status !== 'draft' && shop.status !== 'kyc_pending';
   const fresh = useSellerOrders('new');
   const active = useSellerOrders('active');
-  const done = useSellerOrders('done');
+  const earnings = useSellerEarnings(live);
   const products = useMyProducts();
   const kyc = useKyc();
-  const sales = (done.data ?? [])
-    .filter((o) => o.status === 'completed')
-    .reduce((n, o) => n + o.totalPaise, 0);
   const liveProducts = (products.data ?? []).filter((p) => p.status === 'active').length;
   const statusTone =
     shop.status === 'active' ? 'sage' : shop.status === 'suspended' ? 'coral' : 'warm';
@@ -131,7 +128,14 @@ function ShopDashboard({ shop }: { shop: MyShop }) {
       value: String(active.data?.length ?? 0),
       to: '/shop/orders',
     },
-    { icon: IndianRupee, label: t('v.maker.sales'), value: formatPaise(sales) },
+    {
+      icon: IndianRupee,
+      label: t('earnings.toBePaid'),
+      value: earnings.data
+        ? formatPaise(earnings.data.waiting.netPaise + earnings.data.onTheWayPaise)
+        : '–',
+      to: '/shop/earnings',
+    },
     { icon: Store, label: t('v.maker.liveProducts'), value: String(liveProducts) },
   ];
   const actions: { icon: LucideIcon; label: string; onPress: () => void; done?: boolean }[] = [
@@ -341,15 +345,18 @@ function ShopDashboard({ shop }: { shop: MyShop }) {
       {live ? (
         <Card
           tone="sage"
+          onPress={() => router.push('/shop/earnings' as never)}
+          accessibilityLabel={t('earnings.title')}
           style={{ flexDirection: 'row', gap: theme.space[3], alignItems: 'center' }}
         >
           <Wallet size={24} color={theme.colors.brand} />
           <View style={{ flex: 1 }}>
-            <Text variant="label">{t('v.maker.payoutsTitle')}</Text>
+            <Text variant="label">{t('earnings.title')}</Text>
             <Text variant="caption" color="inkMuted">
               {t('v.maker.payoutsBody')}
             </Text>
           </View>
+          <ChevronRight size={18} color={theme.colors.inkMuted} />
         </Card>
       ) : null}
 

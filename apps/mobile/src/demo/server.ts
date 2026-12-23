@@ -1362,6 +1362,28 @@ export async function demoRequest(method: Method, rawPath: string, body: Body): 
   }
 
   // ── Maker: orders ──
+  if (is('GET', '/seller/earnings')) {
+    const done = state.sellerOrders.filter((o) => o.status === 'completed');
+    const gross = done.reduce((n, o) => n + o.totalPaise, 0);
+    const tcs = Math.round(gross * 0.005);
+    const tds = Math.round(gross * 0.001);
+    return {
+      waiting: {
+        orders: done.length,
+        grossPaise: gross,
+        commissionPaise: 0,
+        commissionGstPaise: 0,
+        tcsPaise: tcs,
+        tdsPaise: tds,
+        netPaise: gross - tcs - tds,
+      },
+      underReviewOrders: 0,
+      onTheWayPaise: 0,
+      paidPaise: 0,
+      payoutsPaused: false,
+      payouts: [],
+    };
+  }
   if (is('GET', '/seller/orders')) {
     const f = q.get('filter') ?? 'new';
     const groups: Record<string, OrderStatus[]> = {
