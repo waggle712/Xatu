@@ -3,7 +3,8 @@ import { Button, Chip, Text, useTheme } from '@xatu/ui';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Image, View } from 'react-native';
+import { Image, View } from 'react-native';
+import { ChoiceSheet } from '../../../src/components/ChoiceSheet';
 import { BackButton } from '../../../src/components/BackButton';
 import { Screen } from '../../../src/components/Screen';
 import { ErrorState, LoadingState } from '../../../src/components/States';
@@ -32,6 +33,7 @@ export default function MakerRequest() {
   const send = useSendQuote(id);
   const report = useReportRequest(id);
   const [key] = useState(newKey);
+  const [reporting, setReporting] = useState(false);
   const [rupees, setRupees] = useState('');
   const [readyIn, setReadyIn] = useState(3);
   const [note, setNote] = useState('');
@@ -58,15 +60,6 @@ export default function MakerRequest() {
   const r = request.data;
   const price = Math.round(Number(rupees.replace(/[^0-9.]/g, '')) * 100);
   const full = r.quoteCount >= CUSTOM_MAX_QUOTES;
-
-  const reportIt = () =>
-    Alert.alert(t('custom.report.title'), t('custom.report.body'), [
-      ...REASONS.map((reason) => ({
-        text: t(`custom.report.${reason}`),
-        onPress: () => report.mutate({ reason }, { onSuccess: () => router.back() }),
-      })),
-      { text: t('custom.notNow'), style: 'cancel' as const },
-    ]);
 
   return (
     <Screen>
@@ -151,7 +144,19 @@ export default function MakerRequest() {
           />
         </Card>
       )}
-      <Button variant="tonal" label={t('custom.report.cta')} onPress={reportIt} />
+      <Button variant="tonal" label={t('custom.report.cta')} onPress={() => setReporting(true)} />
+      {reporting ? (
+        <ChoiceSheet
+          title={t('custom.report.title')}
+          body={t('custom.report.body')}
+          choices={REASONS.map((reason) => ({
+            label: t(`custom.report.${reason}`),
+            onPress: () => report.mutate({ reason }, { onSuccess: () => router.back() }),
+          }))}
+          closeLabel={t('custom.notNow')}
+          onClose={() => setReporting(false)}
+        />
+      ) : null}
     </Screen>
   );
 }

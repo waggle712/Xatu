@@ -6,7 +6,6 @@ import { ArrowUpDown, Clock, MapPin, Search, Star, X, Zap } from 'lucide-react-n
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -15,6 +14,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ChoiceSheet } from '../../components/ChoiceSheet';
 import { EmptyState, ErrorState, OfflineBanner } from '../../components/States';
 import { Rise, Skeleton } from '../../components/varor';
 import { DEMO_MODE } from '../../demo/config';
@@ -52,6 +52,7 @@ export function SearchScreen() {
   const [fast, setFast] = useState(false);
   const [top, setTop] = useState(false);
   const [sort, setSort] = useState<Sort>('popular');
+  const [sorting, setSorting] = useState(false);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const feed = useFeed(location.point, category);
   const search = useSearch(q, location.point, category);
@@ -109,17 +110,20 @@ export function SearchScreen() {
     if (firstPage.items.length > 0) void addRecent(q).then(setRecent);
   }, [search.data, q]);
 
-  const chooseSort = () =>
-    Alert.alert(t('v.sort.title'), undefined, [
-      ...SORTS.map((s) => ({
-        text: (s === sort ? '✓ ' : '') + t(`v.sort.${s}`),
-        onPress: () => setSort(s),
-      })),
-      { text: t('v.cancel'), style: 'cancel' as const },
-    ]);
-
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.surface }}>
+      {sorting ? (
+        <ChoiceSheet
+          title={t('v.sort.title')}
+          choices={SORTS.map((s) => ({
+            label: t(`v.sort.${s}`),
+            selected: s === sort,
+            onPress: () => setSort(s),
+          }))}
+          closeLabel={t('v.cancel')}
+          onClose={() => setSorting(false)}
+        />
+      ) : null}
       <ScrollView
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -292,7 +296,7 @@ export function SearchScreen() {
           ) : null}
           <Chip
             label={t(`v.sort.${sort}`)}
-            onPress={chooseSort}
+            onPress={() => setSorting(true)}
             icon={(c) => <ArrowUpDown size={16} color={c} />}
           />
         </ScrollView>
