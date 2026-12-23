@@ -4,6 +4,7 @@ import request from 'supertest';
 import { OrdersExpiry } from '../src/modules/orders/orders.expiry.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { clearRateLimits, createTestApp, signInNewUser } from './support/app.js';
+import { readyPhoto } from './support/media.js';
 import { withSlot } from './support/orders.js';
 
 // Prompt 14: bag, stock holds (15-minute reservations under row locks) and order creation.
@@ -367,6 +368,27 @@ describe('Cart, stock holds and orders (e2e)', () => {
         expectedTotalPaise: 135_000,
       }).expect(409);
       expect(again.body.error.code).toBe('cart_empty');
+    });
+
+    it("shows each item with its product's first photo, also after the product is hidden", async () => {
+      const s = await shop();
+      const p = await product(s.id);
+      const mediaIds = [await readyPhoto(app, s.token), await readyPhoto(app, s.token)];
+      await prisma.productMedia.createMany({
+        data: mediaIds.map((mediaId, position) => ({ productId: p.id, mediaId, position })),
+      });
+      const b = await buyer();
+      await addToCart(b.token, p.variantIds[0]!, 1).expect(200);
+      const made = await placeOrder(b.token, {
+        fulfilmentMode: 'pickup',
+        expectedTotalPaise: 45_000,
+      }).expect(201);
+      await prisma.product.update({ where: { id: p.id }, data: { status: 'archived' } });
+
+      const one = await http().get(`/orders/${made.body.id}`).set(auth(b.token)).expect(200);
+      expect(one.body.items[0].photo).toMatchObject({ id: mediaIds[0] });
+      const list = await http().get('/orders').set(auth(b.token)).expect(200);
+      expect(list.body.items[0].items[0].photo).toEqual(one.body.items[0].photo);
     });
 
     it('needs an Idempotency-Key, replays the same response for a retry, and refuses a reused key with a different body', async () => {

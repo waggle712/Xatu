@@ -64,6 +64,7 @@ import { registerForPush } from '../../src/features/notifications/push';
 import { useCancelOrder, useOrder, useSetCartItem } from '../../src/features/orders/api';
 import { useMyReviews } from '../../src/features/trust/api';
 import { useOrderPayment } from '../../src/features/payments/api';
+import { refundState } from '../../src/features/payments/refund';
 import { PayPanel } from '../../src/features/payments/PayPanel';
 import { ApiRequestError } from '../../src/lib/api';
 import { errorMessage } from '../../src/lib/errors';
@@ -174,7 +175,7 @@ function Success({ order, onTrack }: { order: OrderView; onTrack: () => void }) 
           {t('v.success.body')}
         </Text>
       </View>
-      <InfoStrip order={order} />
+      <InfoStrip order={order} refund={null} />
       <Card style={{ gap: theme.space[3] }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
           <IconBubble>
@@ -293,11 +294,12 @@ function OrderDetails({ order, autoPay }: { order: OrderView; autoPay: boolean }
   const theme = useTheme();
   const language = useSession((s) => s.language);
   const cancel = useCancelOrder(order.id);
-  const payment = useOrderPayment(order.id);
+  const payment = useOrderPayment(order);
   const fulfilment = useFulfilmentEnabled();
   const slotText = useSlotText();
   const setItem = useSetCartItem();
   const paid = order.timeline.some((s) => s.status === 'placed');
+  const refund = refundState(order, payment.data);
   const steps = orderSteps(order);
   useEffect(() => {
     if (fulfilment && order.status === 'placed') void registerForPush(true);
@@ -379,7 +381,7 @@ function OrderDetails({ order, autoPay }: { order: OrderView; autoPay: boolean }
         </Card>
       </Rise>
 
-      <InfoStrip order={order} />
+      <InfoStrip order={order} refund={refund} />
 
       {order.status === 'awaiting_payment' ? (
         <Card style={{ gap: theme.space[2] }}>
@@ -390,20 +392,22 @@ function OrderDetails({ order, autoPay }: { order: OrderView; autoPay: boolean }
         </Card>
       ) : null}
 
-      {payment.data &&
-      ['refund_pending', 'refunded', 'partially_refunded'].includes(payment.data.status) ? (
+      {payment.data && refund ? (
         <NoteCard
           title={
-            payment.data.status === 'refund_pending'
+            refund === 'coming'
               ? t('pay.refundTitle')
-              : t(
-                  payment.data.status === 'refunded' ? 'pay.refundedAmount' : 'pay.partlyRefunded',
-                  { amount: formatPaise(payment.data.refundedPaise) },
-                )
+              : t(refund === 'refunded' ? 'pay.refundedAmount' : 'pay.partlyRefunded', {
+                  amount: formatPaise(payment.data.refundedPaise),
+                })
           }
-          body={t(
-            payment.data.status === 'refund_pending' ? 'pay.refundBody' : 'pay.refundDoneBody',
-          )}
+          body={
+            refund !== 'coming'
+              ? t('pay.refundDoneBody')
+              : cancelled && order.status !== 'expired'
+                ? t('pay.refundCancelledBody', { amount: formatPaise(payment.data.amountPaise) })
+                : t('pay.refundBody')
+          }
         />
       ) : order.status === 'expired' ? (
         <Text color="inkMuted">{t('order.expiredBody')}</Text>
@@ -595,7 +599,13 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 
 /** Order ID · Date · Payment, in one strip. */
-function InfoStrip({ order }: { order: OrderView }) {
+function InfoStrip({
+  order,
+  refund,
+}: {
+  order: OrderView;
+  refund: ReturnType<typeof refundState>;
+}) {
   const { t } = useTranslation();
   const theme = useTheme();
   const language = useSession((s) => s.language);
@@ -613,8 +623,15 @@ function InfoStrip({ order }: { order: OrderView }) {
     {
       icon: CreditCard,
       label: t('v.order.payment'),
-      value: paid ? t('v.order.paid') : t('v.order.unpaid'),
-      good: paid,
+      value:
+        refund === 'coming'
+          ? t('pay.refundComing')
+          : refund === 'refunded'
+            ? t('pay.refundedTitle')
+            : paid
+              ? t('v.order.paid')
+              : t('v.order.unpaid'),
+      good: paid && refund !== 'coming',
     },
   ];
   return (

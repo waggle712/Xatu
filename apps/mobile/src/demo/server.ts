@@ -911,8 +911,10 @@ export async function demoRequest(method: Method, rawPath: string, body: Body): 
   }
   if (is('GET', '/search')) {
     const term = (q.get('q') ?? '').trim().toLowerCase();
+    const category = q.get('category');
     const items = DEMO_PRODUCTS.filter((p) => {
       const m = makerByHandle(p.maker)!;
+      if (category && p.category !== category) return false;
       return [p.title, p.titleTa, p.description, m.businessName, categoryBySlug(p.category).nameEn]
         .join(' ')
         .toLowerCase()

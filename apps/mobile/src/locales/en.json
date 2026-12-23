@@ -593,7 +593,9 @@
     "refundBody": "This payment couldn't be used for the order, so it will be refunded to how you paid. We'll update this when it's done.",
     "refundedAmount": "{{amount}} refunded",
     "partlyRefunded": "{{amount}} refunded (part of this order)",
-    "refundDoneBody": "The money went back to how you paid. Banks can take 5 to 7 working days to show it."
+    "refundDoneBody": "The money went back to how you paid. Banks can take 5 to 7 working days to show it.",
+    "refundComing": "Refund on the way",
+    "refundCancelledBody": "The order was cancelled, so {{amount}} goes back to how you paid. We'll update this when it's done."
   },
   "fulfil": {
     "today": "Today",
@@ -735,8 +737,8 @@
       "trichy": "Trichy",
       "categories": "Categories",
       "makersNear": "Makers near you",
-      "fresh": "Fresh today",
-      "trending": "Trending near you",
+      "fresh": "Handmade picks",
+      "trending": "More to explore",
       "supportTitle": "Support local makers",
       "supportBody": "Every order helps a home business near you grow."
     },

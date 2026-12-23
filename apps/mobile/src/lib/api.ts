@@ -20,6 +20,9 @@ export class ApiRequestError extends Error {
 /** The request never reached the API (offline, DNS, server down). */
 export class NetworkError extends Error {}
 
+/** Longest wait for one answer, on a slow connection too. */
+export const REQUEST_TIMEOUT_MS = 30_000;
+
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
@@ -47,7 +50,11 @@ async function rawRequest<T>(
       throw err;
     }
   }
+  // A stalled mobile connection would otherwise leave the screen loading for ever.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   let res: Response;
+  let json: unknown;
   try {
     res = await fetch(`${API_URL}${path}`, {
       method: options.method ?? 'GET',
@@ -58,12 +65,21 @@ async function rawRequest<T>(
         ...options.headers,
       },
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      signal: controller.signal,
     });
+    if (res.status === 204) return undefined as T;
+    // A good answer cut off half way is a network problem, never an empty result.
+    if (res.ok) {
+      const text = await res.text();
+      json = text ? JSON.parse(text) : null;
+    } else {
+      json = await res.json().catch(() => null);
+    }
   } catch (err) {
     throw new NetworkError(err instanceof Error ? err.message : 'Network request failed');
+  } finally {
+    clearTimeout(timer);
   }
-  if (res.status === 204) return undefined as T;
-  const json: unknown = await res.json().catch(() => null);
   if (!res.ok) {
     const parsed = apiErrorSchema.safeParse(json);
     if (parsed.success) {

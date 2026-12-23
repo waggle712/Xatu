@@ -13,6 +13,7 @@ import {
   RESERVATION_TTL_MINUTES,
   respondBy,
   type SellerOrderView,
+  type Image,
 } from '@xatu/shared';
 import { randomInt } from 'node:crypto';
 import { AnalyticsService } from '../../analytics/analytics.service.js';
@@ -425,22 +426,29 @@ export class OrdersService {
       orderBy: { createdAt: 'desc' },
       take: 50,
     });
-    const timelines = await this.timelines(rows.map((r) => r.id));
-    return { items: rows.map((r) => toView(r, { timeline: timelines.get(r.id) ?? [] })) };
+    const [timelines, photos] = await Promise.all([
+      this.timelines(rows.map((r) => r.id)),
+      this.photosFor(rows),
+    ]);
+    return {
+      items: rows.map((r) => toView(r, { timeline: timelines.get(r.id) ?? [], photos })),
+    };
   }
 
   /** The buyer's order, with its code and the exact pickup place once the maker accepted. */
   async get(buyerId: string, orderId: string): Promise<OrderView> {
     const order = await this.owned(buyerId, orderId);
     const accepted = AFTER_ACCEPT.includes(order.status);
-    const [timelines, place] = await Promise.all([
+    const [timelines, photos, place] = await Promise.all([
       this.timelines([order.id]),
+      this.photosFor([order]),
       accepted && order.fulfilmentMode === 'pickup'
         ? this.profiles.pickupPlace(order.sellerId)
         : Promise.resolve(null),
     ]);
     return toView(order, {
       timeline: timelines.get(order.id) ?? [],
+      photos,
       pickupCode:
         accepted && order.pickupCodeNonce && !order.pickupCodeUsedAt && !order.gift
           ? pickupCode(order.id, order.pickupCodeNonce)
@@ -793,14 +801,24 @@ export class OrdersService {
       orderBy: filter === 'new' ? { respondBy: 'asc' } : { createdAt: 'desc' },
       take: 100,
     });
-    const timelines = await this.timelines(rows.map((r) => r.id));
-    return { items: rows.map((r) => toSellerView(r, timelines.get(r.id) ?? [])) };
+    const [timelines, photos] = await Promise.all([
+      this.timelines(rows.map((r) => r.id)),
+      this.photosFor(rows),
+    ]);
+    return { items: rows.map((r) => toSellerView(r, timelines.get(r.id) ?? [], photos)) };
   }
 
   async sellerGet(userId: string, orderId: string): Promise<SellerOrderView> {
     const order = await this.sellerOwned(userId, orderId);
-    const timelines = await this.timelines([order.id]);
-    return toSellerView(order, timelines.get(order.id) ?? []);
+    const [timelines, photos] = await Promise.all([
+      this.timelines([order.id]),
+      this.photosFor([order]),
+    ]);
+    return toSellerView(order, timelines.get(order.id) ?? [], photos);
+  }
+
+  private photosFor(orders: OrderRow[]): Promise<Map<string, Image>> {
+    return this.catalog.coverPhotos(orders.flatMap((o) => o.items.map((i) => i.productId)));
   }
 
   /** Accept: the buyer gets their pickup / handover code (made now; only a keyed hash is kept). */
@@ -1610,11 +1628,13 @@ function newOrderCode(): string {
 
 interface ViewExtras {
   timeline: TimelineRow[];
+  /** Product photos by product id. */
+  photos?: Map<string, Image>;
   pickupCode?: string | null;
   pickupPlace?: { addressLine: string; landmark: string | null } | null;
 }
 
-function baseView(o: OrderRow, timeline: TimelineRow[]) {
+function baseView(o: OrderRow, timeline: TimelineRow[], photos?: Map<string, Image>) {
   const seller = o.sellerSnapshot as {
     handle: string;
     businessName: string;
@@ -1642,6 +1662,7 @@ function baseView(o: OrderRow, timeline: TimelineRow[]) {
       unitPricePaise: paiseToNumber(i.unitPricePaise),
       quantity: i.quantity,
       lineTotalPaise: paiseToNumber(i.lineTotalPaise),
+      photo: photos?.get(i.productId) ?? null,
     })),
     subtotalPaise: paiseToNumber(o.subtotalPaise),
     deliveryFeePaise: paiseToNumber(o.deliveryFeePaise),
@@ -1701,7 +1722,7 @@ function assertGiftClaimed(o: OrderRow): void {
 
 function toView(o: OrderRow, x: ViewExtras): OrderView {
   return {
-    ...baseView(o, x.timeline),
+    ...baseView(o, x.timeline, x.photos),
     address: o.gift ? null : addressOf(o),
     groupOrderId: o.groupOrderId,
     gift: o.gift ? giftView(o.gift) : null,
@@ -1713,7 +1734,11 @@ function toView(o: OrderRow, x: ViewExtras): OrderView {
 }
 
 /** The maker's view: the delivery address only after accepting; never the pickup code. */
-function toSellerView(o: OrderRow, timeline: TimelineRow[]): SellerOrderView {
+function toSellerView(
+  o: OrderRow,
+  timeline: TimelineRow[],
+  photos: Map<string, Image>,
+): SellerOrderView {
   const address = addressOf(o);
   const accepted = o.acceptedAt !== null;
   const actions: SellerOrderView['actions'] =
@@ -1727,7 +1752,7 @@ function toSellerView(o: OrderRow, timeline: TimelineRow[]): SellerOrderView {
             ? ['complete', 'cancel']
             : [];
   return {
-    ...baseView(o, timeline),
+    ...baseView(o, timeline, photos),
     address: accepted ? address : null,
     deliveryPincode: address?.pincode ?? null,
     gift: o.gift

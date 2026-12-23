@@ -635,6 +635,32 @@ export class CatalogService {
     );
   }
 
+  /** The first photo of each product, for order lists. Hidden or removed products keep theirs. */
+  async coverPhotos(productIds: string[]): Promise<Map<string, Image>> {
+    if (productIds.length === 0) return new Map();
+    const media = { orderBy: { position: 'asc' }, take: 1, select: { mediaId: true } } as const;
+    const rows = await this.prisma.product.findMany({
+      where: { id: { in: [...new Set(productIds)] } },
+      select: {
+        id: true,
+        media,
+        // A festival pre-order item shows its source product's photo (prompt 27).
+        preorderWindow: { select: { sourceProduct: { select: { media } } } },
+      },
+    });
+    const first = rows.flatMap((r) => {
+      const mediaId = (r.media[0] ?? r.preorderWindow?.sourceProduct.media[0])?.mediaId;
+      return mediaId ? [{ productId: r.id, mediaId }] : [];
+    });
+    const images = await this.media.imagesFor(first.map((f) => f.mediaId));
+    return new Map(
+      first.flatMap((f) => {
+        const image = images.get(f.mediaId);
+        return image ? [[f.productId, image] as const] : [];
+      }),
+    );
+  }
+
   /** The seller of a variant buyers can see right now, or null (for adding to the bag). */
   async publicVariantSeller(
     variantId: string,

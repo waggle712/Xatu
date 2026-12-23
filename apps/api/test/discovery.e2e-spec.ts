@@ -280,6 +280,30 @@ describe('Discovery: feed and search (e2e)', () => {
       );
     });
 
+    it('searches inside one category when asked', async () => {
+      const base = area();
+      const s = await shop(base);
+      const other = await prisma.category.upsert({
+        where: { slug: 'e2e-search-other' },
+        update: {},
+        create: { slug: 'e2e-search-other', nameEn: 'Search other', nameTa: 'பிற' },
+      });
+      const here = await product(s.id, { title: 'Marigold garland' });
+      const there = await product(s.id, { title: 'Marigold garland box' });
+      await prisma.product.update({ where: { id: there.id }, data: { categoryId: other.id } });
+      const found = async (category: string) =>
+        (
+          await http()
+            .get(`/search?q=marigold&lat=${base.lat}&lng=${base.lng}${category}`)
+            .expect(200)
+        ).body.items.map((i: Item) => i.id);
+
+      expect((await found('')).sort()).toEqual([here.id, there.id].sort());
+      expect(await found('&category=e2e-search-other')).toEqual([there.id]);
+      expect(await found('&category=no-such-category')).toEqual([]);
+      await http().get('/search?q=marigold&category=Bad%20One').expect(400);
+    });
+
     it('expands whole words only', async () => {
       const potato = await http().get('/search?q=sweet%20potato').expect(200);
       expect(potato.body.terms).not.toContain('பானை');

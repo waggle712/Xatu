@@ -19,14 +19,13 @@ export function roundPoint(point: { lat: number; lng: number }): { lat: number; 
 const lat = z.coerce.number().min(-90).max(90);
 const lng = z.coerce.number().min(-180).max(180);
 
+const categorySlug = z.string().regex(/^[a-z0-9-]{1,40}$/);
+
 export const feedQuerySchema = z
   .strictObject({
     lat: lat.optional(),
     lng: lng.optional(),
-    category: z
-      .string()
-      .regex(/^[a-z0-9-]{1,40}$/)
-      .optional(),
+    category: categorySlug.optional(),
     radiusKm: z.coerce.number().int().min(1).max(MAX_RADIUS_KM).default(DEFAULT_RADIUS_KM),
     cursor: z.string().max(300).optional(),
   })
@@ -38,6 +37,8 @@ export const searchQuerySchema = z
     q: z.string().trim().min(1).max(MAX_QUERY_LENGTH),
     lat: lat.optional(),
     lng: lng.optional(),
+    /** Only this category. */
+    category: categorySlug.optional(),
     cursor: z.string().max(300).optional(),
   })
   .refine((q) => (q.lat === undefined) === (q.lng === undefined), 'Send both lat and lng');

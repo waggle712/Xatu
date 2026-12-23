@@ -88,9 +88,7 @@ export class DiscoveryService {
     const asOf = cursor ? new Date(cursor.asOf) : new Date();
     const radiusM = query.radiusKm * 1000;
     const point = Prisma.sql`ST_SetSRID(ST_MakePoint(${origin.lng}, ${origin.lat}), 4326)::geography`;
-    const categoryFilter = category
-      ? Prisma.sql`AND p.category_id = (SELECT id FROM categories WHERE slug = ${category})`
-      : Prisma.empty;
+    const categoryFilter = inCategory(category);
 
     // 50% nearness (halves at 3 km), 30% freshness (two-week decay), 20% shop reliability
     // (verified for now; orders, reviews and disputes join this in prompts 17-19).
@@ -134,13 +132,14 @@ export class DiscoveryService {
   async search(query: SearchQuery): Promise<SearchPage> {
     const origin = this.origin(query);
     const q = normaliseQuery(query.q);
+    const category = query.category ?? null;
     const cursor = query.cursor ? decodeCursor(query.cursor) : null;
     if (cursor) {
       this.checkCursor(cursor, {
         kind: 'search',
         ...origin,
         r: SEARCH_RADIUS_KM,
-        c: null,
+        c: category,
         q,
       });
     }
@@ -159,7 +158,7 @@ export class DiscoveryService {
                      0.8 * word_similarity(t, c.business_name)))
                    FROM unnest(${terms}::text[]) t)
           + 0.2 / (1 + c.meters / 3000.0)))::bigint AS score
-        FROM (${this.candidates(point, SEARCH_RADIUS_KM * 1000, asOf, Prisma.empty)}) c
+        FROM (${this.candidates(point, SEARCH_RADIUS_KM * 1000, asOf, inCategory(category))}) c
         WHERE EXISTS (
           SELECT 1 FROM unnest(${terms}::text[]) t
           WHERE t <% c.title OR t <% coalesce(c.title_ta, '') OR t <% c.business_name)
@@ -181,7 +180,7 @@ export class DiscoveryService {
               lat: origin.lat,
               lng: origin.lng,
               r: SEARCH_RADIUS_KM,
-              c: null,
+              c: category,
               q,
               s: last.score.toString(),
               id: last.id,
@@ -372,3 +371,8 @@ function decodeCursor(raw: string): Cursor {
 function invalidCursor(): AppError {
   return new AppError('invalid_cursor', 'This page link is not valid.', HttpStatus.BAD_REQUEST);
 }
+
+const inCategory = (slug: string | null): Prisma.Sql =>
+  slug
+    ? Prisma.sql`AND p.category_id = (SELECT id FROM categories WHERE slug = ${slug})`
+    : Prisma.empty;

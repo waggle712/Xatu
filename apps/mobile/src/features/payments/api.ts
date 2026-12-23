@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { PaymentView, StartPayment } from '@xatu/shared';
+import type { OrderView, PaymentView, StartPayment } from '@xatu/shared';
 import { useRef } from 'react';
 import { ApiRequestError, apiRequest } from '../../lib/api';
 import { uuidv4 } from '../../lib/uuid';
 import { orderKeys } from '../orders/api';
+import { refundState } from './refund';
 
 export const paymentKeys = {
   one: (id: string) => ['payments', 'one', id] as const,
@@ -12,9 +13,11 @@ export const paymentKeys = {
 
 /**
  * The order's latest payment. Loading it makes the server check a pending payment with Razorpay
- * straight away, so reopening the app after paying shows the paid order without waiting.
+ * straight away, so reopening the app after paying shows the paid order without waiting. While
+ * money is on its way back it looks again now and then, so "refunded" shows by itself.
  */
-export function useOrderPayment(orderId: string) {
+export function useOrderPayment(order: Pick<OrderView, 'id' | 'status' | 'timeline'>) {
+  const orderId = order.id;
   const qc = useQueryClient();
   return useQuery({
     queryKey: paymentKeys.forOrder(orderId),
@@ -27,6 +30,7 @@ export function useOrderPayment(orderId: string) {
       }
       return payment;
     },
+    refetchInterval: (q) => (refundState(order, q.state.data) === 'coming' ? 20_000 : false),
   });
 }
 

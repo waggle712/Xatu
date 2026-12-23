@@ -54,7 +54,7 @@ export function SearchScreen() {
   const [sort, setSort] = useState<Sort>('popular');
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const feed = useFeed(location.point, category);
-  const search = useSearch(q, location.point);
+  const search = useSearch(q, location.point, category);
   const active = q ? search : feed;
   const pull = useRefreshByUser(active.refetch);
 
@@ -78,11 +78,7 @@ export function SearchScreen() {
   const pages = (active.data?.pages ?? []) as { items: FeedItem[]; terms?: string[] }[];
   const raw = useMemo(() => pages.flatMap((p) => p.items), [pages]);
   const items = useMemo(() => {
-    // Search has no category parameter; narrow results by category where the data says it.
-    let list =
-      q && category
-        ? raw.filter((x) => (productExtras(x.id)?.category ?? category) === category)
-        : raw;
+    let list = raw;
     if (near) list = list.filter((x) => x.distanceKm <= 10);
     if (fast) list = list.filter((x) => makerExtras(x.maker.handle)?.localDelivery ?? true);
     if (top) list = list.filter((x) => (productExtras(x.id)?.rating ?? 5) >= 4.8);
@@ -95,7 +91,7 @@ export function SearchScreen() {
         (a, b) => (productExtras(b.id)?.reviews ?? 0) - (productExtras(a.id)?.reviews ?? 0),
       );
     return sorted;
-  }, [raw, q, category, near, fast, top, sort]);
+  }, [raw, near, fast, top, sort]);
   const terms = pages[0]?.terms ?? [];
   const extraTerms = terms.filter((term) => term !== q);
 
