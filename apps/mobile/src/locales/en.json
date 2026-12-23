@@ -1701,7 +1701,8 @@
       "needVideo": "Post turns on when the video is ready.",
       "submit": "Post reel",
       "posted": "Reel posted",
-      "postedBody": "We check every reel before buyers see it. This usually takes a few minutes.",
+      "postedBody": "Buyers can see it now. If someone reports it, our team checks it.",
+      "postedSoon": "We're getting it ready. Buyers will see it in a few minutes.",
       "done": "Done",
       "another": "Post another reel"
     },

@@ -36,13 +36,15 @@ const config: ReelsConfig = {
 };
 const mockConfig = jest.fn();
 const mockMutate = jest.fn();
+let mockPosted: { status: string } | undefined;
 jest.mock('../api', () => ({
   useReelsConfig: () => mockConfig(),
   useCreateReel: () => ({
     mutate: mockMutate,
     isPending: false,
     isError: false,
-    isSuccess: false,
+    isSuccess: !!mockPosted,
+    data: mockPosted,
     reset: jest.fn(),
   }),
 }));
@@ -92,6 +94,7 @@ const postButton = (s: Awaited<ReturnType<typeof wrap>>) =>
 
 beforeEach(async () => {
   jest.clearAllMocks();
+  mockPosted = undefined;
   await i18n.changeLanguage('en');
   mockFlag.mockReturnValue(true);
   mockShop.mockReturnValue({ data: { status: 'active' }, isPending: false, isError: false });
@@ -137,6 +140,22 @@ describe('PostReelScreen', () => {
     const s = await wrap();
     await fireEvent.press(postButton(s));
     expect(u.reset).toHaveBeenCalled();
+  });
+
+  it('says buyers can see the reel once it is live, and never promises a check first', async () => {
+    mockUpload.mockReturnValue(readyUpload());
+    mockPosted = { status: 'live' };
+    const s = await wrap();
+    expect(s.getByText(/Buyers can see it now/)).toBeTruthy();
+    expect(s.queryByText(/before buyers see it/)).toBeNull();
+  });
+
+  it('says the reel comes in a few minutes while the server still prepares it', async () => {
+    mockUpload.mockReturnValue(readyUpload());
+    mockPosted = { status: 'processing' };
+    const s = await wrap();
+    expect(s.getByText(/in a few minutes/)).toBeTruthy();
+    expect(s.queryByText(/can see it now/)).toBeNull();
   });
 
   it(`lets the seller tag at most config.maxProducts products`, async () => {

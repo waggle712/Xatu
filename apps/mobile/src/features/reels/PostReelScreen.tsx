@@ -101,7 +101,9 @@ function PostReelForm({ config }: { config: ReelsConfig }) {
           <Text variant="heading" accessibilityRole="alert">
             {t('reels.post.posted')}
           </Text>
-          <Text color="inkMuted">{t('reels.post.postedBody')}</Text>
+          <Text color="inkMuted">
+            {t(post.data?.status === 'live' ? 'reels.post.postedBody' : 'reels.post.postedSoon')}
+          </Text>
         </Card>
         <Button
           label={t('reels.post.done')}
