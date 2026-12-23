@@ -88,30 +88,33 @@ export const ProductTile = memo(function ProductTile({
         onPress={open}
         haptic={false}
       >
-        <XImage image={item.photo} aspectRatio={1.08} accessibilityLabel={title} />
-        {extras ? (
-          <View style={{ position: 'absolute', top: 8, left: 8 }} pointerEvents="none">
-            <RatingPill rating={extras.rating} count={extras.reviews} />
-          </View>
-        ) : null}
-        {!item.inStock ? (
-          <View
-            pointerEvents="none"
-            style={{
-              position: 'absolute',
-              bottom: 8,
-              left: 8,
-              paddingHorizontal: 8,
-              paddingVertical: 2,
-              borderRadius: 999,
-              backgroundColor: theme.colors.coralSoft,
-            }}
-          >
-            <Text variant="caption" color="critical">
-              {t('catalog.soldOut')}
-            </Text>
-          </View>
-        ) : null}
+        {/* The labels are placed on the photo, not on the whole card. */}
+        <View testID="tile-photo">
+          <XImage image={item.photo} aspectRatio={1.08} accessibilityLabel={title} />
+          {extras ? (
+            <View style={{ position: 'absolute', top: 8, left: 8 }} pointerEvents="none">
+              <RatingPill rating={extras.rating} count={extras.reviews} />
+            </View>
+          ) : null}
+          {!item.inStock ? (
+            <View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                bottom: 8,
+                left: 8,
+                paddingHorizontal: 8,
+                paddingVertical: 2,
+                borderRadius: 999,
+                backgroundColor: theme.colors.coralSoft,
+              }}
+            >
+              <Text variant="caption" color="critical">
+                {t('catalog.soldOut')}
+              </Text>
+            </View>
+          ) : null}
+        </View>
         <View style={{ padding: theme.space[3], paddingBottom: theme.space[1], gap: 2 }}>
           <Text variant="label" numberOfLines={2} style={{ minHeight: 40 }}>
             {title}
