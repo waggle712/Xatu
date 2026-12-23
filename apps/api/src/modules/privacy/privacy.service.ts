@@ -745,6 +745,15 @@ async function wipeTx(
       where: { sellerId: shop.id },
       data: { offerNote: null, declineReason: null },
     });
+    // The same note inside what was agreed: only the note goes, the order's terms stay.
+    await tx.$executeRaw`
+      UPDATE order_items i SET customisation = jsonb_set(i.customisation, '{makerNote}', 'null')
+      FROM orders o
+      WHERE o.id = i.order_id AND o.seller_id = ${shop.id}::uuid
+        AND i.customisation->>'makerNote' IS NOT NULL`;
+    await tx.$executeRaw`
+      UPDATE products SET customisation = jsonb_set(customisation, '{makerNote}', 'null')
+      WHERE seller_id = ${shop.id}::uuid AND customisation->>'makerNote' IS NOT NULL`;
     await tx.customisationMessage.updateMany({
       where: { fromBuyer: false, customisation: { sellerId: shop.id } },
       data: { body: '' },

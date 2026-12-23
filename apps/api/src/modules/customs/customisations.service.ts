@@ -242,8 +242,10 @@ export class CustomisationsService {
     id: string,
     seen: CustomisationAccept,
   ): Promise<AcceptCustomisationResult> {
+    await this.flags.requireNotKilled('custom_products');
     const { itemId, sellerId } = await this.prisma.$transaction(async (tx) => {
       const r = await this.lock(tx, { id, buyerId }, ['offered', 'accepted']);
+      if (!(await this.catalog.allowedTx(tx, r.productId))) throw productGone();
       if (paiseToNumber(r.offerPaise!) !== seen.pricePaise || r.offerDays !== seen.days) {
         throw new AppError(
           'offer_changed',
@@ -318,8 +320,10 @@ export class CustomisationsService {
   /** Approves what was asked, or offers another price or time. Replaces an unaccepted offer. */
   async offer(userId: string, id: string, input: CustomisationOffer): Promise<CustomisationView> {
     const sellerId = await this.shopId(userId);
+    await this.flags.requireNotKilled('custom_products');
     await this.prisma.$transaction(async (tx) => {
       const r = await this.lock(tx, { id, sellerId }, ['requested', 'question', 'offered']);
+      if (!(await this.catalog.allowedTx(tx, r.productId))) throw productGone();
       await tx.customisation.update({
         where: { id },
         data: {
@@ -372,20 +376,26 @@ export class CustomisationsService {
     const orderId = m.payload.orderId as string;
     try {
       const linked = await this.prisma.$transaction(async (tx) => {
-        const rows = await tx.customisation.findMany({
+        const found = await tx.customisation.findMany({
           where: { customProduct: { orderItems: { some: { orderId } } } },
-          select: { id: true, customProductId: true },
+          select: { id: true },
         });
-        for (const r of rows) {
-          await tx.customisation.updateMany({
-            where: { id: r.id, orderId: null },
-            data: { status: 'ordered', orderId, expiresAt: null },
-          });
+        let agreed = 0;
+        for (const { id } of found) {
+          const r = (await this.row(tx, { id }))!;
+          if (r.status === 'accepted') {
+            await tx.customisation.update({
+              where: { id },
+              data: { status: 'ordered', orderId, expiresAt: null },
+            });
+          }
+          // Only what both sides still agreed to; anything else waits for the maker's own yes.
+          if (r.status === 'accepted' || r.orderId === orderId) agreed += 1;
           await this.catalog.retireCustomTx(tx, r.customProductId!, true);
         }
-        return rows.length;
+        return found.length > 0 && agreed === found.length;
       });
-      if (linked > 0) await this.orders.acceptApproved(orderId);
+      if (linked) await this.orders.acceptApproved(orderId);
     } catch (err) {
       // The same outbox row feeds the ledger; the maker can still accept by hand in time.
       this.logger.error(`Custom order ${orderId} not accepted by itself: ${String(err)}`);

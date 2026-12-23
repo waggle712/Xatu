@@ -4,6 +4,7 @@ import {
   type CustomiseSettings,
   DELETION_COOLING_OFF_DAYS,
 } from '@xatu/shared';
+import { CatalogService } from '../src/modules/catalog/catalog.service.js';
 import { CustomisationsService } from '../src/modules/customs/customisations.service.js';
 import { slotsFor } from '../src/modules/orders/pickup.js';
 import { PrivacyService } from '../src/modules/privacy/privacy.service.js';
@@ -418,5 +419,132 @@ describe('Customise this product (e2e)', () => {
     // The maker still sees that there was a request, without the person.
     const seen = await get(maker, `/seller/customisations/${id}`).expect(200);
     expect(JSON.stringify(seen.body)).not.toContain('Meena');
+  });
+
+  it('money that arrives after the maker said no is refunded, never made into an order', async () => {
+    const s = await agreed();
+    const { orderId, providerOrderId, total } = await checkout(s);
+    // The hold ran out while the buyer was still on the payment page, and the maker took it back.
+    await prisma.inventoryReservation.updateMany({
+      where: { orderId },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    await post(s.maker, `/seller/customisations/${s.id}/decline`, { reason: 'No clay' }).expect(
+      200,
+    );
+    await f.pay({ providerOrderId, total, orderId });
+    const order = await prisma.order.findUniqueOrThrow({ where: { id: orderId } });
+    expect(order.acceptedAt).toBeNull();
+    expect(['placed', 'accepted']).not.toContain(order.status);
+    expect(
+      await prisma.outboxEvent.count({
+        where: { topic: 'order.refund_needed', aggregateId: orderId },
+      }),
+    ).toBe(1);
+    expect((await get(s.buyer, `/customisations/${s.id}`)).body).toMatchObject({
+      status: 'declined',
+      orderId: null,
+    });
+  });
+
+  it('once it is paid nobody can take it back, even before the order is linked', async () => {
+    const s = await agreed();
+    // What the payment does first, in its own transaction: the one piece is sold.
+    await prisma.productVariant.update({ where: { id: s.itemVariantId }, data: { stock: 0 } });
+    const no = await post(s.maker, `/seller/customisations/${s.id}/decline`, { reason: 'Sorry' });
+    expect(no.body.error.code).toBe('payment_in_progress');
+    await prisma.customisation.update({
+      where: { id: s.id },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    await service.expire();
+    expect((await prisma.customisation.findUniqueOrThrow({ where: { id: s.id } })).status).toBe(
+      'accepted',
+    );
+  });
+
+  it('a product staff take down, or the kill switch, stops offers and payments too', async () => {
+    const s = await agreed();
+    const seen = { pricePaise: s.price, days: 5 };
+    const accept = () => post(s.buyer, `/customisations/${s.id}/accept`, seen);
+    const catalog = app.get(CatalogService);
+    await catalog.holdProduct(s.product.id);
+    expect((await accept()).status).toBe(404);
+    const bag = await get(s.buyer, '/cart').expect(200);
+    const order = await post(s.buyer, '/orders', {
+      fulfilmentMode: 'pickup',
+      expectedTotalPaise: s.price,
+      pickupSlotStart: new Date(Date.now() + 6 * 86_400_000).toISOString(),
+    });
+    expect(order.status).toBe(409);
+    expect(bag.body.subtotalPaise).not.toBe(s.price);
+
+    // A request that is still waiting can't get an offer, and an old offer can't be accepted.
+    const other = await f.user();
+    await prisma.product.update({
+      where: { id: s.product.id },
+      data: { moderationStatus: 'live' },
+    });
+    const id = (await post(other, '/customisations', s.body).expect(201)).body.id as string;
+    await post(s.maker, `/seller/customisations/${id}/offer`, seen).expect(200);
+    await catalog.holdProduct(s.product.id);
+    expect((await post(s.maker, `/seller/customisations/${id}/offer`, seen)).status).toBe(404);
+    expect((await post(other, `/customisations/${id}/accept`, seen)).status).toBe(404);
+
+    // Staff put it back: both go on.
+    await prisma.$transaction((tx) => catalog.staffModerateTx(tx, s.product.id, 'live'));
+    expect((await accept()).status).toBe(200);
+    await f.setFlag('custom_products', false);
+    expect((await accept()).body.error.code).toBe('temporarily_unavailable');
+    expect((await post(s.maker, `/seller/customisations/${id}/offer`, seen)).status).toBe(503);
+  });
+
+  it("deleting the maker's account clears their words from old orders, and nothing else", async () => {
+    const s = await setUp();
+    const id = (await post(s.buyer, '/customisations', s.body).expect(201)).body.id as string;
+    const offer = { pricePaise: 1_10_000, days: 5 };
+    await post(s.maker, `/seller/customisations/${id}/offer`, {
+      ...offer,
+      note: 'Zyx will paint it herself',
+    }).expect(200);
+    const acc = await post(s.buyer, `/customisations/${id}/accept`, offer).expect(200);
+    const o = await checkout({ ...s, id, itemVariantId: acc.body.variantId, price: 1_10_000 });
+    const paymentId = await f.pay(o);
+    const item = () => prisma.orderItem.findFirstOrThrow({ where: { orderId: o.orderId } });
+    const before = (await item()).customisation as Record<string, unknown>;
+    expect(before.makerNote).toBe('Zyx will paint it herself');
+    // The note can only be cleared, and only by itself.
+    for (const data of [
+      { ...before, makerNote: 'Something else' },
+      { ...before, makerNote: null, pricePaise: 1 },
+    ]) {
+      await expect(
+        prisma.orderItem.updateMany({
+          where: { orderId: o.orderId },
+          data: { customisation: data as never },
+        }),
+      ).rejects.toThrow(/never changes/);
+    }
+
+    await f.makerAct(s.maker, o.orderId, 'cancel', { reason: 'cannot_make_in_time' }).expect(200);
+    await f.settle();
+    // The buyer's refund has to finish before the shop can be deleted.
+    const refund = await prisma.refundRequest.findFirstOrThrow({ where: { orderId: o.orderId } });
+    await f.webhook('refund.processed', {
+      orderId: o.providerOrderId,
+      paymentId,
+      amount: o.total,
+      xatuOrderId: o.orderId,
+      refundId: refund.providerRefundId!,
+      receipt: refund.id,
+    });
+    await f.settle();
+    await post(s.maker, '/me/deletion', { firebaseIdToken: s.maker.idToken }).expect(201);
+    await app
+      .get(PrivacyService)
+      .runDue(new Date(Date.now() + (DELETION_COOLING_OFF_DAYS + 1) * 86_400_000));
+    expect((await item()).customisation).toEqual({ ...before, makerNote: null });
+    const made = await prisma.product.findFirstOrThrow({ where: { customisedAs: { id } } });
+    expect(JSON.stringify(made.customisation)).not.toContain('Zyx');
   });
 });

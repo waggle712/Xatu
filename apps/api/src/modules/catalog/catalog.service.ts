@@ -84,11 +84,32 @@ export class CatalogService {
       select: { moderationStatus: true },
     });
     if (!p) return null;
-    await this.prisma.product.update({
-      where: { id: productId },
-      data: { moderationStatus: 'held' },
-    });
+    await this.prisma.$transaction((tx) => this.moderateTx(tx, productId, 'held'));
     return { before: p.moderationStatus, after: 'held' };
+  }
+
+  /** The listing, and the one-off pieces customised from it that are not paid for yet. */
+  private async moderateTx(
+    tx: Tx,
+    productId: string,
+    to: 'live' | 'held' | 'removed',
+  ): Promise<void> {
+    await tx.product.update({ where: { id: productId }, data: { moderationStatus: to } });
+    await tx.product.updateMany({
+      where: { status: 'custom', customisedAs: { is: { productId } } },
+      data: { moderationStatus: to },
+    });
+  }
+
+  /**
+   * True while staff allow this listing. The row stays share-locked until the caller's transaction
+   * ends, so a take-down can't slip in between this check and what the caller writes.
+   */
+  async allowedTx(tx: Tx, productId: string): Promise<boolean> {
+    const rows = await tx.$queryRaw<{ ok: boolean }[]>`
+      SELECT moderation_status::text = 'live' AS ok FROM products
+      WHERE id = ${productId}::uuid FOR SHARE`;
+    return rows[0]?.ok ?? false;
   }
 
   /** Staff moderation (admin console, prompt 20), inside the caller's transaction. */
@@ -108,7 +129,7 @@ export class CatalogService {
         HttpStatus.CONFLICT,
       );
     }
-    await tx.product.update({ where: { id: productId }, data: { moderationStatus: to } });
+    await this.moderateTx(tx, productId, to);
     return { before, after: to };
   }
 
@@ -861,8 +882,12 @@ export class CatalogService {
     input: { orderId: string; lines: { variantId: string; quantity: number }[] },
   ): Promise<boolean> {
     const ids = [...new Set(input.lines.map((l) => l.variantId))].sort();
-    const locked = await tx.$queryRaw<{ id: string; stock: number }[]>`
-      SELECT id, stock FROM product_variants WHERE id = ANY(${ids}::uuid[]) ORDER BY id FOR UPDATE`;
+    const locked = await tx.$queryRaw<{ id: string; stock: number; withdrawn: boolean }[]>`
+      SELECT v.id, v.stock, (v.deleted_at IS NOT NULL AND p.status::text = 'custom') AS withdrawn
+      FROM product_variants v JOIN products p ON p.id = v.product_id
+      WHERE v.id = ANY(${ids}::uuid[]) ORDER BY v.id FOR UPDATE OF v`;
+    // A one-off piece whose request was closed before this money arrived: refund, don't make it.
+    if (locked.some((r) => r.withdrawn)) return false;
     const stockOf = new Map(locked.map((r) => [r.id, r.stock]));
     const own = await tx.$queryRaw<{ variant_id: string; held: bigint }[]>`
       SELECT variant_id, SUM(quantity)::bigint AS held FROM inventory_reservations
@@ -1308,15 +1333,18 @@ export class CatalogService {
 
   /**
    * Takes a one-off item off sale for good (request closed, or already bought once). False when a
-   * buyer is paying for it right now, unless `bought`.
+   * buyer is paying for it right now or has just paid, unless `bought`.
    */
   async retireCustomTx(tx: Tx, productId: string, bought = false): Promise<boolean> {
-    const rows = await tx.$queryRaw<{ id: string; deleted_at: Date | null }[]>`
-      SELECT v.id, v.deleted_at FROM product_variants v JOIN products p ON p.id = v.product_id
+    const rows = await tx.$queryRaw<{ id: string; stock: number; deleted_at: Date | null }[]>`
+      SELECT v.id, v.stock, v.deleted_at FROM product_variants v JOIN products p ON p.id = v.product_id
       WHERE v.product_id = ${productId}::uuid AND p.status::text = 'custom' FOR UPDATE OF v`;
-    const open = rows.filter((r) => !r.deleted_at).map((r) => r.id);
+    const onSale = rows.filter((r) => !r.deleted_at);
+    const open = onSale.map((r) => r.id);
     if (open.length === 0) return true;
     if (!bought) {
+      // Already sold: the order is placed and is about to be linked to its request.
+      if (onSale.some((r) => r.stock < 1)) return false;
       const held = await heldUnits(tx, open);
       if (open.some((id) => (held.get(id) ?? 0) > 0)) return false;
     }
