@@ -9,6 +9,7 @@ import {
   type Image,
   isProductPublic,
   moderationOnPublish,
+  type ModerationStatus,
   type ProductCard,
   type ProductDraft,
   type ProductPage,
@@ -84,21 +85,11 @@ export class CatalogService {
       select: { moderationStatus: true },
     });
     if (!p) return null;
-    await this.prisma.$transaction((tx) => this.moderateTx(tx, productId, 'held'));
-    return { before: p.moderationStatus, after: 'held' };
-  }
-
-  /** The listing, and the one-off pieces customised from it that are not paid for yet. */
-  private async moderateTx(
-    tx: Tx,
-    productId: string,
-    to: 'live' | 'held' | 'removed',
-  ): Promise<void> {
-    await tx.product.update({ where: { id: productId }, data: { moderationStatus: to } });
-    await tx.product.updateMany({
-      where: { status: 'custom', customisedAs: { is: { productId } } },
-      data: { moderationStatus: to },
+    await this.prisma.product.update({
+      where: { id: productId },
+      data: { moderationStatus: 'held' },
     });
+    return { before: p.moderationStatus, after: 'held' };
   }
 
   /**
@@ -129,7 +120,7 @@ export class CatalogService {
         HttpStatus.CONFLICT,
       );
     }
-    await this.moderateTx(tx, productId, to);
+    await tx.product.update({ where: { id: productId }, data: { moderationStatus: to } });
     return { before, after: to };
   }
 
@@ -665,12 +656,24 @@ export class CatalogService {
             // A festival pre-order item shows its source product's photo (prompt 27).
             preorderWindow: {
               select: {
-                sourceProduct: { select: { media: { orderBy: { position: 'asc' }, take: 1 } } },
+                sourceProduct: {
+                  select: {
+                    moderationStatus: true,
+                    media: { orderBy: { position: 'asc' }, take: 1 },
+                  },
+                },
               },
             },
             // A customised item shows the photo of the product it was made from.
             customisedAs: {
-              select: { product: { select: { media: { orderBy: { position: 'asc' }, take: 1 } } } },
+              select: {
+                product: {
+                  select: {
+                    moderationStatus: true,
+                    media: { orderBy: { position: 'asc' }, take: 1 },
+                  },
+                },
+              },
             },
           },
         },
@@ -710,7 +713,8 @@ export class CatalogService {
             available: Math.max(0, v.stock - (held.get(v.id) ?? 0)),
             fulfilmentModes: p.fulfilmentModes,
             photo: (first && images.get(first.mediaId)) ?? null,
-            public: isBuyableBy(p, buyerId) && !!p.title && sellers.has(p.sellerId),
+            public:
+              isBuyableBy(p, buyerId) && sourceAllowed(p) && !!p.title && sellers.has(p.sellerId),
             leadTimeDays: leadDays(p),
             availableOn: ymdOrNull(p.availableOn),
           },
@@ -793,6 +797,10 @@ export class CatalogService {
     const byId = new Map(locked.map((r) => [r.id, r]));
     const products = await tx.product.findMany({
       where: { id: { in: [...new Set(locked.map((r) => r.product_id))] } },
+      include: {
+        preorderWindow: { select: { sourceProduct: { select: { moderationStatus: true } } } },
+        customisedAs: { select: { product: { select: { moderationStatus: true } } } },
+      },
     });
     const productById = new Map(products.map((p) => [p.id, p]));
     const held = await heldUnits(tx, ids);
@@ -807,6 +815,7 @@ export class CatalogService {
         !product ||
         row.deleted_at ||
         !isBuyableBy(product, input.buyerId) ||
+        !sourceAllowed(product) ||
         !product.title
       ) {
         throw new AppError(
@@ -1722,4 +1731,17 @@ function readiness(row: ProductRow) {
 /** Days a made-to-order product needs before pickup (0 for ready stock). */
 function leadDays(p: { madeToOrder: boolean; leadTimeDays: number | null }): number {
   return p.madeToOrder ? Math.max(0, p.leadTimeDays ?? 0) : 0;
+}
+
+/**
+ * A pre-order or customised piece is made from a listing: while staff hold or remove that listing,
+ * the piece can't be bought either. The piece keeps its own moderation status.
+ */
+function sourceAllowed(p: {
+  preorderWindow: { sourceProduct: { moderationStatus: ModerationStatus } } | null;
+  customisedAs: { product: { moderationStatus: ModerationStatus } } | null;
+}): boolean {
+  return [p.preorderWindow?.sourceProduct, p.customisedAs?.product].every(
+    (source) => !source || source.moderationStatus === 'live',
+  );
 }

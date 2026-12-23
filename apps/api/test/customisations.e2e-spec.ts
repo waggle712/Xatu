@@ -491,8 +491,14 @@ describe('Customise this product (e2e)', () => {
     expect((await post(s.maker, `/seller/customisations/${id}/offer`, seen)).status).toBe(404);
     expect((await post(other, `/customisations/${id}/accept`, seen)).status).toBe(404);
 
-    // Staff put it back: both go on.
-    await prisma.$transaction((tx) => catalog.staffModerateTx(tx, s.product.id, 'live'));
+    // Staff put it back: both go on. A piece they stopped by itself stays stopped.
+    const moderate = (productId: string, to: 'live' | 'removed') =>
+      prisma.$transaction((tx) => catalog.staffModerateTx(tx, productId, to));
+    const piece = await prisma.product.findFirstOrThrow({ where: { customisedAs: { id: s.id } } });
+    await moderate(piece.id, 'removed');
+    await moderate(s.product.id, 'live');
+    expect((await accept()).status).toBe(404);
+    await moderate(piece.id, 'live');
     expect((await accept()).status).toBe(200);
     await f.setFlag('custom_products', false);
     expect((await accept()).body.error.code).toBe('temporarily_unavailable');
