@@ -1467,6 +1467,11 @@ export class OrdersService {
     return new Map(rows.map((r) => [r.id, r]));
   }
 
+  /** One shop's orders with an open problem report (for its earnings page). */
+  inDisputeCount(sellerId: string): Promise<number> {
+    return this.prisma.order.count({ where: { sellerId, status: 'in_dispute' } });
+  }
+
   /**
    * Completed orders past the dispute window (status still `completed`: no dispute or refund),
    * oldest first, one keyset page at a time on (completed_at, id).
@@ -1475,9 +1480,11 @@ export class OrdersService {
     completedBefore: Date,
     after: { completedAt: Date; id: string } | null,
     limit = 500,
+    sellerId?: string,
   ): Promise<{ id: string; completedAt: Date }[]> {
     const rows = await this.prisma.order.findMany({
       where: {
+        ...(sellerId ? { sellerId } : {}),
         // Partly refunded by staff: the rest still settles (net of the refunds).
         status: { in: ['completed', 'partially_refunded'] },
         completedAt: { lte: completedBefore },

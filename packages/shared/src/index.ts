@@ -12,6 +12,7 @@ export * from './orders.ts';
 export * from './payments.ts';
 export * from './fulfilment.ts';
 export * from './refunds.ts';
+export * from './earnings.ts';
 export * from './trust.ts';
 export * from './admin.ts';
 export * from './privacy.ts';
