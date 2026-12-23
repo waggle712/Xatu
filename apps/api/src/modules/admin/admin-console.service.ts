@@ -243,7 +243,7 @@ export class AdminConsoleService {
     const s = await this.prisma.sellerProfile.findUnique({
       where: { id },
       include: {
-        kyc,
+        kyc: true,
         _count: { select: { followers: true, reels: { where: { deletedAt: null } } } },
       },
     });
@@ -301,7 +301,8 @@ export class AdminConsoleService {
       localDelivery: s.localDelivery,
       courierAvailable: s.courierAvailable,
       localDeliveryFeePaise: paise(s.localDeliveryFeePaise),
-      verifiedAt: iso(s.verifiedAt),
+      // The day staff approved the KYC. Only the date: the rest of the KYC stays below.
+      verifiedAt: s.kyc?.status === 'approved' ? iso(s.kyc.reviewedAt) : null,
       rating: {
         average: rating._avg.rating === null ? null : Math.round(rating._avg.rating * 10) / 10,
         count: rating._count._all,

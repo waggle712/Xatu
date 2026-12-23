@@ -3,6 +3,7 @@ import { PrismaService } from '../src/prisma/prisma.service.js';
 import { clearRateLimits, createTestApp } from './support/app.js';
 import { flows } from './support/flows.js';
 import type { FakeRazorpay } from './support/razorpay.js';
+import { approvedKyc } from './support/kyc.js';
 
 type Role = 'support' | 'ops' | 'finance' | 'admin' | 'super_admin';
 
@@ -158,6 +159,21 @@ describe('Admin console: dashboard, search and detail pages (e2e)', () => {
       'support',
     );
     expect(makers.items).toEqual([]);
+  });
+
+  it('shows the day a shop was verified, and none before its KYC is approved', async () => {
+    const o = await f.completedOrder();
+    const reviewedAt = new Date('2026-12-20T06:00:00.000Z');
+    await approvedKyc(prisma, o.seller.id);
+    const set = (status: 'approved' | 'rejected') =>
+      prisma.sellerKyc.update({ where: { sellerId: o.seller.id }, data: { status, reviewedAt } });
+    await set('approved');
+    for (const role of ['admin', 'support'] as const) {
+      const shop = await get(`/admin/sellers/${o.seller.id}`, role);
+      expect(shop.verifiedAt).toBe(reviewedAt.toISOString());
+    }
+    await set('rejected');
+    expect((await get(`/admin/sellers/${o.seller.id}`, 'admin')).verifiedAt).toBeNull();
   });
 
   it('opens a shop; KYC, contact and sales only for the roles that may see them', async () => {
