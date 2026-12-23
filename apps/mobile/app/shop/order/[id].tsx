@@ -24,6 +24,7 @@ import { AgreedCard } from '../../../src/features/customise/parts';
 import { slotPassed } from '../../../src/features/fulfilment/format';
 import { NoteCard, OrderTimeline, useSlotText } from '../../../src/features/fulfilment/parts';
 import { MoneyRow, OrderStatusPill } from '../../../src/features/orders/parts';
+import { pieces } from '../../../src/features/orders/pieces';
 import { ApiRequestError } from '../../../src/lib/api';
 import { errorMessage } from '../../../src/lib/errors';
 import { useSession } from '../../../src/store/session';
@@ -163,7 +164,7 @@ function Details({ order }: { order: SellerOrderView }) {
             style={{ flexDirection: 'row', gap: theme.space[2], flexWrap: 'wrap' }}
           >
             <Text style={{ flex: 1, minWidth: 160 }}>
-              {i.quantity} ×{' '}
+              {pieces(i)} ×{' '}
               {(lang === 'ta' ? i.titleTa || i.title : i.title) +
                 (i.variantLabel ? ` (${i.variantLabel})` : '')}
             </Text>

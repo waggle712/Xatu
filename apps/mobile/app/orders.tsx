@@ -22,6 +22,7 @@ import { useCheckoutEnabled, useOrders } from '../src/features/orders/api';
 import { OrderStatusPill } from '../src/features/orders/parts';
 import { OrderAgainRow } from '../src/features/orders/OrderAgainRow';
 import { useReorder } from '../src/features/orders/reorder';
+import { canReorder, pieceCount } from '../src/features/orders/pieces';
 import { errorMessage } from '../src/lib/errors';
 import { useRefreshByUser } from '../src/lib/useRefreshByUser';
 import { useSession } from '../src/store/session';
@@ -126,7 +127,7 @@ function OrderCard({ order }: { order: OrderView }) {
   const { t } = useTranslation();
   const theme = useTheme();
   const language = useSession((s) => s.language);
-  const count = order.items.reduce((n, i) => n + i.quantity, 0);
+  const count = pieceCount(order.items);
   const g = group(order);
   const paid = order.timeline.some((s) => s.status === 'placed');
   const date = new Date(order.createdAt).toLocaleString(language === 'ta' ? 'ta-IN' : 'en-IN', {
@@ -211,15 +212,17 @@ function OrderCard({ order }: { order: OrderView }) {
               label={t('v.orders.details')}
               onPress={open}
             />
-            <Button
-              style={{ flex: 1 }}
-              size="small"
-              variant="tonal"
-              label={t('v.order.reorder')}
-              icon={<RotateCcw size={16} color={theme.colors.brand} />}
-              loading={again.pending}
-              onPress={reorder}
-            />
+            {canReorder(order.items) ? (
+              <Button
+                style={{ flex: 1 }}
+                size="small"
+                variant="tonal"
+                label={t('v.order.reorder')}
+                icon={<RotateCcw size={16} color={theme.colors.brand} />}
+                loading={again.pending}
+                onPress={reorder}
+              />
+            ) : null}
           </>
         )}
       </View>

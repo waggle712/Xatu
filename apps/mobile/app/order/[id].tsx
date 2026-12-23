@@ -67,6 +67,7 @@ import { useMyReviews } from '../../src/features/trust/api';
 import { useOrderPayment } from '../../src/features/payments/api';
 import { refundState } from '../../src/features/payments/refund';
 import { PayPanel } from '../../src/features/payments/PayPanel';
+import { canReorder, pieceCount, pieces } from '../../src/features/orders/pieces';
 import { ApiRequestError } from '../../src/lib/api';
 import { errorMessage } from '../../src/lib/errors';
 import { useRefreshByUser } from '../../src/lib/useRefreshByUser';
@@ -434,7 +435,7 @@ function OrderDetails({ order, autoPay }: { order: OrderView; autoPay: boolean }
         >
           <Text variant="title">{t('v.order.items')}</Text>
           <Text variant="caption" color="inkMuted">
-            {t('orders.items', { count: order.items.reduce((n, i) => n + i.quantity, 0) })}
+            {t('orders.items', { count: pieceCount(order.items) })}
           </Text>
         </View>
         <Card style={{ gap: theme.space[3] }}>
@@ -480,7 +481,7 @@ function OrderDetails({ order, autoPay }: { order: OrderView; autoPay: boolean }
                   {language === 'ta' ? i.titleTa || i.title : i.title}
                 </Text>
                 <Text variant="caption" color="inkMuted">
-                  {[i.variantLabel, t('v.order.qty', { count: i.quantity })]
+                  {[i.variantLabel, t('v.order.qty', { count: pieces(i) })]
                     .filter(Boolean)
                     .join(' · ')}
                 </Text>
@@ -505,7 +506,7 @@ function OrderDetails({ order, autoPay }: { order: OrderView; autoPay: boolean }
       <Card style={{ gap: theme.space[2] }}>
         <Text variant="title">{t('v.summary.title')}</Text>
         <Row
-          label={t('v.summary.items', { count: order.items.reduce((n, i) => n + i.quantity, 0) })}
+          label={t('v.summary.items', { count: pieceCount(order.items) })}
           value={formatPaise(order.subtotalPaise)}
         />
         <Row
@@ -554,7 +555,7 @@ function OrderDetails({ order, autoPay }: { order: OrderView; autoPay: boolean }
       ) : null}
 
       <View style={{ flexDirection: 'row', gap: theme.space[3] }}>
-        {ended ? (
+        {ended && canReorder(order.items) ? (
           <Button
             style={{ flex: 1 }}
             variant="secondary"
