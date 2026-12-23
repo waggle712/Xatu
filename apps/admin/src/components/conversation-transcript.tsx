@@ -1,5 +1,7 @@
 import type { ShopMessageView } from '@xatu/shared';
+import { MessagesSquare } from 'lucide-react';
 import { when } from '@/lib/client/api';
+import { Empty, Notice } from './ui/primitives';
 
 /**
  * A reported shop conversation, oldest message first. Bodies are user content: rendered as
@@ -8,46 +10,48 @@ import { when } from '@/lib/client/api';
 export function ConversationTranscript({ messages }: { messages: ShopMessageView[] }) {
   const ordered = [...messages].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   return (
-    <>
-      <p className="card" role="note">
+    <div className="stack loose">
+      <Notice>
         <strong>Viewing is logged.</strong> Your name and the time are recorded each time you open
         this conversation.
-      </p>
+      </Notice>
       {ordered.length === 0 ? (
-        <p className="muted">No messages.</p>
+        <div className="card">
+          <Empty icon={MessagesSquare} title="No messages" />
+        </div>
       ) : (
-        <ol className="card stack" style={{ listStyle: 'none', padding: '1rem' }}>
+        <ol className="card pad transcript">
           {ordered.map((m) => (
-            <li key={m.id} className="stack">
-              <p className="muted">
-                <span className="badge">{m.from === 'buyer' ? 'Buyer' : 'Seller'}</span> ·{' '}
-                {when(m.createdAt)}
-              </p>
-              {m.removed ? (
-                <p className="muted">Account deleted</p>
-              ) : (
-                <>
-                  {m.body && <p style={{ whiteSpace: 'pre-wrap' }}>{m.body}</p>}
-                  {m.photos.length > 0 && (
-                    <div className="row">
-                      {m.photos.map((p) => (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          key={p.id}
-                          src={p.urls.card}
-                          alt="Photo sent in the conversation"
-                          width={160}
-                          style={{ height: 'auto' }}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </>
-              )}
+            <li key={m.id} className={m.from === 'buyer' ? undefined : 'maker'}>
+              <div className="muted small">
+                <strong>{m.from === 'buyer' ? 'Buyer' : 'Seller'}</strong>, {when(m.createdAt)}
+              </div>
+              <div className={m.from === 'buyer' ? 'bubble' : 'bubble maker'}>
+                {m.removed ? (
+                  <span className="muted">Account deleted</span>
+                ) : (
+                  <>
+                    {m.body && <p className="prose">{m.body}</p>}
+                    {m.photos.length > 0 && (
+                      <div className="row">
+                        {m.photos.map((p) => (
+                          <img
+                            key={p.id}
+                            src={p.urls.card}
+                            alt="Photo sent in the conversation"
+                            width={160}
+                            style={{ height: 'auto', borderRadius: 8 }}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
             </li>
           ))}
         </ol>
       )}
-    </>
+    </div>
   );
 }

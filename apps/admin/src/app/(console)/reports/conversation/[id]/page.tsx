@@ -1,62 +1,61 @@
 'use client';
 
-import { use, useCallback, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import type { ConversationView, ShopMessageView } from '@xatu/shared';
+import { Gavel } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { use, useState } from 'react';
 import { ConversationTranscript } from '@/components/conversation-transcript';
-import { ReportResolveForm } from '@/components/report-resolve-form';
-import { apiGet } from '@/lib/client/api';
+import { ReportResolve } from '@/components/report-resolve-form';
+import { useCounts } from '@/components/shell/counts';
+import { useCrumb } from '@/components/shell/topbar';
+import { useMay } from '@/components/staff-context';
+import { Button, ErrorState, Loading, PageHeader } from '@/components/ui/primitives';
+import { useData } from '@/components/use-list';
 
 export default function ReportedConversation({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const router = useRouter();
-  const [data, setData] = useState<{
+  const may = useMay();
+  const { refresh } = useCounts();
+  const { data, error, reload } = useData<{
     conversation: ConversationView;
     messages: ShopMessageView[];
-  } | null>(null);
-  const [error, setError] = useState('');
-
-  const load = useCallback(async () => {
-    setError('');
-    try {
-      setData(await apiGet(`reports/${id}/conversation`));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not load.');
-    }
-  }, [id]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  if (error) {
+  }>(`reports/${id}/conversation`);
+  const [resolving, setResolving] = useState(false);
+  useCrumb('Reported chat');
+  if (error || !data) {
     return (
-      <div role="alert">
-        <p className="error">{error}</p>
-        <button onClick={() => void load()}>Try again</button>
+      <div className="card">
+        {error ? <ErrorState message={error} retry={reload} /> : <Loading />}
       </div>
     );
   }
-  if (!data) return <p className="muted">Loading…</p>;
-
+  const { shop, buyer } = data.conversation;
   return (
     <>
-      <h1>Reported conversation</h1>
-      <p className="muted">
-        {data.conversation.shop.businessName} (@{data.conversation.shop.handle}) with{' '}
-        {data.conversation.buyer.deleted
-          ? 'Deleted user'
-          : (data.conversation.buyer.displayName ?? 'Buyer')}
-      </p>
+      <PageHeader
+        title="Reported chat"
+        lead={`${shop.businessName} (@${shop.handle}) with ${buyer.deleted ? 'a deleted account' : (buyer.displayName ?? 'a buyer')}`}
+        actions={
+          may('POST /admin/reports/:id/resolve') && (
+            <Button variant="primary" icon={Gavel} onClick={() => setResolving(true)}>
+              Resolve report
+            </Button>
+          )
+        }
+      />
       <ConversationTranscript messages={data.messages} />
-      <h2>Resolve</h2>
-      <div className="card">
-        <ReportResolveForm
+      {resolving && (
+        <ReportResolve
           reportId={id}
           targetType="conversation"
-          onDone={() => router.push('/reports')}
+          onClose={() => setResolving(false)}
+          onDone={() => {
+            refresh();
+            router.push('/reports');
+          }}
         />
-      </div>
+      )}
     </>
   );
 }

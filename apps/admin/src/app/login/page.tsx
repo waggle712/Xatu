@@ -3,12 +3,20 @@
 import QRCode from 'qrcode';
 import { useEffect, useRef, useState } from 'react';
 import { APP_NAME } from '@xatu/config/brand';
+import emblem from '@/assets/emblem-dark.png';
+import { Button, Notice } from '@/components/ui/primitives';
 import { firebaseConfigured, phoneSignIn } from '@/lib/client/firebase';
 
 const DEV_SIGNIN =
   process.env.NEXT_PUBLIC_ADMIN_DEV_SIGNIN === 'true' && process.env.NODE_ENV !== 'production';
 
 type Step = 'phone' | 'otp' | 'enrol' | 'code';
+const HEADING: Record<Step, string> = {
+  phone: 'Sign in',
+  otp: 'Enter the code we sent',
+  enrol: 'Set up your authenticator app',
+  code: 'Enter your authenticator code',
+};
 
 async function post(url: string, body: unknown) {
   const res = await fetch(url, {
@@ -91,100 +99,132 @@ export default function LoginPage() {
     });
   };
 
+  const startAgain = () => {
+    setStep('phone');
+    setOtp('');
+    setCode('');
+    setError('');
+  };
   const configured = DEV_SIGNIN || firebaseConfigured();
 
   return (
-    <main className="main" style={{ maxWidth: '34rem', margin: '0 auto' }}>
-      <h1>{APP_NAME} staff console</h1>
-      {expired && step === 'phone' && (
-        <p className="card" role="status">
-          You were signed out (30 minutes without activity, or 12 hours in total). Sign in again.
-        </p>
-      )}
-      {!configured && (
-        <p className="card error" role="alert">
-          Phone sign-in is not set up for this console yet (Firebase Web app missing).
-        </p>
-      )}
+    <main className="login">
+      <div className="login-brand">
+        <h1>{APP_NAME} staff console</h1>
+        <img className="emblem" src={emblem.src} alt="" width={578} height={434} />
+        <p>For staff only. Everything you do here is written to the audit log.</p>
+      </div>
+      <div className="login-form">
+        <div className="stack">
+          <h2>{HEADING[step]}</h2>
+          {expired && step === 'phone' && (
+            <Notice>
+              You were signed out (30 minutes without activity, or 12 hours in total). Sign in
+              again.
+            </Notice>
+          )}
+          {!configured && (
+            <Notice tone="bad">
+              Phone sign-in is not set up for this console yet (Firebase Web app missing).
+            </Notice>
+          )}
 
-      {step === 'phone' && (
-        <form className="card stack" onSubmit={sendOtp}>
-          <label>
-            Staff phone number
-            <input
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value.replace(/[^\d+]/g, ''))}
-            />
-          </label>
-          {DEV_SIGNIN && <p className="muted">Laptop test sign-in: the code is 123456.</p>}
-          <button className="primary" disabled={busy || !configured}>
-            {busy ? 'Sending…' : 'Send code'}
-          </button>
-          <div id="recaptcha" />
-        </form>
-      )}
+          {step === 'phone' && (
+            <form className="stack" onSubmit={sendOtp}>
+              <label className="field">
+                Staff phone number
+                <input
+                  className="input"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value.replace(/[^\d+]/g, ''))}
+                />
+                {DEV_SIGNIN && (
+                  <span className="hint">Laptop test sign-in: the code is 123456.</span>
+                )}
+              </label>
+              <Button
+                type="submit"
+                variant="primary"
+                className="block"
+                busy={busy}
+                disabled={!configured}
+              >
+                {busy ? 'Sending…' : 'Send code'}
+              </Button>
+              <div id="recaptcha" />
+            </form>
+          )}
 
-      {step === 'otp' && (
-        <form className="card stack" onSubmit={checkOtp}>
-          <label>
-            Code sent to {phone}
-            <input
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              value={otp}
-              onChange={(e) => setOtp(e.target.value.trim())}
-            />
-          </label>
-          <button className="primary" disabled={busy}>
-            {busy ? 'Checking…' : 'Continue'}
-          </button>
-        </form>
-      )}
+          {step === 'otp' && (
+            <form className="stack" onSubmit={checkOtp}>
+              <label className="field">
+                Code sent to {phone}
+                <input
+                  className="input code"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  autoFocus
+                  maxLength={6}
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value.trim())}
+                />
+              </label>
+              <Button type="submit" variant="primary" className="block" busy={busy}>
+                {busy ? 'Checking…' : 'Continue'}
+              </Button>
+              <Button variant="quiet" className="block" onClick={startAgain}>
+                Use another number
+              </Button>
+            </form>
+          )}
 
-      {step === 'enrol' && enrol && (
-        <div className="card stack">
-          <h2>Set up your authenticator app</h2>
-          <p>
-            Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator or
-            similar). You will need a code from it every time you sign in.
-          </p>
-          {/* eslint-disable-next-line @next/next/no-img-element -- local data URL, never sent anywhere */}
-          <img className="qr" src={enrol.qr} alt="QR code for your authenticator app" />
-          <p>
-            Can&apos;t scan? Enter this key by hand: <code>{enrol.secret}</code>
-          </p>
-          <button className="primary" onClick={() => setStep('code')}>
-            I have added it
-          </button>
+          {step === 'enrol' && enrol && (
+            <div className="stack">
+              <p>
+                Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator
+                or similar). You will need a code from it every time you sign in.
+              </p>
+              {/* A local data URL, never sent anywhere. */}
+              <img className="qr" src={enrol.qr} alt="QR code for your authenticator app" />
+              <p className="small">
+                Can&apos;t scan? Enter this key by hand:{' '}
+                <code style={{ overflowWrap: 'anywhere' }}>{enrol.secret}</code>
+              </p>
+              <Button variant="primary" className="block" onClick={() => setStep('code')}>
+                I have added it
+              </Button>
+            </div>
+          )}
+
+          {step === 'code' && (
+            <form className="stack" onSubmit={checkCode}>
+              <label className="field">
+                6-digit code from your authenticator app
+                <input
+                  className="input code"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  autoFocus
+                  maxLength={6}
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/[^\d]/g, ''))}
+                />
+              </label>
+              <Button type="submit" variant="primary" className="block" busy={busy}>
+                {busy ? 'Checking…' : 'Sign in'}
+              </Button>
+              <Button variant="quiet" className="block" onClick={startAgain}>
+                Start again
+              </Button>
+            </form>
+          )}
+
+          {error && <Notice tone="bad">{error}</Notice>}
         </div>
-      )}
-
-      {step === 'code' && (
-        <form className="card stack" onSubmit={checkCode}>
-          <label>
-            6-digit code from your authenticator app
-            <input
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={7}
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/[^\d]/g, ''))}
-            />
-          </label>
-          <button className="primary" disabled={busy}>
-            {busy ? 'Checking…' : 'Sign in'}
-          </button>
-        </form>
-      )}
-
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
+      </div>
     </main>
   );
 }

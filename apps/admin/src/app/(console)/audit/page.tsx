@@ -1,130 +1,195 @@
 'use client';
 
+import type { AdminAuditRow, AdminStaffRow } from '@xatu/shared';
+import { ScrollText, X } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 import { ListView } from '@/components/list-view';
-import { useList } from '@/components/use-list';
+import { useMay } from '@/components/staff-context';
+import { Modal } from '@/components/ui/dialog';
+import {
+  DateField,
+  SearchField,
+  SelectField,
+  useFilters,
+  withQuery,
+} from '@/components/ui/filters';
+import { Avatar, Button, Facts, PageHeader, Who } from '@/components/ui/primitives';
+import { useData, useList } from '@/components/use-list';
 import { when } from '@/lib/client/api';
+import { actionLabel, words } from '@/lib/client/labels';
 
-interface Entry {
-  id: string;
-  adminId: string;
-  action: string;
-  targetType: string;
-  targetId: string;
-  before: unknown;
-  after: unknown;
-  reason: string | null;
-  createdAt: string;
-}
+const KEYS = ['action', 'actorId', 'targetId', 'from', 'to'] as const;
+/** The API matches the start of the action, so one entry covers a whole group. */
+const GROUPS = [
+  ['', 'Every action'],
+  ['seller.', 'Makers'],
+  ['kyc.', 'KYC'],
+  ['product.', 'Products'],
+  ['reel.', 'Reels'],
+  ['report.', 'Reports'],
+  ['conversation.', 'Reported chats read'],
+  ['refund.', 'Refunds'],
+  ['dispute.', 'Disputes'],
+  ['grievance.', 'Grievances'],
+  ['settlement.', 'Settlements'],
+  ['commission.', 'Commission'],
+  ['flag.', 'Features'],
+  ['kill_switch.', 'Kill switches'],
+  ['festival.', 'Festivals'],
+  ['staff.', 'Staff and sign-ins'],
+  ['user.', 'Customer pages opened'],
+  ['order.', 'Order pages opened'],
+] as const;
+
+const page: Record<string, (id: string) => string> = {
+  user: (id) => `/users/${id}`,
+  seller: (id) => `/sellers/${id}`,
+  seller_kyc: (id) => `/sellers/${id}`,
+  product: (id) => `/products/${id}`,
+  order: (id) => `/orders/${id}`,
+  reel: (id) => `/reels/${id}`,
+  dispute: (id) => `/disputes/${id}`,
+  settlement_batch: (id) => `/settlements/${id}`,
+};
+
+/** Midnight in India at the start of a day, or of the day after it. */
+const ist = (d: string, plus = 0) =>
+  d ? new Date(Date.parse(`${d}T00:00:00+05:30`) + plus * 86_400_000).toISOString() : '';
 
 export default function Audit() {
-  const [form, setForm] = useState({ actorId: '', action: '', targetId: '', from: '', to: '' });
-  const [query, setQuery] = useState('');
-  const [open, setOpen] = useState<string | null>(null);
-  const list = useList<Entry>(`audit${query ? `?${query}` : ''}`);
-
-  function search(e: React.FormEvent) {
-    e.preventDefault();
-    const p = new URLSearchParams();
-    if (form.actorId.trim()) p.set('actorId', form.actorId.trim());
-    if (form.action.trim()) p.set('action', form.action.trim());
-    if (form.targetId.trim()) p.set('targetId', form.targetId.trim());
-    if (form.from) p.set('from', new Date(form.from).toISOString());
-    if (form.to) p.set('to', new Date(form.to).toISOString());
-    setQuery(p.toString());
-  }
-
+  const may = useMay();
+  const { values: f, set, any } = useFilters(KEYS);
+  const staff = useData<{ items: AdminStaffRow[] }>(may('GET /admin/staff') ? 'staff' : null);
+  const list = useList<AdminAuditRow>(
+    withQuery('audit', { ...f, from: ist(f.from), to: ist(f.to, 1) }),
+  );
+  const [open, setOpen] = useState<AdminAuditRow | null>(null);
   return (
     <>
-      <h1>Audit log</h1>
-      <form className="row card" onSubmit={search}>
-        <label>
-          Staff user id
-          <input
-            value={form.actorId}
-            onChange={(e) => setForm({ ...form, actorId: e.target.value })}
-          />
-        </label>
-        <label>
-          Action starts with
-          <input
-            placeholder="seller."
-            value={form.action}
-            onChange={(e) => setForm({ ...form, action: e.target.value })}
-          />
-        </label>
-        <label>
-          Target id
-          <input
-            value={form.targetId}
-            onChange={(e) => setForm({ ...form, targetId: e.target.value })}
-          />
-        </label>
-        <label>
-          From
-          <input
-            type="datetime-local"
-            value={form.from}
-            onChange={(e) => setForm({ ...form, from: e.target.value })}
-          />
-        </label>
-        <label>
-          To
-          <input
-            type="datetime-local"
-            value={form.to}
-            onChange={(e) => setForm({ ...form, to: e.target.value })}
-          />
-        </label>
-        <button className="primary">Search</button>
-      </form>
+      <PageHeader
+        title="Audit log"
+        lead="Everything staff did, with their reason. Entries can’t be changed or deleted."
+      />
+      <div className="toolbar">
+        <SelectField
+          label="Action"
+          value={f.action}
+          onChange={(action) => set({ action })}
+          options={GROUPS}
+        />
+        <SelectField
+          label="Who"
+          value={f.actorId}
+          onChange={(actorId) => set({ actorId })}
+          options={[
+            ['', 'All staff'],
+            ...(staff.data?.items ?? []).map((s) => [s.userId, s.name ?? s.phone] as const),
+          ]}
+        />
+        <SearchField
+          label="About"
+          placeholder="Id of the order, shop, product…"
+          value={f.targetId}
+          onChange={(targetId) => set({ targetId })}
+        />
+        <DateField
+          label="From"
+          value={f.from}
+          max={f.to || undefined}
+          onChange={(from) => set({ from })}
+        />
+        <DateField
+          label="To"
+          value={f.to}
+          min={f.from || undefined}
+          onChange={(to) => set({ to })}
+        />
+        {any && (
+          <Button
+            variant="quiet"
+            icon={X}
+            onClick={() => set(Object.fromEntries(KEYS.map((k) => [k, ''])))}
+          >
+            Clear
+          </Button>
+        )}
+      </div>
       <ListView
         {...list}
+        caption="Audit log"
         rowKey={(a) => a.id}
-        empty="No entries match."
+        empty="No entries match"
+        emptyIcon={ScrollText}
         columns={[
-          { label: 'When', cell: (a) => when(a.createdAt) },
-          { label: 'Action', cell: (a) => <code>{a.action}</code> },
           {
-            label: 'Target',
+            label: 'Who and what',
             cell: (a) => (
-              <>
-                {a.targetType}
-                <br />
-                <code className="muted">{a.targetId}</code>
-              </>
+              <Who
+                photo={<Avatar name={a.adminName ?? 'S'} />}
+                title={actionLabel(a.action)}
+                sub={a.adminName ?? 'A staff member'}
+              />
             ),
           },
-          { label: 'Staff', cell: (a) => <code>{a.adminId.slice(0, 8)}</code> },
-          { label: 'Reason', cell: (a) => a.reason ?? '—' },
+          { label: 'When', cell: (a) => when(a.createdAt) },
+          {
+            label: 'About',
+            wide: true,
+            cell: (a) => {
+              const href = page[a.targetType]?.(a.targetId);
+              return (
+                <>
+                  {href ? <Link href={href}>{words(a.targetType)}</Link> : words(a.targetType)}
+                  <div className="muted small">
+                    <code>{a.targetId.slice(0, 18)}</code>
+                  </div>
+                </>
+              );
+            },
+          },
+          { label: 'Reason', cell: (a) => <span className="prose">{a.reason ?? '—'}</span> },
           {
             label: '',
+            end: true,
             cell: (a) => (
-              <button onClick={() => setOpen(open === a.id ? null : a.id)}>
-                {open === a.id ? 'Hide' : 'Before / after'}
-              </button>
+              <Button size="sm" onClick={() => setOpen(a)}>
+                Details
+              </Button>
             ),
           },
         ]}
-        expanded={(a) =>
-          open === a.id ? (
-            <div className="row">
-              <div>
-                <strong>Before</strong>
-                <pre>
-                  <code>{JSON.stringify(a.before, null, 2)}</code>
-                </pre>
-              </div>
-              <div>
-                <strong>After</strong>
-                <pre>
-                  <code>{JSON.stringify(a.after, null, 2)}</code>
-                </pre>
-              </div>
-            </div>
-          ) : null
-        }
       />
+      {open && (
+        <Modal wide title={actionLabel(open.action)} onClose={() => setOpen(null)}>
+          <div className="stack">
+            <Facts
+              items={[
+                ['Who', open.adminName ?? 'A staff member'],
+                ['When', when(open.createdAt)],
+                ['Action', <code key="a">{open.action}</code>],
+                [
+                  words(open.targetType),
+                  <code key="t" style={{ overflowWrap: 'anywhere' }}>
+                    {open.targetId}
+                  </code>,
+                ],
+                ['Reason', open.reason],
+              ]}
+            />
+            {(open.before !== null || open.after !== null) && (
+              <div className="diff">
+                {(['before', 'after'] as const).map((k) => (
+                  <div key={k}>
+                    <div className="small strong">{words(k)}</div>
+                    <pre>{open[k] === null ? 'Nothing' : JSON.stringify(open[k], null, 2)}</pre>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </Modal>
+      )}
     </>
   );
 }

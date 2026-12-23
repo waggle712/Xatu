@@ -1,60 +1,98 @@
 'use client';
 
-import { useState } from 'react';
+import type { AdminUserRow } from '@xatu/shared';
+import { UserRound } from 'lucide-react';
+import { useCallback } from 'react';
 import { ListView } from '@/components/list-view';
+import { SearchField, SelectField, useFilters, withQuery } from '@/components/ui/filters';
+import { Avatar, Badge, PageHeader, Status, Tabs, Thumb, Who } from '@/components/ui/primitives';
 import { useList } from '@/components/use-list';
-import { when } from '@/lib/client/api';
+import { count, day, money } from '@/lib/client/format';
+import { ROLE_NAMES } from '@/lib/client/labels';
 
-interface UserRow {
-  id: string;
-  phone: string;
-  name: string | null;
-  status: string;
-  roles: string[];
-  createdAt: string;
-  deletedAt: string | null;
-  staffMember: { role: string; active: boolean } | null;
-}
+const SHOW = [
+  { value: '', label: 'Everyone' },
+  { value: 'customers', label: 'Customers' },
+  { value: 'makers', label: 'Makers' },
+  { value: 'staff', label: 'Staff' },
+  { value: 'suspended', label: 'Suspended' },
+  { value: 'deleted', label: 'Deleted' },
+] as const;
 
-export default function Users() {
-  const [q, setQ] = useState('');
-  const [search, setSearch] = useState('');
-  const list = useList<UserRow>(`users${search ? `?q=${encodeURIComponent(search)}` : ''}`);
+export default function Customers() {
+  const { values: f, set } = useFilters(['q', 'show', 'sort']);
+  const list = useList<AdminUserRow>(withQuery('users', f));
+  const search = useCallback((q: string) => set({ q }), [set]);
   return (
     <>
-      <h1>Users</h1>
-      <form
-        className="row card"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setSearch(q.trim());
-        }}
-      >
-        <label>
-          Phone or name
-          <input value={q} onChange={(e) => setQ(e.target.value)} />
-        </label>
-        <button className="primary">Search</button>
-      </form>
+      <PageHeader
+        title="Customers"
+        lead="Everyone with an account. Opening a person’s page is written to the audit log."
+      />
+      <Tabs
+        label="Show"
+        value={f.show as (typeof SHOW)[number]['value']}
+        tabs={SHOW}
+        onChange={(show) => set({ show })}
+      />
+      <div className="toolbar">
+        <SearchField
+          label="Search"
+          placeholder="Name or phone number"
+          value={f.q}
+          onChange={search}
+        />
+        <SelectField
+          label="Sort"
+          value={f.sort}
+          onChange={(sort) => set({ sort })}
+          options={[
+            ['', 'Newest first'],
+            ['oldest', 'Oldest first'],
+          ]}
+        />
+      </div>
       <ListView
         {...list}
+        caption="Customers"
         rowKey={(u) => u.id}
-        empty="No users match."
+        empty="No one matches"
+        emptyIcon={UserRound}
+        emptyNote={
+          f.q ? 'Try part of the name, or the last digits of the phone number.' : undefined
+        }
         columns={[
-          { label: 'Phone', cell: (u) => u.phone },
-          { label: 'Name', cell: (u) => u.name ?? '—' },
+          {
+            label: 'Person',
+            cell: (u) => (
+              <Who
+                photo={u.name ? <Avatar name={u.name} /> : <Thumb src={null} icon={UserRound} />}
+                href={`/users/${u.id}`}
+                title={u.name ?? 'No name yet'}
+                sub={u.phone}
+              />
+            ),
+          },
+          {
+            label: 'Type',
+            wide: true,
+            cell: (u) =>
+              u.staffMember?.active ? (
+                <Badge tone="info">Staff, {ROLE_NAMES[u.staffMember.role as 'ops']}</Badge>
+              ) : u.shop ? (
+                <Badge tone="good">Maker</Badge>
+              ) : (
+                <Badge>Customer</Badge>
+              ),
+          },
+          { label: 'Joined', cell: (u) => day(u.createdAt) },
+          { label: 'Paid orders', end: true, cell: (u) => count(u.orderCount) },
+          { label: 'Spent', end: true, cell: (u) => money(u.spentPaise) },
           {
             label: 'Status',
-            cell: (u) => <span className="badge">{u.deletedAt ? 'deleted' : u.status}</span>,
-          },
-          {
-            label: 'Roles',
             cell: (u) =>
-              [...u.roles, u.staffMember ? `staff: ${u.staffMember.role}` : null]
-                .filter(Boolean)
-                .join(', '),
+              u.deletedAt ? <Badge>Deleted</Badge> : <Status kind="user" value={u.status} />,
           },
-          { label: 'Joined', cell: (u) => when(u.createdAt) },
         ]}
       />
     </>

@@ -1,97 +1,133 @@
 'use client';
 
-import Link from 'next/link';
+import type { AdminReportItem } from '@xatu/shared';
+import { Boxes, Clapperboard, Flag, MessagesSquare, Star, Store, UserRound } from 'lucide-react';
 import { useState } from 'react';
-import type { ReportQueueItem } from '@xatu/shared';
 import { ListView } from '@/components/list-view';
-import { ReportResolveForm } from '@/components/report-resolve-form';
-import { StatusFilter } from '@/components/status-filter';
+import { ReportResolve } from '@/components/report-resolve-form';
+import { useCounts } from '@/components/shell/counts';
+import { useMay } from '@/components/staff-context';
+import { useFilters, withQuery } from '@/components/ui/filters';
+import { Badge, Button, PageHeader, Status, Tabs, Thumb, Who } from '@/components/ui/primitives';
 import { useList } from '@/components/use-list';
 import { when } from '@/lib/client/api';
+import { ago } from '@/lib/client/format';
+import { REPORT_REASON, REPORT_TARGET, words } from '@/lib/client/labels';
+
+const ICON = {
+  user: UserRound,
+  seller: Store,
+  product: Boxes,
+  review: Star,
+  conversation: MessagesSquare,
+  reel: Clapperboard,
+};
+/** Where staff can look at the reported thing. A review has no page of its own. */
+const page = (r: AdminReportItem): string | undefined =>
+  ({
+    user: `/users/${r.targetId}`,
+    seller: `/sellers/${r.targetId}`,
+    product: `/products/${r.targetId}`,
+    reel: `/reels/${r.targetId}`,
+    conversation: `/reports/conversation/${r.id}`,
+    review: undefined,
+  })[r.targetType];
 
 export default function Reports() {
-  const [status, setStatus] = useState('open');
-  const [open, setOpen] = useState<string | null>(null);
-  const list = useList<ReportQueueItem>(`reports${status ? `?status=${status}` : ''}`);
+  const { values: f, set } = useFilters(['status']);
+  const { counts, refresh } = useCounts();
+  const may = useMay();
+  const n = counts?.reports;
+  const list = useList<AdminReportItem>(withQuery('reports', f));
+  const [resolving, setResolving] = useState<AdminReportItem | null>(null);
   return (
     <>
-      <h1>Reports</h1>
-      <div className="row card">
-        <StatusFilter
-          label="Status"
-          value={status}
-          options={['open', 'reviewing', 'actioned', 'dismissed']}
-          onChange={setStatus}
-        />
-      </div>
+      <PageHeader
+        title="Reports"
+        lead="What people reported in the app. Look at it, then resolve the report with a note."
+      />
+      <Tabs
+        label="State"
+        value={f.status}
+        onChange={(status) => set({ status })}
+        tabs={[
+          { value: '', label: 'Open', n: n ? (n.open ?? 0) + (n.reviewing ?? 0) : undefined },
+          { value: 'actioned', label: 'Action taken', n: n ? (n.actioned ?? 0) : undefined },
+          { value: 'dismissed', label: 'Dismissed', n: n ? (n.dismissed ?? 0) : undefined },
+        ]}
+      />
       <ListView
         {...list}
+        caption="Reports"
         rowKey={(r) => r.id}
-        empty="No reports here."
+        empty={f.status ? 'No reports here' : 'No open reports'}
+        emptyIcon={Flag}
         columns={[
           {
-            label: 'About',
+            label: 'Reported',
+            cell: (r) => (
+              <Who
+                photo={<Thumb src={r.target?.photoUrl} icon={ICON[r.targetType]} />}
+                href={r.target ? page(r) : undefined}
+                title={r.target?.title || `A deleted ${REPORT_TARGET[r.targetType]?.toLowerCase()}`}
+                sub={[REPORT_TARGET[r.targetType], r.target?.detail].filter(Boolean).join(', ')}
+              />
+            ),
+          },
+          {
+            label: 'Why',
             cell: (r) => (
               <>
-                {r.targetType}
-                <br />
-                <code className="muted">{r.targetId}</code>
-                {r.targetType === 'reel' && (
-                  <>
-                    <br />
-                    <Link href={`/reels/${r.targetId}`}>View reel</Link>
-                  </>
-                )}
-                {r.targetType === 'conversation' && (
-                  <>
-                    <br />
-                    <Link href={`/reports/conversation/${r.id}`}>View conversation</Link>
-                  </>
-                )}
+                {REPORT_REASON[r.reason] ?? words(r.reason)}
+                {r.details && <div className="muted small prose">{r.details}</div>}
               </>
             ),
           },
           {
-            label: 'Reason',
+            label: 'Open on this',
+            end: true,
+            wide: true,
+            cell: (r) =>
+              r.openOnTarget > 1 ? <Badge tone="bad">{r.openOnTarget}</Badge> : r.openOnTarget,
+          },
+          { label: 'Sent', cell: (r) => <span title={when(r.createdAt)}>{ago(r.createdAt)}</span> },
+          {
+            label: 'State',
             cell: (r) => (
               <>
-                {r.reason.replaceAll('_', ' ')}
-                {r.details ? (
-                  <>
-                    <br />
-                    <span className="muted">{r.details}</span>
-                  </>
-                ) : null}
+                <Status kind="report" value={r.status} />
+                {r.resolution && (
+                  <div className="muted small prose">
+                    {r.resolution}
+                    {r.handledByName && ` (${r.handledByName})`}
+                  </div>
+                )}
               </>
             ),
           },
-          { label: 'Open on this', cell: (r) => r.openOnTarget },
-          { label: 'Sent', cell: (r) => when(r.createdAt) },
           {
             label: '',
+            end: true,
             cell: (r) =>
-              ['open', 'reviewing'].includes(r.status) ? (
-                <button onClick={() => setOpen(open === r.id ? null : r.id)}>
-                  {open === r.id ? 'Close' : 'Resolve'}
-                </button>
-              ) : (
-                <span className="badge">{r.status}</span>
-              ),
+              ['open', 'reviewing'].includes(r.status) && may('POST /admin/reports/:id/resolve') ? (
+                <Button size="sm" onClick={() => setResolving(r)}>
+                  Resolve
+                </Button>
+              ) : null,
           },
         ]}
-        expanded={(r) =>
-          open === r.id ? (
-            <ReportResolveForm
-              reportId={r.id}
-              targetType={r.targetType}
-              onDone={() => {
-                setOpen(null);
-                list.reload();
-              }}
-            />
-          ) : null
-        }
       />
+      {resolving && (
+        <ReportResolve
+          reportId={resolving.id}
+          targetType={resolving.targetType}
+          onClose={() => setResolving(null)}
+          onDone={() => {
+            list.reload();
+            refresh();
+          }}
+        />
+      )}
     </>
   );
 }

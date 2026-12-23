@@ -1,0 +1,229 @@
+import type { AdminCounts, AdminRoute } from '@xatu/shared';
+import {
+  BadgeCheck,
+  Boxes,
+  CalendarHeart,
+  Clapperboard,
+  Flag,
+  HandCoins,
+  LayoutDashboard,
+  type LucideIcon,
+  MessageSquareWarning,
+  Percent,
+  Scale,
+  ScrollText,
+  Settings,
+  ShieldCheck,
+  ShoppingBag,
+  Sprout,
+  Store,
+  ToggleRight,
+  Users,
+  Wallet,
+} from 'lucide-react';
+
+export interface NavItem {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  /** The staff route the page needs: roles without it don't see the page. */
+  route: AdminRoute;
+  /** How many things there wait for a person. */
+  waiting?: (c: AdminCounts) => number;
+}
+
+export const NAV: { title: string; items: NavItem[] }[] = [
+  {
+    title: 'Main',
+    items: [{ href: '/', label: 'Dashboard', icon: LayoutDashboard, route: 'GET /admin/overview' }],
+  },
+  {
+    title: 'Marketplace',
+    items: [
+      { href: '/users', label: 'Customers', icon: Users, route: 'GET /admin/users' },
+      { href: '/sellers', label: 'Makers', icon: Store, route: 'GET /admin/sellers' },
+      {
+        href: '/kyc',
+        label: 'KYC verification',
+        icon: BadgeCheck,
+        route: 'GET /admin/kyc',
+        waiting: (c) => (c.kyc?.submitted ?? 0) + (c.kyc?.in_review ?? 0),
+      },
+      {
+        href: '/products',
+        label: 'Product moderation',
+        icon: Boxes,
+        route: 'GET /admin/products',
+        waiting: (c) => c.products?.held ?? 0,
+      },
+      {
+        href: '/orders',
+        label: 'Orders and refunds',
+        icon: ShoppingBag,
+        route: 'GET /admin/orders',
+        waiting: (c) => c.refunds.toApprove + c.refunds.notSent,
+      },
+      {
+        href: '/disputes',
+        label: 'Disputes',
+        icon: Scale,
+        route: 'GET /admin/disputes',
+        waiting: (c) => c.disputes.under_review ?? 0,
+      },
+    ],
+  },
+  {
+    title: 'Content',
+    items: [
+      {
+        href: '/reels',
+        label: 'Reels',
+        icon: Clapperboard,
+        route: 'GET /admin/reels',
+        waiting: (c) => c.reels?.reported ?? 0,
+      },
+      {
+        href: '/reports',
+        label: 'Reports',
+        icon: Flag,
+        route: 'GET /admin/reports',
+        waiting: (c) => (c.reports?.open ?? 0) + (c.reports?.reviewing ?? 0),
+      },
+    ],
+  },
+  {
+    title: 'Operations',
+    items: [
+      {
+        href: '/grievances',
+        label: 'Grievances',
+        icon: MessageSquareWarning,
+        route: 'GET /admin/grievances',
+        waiting: (c) => (c.grievances?.open ?? 0) + (c.grievances?.acknowledged ?? 0),
+      },
+      {
+        href: '/settlements',
+        label: 'Settlements',
+        icon: Wallet,
+        route: 'GET /admin/settlements',
+        waiting: (c) => c.settlements?.pending_approval?.count ?? 0,
+      },
+      {
+        href: '/reconciliation',
+        label: 'Reconciliation',
+        icon: HandCoins,
+        route: 'GET /admin/reconciliation',
+        waiting: (c) => c.reconciliation?.open ?? 0,
+      },
+      {
+        href: '/commission',
+        label: 'Commission',
+        icon: Percent,
+        route: 'GET /admin/commission',
+        waiting: (c) => c.commissionProposals ?? 0,
+      },
+    ],
+  },
+  {
+    title: 'Platform',
+    items: [
+      {
+        href: '/flags',
+        label: 'Features and kill switches',
+        icon: ToggleRight,
+        route: 'GET /admin/flags',
+      },
+      {
+        href: '/growth',
+        label: 'Growth features',
+        icon: Sprout,
+        route: 'GET /admin/custom-requests/metrics',
+      },
+      {
+        href: '/festivals',
+        label: 'Festivals',
+        icon: CalendarHeart,
+        route: 'GET /admin/festivals',
+      },
+    ],
+  },
+  {
+    title: 'System',
+    items: [
+      { href: '/settings', label: 'Settings', icon: Settings, route: 'GET /admin/me' },
+      { href: '/staff', label: 'Admin management', icon: ShieldCheck, route: 'GET /admin/staff' },
+      { href: '/audit', label: 'Audit log', icon: ScrollText, route: 'GET /admin/audit' },
+    ],
+  },
+];
+
+export const PAGES = NAV.flatMap((g) => g.items);
+
+/** The menu page a path belongs to (`/orders/123` → Orders and refunds). */
+export const pageOf = (path: string): NavItem | undefined =>
+  PAGES.find((p) =>
+    p.href === '/' ? path === '/' : path === p.href || path.startsWith(`${p.href}/`),
+  );
+
+/** What needs a person now, in plain words, for the bell. Real counts only. */
+export function attention(c: AdminCounts): { href: string; text: string; n: number }[] {
+  const n = (v: number | undefined | null) => v ?? 0;
+  const s = (v: number, one: string, many: string) => `${v} ${v === 1 ? one : many}`;
+  const rows: [number, string, string, string][] = [
+    [
+      n(c.grievances?.late),
+      '/grievances',
+      'grievance is past its deadline',
+      'grievances are past their deadline',
+    ],
+    [
+      c.refunds.notSent,
+      '/orders',
+      'refund has not reached the buyer',
+      'refunds have not reached the buyers',
+    ],
+    [c.refunds.toApprove, '/orders', 'refund waits for approval', 'refunds wait for approval'],
+    [
+      n(c.disputes.under_review),
+      '/disputes',
+      'dispute needs a decision',
+      'disputes need a decision',
+    ],
+    [
+      n(c.kyc?.submitted) + n(c.kyc?.in_review),
+      '/kyc',
+      'maker waits for KYC',
+      'makers wait for KYC',
+    ],
+    [n(c.reels?.reported), '/reels', 'reel was reported', 'reels were reported'],
+    [
+      n(c.reports?.open) + n(c.reports?.reviewing),
+      '/reports',
+      'report is open',
+      'reports are open',
+    ],
+    [n(c.products?.held), '/products', 'product is on hold', 'products are on hold'],
+    [n(c.grievances?.open), '/grievances', 'grievance is new', 'grievances are new'],
+    [
+      n(c.settlements?.pending_approval?.count),
+      '/settlements',
+      'payout waits for approval',
+      'payouts wait for approval',
+    ],
+    [
+      n(c.reconciliation?.open),
+      '/reconciliation',
+      'payment does not match',
+      'payments do not match',
+    ],
+    [
+      n(c.commissionProposals),
+      '/commission',
+      'commission change waits for approval',
+      'commission changes wait for approval',
+    ],
+  ];
+  return rows
+    .filter(([v]) => v > 0)
+    .map(([v, href, one, many]) => ({ n: v, href, text: s(v, one, many) }));
+}
