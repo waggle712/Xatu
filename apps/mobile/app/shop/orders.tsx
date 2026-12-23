@@ -1,7 +1,7 @@
 import { formatPaise, type SellerOrderView } from '@xatu/shared';
 import { Text, useTheme } from '@xatu/ui';
 import { useAudioPlayer } from 'expo-audio';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { ChevronRight } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -34,7 +34,8 @@ export default function SellerOrdersScreen() {
   const { t } = useTranslation();
   const theme = useTheme();
   const enabled = useFulfilmentEnabled();
-  const [filter, setFilter] = useState<SellerInboxFilter>('new');
+  const { tab } = useLocalSearchParams<{ tab?: string }>();
+  const [filter, setFilter] = useState<SellerInboxFilter>(FILTERS.find((f) => f === tab) ?? 'new');
   const list = useSellerOrders(filter);
   const pull = useRefreshByUser(list.refetch);
   const fresh = useSellerOrders('new');

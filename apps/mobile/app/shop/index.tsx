@@ -131,7 +131,7 @@ function ShopDashboard({ shop }: { shop: MyShop }) {
       icon: Package,
       label: t('v.maker.inProgress'),
       value: String(active.data?.length ?? 0),
-      to: '/shop/orders',
+      to: '/shop/orders?tab=active',
     },
     {
       icon: IndianRupee,

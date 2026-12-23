@@ -416,7 +416,11 @@ function OrderDetails({ order, autoPay }: { order: OrderView; autoPay: boolean }
       ) : null}
 
       {order.pickupCode && !ended ? (
-        <PickupCodeCard code={order.pickupCode} makerName={order.seller.businessName} />
+        <PickupCodeCard
+          code={order.pickupCode}
+          makerName={order.seller.businessName}
+          mode={order.fulfilmentMode}
+        />
       ) : null}
       {slotPassed(order) ? (
         <NoteCard title={t('fulfil.slotPassed')} body={t('fulfil.slotPassedBody')} />
