@@ -20,6 +20,7 @@ import {
   useSellerAction,
   useSellerOrder,
 } from '../../../src/features/fulfilment/api';
+import { AgreedCard } from '../../../src/features/customise/parts';
 import { slotPassed } from '../../../src/features/fulfilment/format';
 import { NoteCard, OrderTimeline, useSlotText } from '../../../src/features/fulfilment/parts';
 import { MoneyRow, OrderStatusPill } from '../../../src/features/orders/parts';
@@ -172,6 +173,17 @@ function Details({ order }: { order: SellerOrderView }) {
         <MoneyRow label={t('checkout.deliveryFee')} paise={order.deliveryFeePaise} />
         <MoneyRow label={t('checkout.total')} paise={order.totalPaise} strong />
       </View>
+
+      {order.items.map((i) => {
+        const agreed = i.customisation;
+        return agreed ? (
+          <AgreedCard
+            key={i.id}
+            agreed={agreed}
+            onOpen={() => router.push(`/shop/customisation/${agreed.requestId}` as never)}
+          />
+        ) : null;
+      })}
 
       {act.isError && left === null ? (
         <Text color="critical" accessibilityLiveRegion="polite">

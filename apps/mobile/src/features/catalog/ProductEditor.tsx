@@ -17,12 +17,13 @@ import { Camera, ImagePlus, Star, Trash2, X } from 'lucide-react-native';
 import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, useWindowDimensions, View } from 'react-native';
-import { ToggleRow } from '../../components/Rows';
+import { SectionRow, ToggleRow } from '../../components/Rows';
 import { TextField } from '../../components/TextField';
 import { XImage } from '../../components/XImage';
 import { apiRequest } from '../../lib/api';
 import { errorMessage } from '../../lib/errors';
 import { uuidv4 } from '../../lib/uuid';
+import { useServerFlag } from '../flags/api';
 import { useImageUpload } from '../media/useImageUpload';
 import { useCategories } from '../shop/api';
 import { saveDraft, useApplyProduct, useProductAction, useSetPhotos } from './api';
@@ -463,6 +464,7 @@ function DetailsStep({
   const { t } = useTranslation();
   const theme = useTheme();
   const categories = useCategories();
+  const customProducts = useServerFlag('custom_products');
   const [categoryId, setCategoryId] = useState(product.categoryId);
   const [madeToOrder, setMadeToOrder] = useState(product.madeToOrder);
   const [leadTime, setLeadTime] = useState(product.leadTimeDays ?? 2);
@@ -685,6 +687,18 @@ function DetailsStep({
             schedule({ leadTimeDays: days });
           }}
         />
+      ) : null}
+
+      {customProducts ? (
+        <View style={{ gap: theme.space[1] }}>
+          <SectionRow
+            label={t('customise.set.row')}
+            onPress={() => router.push(`/shop/customise/${product.id}` as never)}
+          />
+          <Text variant="caption" color="inkMuted">
+            {t(product.customise?.enabled ? 'customise.set.rowOn' : 'customise.set.rowOff')}
+          </Text>
+        </View>
       ) : null}
 
       <Text variant="label" color="inkMuted">

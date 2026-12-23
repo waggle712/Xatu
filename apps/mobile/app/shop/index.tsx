@@ -14,6 +14,7 @@ import {
   MessageCircle,
   Package,
   PackagePlus,
+  Palette,
   ShoppingBag,
   Store,
   Wallet,
@@ -37,6 +38,7 @@ import { useMyProducts } from '../../src/features/catalog/api';
 import { useFulfilmentEnabled, useSellerOrders } from '../../src/features/fulfilment/api';
 import { CoverPhotoEditor } from '../../src/features/media/CoverPhotoEditor';
 import { OrderStatusPill } from '../../src/features/orders/parts';
+import { useCustomisations } from '../../src/features/customise/api';
 import { useServerFlag } from '../../src/features/flags/api';
 import { useShopChatUnread } from '../../src/features/shopchat/api';
 import { useMyShop, useSellerEarnings, useShopAction } from '../../src/features/shop/api';
@@ -103,11 +105,14 @@ function ShopDashboard({ shop }: { shop: MyShop }) {
   const catalog = useFeatureFlag('catalog');
   const shopChat = useServerFlag('shop_chat');
   const reels = useServerFlag('reels');
+  const customProducts = useServerFlag('custom_products');
   const shopChatUnread = useShopChatUnread('seller');
   const fulfilment = useFulfilmentEnabled();
   const live = shop.status !== 'draft' && shop.status !== 'kyc_pending';
   const fresh = useSellerOrders('new');
   const active = useSellerOrders('active');
+  const customs = useCustomisations('maker', live && customProducts);
+  const newCustoms = (customs.data ?? []).filter((r) => r.status === 'requested').length;
   const earnings = useSellerEarnings(live);
   const products = useMyProducts();
   const kyc = useKyc();
@@ -148,6 +153,18 @@ function ShopDashboard({ shop }: { shop: MyShop }) {
             icon: ShoppingBag,
             label: t('sellerOrders.title'),
             onPress: () => router.push('/shop/orders' as never),
+          },
+        ]
+      : []),
+    ...(customProducts && live
+      ? [
+          {
+            icon: Palette,
+            label:
+              newCustoms > 0
+                ? t('customise.maker.entryCount', { count: newCustoms })
+                : t('customise.maker.entry'),
+            onPress: () => router.push('/shop/customisations' as never),
           },
         ]
       : []),

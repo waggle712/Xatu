@@ -13,6 +13,7 @@ import {
   MapPin,
   MessageCircle,
   Package,
+  Palette,
   Pencil,
   Settings,
   ShieldCheck,
@@ -45,6 +46,7 @@ export default function ProfileScreen() {
   const myShop = useMyShop();
   const social = useSocialEnabled();
   const customRequests = useServerFlag('custom_requests');
+  const customProducts = useServerFlag('custom_products');
   const fulfilment = useFulfilmentEnabled();
   const inbox = useNotifications();
   const orders = useOrders();
@@ -216,6 +218,13 @@ export default function ProfileScreen() {
                   : t('shopChat.inboxTitle')
               }
               onPress={() => router.push('/messages' as never)}
+            />
+          ) : null}
+          {customProducts ? (
+            <Item
+              icon={Palette}
+              label={t('customise.mine.title')}
+              onPress={() => router.push('/customisations' as never)}
             />
           ) : null}
           {customRequests ? (

@@ -799,6 +799,7 @@ export async function demoRequest(method: Method, rawPath: string, body: Body): 
   if (is('GET', '/festivals') || is('GET', '/seller/preorder-windows')) return [];
   // Request a Custom (prompt 26): off in demo builds; lists are empty.
   if (is('GET', '/custom-requests') || is('GET', '/seller/custom-requests')) return [];
+  if (is('GET', '/customisations') || is('GET', '/seller/customisations')) return [];
   // Order again and buyer preferences (prompt 24).
   if (is('GET', '/me/order-again')) return [];
   if (is('GET', '/me/preferences'))
@@ -809,7 +810,11 @@ export async function demoRequest(method: Method, rawPath: string, body: Body): 
   }
   // Server flags (prompts 23–30): demo builds keep every new feature off.
   if (is('GET', '/flags') || is('GET', '/me/flags')) {
-    return Object.fromEntries(FLAG_KEYS.map((k) => [k, flagDefault(k)]));
+    // Custom orders need a real maker to answer, so the demo doesn't offer them.
+    return {
+      ...Object.fromEntries(FLAG_KEYS.map((k) => [k, flagDefault(k)])),
+      custom_products: false,
+    };
   }
 
   // ── Privacy (prompt 21): consents, legal info, export, deletion ──

@@ -51,6 +51,7 @@ import {
 } from '../../src/components/varor';
 import { XImage } from '../../src/components/XImage';
 import { DEMO_IMAGES } from '../../src/demo/images';
+import { AgreedCard } from '../../src/features/customise/parts';
 import { useFulfilmentEnabled } from '../../src/features/fulfilment/api';
 import { orderSteps, slotPassed } from '../../src/features/fulfilment/format';
 import {
@@ -489,6 +490,17 @@ function OrderDetails({ order, autoPay }: { order: OrderView; autoPay: boolean }
           ))}
         </Card>
       </View>
+
+      {order.items.map((i) => {
+        const agreed = i.customisation;
+        return agreed ? (
+          <AgreedCard
+            key={i.id}
+            agreed={agreed}
+            onOpen={() => router.push(`/customisation/${agreed.requestId}` as never)}
+          />
+        ) : null;
+      })}
 
       <Card style={{ gap: theme.space[2] }}>
         <Text variant="title">{t('v.summary.title')}</Text>

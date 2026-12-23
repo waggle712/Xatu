@@ -11,6 +11,7 @@ import {
   Leaf,
   MapPin,
   Minus,
+  Palette,
   Plus,
   ShieldCheck,
   ShoppingBag,
@@ -44,6 +45,7 @@ import { XImage } from '../../src/components/XImage';
 import { makerExtras, productExtras } from '../../src/demo/extras';
 import { demoImage } from '../../src/demo/fixtures';
 import { usePublicProduct, useShopProducts } from '../../src/features/catalog/api';
+import { useServerFlag } from '../../src/features/flags/api';
 import { distanceText } from '../../src/features/discovery/FeedParts';
 import { ProductTile } from '../../src/features/discovery/ProductTile';
 import {
@@ -170,6 +172,10 @@ function ProductDetails({
 
   const soldOut = !product.madeToOrder && variant.stock <= 0;
   const canBuy = checkout && product.maker.acceptingOrders && !soldOut;
+  // Made after asking, so it works even when the ready pieces are sold out.
+  const customProducts = useServerFlag('custom_products');
+  const canCustomise =
+    checkout && customProducts && product.maker.acceptingOrders && !!product.customise;
   const maxQty = product.madeToOrder ? 10 : Math.max(1, Math.min(10, variant.stock));
   const inBag = cart.data?.lines.find((l) => l.variantId === variant.id)?.quantity ?? 0;
   const availability =
@@ -432,6 +438,18 @@ function ProductDetails({
           {!product.maker.acceptingOrders ? (
             <Card tone="coral">
               <Text>{t('catalog.page.notAccepting')}</Text>
+            </Card>
+          ) : null}
+
+          {canCustomise ? (
+            <Card tone="sage" style={{ gap: theme.space[3] }}>
+              <Text>{t('customise.ctaBody')}</Text>
+              <Button
+                variant="secondary"
+                label={t('customise.cta')}
+                icon={<Palette size={20} color={theme.colors.brand} />}
+                onPress={() => router.push(`/customise/${product.id}` as never)}
+              />
             </Card>
           ) : null}
 
