@@ -201,6 +201,8 @@ export default function CheckoutScreen() {
         />
       </View>
       <ScrollView
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
           padding: theme.space[4],
           paddingBottom: 120 + insets.bottom,
