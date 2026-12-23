@@ -9,11 +9,12 @@ import { EmptyState, ErrorState, LoadingState } from '../../src/components/State
 import { Card, PageTitle, Press, Tag } from '../../src/components/varor';
 import { useNearbyRequests } from '../../src/features/customs/api';
 import { useServerFlag } from '../../src/features/flags/api';
+import { shortDate } from '../../src/lib/dates';
 import { errorMessage } from '../../src/lib/errors';
 
 /** Requests from buyers near the shop, in its category (prompt 26). */
 export default function NearbyRequests() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const theme = useTheme();
   const on = useServerFlag('custom_requests');
   const list = useNearbyRequests(on);
@@ -47,7 +48,7 @@ export default function NearbyRequests() {
                 {t('custom.budgetLine', {
                   min: formatPaise(r.budgetMinPaise),
                   max: formatPaise(r.budgetMaxPaise),
-                  date: r.neededBy,
+                  date: shortDate(r.neededBy, i18n.language),
                 })}
               </Text>
               <Text variant="caption" color="inkMuted">

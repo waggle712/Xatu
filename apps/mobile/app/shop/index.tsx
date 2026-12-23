@@ -325,7 +325,7 @@ function ShopDashboard({ shop }: { shop: MyShop }) {
               <Text
                 variant="caption"
                 style={{ textAlign: 'center', fontFamily: 'HindMadurai_600SemiBold' }}
-                numberOfLines={2}
+                numberOfLines={3}
               >
                 {a.label}
               </Text>

@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import type { ReactElement } from 'react';
 import { Alert, type AlertButton } from 'react-native';
 import i18n from '../../../lib/i18n';
+import { useSession } from '../../../store/session';
 import { BuyerRequestScreen } from '../BuyerRequestScreen';
 import { CustomiseForm } from '../CustomiseForm';
 import { MakerRequestScreen } from '../MakerRequestScreen';
@@ -33,8 +34,9 @@ jest.mock('../../../components/varor', () => {
     Tag: ({ label }: { label: string }) => <Text>{label}</Text>,
   };
 });
+let mockUpload: object = { step: 'idle' };
 jest.mock('../../media/useImageUpload', () => ({
-  useImageUpload: () => ({ state: { step: 'idle' }, pick: jest.fn(), reset: jest.fn() }),
+  useImageUpload: () => ({ state: mockUpload, pick: jest.fn(), reset: jest.fn() }),
 }));
 jest.mock('../../catalog/parts', () => {
   const { Text } = jest.requireActual('react-native');
@@ -50,7 +52,9 @@ jest.mock('../../catalog/parts', () => {
     UploadProgress: () => null,
   };
 });
-jest.mock('../../customs/api', () => ({ dayFromToday: (n: number) => `day+${n}` }));
+jest.mock('../../customs/api', () => ({
+  dayFromToday: (n: number) => `2027-01-${String(n).padStart(2, '0')}`,
+}));
 const mockCart = jest.fn();
 jest.mock('../../orders/api', () => ({ useCart: () => mockCart() }));
 const mockOne = jest.fn();
@@ -144,7 +148,9 @@ describe('customise this product', () => {
   };
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockUpload = { step: 'idle' };
     await i18n.changeLanguage('en');
+    useSession.setState({ language: 'en' });
     alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     mockCart.mockReturnValue({ data: { lines: [] } });
   });
@@ -176,6 +182,33 @@ describe('customise this product', () => {
       text: 'Kavya',
       expectedTotalPaise: 46_000,
     });
+  });
+
+  it('shows the photo the buyer picked, in the form and in the review', async () => {
+    // A buyer's photo is private: the server sends no public picture for it.
+    mockUpload = {
+      step: 'ready',
+      asset: { id: 'm1', purpose: 'request_photo', status: 'ready', image: null },
+      uri: 'file:///picked.jpg',
+    };
+    const s = await show(
+      <CustomiseForm
+        product={product}
+        settings={{ ...settings, photo: 'optional' }}
+        onPriceChanged={jest.fn()}
+      />,
+    );
+    expect(s.getByLabelText('A photo to copy from').props.source).toEqual({
+      uri: 'file:///picked.jpg',
+    });
+    await fireEvent.press(s.getByText('Gold · +₹50'));
+    await fireEvent.changeText(s.getByLabelText(/Name to engrave/), 'Kavya');
+    await fireEvent.press(s.getByText('30 days'));
+    await fireEvent.press(s.getByText('Check your request'));
+    s.getByText('Needed by 30 Jan');
+    s.getByLabelText('A photo to copy from');
+    await fireEvent.press(s.getByText('Send to the maker'));
+    expect(mockMutate.create.mock.calls[0][0].input).toMatchObject({ photoId: 'm1' });
   });
 
   it('lets the buyer pay only after confirming the price the maker sent', async () => {

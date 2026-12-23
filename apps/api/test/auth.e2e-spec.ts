@@ -164,6 +164,72 @@ describe('Auth (e2e)', () => {
     expect(me.body).toMatchObject({ id: session.body.user.id, phone: phone(4) });
   });
 
+  describe('PATCH /me', () => {
+    const patch = (accessToken: string, body: object) =>
+      request(app.getHttpServer())
+        .patch('/me')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send(body);
+
+    it('changes my name and language, and keeps what was not sent', async () => {
+      const session = await signIn(40).expect(200);
+      const token40 = session.body.accessToken as string;
+
+      const named = await patch(token40, { name: '  Meena R  ' }).expect(200);
+      expect(named.body).toMatchObject({
+        id: session.body.user.id,
+        name: 'Meena R',
+        language: 'en',
+        phone: phone(40),
+      });
+
+      const tamil = await patch(token40, { language: 'ta' }).expect(200);
+      expect(tamil.body).toMatchObject({ name: 'Meena R', language: 'ta' });
+
+      const me = await request(app.getHttpServer())
+        .get('/me')
+        .set('Authorization', `Bearer ${token40}`)
+        .expect(200);
+      expect(me.body).toEqual(tamil.body);
+    });
+
+    it('refuses an empty change, a bad name and an unknown language', async () => {
+      const session = await signIn(41).expect(200);
+      for (const body of [
+        {},
+        { name: ' M ' },
+        { name: 'x'.repeat(61) },
+        { name: 'Meena\nR' },
+        { name: 'Meena \u202Eevil' },
+        { language: 'fr' },
+      ]) {
+        const res = await patch(session.body.accessToken, body).expect(400);
+        expect(res.body.error.code).toBe('validation_failed');
+      }
+    });
+
+    it('never changes anything else, and only for the signed-in person', async () => {
+      await request(app.getHttpServer()).patch('/me').send({ name: 'Nobody' }).expect(401);
+      const other = await signIn(42).expect(200);
+      const session = await signIn(43).expect(200);
+      const res = await patch(session.body.accessToken, {
+        name: 'Kavi',
+        id: other.body.user.id,
+        roles: ['admin'],
+        phone: phone(44),
+        consentRequired: true,
+      }).expect(200);
+      expect(res.body).toMatchObject({
+        id: session.body.user.id,
+        roles: ['buyer'],
+        phone: phone(43),
+        consentRequired: session.body.user.consentRequired,
+      });
+      const untouched = await prisma.user.findUniqueOrThrow({ where: { id: other.body.user.id } });
+      expect(untouched.name).toBeNull();
+    });
+  });
+
   it('blocks suspended users even with a valid access token', async () => {
     const session = await signIn(5).expect(200);
     await prisma.user.update({

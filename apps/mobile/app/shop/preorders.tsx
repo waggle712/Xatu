@@ -11,12 +11,12 @@ import { Card, PageTitle, Press, SectionTitle, Tag } from '../../src/components/
 import { useMyProducts, useSellerProduct } from '../../src/features/catalog/api';
 import { dayFromToday, newKey } from '../../src/features/customs/api';
 import {
-  shortDate,
   useClosePreorder,
   useFestivals,
   useMyPreorders,
   useOpenPreorder,
 } from '../../src/features/festivals/api';
+import { shortDate } from '../../src/lib/dates';
 import { useServerFlag } from '../../src/features/flags/api';
 import { errorMessage } from '../../src/lib/errors';
 import { useSession } from '../../src/store/session';

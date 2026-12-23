@@ -10,6 +10,7 @@ import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Image, View } from 'react-native';
 import { Card, Tag } from '../../components/varor';
+import { shortDate } from '../../lib/dates';
 import { useSession } from '../../store/session';
 import type { Side } from './api';
 
@@ -73,6 +74,24 @@ export function Line({ label, value, strong }: { label: string; value: string; s
   );
 }
 
+/** The buyer's photo: from the server, or the picked file on this phone before it is sent. */
+export function PhotoPreview({ uri, label }: { uri: string; label: string }) {
+  const theme = useTheme();
+  return (
+    <Image
+      source={{ uri }}
+      accessibilityLabel={label}
+      resizeMode="contain"
+      style={{
+        width: '100%',
+        aspectRatio: 4 / 3,
+        borderRadius: theme.radius.lg,
+        backgroundColor: theme.colors.surfaceWarm,
+      }}
+    />
+  );
+}
+
 /** Everything that was asked for: choices, name, how many, instructions, photo, date. */
 export function AskedLines({
   lines,
@@ -80,9 +99,11 @@ export function AskedLines({
   note,
   neededBy,
   photoUrl,
+  photoLabel,
 }: Pick<CustomisationView, 'lines' | 'quantity' | 'note'> &
-  Partial<Pick<CustomisationView, 'neededBy' | 'photoUrl'>>) {
+  Partial<Pick<CustomisationView, 'neededBy' | 'photoUrl'>> & { photoLabel?: string }) {
   const { t } = useTranslation();
+  const language = useSession((s) => s.language);
   const theme = useTheme();
   return (
     <View style={{ gap: theme.space[2] }}>
@@ -90,20 +111,12 @@ export function AskedLines({
         <Line key={`${l.kind}${i}`} label={lineLabel(l, t)} value={l.value} />
       ))}
       <Line label={t('customise.quantity')} value={String(quantity)} />
-      {neededBy ? <Text>{t('customise.neededLine', { date: neededBy })}</Text> : null}
+      {neededBy ? (
+        <Text>{t('customise.neededLine', { date: shortDate(neededBy, language) })}</Text>
+      ) : null}
       {note ? <Text>“{note}”</Text> : null}
       {photoUrl ? (
-        <Image
-          source={{ uri: photoUrl }}
-          accessibilityLabel={t('customise.photoAlt')}
-          resizeMode="contain"
-          style={{
-            width: '100%',
-            aspectRatio: 4 / 3,
-            borderRadius: theme.radius.lg,
-            backgroundColor: theme.colors.surfaceWarm,
-          }}
-        />
+        <PhotoPreview uri={photoUrl} label={t(photoLabel ?? 'customise.photoAlt')} />
       ) : null}
     </View>
   );

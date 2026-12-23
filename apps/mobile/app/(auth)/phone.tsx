@@ -21,7 +21,7 @@ import { setPendingVerification } from '../../src/features/auth/pending';
 import { useAuthMethods } from '../../src/features/auth/methods';
 import type { OtpChannel } from '../../src/features/auth/phone-auth';
 import { sendCode } from '../../src/features/auth/send';
-import { toIndianE164 } from '../../src/lib/phone';
+import { localDigits, toIndianE164 } from '../../src/lib/phone';
 import { useSession } from '../../src/store/session';
 
 export default function PhoneScreen() {
@@ -37,7 +37,6 @@ export default function PhoneScreen() {
   const [sending, setSending] = useState(false);
   const sendingRef = useRef(false);
   useEffect(() => setWantsShop(maker === '1'), [maker]);
-  const digits = number.replace(/\D/g, '');
 
   const submit = async (channel: OtpChannel = whatsapp ? 'whatsapp' : 'sms') => {
     const phone = toIndianE164(number);
@@ -114,8 +113,9 @@ export default function PhoneScreen() {
               />
               <TextInput
                 accessibilityLabel={t('phone.label')}
+                value={number}
                 onChangeText={(v) => {
-                  setNumber(v);
+                  setNumber(localDigits(v));
                   if (error) setError(null);
                 }}
                 keyboardType="phone-pad"
@@ -145,19 +145,19 @@ export default function PhoneScreen() {
               label={whatsapp ? t('login.phone.sendWhatsapp') : t('phone.send')}
               icon={<Send size={18} color={theme.colors.onMarigold} />}
               loading={sending}
-              disabled={!agreed || digits.length < 10}
+              disabled={!agreed || number.length < 10}
               onPress={() => void submit()}
             />
             {whatsapp ? (
               <Pressable
                 accessibilityRole="button"
-                disabled={!agreed || digits.length < 10 || sending}
+                disabled={!agreed || number.length < 10 || sending}
                 onPress={() => void submit('sms')}
                 style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
               >
                 <Text
                   variant="label"
-                  color={!agreed || digits.length < 10 ? 'taupe' : 'brand'}
+                  color={!agreed || number.length < 10 ? 'taupe' : 'brand'}
                   style={{ textDecorationLine: 'underline', textAlign: 'center' }}
                 >
                   {t('login.phone.sendSms')}

@@ -14,12 +14,13 @@ import {
   useCancelRequest,
   useRequest,
 } from '../../src/features/customs/api';
+import { shortDate } from '../../src/lib/dates';
 import { errorMessage } from '../../src/lib/errors';
 
 /** One request: its quotes (cheapest first); accepting one goes to checkout. */
 export default function RequestScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const theme = useTheme();
   const request = useRequest(id);
   const accept = useAcceptQuote(id);
@@ -88,7 +89,7 @@ export default function RequestScreen() {
           {t('custom.budgetLine', {
             min: formatPaise(r.budgetMinPaise),
             max: formatPaise(r.budgetMaxPaise),
-            date: r.neededBy,
+            date: shortDate(r.neededBy, i18n.language),
           })}
         </Text>
         {open ? (

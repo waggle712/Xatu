@@ -17,6 +17,7 @@ import {
   useSendQuote,
 } from '../../../src/features/customs/api';
 import { VoiceNotePlayer } from '../../../src/features/customs/VoiceNotePlayer';
+import { shortDate } from '../../../src/lib/dates';
 import { errorMessage } from '../../../src/lib/errors';
 
 const READY_IN_DAYS = [1, 3, 5, 7, 14];
@@ -25,7 +26,7 @@ const REASONS: ReportCustomRequest['reason'][] = ['spam', 'abusive', 'not_allowe
 /** A maker reads a nearby request, listens to the voice note, and sends one quote. */
 export default function MakerRequest() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const theme = useTheme();
   const request = useNearbyRequest(id);
   const send = useSendQuote(id);
@@ -88,7 +89,7 @@ export default function MakerRequest() {
           {t('custom.budgetLine', {
             min: formatPaise(r.budgetMinPaise),
             max: formatPaise(r.budgetMaxPaise),
-            date: r.neededBy,
+            date: shortDate(r.neededBy, i18n.language),
           })}
         </Text>
       </Card>

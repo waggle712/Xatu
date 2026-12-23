@@ -285,6 +285,7 @@ export function SettingsEditor({ product }: { product: SellerProduct }) {
               value={d.text.maxLength}
               min={1}
               max={CUSTOMISE_MAX_TEXT}
+              step={5}
               onChange={(maxLength) => set({ text: { ...d.text, maxLength } })}
             />
             <TextField

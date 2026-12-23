@@ -85,6 +85,25 @@ export const meSchema = z.object({
 });
 export type Me = z.infer<typeof meSchema>;
 
+/**
+ * PATCH /me: change my name or the language messages come in. Hidden characters (line breaks,
+ * text-direction tricks) are refused in a name, because other people see it; the two joiners
+ * Indian scripts need stay allowed.
+ */
+export const updateMeRequestSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(2)
+      .max(60)
+      .refine((v) => !/[^\P{C}\u200c\u200d]/u.test(v), 'Use letters only')
+      .optional(),
+    language: languageSchema.optional(),
+  })
+  .refine((v) => v.name !== undefined || v.language !== undefined, 'Nothing to change');
+export type UpdateMeRequest = z.infer<typeof updateMeRequestSchema>;
+
 export const authSessionSchema = z.object({
   accessToken: z.string(),
   /** ISO timestamp. */

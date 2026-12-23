@@ -1,5 +1,4 @@
 import { useQueryClient } from '@tanstack/react-query';
-import type { Me } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -8,7 +7,7 @@ import { View } from 'react-native';
 import { SimplePage } from '../src/components/SimplePage';
 import { TextField } from '../src/components/TextField';
 import { toast } from '../src/components/Toast';
-import { apiRequest } from '../src/lib/api';
+import { updateMe } from '../src/features/privacy/session';
 import { errorMessage } from '../src/lib/errors';
 import { formatIndianPhone } from '../src/lib/phone';
 import { useSession } from '../src/store/session';
@@ -29,8 +28,7 @@ export default function EditProfileScreen() {
     setSaving(true);
     setError(null);
     try {
-      const me = await apiRequest<Me>('/me', { method: 'PATCH', body: { name: trimmed } });
-      useSession.setState({ user: me });
+      const me = await updateMe({ name: trimmed });
       qc.setQueryData(['me'], me);
       toast(t('v.profile.saved'));
       router.back();

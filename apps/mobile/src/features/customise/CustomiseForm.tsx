@@ -25,7 +25,7 @@ import { Stepper, UploadProgress } from '../catalog/parts';
 import { dayFromToday } from '../customs/api';
 import { useImageUpload } from '../media/useImageUpload';
 import { useCreateCustomisation } from './api';
-import { AskedLines, daysText, Line, lineLabel, useTitle } from './parts';
+import { AskedLines, daysText, Line, lineLabel, PhotoPreview, useTitle } from './parts';
 
 const NEEDED_IN = [7, 14, 30, 60];
 
@@ -61,6 +61,7 @@ export function CustomiseForm({
 
   const variant = product.variants.find((v) => v.id === variantId) ?? product.variants[0]!;
   const photoAsset = photo.state.step === 'ready' ? photo.state.asset : null;
+  const photoUri = photo.state.step === 'ready' ? photo.state.uri : null;
   const uploading = ['preparing', 'uploading', 'processing'].includes(photo.state.step);
   const picks = {
     choices,
@@ -144,14 +145,9 @@ export function CustomiseForm({
             quantity={quantity}
             note={note.trim() || null}
             neededBy={neededIn === null ? null : dayFromToday(neededIn)}
+            photoUrl={photoUri}
+            photoLabel="customise.photo"
           />
-          {photoAsset?.image ? (
-            <XImage
-              image={photoAsset.image}
-              aspectRatio={4 / 3}
-              accessibilityLabel={t('customise.photo')}
-            />
-          ) : null}
         </Card>
         {price}
         {create.isError ? (
@@ -266,13 +262,7 @@ export function CustomiseForm({
           <Text variant="label" color="inkMuted">
             {optional(t('customise.photo'), settings.photo === 'required')}
           </Text>
-          {photoAsset?.image ? (
-            <XImage
-              image={photoAsset.image}
-              aspectRatio={4 / 3}
-              accessibilityLabel={t('customise.photo')}
-            />
-          ) : null}
+          {photoUri ? <PhotoPreview uri={photoUri} label={t('customise.photo')} /> : null}
           {uploading ? <UploadProgress state={photo.state} /> : null}
           {photo.state.step === 'failed' ? (
             <Text color="critical" accessibilityLiveRegion="polite">

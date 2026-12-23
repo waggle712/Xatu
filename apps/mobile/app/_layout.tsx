@@ -35,7 +35,7 @@ import {
   shouldPersist,
 } from '../src/lib/queryClient';
 import { initSentry, withSentry } from '../src/lib/sentry';
-import { refreshMe } from '../src/features/privacy/session';
+import { refreshMe, useLanguageSync } from '../src/features/privacy/session';
 import { useSession } from '../src/store/session';
 
 initSentry();
@@ -102,6 +102,7 @@ function RootStack({ signedIn, consentRequired }: { signedIn: boolean; consentRe
   useEffect(() => {
     if (signedIn) void refreshMe();
   }, [signedIn]);
+  useLanguageSync();
   // A shared link opened while signed out opens right after sign-in (and after the consent
   // screen, when it is shown).
   const inApp = signedIn && !consentRequired;
