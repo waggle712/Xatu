@@ -3,6 +3,7 @@ import {
   createSessionRequestSchema,
   otpStartRequestSchema,
   otpVerifyRequestSchema,
+  personNameSchema,
 } from './auth.ts';
 import { deletionRequestSchema } from './privacy.ts';
 import { SERVER_FEATURES, flagDefault } from './flags.ts';
@@ -75,4 +76,34 @@ describe('signing in and confirming deletion take exactly one credential', () =>
     expect(deletionRequestSchema.safeParse({ firebaseIdToken, phoneProof }).success).toBe(false);
     expect(deletionRequestSchema.safeParse({}).success).toBe(false);
   });
+});
+
+describe("a person's name", () => {
+  it.each([
+    'Meena',
+    'S.Meena',
+    'K. R. Vijay',
+    'Md.Ali',
+    "D'Souza",
+    'Anne-Marie',
+    'மீனா',
+    'எஸ்.மீனா',
+  ])('takes %s', (name) => expect(personNameSchema.parse(` ${name} `)).toBe(name));
+
+  it.each([
+    'M',
+    'x'.repeat(61),
+    '9876543210',
+    'Meena 98765 43210',
+    'Meena ௯௮௭௬௫',
+    'Meena ９８７６５',
+    '@meena_clay',
+    'meena@upi',
+    'meenaclay.com',
+    'Call meena.shop',
+    'wa.me/91',
+    'Meena\nR',
+    'Meena \u202Eevil',
+    '...',
+  ])('refuses %j', (name) => expect(personNameSchema.safeParse(name).success).toBe(false));
 });

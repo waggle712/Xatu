@@ -199,8 +199,9 @@ describe('Auth (e2e)', () => {
         {},
         { name: ' M ' },
         { name: 'x'.repeat(61) },
-        { name: 'Meena\nR' },
         { name: 'Meena \u202Eevil' },
+        { name: 'Meena 98765 43210' },
+        { name: 'meenaclay.com' },
         { language: 'fr' },
       ]) {
         const res = await patch(session.body.accessToken, body).expect(400);

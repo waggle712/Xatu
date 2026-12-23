@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { personNameSchema } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -22,7 +23,7 @@ export default function EditProfileScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const trimmed = name.trim();
-  const valid = trimmed.length >= 2 && trimmed.length <= 60;
+  const valid = personNameSchema.safeParse(name).success;
 
   const save = async () => {
     setSaving(true);

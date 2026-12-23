@@ -966,7 +966,7 @@
       "edit": "Edit profile",
       "editSubtitle": "This name is shown to makers on your orders",
       "name": "Your name",
-      "nameInvalid": "Enter 2 to 60 characters",
+      "nameInvalid": "Use 2 to 60 letters, without numbers or links.",
       "phoneNote": "Your phone number can't be changed here.",
       "saved": "Profile saved",
       "makerDashboard": "Maker dashboard",

@@ -86,21 +86,22 @@ export const meSchema = z.object({
 export type Me = z.infer<typeof meSchema>;
 
 /**
- * PATCH /me: change my name or the language messages come in. Hidden characters (line breaks,
- * text-direction tricks) are refused in a name, because other people see it; the two joiners
- * Indian scripts need stay allowed.
+ * A person's own name. Makers and buyers see it next to reviews, requests and chats, so it can't
+ * carry a phone number, a link or hidden characters: letters of any script, spaces, dots,
+ * apostrophes and hyphens (and the two joiners some scripts need). "S.Meena" is fine; a longer
+ * Latin word with a dot stuck to the next letter reads as a web address and is refused.
  */
+export const personNameSchema = z
+  .string()
+  .trim()
+  .min(2)
+  .max(60)
+  .regex(/^\p{L}[\p{L}\p{M}\u200c\u200d .'’-]*$/u, 'Use letters only')
+  .refine((v) => !/[a-z]{3,}\.\p{L}/iu.test(v), 'No links');
+
+/** PATCH /me: change my name or the language messages come in. */
 export const updateMeRequestSchema = z
-  .object({
-    name: z
-      .string()
-      .trim()
-      .min(2)
-      .max(60)
-      .refine((v) => !/[^\P{C}\u200c\u200d]/u.test(v), 'Use letters only')
-      .optional(),
-    language: languageSchema.optional(),
-  })
+  .object({ name: personNameSchema.optional(), language: languageSchema.optional() })
   .refine((v) => v.name !== undefined || v.language !== undefined, 'Nothing to change');
 export type UpdateMeRequest = z.infer<typeof updateMeRequestSchema>;
 
