@@ -15,7 +15,7 @@ import { StaffService } from './staff.service.js';
 
 const PAGE = 50;
 
-/** One page, newest first, by uuid v7 id (time-ordered): `cursor` is the last id seen. */
+/** One page, newest first (rows come in uuid v7 id order): `cursor` is the last id seen. */
 function page<T extends { id: string }>(rows: T[]) {
   const more = rows.length > PAGE;
   const items = more ? rows.slice(0, PAGE) : rows;
@@ -96,7 +96,6 @@ export class AdminConsoleService {
     const isId = !!q && /^[0-9a-f-]{36}$/i.test(q);
     const rows = await this.prisma.order.findMany({
       where: {
-        ...before(cursor),
         ...(status ? { status } : {}),
         ...(q ? (isId ? { id: q } : { code: q.toUpperCase() }) : {}),
       },
@@ -110,7 +109,9 @@ export class AdminConsoleService {
         fulfilmentMode: true,
         createdAt: true,
       },
-      orderBy: { id: 'desc' },
+      // Order ids are random (not time-ordered like the other lists), so page by date.
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       take: PAGE + 1,
     });
     return page(rows.map((r) => ({ ...r, totalPaise: paise(r.totalPaise) })));

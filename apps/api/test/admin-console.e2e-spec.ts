@@ -74,6 +74,21 @@ describe('Admin console lists, moderation and audit search (e2e)', () => {
     await f.http().get('/admin/orders?status=nonsense').set(f.auth(admin.token)).expect(400);
   });
 
+  it('lists orders newest first, page by page, though order ids are random', async () => {
+    const seller = await f.shop();
+    for (let i = 0; i < 6; i++) await f.unpaidOrder(seller);
+    const support = await f.staff('support');
+    const list = async (query: string) =>
+      (
+        await f.http().get(`/admin/orders${query}`).set(f.auth(support.token)).expect(200)
+      ).body.items.map((o: { id: string }) => o.id) as string[];
+    const newestFirst = (
+      await prisma.order.findMany({ orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 6 })
+    ).map((o) => o.id);
+    expect((await list('')).slice(0, 6)).toEqual(newestFirst);
+    expect((await list(`?cursor=${newestFirst[1]}`)).slice(0, 4)).toEqual(newestFirst.slice(2));
+  });
+
   it('lists sellers, orders and users with search and cursor pages', async () => {
     const o = await f.completedOrder();
     const support = await f.staff('support');

@@ -21,11 +21,11 @@ export class AdminFlagsService {
     private readonly staff: StaffService,
   ) {}
 
-  async list(): Promise<FlagAdminView[]> {
+  async list(): Promise<{ items: FlagAdminView[] }> {
     const rows = new Map(
       (await this.prisma.featureFlag.findMany()).map((r) => [r.key, r] as const),
     );
-    return FLAG_KEYS.map((key) => {
+    const items = FLAG_KEYS.map((key) => {
       const r = rows.get(key);
       return {
         key,
@@ -37,6 +37,7 @@ export class AdminFlagsService {
         reason: r?.reason ?? null,
       };
     });
+    return { items };
   }
 
   async set(by: StaffUser, key: FlagKey, input: SetFlag): Promise<FlagAdminView> {
@@ -62,6 +63,6 @@ export class AdminFlagsService {
       });
     });
     this.flags.invalidate();
-    return (await this.list()).find((f) => f.key === key)!;
+    return (await this.list()).items.find((f) => f.key === key)!;
   }
 }
