@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { OutboxRelay } from '../src/outbox/outbox.relay.js';
 import { PaymentsPoller } from '../src/modules/payments/payments.poller.js';
+import { RefundsService } from '../src/modules/payments/refunds.service.js';
 import { WebhookProcessor } from '../src/modules/payments/webhook.processor.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import {
@@ -641,6 +642,119 @@ describe('Payments and Razorpay webhooks (e2e)', () => {
     });
     expect(row.rawBody.length).toBeLessThanOrEqual(1100);
     expect(row.payload).toMatchObject({ truncated: true, bytes: big.length });
+  });
+
+  // ───────────────────────────── One bad event, money outside the app ─────────────────────────
+
+  /** Stores a signed webhook as if its queue job was lost, so only the poller can process it. */
+  async function storedRefundEvent(p: { paymentId: string; receipt: string; refundId?: string }) {
+    const raw = webhookBody('refund.processed', {
+      orderId: 'order_other',
+      paymentId: p.paymentId,
+      amount: 5_000,
+      xatuOrderId: 'none',
+      refundId: p.refundId ?? `rfnd_${randomUUID().slice(0, 12)}`,
+      receipt: p.receipt,
+    });
+    return prisma.paymentWebhookEvent.create({
+      data: {
+        provider: 'razorpay',
+        providerEventId: `evt_${randomUUID()}`,
+        eventType: 'refund.processed',
+        payload: JSON.parse(raw),
+        rawBody: raw,
+        signature: sign(raw),
+        signatureValid: true,
+        createdAt: new Date(Date.now() - 5 * 60_000),
+      },
+    });
+  }
+  const eventRow = (id: string) => prisma.paymentWebhookEvent.findUniqueOrThrow({ where: { id } });
+
+  it("a refund event with a receipt that isn't ours is noted and never stops the poller", async () => {
+    const event = await storedRefundEvent({ paymentId: 'pay_unknown', receipt: 'rcptid_11' });
+    await poller().pollOnce();
+    expect(await eventRow(event.id)).toMatchObject({ outcome: 'unknown_refund' });
+  });
+
+  it('an event that keeps failing holds up nothing else: later events and payments still go through', async () => {
+    const bad = await storedRefundEvent({ paymentId: 'pay_bad', receipt: 'rcptid_bad' });
+    const good = await storedRefundEvent({ paymentId: 'pay_good', receipt: 'rcptid_good' });
+    const o = await unpaidOrder();
+    const start = await startPayment(o);
+    razorpay.attempt(start.providerOrderId, 'captured');
+    await prisma.payment.update({
+      where: { id: start.paymentId },
+      data: { createdAt: new Date(Date.now() - 5 * 60_000) },
+    });
+    const refunds = app.get(RefundsService);
+    const real = refunds.onProviderRefund.bind(refunds);
+    const spy = vi
+      .spyOn(refunds, 'onProviderRefund')
+      .mockImplementation((r) =>
+        r.receipt === 'rcptid_bad' ? Promise.reject(new Error('boom')) : real(r),
+      );
+    try {
+      await poller().pollOnce();
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await eventRow(bad.id)).processedAt).toBeNull();
+    expect((await eventRow(good.id)).processedAt).not.toBeNull();
+    await settle();
+    expect((await orderRow(o.orderId)).status).toBe('placed');
+    // Once the cause is gone, the next run finishes it.
+    await poller().pollOnce();
+    expect((await eventRow(bad.id)).processedAt).not.toBeNull();
+  });
+
+  it('a refund made on the Razorpay site is shown to staff once, before the maker is paid', async () => {
+    const o = await unpaidOrder();
+    const start = await startPayment(o);
+    const paid = razorpay.attempt(start.providerOrderId, 'captured');
+    await postWebhook('payment.captured', {
+      orderId: start.providerOrderId,
+      paymentId: paid.id,
+      amount: o.total,
+      xatuOrderId: o.orderId,
+    }).expect(200);
+    await settle();
+    const refundId = `rfnd_${randomUUID().slice(0, 12)}`;
+    await storedRefundEvent({ paymentId: paid.id, receipt: '', refundId });
+    await storedRefundEvent({ paymentId: paid.id, receipt: '', refundId });
+    await poller().pollOnce();
+    const issues = await prisma.reconciliationIssue.findMany({ where: { entityId: refundId } });
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({
+      kind: 'refund_outside_app',
+      resolvedAt: null,
+      details: { orderId: o.orderId, paymentId: start.paymentId, amountPaise: 5_000 },
+    });
+  });
+
+  it('a second captured payment on the same order is shown to staff, and changes nothing', async () => {
+    const o = await unpaidOrder();
+    const start = await startPayment(o);
+    const first = razorpay.attempt(start.providerOrderId, 'captured');
+    const second = razorpay.attempt(start.providerOrderId, 'captured');
+    for (const paid of [first, second, first, second]) {
+      await postWebhook('payment.captured', {
+        orderId: start.providerOrderId,
+        paymentId: paid.id,
+        amount: o.total,
+        xatuOrderId: o.orderId,
+      }).expect(200);
+      await settle();
+    }
+    expect(
+      await prisma.payment.findUniqueOrThrow({ where: { id: start.paymentId } }),
+    ).toMatchObject({ status: 'verified', providerPaymentId: first.id });
+    expect(
+      await prisma.reconciliationIssue.findMany({
+        where: { entityId: { in: [first.id, second.id] } },
+        select: { kind: true, entityId: true },
+      }),
+    ).toEqual([{ kind: 'second_payment', entityId: second.id }]);
   });
 
   // ───────────────────────────── Outbox ─────────────────────────────

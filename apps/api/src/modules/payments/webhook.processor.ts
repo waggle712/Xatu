@@ -177,7 +177,10 @@ export class WebhookProcessor implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  /** Valid events not processed after a minute (lost job, crash): process them now. */
+  /**
+   * Valid events not processed after a minute (lost job, crash): process them now. One that fails
+   * is tried again next time and never holds up the others, nor the poller that calls this.
+   */
   async processPending(olderThanMs = 60_000): Promise<number> {
     const rows = await this.prisma.paymentWebhookEvent.findMany({
       where: {
@@ -188,7 +191,13 @@ export class WebhookProcessor implements OnModuleInit, OnModuleDestroy {
       orderBy: { createdAt: 'asc' },
       take: 200,
     });
-    for (const row of rows) await this.process(row.id);
+    for (const row of rows) {
+      try {
+        await this.process(row.id);
+      } catch (err) {
+        this.logger.error(`Webhook event ${row.id} failed again: ${String(err)}`);
+      }
+    }
     return rows.length;
   }
 }

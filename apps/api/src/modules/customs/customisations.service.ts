@@ -243,7 +243,15 @@ export class CustomisationsService {
     seen: CustomisationAccept,
   ): Promise<AcceptCustomisationResult> {
     await this.flags.requireNotKilled('custom_products');
-    const { itemId, sellerId } = await this.prisma.$transaction(async (tx) => {
+    // Read before the transaction: inside it only `tx` may be used, or many buyers at once could
+    // use up the connection pool. Paying checks the shop again, under a lock.
+    const request = await this.prisma.customisation.findFirst({
+      where: { id, buyerId },
+      select: { sellerId: true },
+    });
+    if (!request) throw notFound();
+    const shop = await this.profiles.shopForOrder(request.sellerId);
+    const itemId = await this.prisma.$transaction(async (tx) => {
       const r = await this.lock(tx, { id, buyerId }, ['offered', 'accepted']);
       if (!(await this.catalog.allowedTx(tx, r.productId))) throw productGone();
       if (paiseToNumber(r.offerPaise!) !== seen.pricePaise || r.offerDays !== seen.days) {
@@ -253,8 +261,7 @@ export class CustomisationsService {
           HttpStatus.CONFLICT,
         );
       }
-      if (r.customProductId) return { itemId: r.customProductId, sellerId: r.sellerId };
-      const shop = await this.profiles.shopForOrder(r.sellerId);
+      if (r.customProductId) return r.customProductId;
       if (!shop?.acceptingOrders) throw notAccepting();
       const product = await tx.product.findUniqueOrThrow({ where: { id: r.productId } });
       const modes = product.fulfilmentModes.filter((m) => shop.offeredModes.includes(m));
@@ -286,12 +293,11 @@ export class CustomisationsService {
         where: { id },
         data: { status: 'accepted', customProductId: made.productId, expiresAt: replyBy() },
       });
-      return { itemId: made.productId, sellerId: r.sellerId };
+      return made.productId;
     });
 
     const waiting = await this.orders.awaitingPaymentFor(buyerId, itemId);
     if (waiting) return { variantId: null, orderId: waiting };
-    const shop = await this.profiles.shopForOrder(sellerId);
     if (!shop?.acceptingOrders) throw notAccepting();
     const variantId = await this.catalog.customVariantId(itemId);
     if (!variantId) throw notOpen();

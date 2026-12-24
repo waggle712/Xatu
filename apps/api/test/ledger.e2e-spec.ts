@@ -1,14 +1,17 @@
 import type { INestApplication } from '@nestjs/common';
+import { Queue } from 'bullmq';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { FinanceService } from '../src/modules/ledger/finance.service.js';
 import { LedgerService } from '../src/modules/ledger/ledger.service.js';
 import { ReconciliationService } from '../src/modules/ledger/reconciliation.service.js';
 import { SettlementsService } from '../src/modules/ledger/settlements.service.js';
+import { OrdersService } from '../src/modules/orders/orders.service.js';
 import { PaymentsPoller } from '../src/modules/payments/payments.poller.js';
 import { WebhookProcessor } from '../src/modules/payments/webhook.processor.js';
 import { OutboxRelay } from '../src/outbox/outbox.relay.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { bullConnection, QUEUES } from '../src/queue/queue.js';
 import { approvedKyc } from './support/kyc.js';
 import { clearRateLimits, createTestApp, signInNewUser, staffSession } from './support/app.js';
 import { withSlot } from './support/orders.js';
@@ -435,6 +438,20 @@ describe('Ledger, refunds, settlements and reconciliation (e2e)', () => {
     );
   });
 
+  it('a refund still pending at Razorpay goes to the back of the line, so newer ones get checked', async () => {
+    const { payment } = await latePaymentNoStock();
+    await settle();
+    const refund = await prisma.refundRequest.findFirstOrThrow({
+      where: { paymentId: payment.id },
+    });
+    expect(refund.status).toBe('processing');
+    await prisma.$executeRaw`UPDATE refund_requests SET updated_at = now() - interval '20 minutes' WHERE id = ${refund.id}::uuid`;
+    await app.get(PaymentsPoller).pollOnce();
+    const after = await prisma.refundRequest.findUniqueOrThrow({ where: { id: refund.id } });
+    expect(after.status).toBe('processing');
+    expect(Date.now() - after.updatedAt.getTime()).toBeLessThan(5 * 60_000);
+  });
+
   // ───────────────────────────── Settlements ─────────────────────────────
 
   it('settles completed orders after the 48h window: one line per order with the rates used, once', async () => {
@@ -765,6 +782,106 @@ describe('Ledger, refunds, settlements and reconciliation (e2e)', () => {
         where: { orderId: { in: [first.orderId, later.orderId] } },
       }),
     ).toBe(2);
+  });
+
+  it("one maker's failing settlement never holds up another maker's", async () => {
+    const [a, b] = [await shop(), await shop()];
+    const stuck = await paidOrder({ sellerId: a.id });
+    const fine = await paidOrder({ sellerId: b.id });
+    await complete(stuck.orderId, 80); // the oldest, so its maker is settled first
+    await complete(fine.orderId, 50);
+    const ledger = app.get(LedgerService);
+    const post = ledger.post.bind(ledger);
+    const spy = vi
+      .spyOn(ledger, 'post')
+      .mockImplementation((posting, tx) =>
+        posting?.idempotencyKey === `deductions:${stuck.orderId}`
+          ? Promise.reject(new Error('boom'))
+          : post(posting, tx),
+      );
+    const settled = (orderId: string) => prisma.settlementLine.count({ where: { orderId } });
+    try {
+      // Thrown only after everyone else is done, so the job is tried again for this maker.
+      await expect(app.get(SettlementsService).createBatches(new Date())).rejects.toThrow(
+        '1 maker',
+      );
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await settled(stuck.orderId)).toBe(0);
+    expect(await settled(fine.orderId)).toBe(1);
+    // The next try picks up the one that failed.
+    await app.get(SettlementsService).createBatches(new Date());
+    expect(await settled(stuck.orderId)).toBe(1);
+  });
+
+  it('a batch approved while the job is adding to it keeps the amount that was approved', async () => {
+    const s = await shop();
+    const first = await paidOrder({ sellerId: s.id });
+    await complete(first.orderId, 72);
+    await app.get(SettlementsService).createBatches(new Date());
+    const batch = await prisma.settlementBatch.findFirstOrThrow({ where: { sellerId: s.id } });
+    const late = await paidOrder({ sellerId: s.id });
+    await complete(late.orderId, 50);
+
+    const orders = app.get(OrdersService);
+    const lock = orders.lockForMoney.bind(orders);
+    const spy = vi.spyOn(orders, 'lockForMoney').mockImplementation(async (tx, orderId) => {
+      if (orderId === late.orderId) {
+        await prisma.settlementBatch.update({
+          where: { id: batch.id },
+          data: { status: 'approved' },
+        });
+      }
+      return lock(tx, orderId);
+    });
+    try {
+      await expect(app.get(SettlementsService).createBatches(new Date())).rejects.toThrow(
+        '1 maker',
+      );
+    } finally {
+      spy.mockRestore();
+    }
+    expect(
+      await prisma.settlementBatch.findUniqueOrThrow({ where: { id: batch.id } }),
+    ).toMatchObject({ status: 'approved', netPaise: batch.netPaise });
+    // The late order waits, unsettled, for tomorrow's batch; trying again today changes nothing.
+    await app.get(SettlementsService).createBatches(new Date());
+    expect(await prisma.settlementLine.count({ where: { orderId: late.orderId } })).toBe(0);
+  });
+
+  it('a busy maker is settled in parts: one batch, every order once, the right total', async () => {
+    const s = await shop();
+    const orders = [];
+    for (const price of [45_100n, 60_000n, 12_300n])
+      orders.push(await paidOrder({ sellerId: s.id, price }));
+    for (const o of orders) await complete(o.orderId, 50);
+    expect(await app.get(SettlementsService).createBatches(new Date(), 500, 2)).toBe(3);
+    const batches = await prisma.settlementBatch.findMany({
+      where: { sellerId: s.id },
+      include: { lines: true },
+    });
+    expect(batches).toHaveLength(1);
+    expect(batches[0]!.lines).toHaveLength(3);
+    expect(batches[0]!.grossPaise).toBe(117_400n);
+    expect(batches[0]!.netPaise).toBe(batches[0]!.lines.reduce((n, l) => n + l.netPaise, 0n));
+  });
+
+  it('the nightly money jobs try again when they fail', async () => {
+    const connection = bullConnection();
+    const queue = new Queue(QUEUES.ledgerNightly, { connection });
+    try {
+      const jobs = await queue.getJobSchedulers();
+      expect(jobs.map((j) => j.name).sort()).toEqual([
+        'completeness',
+        'reconciliation',
+        'settlements',
+      ]);
+      for (const j of jobs) expect(j.template?.opts?.attempts, j.name).toBeGreaterThan(3);
+    } finally {
+      await queue.close();
+      await connection.quit();
+    }
   });
 
   it('settlement lines and rates are history: the app role cannot change them', async () => {

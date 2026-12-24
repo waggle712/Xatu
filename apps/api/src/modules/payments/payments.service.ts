@@ -183,6 +183,22 @@ export class PaymentsService {
         payment.status === 'verified' ||
         !canTransitionPayment(payment.status as PaymentStatus, 'verified')
       ) {
+        if (payment.providerPaymentId && payment.providerPaymentId !== evidence.id) {
+          // Razorpay takes one payment per order; if it ever took two, staff must send one back.
+          this.logger.error(`Second captured payment ${evidence.id} for payment ${payment.id}`);
+          await tx.reconciliationIssue.createMany({
+            data: {
+              kind: 'second_payment',
+              entityId: evidence.id,
+              details: {
+                orderId: payment.orderId,
+                paymentId: payment.id,
+                amountPaise: evidence.amount,
+              },
+            },
+            skipDuplicates: true,
+          });
+        }
         return 'already_verified';
       }
       await tx.payment.update({

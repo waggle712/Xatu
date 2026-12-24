@@ -1508,6 +1508,7 @@ export class OrdersService {
     const rows = await this.prisma.order.findMany({
       where: { status: 'awaiting_payment', expiresAt: { lte: new Date() } },
       select: { id: true },
+      orderBy: { expiresAt: 'asc' }, // the same ones expireDue takes next
       take: limit,
     });
     return rows.map((r) => r.id);

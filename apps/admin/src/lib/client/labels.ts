@@ -445,6 +445,22 @@ export const RECON_KIND: Record<string, { name: string; todo: string }> = {
     name: 'Missing here',
     todo: 'Razorpay has it, but we have no record of it.',
   },
+  refund_outside_app: {
+    name: 'Refunded on the Razorpay site',
+    todo: 'The order doesn’t know about this refund. Put the maker’s payouts on hold until it is sorted out.',
+  },
+  second_payment: {
+    name: 'Paid twice',
+    todo: 'Razorpay took two payments for one order. Send the second one back.',
+  },
+  settlement_blocked: {
+    name: 'Payout can’t be worked out',
+    todo: 'A tax rate is missing, or the payout would be below zero. The order waits until it is fixed.',
+  },
+  needs_review: {
+    name: 'Adjustment at Razorpay',
+    todo: 'Razorpay added or took money itself. Check why on the Razorpay site.',
+  },
 };
 export const RECON_TYPE: Record<string, string> = {
   payment: 'Payment',

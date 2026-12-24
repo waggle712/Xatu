@@ -55,13 +55,16 @@ whether and how it applies; this list doesn't decide that.
 | R2  | Webhook fixtures re-recorded from real test-mode deliveries (`apps/api/test/fixtures/razorpay/README.md`).                                     | **money** |
 | R3  | Confirmation of the payment flow wording (see L10).                                                                                            | **money** |
 
-## Mithun (money code review)
+## Money code review
 
-Prompts 14, 15, 16, 18 (pricing, payments, ledger, refunds), 26 (custom requests and quotes),
-27 (festival pre-orders), 28 (gifts: system cancel and refund) and 29 (group orders: close vs
-payment, refunds). **The PRs for prompts 22 to 30 aren't opened yet** (each branch is pushed and
-stacked on the one before). When opening them, write "MONEY: needs Mithun's review" in the
-description of 26, 27, 28 and 29.
+Done by Claude Code on 24 Dec 2026, at the owner's request (there is no second developer). Read in
+full: checkout and pricing, payments and webhooks, refunds, the ledger, settlements, payouts and
+reconciliation; and the money parts of customised products, custom requests, festival pre-orders,
+gifts and group orders. What it found and fixed is in `PROGRESS.md` ("Money code review").
+
+**The same tool wrote and reviewed this code, so this is not an independent review.** Before live
+keys are switched on, have one outside developer read `apps/api/src/modules/payments` and
+`apps/api/src/modules/ledger`. The CA and Razorpay items above are separate and still open.
 
 ## Not legal, but still blocking launch
 

@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import * as Sentry from '@sentry/nestjs';
 import type { WaitingRefund } from '@xatu/shared';
+import { z } from 'zod';
 import { paiseToNumber } from '../../common/money.js';
 import { Prisma, type RefundRequest } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -122,10 +123,15 @@ export class RefundsService {
   async onProviderRefund(
     r: Pick<RazorpayRefund, 'id' | 'payment_id' | 'amount' | 'status' | 'receipt'>,
   ): Promise<string> {
+    // Refunds made elsewhere (the Razorpay site, another app) carry any receipt, or none.
+    const ours = z.uuid().safeParse(r.receipt).data;
     const refund = await this.prisma.refundRequest.findFirst({
-      where: { OR: [{ providerRefundId: r.id }, ...(r.receipt ? [{ id: r.receipt }] : [])] },
+      where: { OR: [{ providerRefundId: r.id }, ...(ours ? [{ id: ours }] : [])] },
     });
-    if (!refund) return 'unknown_refund';
+    if (!refund) {
+      if (r.status === 'processed') await this.flagOutsideRefund(r);
+      return 'unknown_refund';
+    }
     if (r.status === 'failed') {
       await this.prisma.refundRequest.updateMany({
         where: { id: refund.id, status: { in: ['requested', 'approved', 'processing'] } },
@@ -183,6 +189,27 @@ export class RefundsService {
     });
   }
 
+  /**
+   * Someone sent a buyer's money back on the Razorpay site instead of in the console. The order
+   * and the maker's payout don't know, so staff see it (Reconciliation) before the maker is paid.
+   */
+  private async flagOutsideRefund(r: Pick<RazorpayRefund, 'id' | 'payment_id' | 'amount'>) {
+    const payment = await this.prisma.payment.findUnique({
+      where: { providerPaymentId: r.payment_id },
+      select: { id: true, orderId: true },
+    });
+    if (!payment) return;
+    const { count } = await this.prisma.reconciliationIssue.createMany({
+      data: {
+        kind: 'refund_outside_app',
+        entityId: r.id,
+        details: { orderId: payment.orderId, paymentId: payment.id, amountPaise: r.amount },
+      },
+      skipDuplicates: true,
+    });
+    if (count > 0) Sentry.captureMessage(`Refund ${r.id} was made outside the console`, 'error');
+  }
+
   /** For staff: refunds whose money hasn't gone back yet and that Razorpay refused, oldest first. */
   async waiting(): Promise<WaitingRefund[]> {
     const rows = await this.prisma.refundRequest.findMany({
@@ -225,6 +252,7 @@ export class RefundsService {
     const waiting = await this.prisma.refundRequest.findMany({
       where: { status: 'processing', updatedAt: { lte: stale } },
       include: { payment: { select: { providerPaymentId: true } } },
+      orderBy: { updatedAt: 'asc' },
       take: 50,
     });
     for (const r of waiting) {
@@ -233,11 +261,11 @@ export class RefundsService {
           (x) => x.id === r.providerRefundId,
         );
         if (found) await this.onProviderRefund(found);
-        else
-          await this.prisma.refundRequest.update({
-            where: { id: r.id },
-            data: { updatedAt: new Date() },
-          });
+        // Still not done: to the back of the line, so 50 slow ones can't hide the rest.
+        await this.prisma.refundRequest.updateMany({
+          where: { id: r.id, status: 'processing' },
+          data: { updatedAt: new Date() },
+        });
       } catch (err) {
         this.logger.warn(`Checking refund ${r.id} failed: ${String(err)}`);
       }
