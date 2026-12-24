@@ -17,7 +17,7 @@ import { type Job, Queue, UnrecoverableError, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { env } from '../../config/env.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { bullConnection, FINISHED_JOBS, QUEUES } from '../../queue/queue.js';
+import { addCapped, bullConnection, QUEUES } from '../../queue/queue.js';
 import { processAudio } from './audio-processor.js';
 import { processImage } from './image-processor.js';
 import { processVideo } from './video-processor.js';
@@ -45,10 +45,7 @@ export class MediaWorker implements OnModuleInit, OnModuleDestroy {
   onModuleInit(): void {
     if (!env.RUN_WORKERS) return;
     this.connection = bullConnection();
-    this.deadLetter = new Queue(QUEUES.mediaDeadLetter, {
-      connection: this.connection,
-      defaultJobOptions: FINISHED_JOBS,
-    });
+    this.deadLetter = new Queue(QUEUES.mediaDeadLetter, { connection: this.connection });
     this.worker = new Worker<MediaJob>(QUEUES.media, (job) => this.process(job), {
       connection: bullConnection(),
       concurrency: 4,
@@ -225,11 +222,12 @@ export class MediaWorker implements OnModuleInit, OnModuleDestroy {
       level: 'error',
       extra: { error: err.message },
     });
-    await this.deadLetter?.add('dead', {
-      ...job.data,
-      error: err.message,
-      failedAt: new Date().toISOString(),
-    });
+    if (this.deadLetter)
+      await addCapped(this.deadLetter, 'dead', {
+        ...job.data,
+        error: err.message.slice(0, 500),
+        failedAt: new Date().toISOString(),
+      });
     const asset = await this.prisma.mediaAsset.findUnique({ where: { id: job.data.mediaId } });
     if (asset && asset.status !== 'ready')
       await this.reject(asset.id, asset.uploadKey, 'processing_failed');

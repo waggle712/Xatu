@@ -23,7 +23,7 @@ import { env } from '../../config/env.js';
 import type { MediaAsset as MediaAssetRow, Prisma } from '../../generated/prisma/client.js';
 import { OutboxRelay } from '../../outbox/outbox.relay.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { bullConnection, QUEUES } from '../../queue/queue.js';
+import { bullConnection, FINISHED_JOBS, QUEUES } from '../../queue/queue.js';
 import { IMAGE_VARIANTS, type ImageVariants, MEDIA_STORAGE, type MediaStorage } from './storage.js';
 
 const UPLOAD_TICKET_SECONDS = 15 * 60;
@@ -53,7 +53,7 @@ export class MediaService implements OnModuleInit, OnModuleDestroy {
       attempts: 5,
       backoff: { type: 'exponential', delay: 2_000 },
       removeOnComplete: 1_000,
-      removeOnFail: false,
+      removeOnFail: FINISHED_JOBS.removeOnFail,
     },
   });
 

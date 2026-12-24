@@ -1,7 +1,8 @@
 import type { INestApplication } from '@nestjs/common';
 import { Queue, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
-import { bullConnection, FINISHED_JOBS, QUEUES } from '../src/queue/queue.js';
+import { MediaService } from '../src/modules/media/media.service.js';
+import { addCapped, bullConnection, FINISHED_JOBS, QUEUES } from '../src/queue/queue.js';
 import { createTestApp } from './support/app.js';
 
 // Redis refuses writes once it is full, and then nobody can sign in (rate limits are counted
@@ -33,6 +34,21 @@ describe('Finished jobs (e2e)', () => {
     }
     expect(seen).toBeGreaterThan(15);
     expect(keepsAll).toEqual([]);
+  });
+
+  it('keeps a limited number of failed uploads', () => {
+    expect(app.get(MediaService).queue.defaultJobOptions.removeOnFail).toEqual(
+      FINISHED_JOBS.removeOnFail,
+    );
+  });
+
+  it('a list nobody works off keeps only its newest entries', async () => {
+    const queue = new Queue('test-capped', { connection });
+    for (let n = 1; n <= 8; n++) await addCapped(queue, 'dead', { n }, 5);
+    const left = (await queue.getWaiting()).map((j) => j.data.n as number);
+    expect(left.sort()).toEqual([4, 5, 6, 7, 8]);
+    await queue.obliterate({ force: true });
+    await queue.close();
   });
 
   it('clears an old pile of finished jobs as soon as one more finishes', async () => {
