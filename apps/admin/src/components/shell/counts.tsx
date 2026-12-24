@@ -3,6 +3,7 @@
 import type { AdminCounts } from '@xatu/shared';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { apiGet } from '@/lib/client/api';
+import { useMay } from '../staff-context';
 
 const REFRESH_MS = 60_000;
 const CountsContext = createContext<{ counts: AdminCounts | null; refresh: () => void }>({
@@ -14,12 +15,17 @@ export const useCounts = () => useContext(CountsContext);
 
 export function CountsProvider({ children }: { children: ReactNode }) {
   const [counts, setCounts] = useState<AdminCounts | null>(null);
-  const read = useCallback((background: boolean) => {
-    apiGet<AdminCounts>('counts', { background })
-      .then(setCounts)
-      // Badges are extra: without them the pages still work, so a failure stays quiet.
-      .catch(() => {});
-  }, []);
+  const allowed = useMay()('GET /admin/counts');
+  const read = useCallback(
+    (background: boolean) => {
+      if (!allowed) return;
+      apiGet<AdminCounts>('counts', { background })
+        .then(setCounts)
+        // Badges are extra: without them the pages still work, so a failure stays quiet.
+        .catch(() => {});
+    },
+    [allowed],
+  );
   useEffect(() => {
     read(false);
     // Refreshing by itself never keeps an idle session alive (the background header).

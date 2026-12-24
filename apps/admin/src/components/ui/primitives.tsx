@@ -299,8 +299,8 @@ export function ErrorState({ message, retry }: { message: string; retry?: () => 
   // Asking again can't give a role what it may not see.
   if (message === NO_ACCESS)
     return (
-      <Empty icon={LockKeyhole} title="Your role can’t open this">
-        Settings lists what each role may do.
+      <Empty icon={LockKeyhole} title="This is not open to you">
+        A super admin can change what is open to you.
       </Empty>
     );
   return (

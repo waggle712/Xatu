@@ -340,7 +340,7 @@ function RefundForm(props: {
   const { order: o, left } = props;
   const me = useMe();
   const [amount, setAmount] = useState('');
-  const limit = me ? REFUND_LIMIT_PAISE[me.role] : null;
+  const limit = me?.role ? REFUND_LIMIT_PAISE[me.role] : null;
   return (
     <ConfirmAction<RefundView>
       title={`Refund ${o.code}`}

@@ -31,7 +31,7 @@ export function ActionForm<T>(props: {
   /** Builds the body from the reason; return a string to show as a problem instead. */
   body: (reason: string) => object | string;
   danger?: boolean | undefined;
-  /** Shortest reason accepted (the API's own minimum for this action). */
+  /** Shortest reason accepted (the API's own minimum); 0 when nothing has to be explained. */
   minReason?: number | undefined;
   reasonLabel?: string | undefined;
   reasonHint?: string | undefined;
@@ -71,33 +71,35 @@ export function ActionForm<T>(props: {
   return (
     <form className="stack" onSubmit={submit}>
       {props.children}
-      <div className="field">
-        <label htmlFor={id}>{props.reasonLabel ?? 'Reason'}</label>
-        {props.reasonIdeas && (
-          <select
+      {min > 0 && (
+        <div className="field">
+          <label htmlFor={id}>{props.reasonLabel ?? 'Reason'}</label>
+          {props.reasonIdeas && (
+            <select
+              className="input"
+              aria-label="Start from a ready message"
+              value=""
+              onChange={(e) => setReason(e.target.value)}
+            >
+              <option value="">Start from a ready message</option>
+              {props.reasonIdeas.map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </select>
+          )}
+          <textarea
+            id={id}
             className="input"
-            aria-label="Start from a ready message"
-            value=""
+            value={reason}
             onChange={(e) => setReason(e.target.value)}
-          >
-            <option value="">Start from a ready message</option>
-            {props.reasonIdeas.map((t) => (
-              <option key={t}>{t}</option>
-            ))}
-          </select>
-        )}
-        <textarea
-          id={id}
-          className="input"
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          aria-describedby={`${id}-hint`}
-          required
-        />
-        <span className="hint" id={`${id}-hint`}>
-          {props.reasonHint ?? 'Kept in the audit log.'} At least {min} characters.
-        </span>
-      </div>
+            aria-describedby={`${id}-hint`}
+            required
+          />
+          <span className="hint" id={`${id}-hint`}>
+            {props.reasonHint ?? 'Kept in the audit log.'} At least {min} characters.
+          </span>
+        </div>
+      )}
       {error && <Notice tone="bad">{error}</Notice>}
       <div className="modal-actions">
         {props.onCancel && (

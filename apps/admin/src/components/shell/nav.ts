@@ -1,5 +1,25 @@
-import { type AdminCounts, type AdminRoute, staffMay, type StaffRole } from '@xatu/shared';
+import type { Access, AdminCounts } from '@xatu/shared';
 import {
+  Award,
+  BriefcaseBusiness,
+  Building2,
+  CalendarClock,
+  CalendarOff,
+  ChartColumn,
+  ClipboardCheck,
+  ClipboardList,
+  ContactRound,
+  DoorOpen,
+  HeartHandshake,
+  Landmark,
+  ListChecks,
+  Megaphone,
+  MessagesSquare,
+  Network,
+  SlidersHorizontal,
+  Star,
+  Trophy,
+  UserPlus,
   BadgeCheck,
   Boxes,
   CalendarHeart,
@@ -21,20 +41,26 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
+import { type AnyRoute, mayOpen } from '@/lib/client/access';
 
 export interface NavItem {
   href: string;
   label: string;
   icon: LucideIcon;
-  /** The staff route the page needs: roles without it don't see the page. */
-  route: AdminRoute;
+  /** The route the page needs: people who may not call it don't see the page. */
+  route: AnyRoute;
+  /** Shows someone their own work, so it needs an employee record. */
+  own?: boolean;
   /** How many things there wait for a person. */
   waiting?: (c: AdminCounts) => number;
 }
 
-/** The page at this exact address, when this role may not open it (an old or shared link). */
-export const closedPage = (path: string, role: StaffRole) =>
-  PAGES.find((p) => p.href === path && !staffMay(role, p.route));
+export const opens = (me: Access, p: NavItem) =>
+  mayOpen(me, p.route) && (!p.own || me.employeeId !== null);
+
+/** The page at this exact address, when this person may not open it (an old or shared link). */
+export const closedPage = (path: string, me: Access) =>
+  PAGES.find((p) => p.href === path && !opens(me, p));
 
 export const NAV: { title: string; items: NavItem[] }[] = [
   {
@@ -152,6 +178,132 @@ export const NAV: { title: string; items: NavItem[] }[] = [
     ],
   },
   {
+    title: 'People and culture',
+    items: [
+      {
+        href: '/people',
+        label: 'Workforce dashboard',
+        icon: BriefcaseBusiness,
+        route: 'GET /admin/people/home',
+      },
+      {
+        href: '/people/my-tasks',
+        label: 'My tasks',
+        icon: ListChecks,
+        route: 'GET /admin/people/tasks',
+        own: true,
+      },
+      {
+        href: '/people/tasks',
+        label: 'Task management',
+        icon: ClipboardList,
+        route: 'GET /admin/people/repeats',
+      },
+      {
+        href: '/people/employees',
+        label: 'Employee directory',
+        icon: ContactRound,
+        route: 'GET /admin/people/employees',
+      },
+      {
+        href: '/people/org',
+        label: 'Organisation structure',
+        icon: Network,
+        route: 'GET /admin/people/org',
+      },
+      {
+        href: '/people/departments',
+        label: 'Departments',
+        icon: Building2,
+        route: 'GET /admin/people/departments/:id',
+      },
+      {
+        href: '/people/points',
+        label: 'Performance and points',
+        icon: Star,
+        route: 'GET /admin/people/points',
+      },
+      {
+        href: '/people/leaderboard',
+        label: 'Leaderboard',
+        icon: Trophy,
+        route: 'GET /admin/people/leaderboard',
+      },
+      {
+        href: '/people/achievements',
+        label: 'Achievements',
+        icon: Award,
+        route: 'GET /admin/people/achievements',
+      },
+      {
+        href: '/people/attendance',
+        label: 'Attendance',
+        icon: CalendarClock,
+        route: 'GET /admin/people/attendance',
+      },
+      {
+        href: '/people/leave',
+        label: 'Leave',
+        icon: CalendarOff,
+        route: 'GET /admin/people/leave',
+      },
+      {
+        href: '/people/announcements',
+        label: 'Announcements',
+        icon: Megaphone,
+        route: 'GET /admin/people/announcements',
+      },
+      {
+        href: '/people/welfare',
+        label: 'Employee welfare',
+        icon: HeartHandshake,
+        route: 'GET /admin/people/welfare',
+      },
+      {
+        href: '/people/feedback',
+        label: 'Feedback and HR requests',
+        icon: MessagesSquare,
+        route: 'GET /admin/people/cases',
+      },
+      {
+        href: '/people/reviews',
+        label: 'Performance reviews',
+        icon: ClipboardCheck,
+        route: 'GET /admin/people/reviews',
+      },
+      {
+        href: '/people/hiring',
+        label: 'Recruitment and onboarding',
+        icon: UserPlus,
+        route: 'GET /admin/people/hiring',
+      },
+      {
+        href: '/people/offboarding',
+        label: 'Resignation and offboarding',
+        icon: DoorOpen,
+        route: 'GET /admin/people/resignations',
+      },
+      {
+        href: '/people/leadership',
+        label: 'Founders and leadership',
+        icon: Landmark,
+        route: 'GET /admin/people/leadership',
+      },
+      {
+        href: '/people/reports',
+        label: 'HR reports',
+        icon: ChartColumn,
+        route: 'GET /admin/people/reports/:kind',
+      },
+      {
+        href: '/people/settings',
+        label: 'HR settings',
+        icon: SlidersHorizontal,
+        route: 'POST /admin/people/settings',
+      },
+    ],
+  },
+  {
     title: 'System',
     items: [
       { href: '/settings', label: 'Settings', icon: Settings, route: 'GET /admin/me' },
@@ -163,11 +315,11 @@ export const NAV: { title: string; items: NavItem[] }[] = [
 
 export const PAGES = NAV.flatMap((g) => g.items);
 
-/** The menu page a path belongs to (`/orders/123` → Orders and refunds). */
+/** The menu page a path belongs to (`/orders/123` → Orders and refunds): the closest one. */
 export const pageOf = (path: string): NavItem | undefined =>
-  PAGES.find((p) =>
+  PAGES.filter((p) =>
     p.href === '/' ? path === '/' : path === p.href || path.startsWith(`${p.href}/`),
-  );
+  ).sort((a, b) => b.href.length - a.href.length)[0];
 
 /** What needs a person now, in plain words, for the bell. Real counts only. */
 export function attention(c: AdminCounts): { href: string; text: string; n: number }[] {

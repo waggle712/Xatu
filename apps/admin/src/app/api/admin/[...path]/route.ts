@@ -23,12 +23,18 @@ async function handle(req: Request, ctx: Ctx) {
   if (!r.ok) {
     return NextResponse.json({ error: { code: r.error, message: r.error } }, { status: r.status });
   }
-  const res = await fetchFor(req)(r.url, { ...r.init, cache: 'no-store' });
+  // Closing the page also closes a live connection behind it.
+  const res = await fetchFor(req)(r.url, { ...r.init, cache: 'no-store', signal: req.signal });
   // Signed out on the API (idle 30 min, 12 h cap, revoked): drop the cookie too.
   if (res.status === 401) jar.delete(SESSION_COOKIE);
-  return new NextResponse(res.status === 204 ? null : await res.text(), {
+  // Passed on as it comes: live updates never end, and a file must arrive byte for byte.
+  return new NextResponse(res.status === 204 ? null : res.body, {
     status: res.status,
-    headers: { 'content-type': res.headers.get('content-type') ?? 'application/json' },
+    headers: {
+      'content-type': res.headers.get('content-type') ?? 'application/json',
+      'cache-control': 'no-store, no-transform',
+      'x-accel-buffering': 'no',
+    },
   });
 }
 

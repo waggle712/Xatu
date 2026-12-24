@@ -373,11 +373,30 @@ button {
   margin-top: 1rem;
 }
 .side-title {
-  padding: 0 0.7rem 0.3rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 1.75rem;
+  padding: 0 0.7rem 0.2rem;
+  border: 0;
+  background: none;
   font-size: 0.78rem;
   font-weight: 500;
   color: var(--side-muted);
   white-space: nowrap;
+}
+.side-title:hover {
+  color: var(--side-ink);
+}
+.side-title svg {
+  transition: transform 0.16s;
+}
+.side-title[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+.side-title:focus-visible {
+  outline-color: var(--side-ink);
 }
 .side-link {
   position: relative;
@@ -2546,4 +2565,305 @@ dialog::backdrop {
 .role-table .no {
   color: var(--muted);
   opacity: 0.55;
+}
+
+/* ───────────────────────────── People and culture ───────────────────────────── */
+.hello {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem 2rem;
+  padding: 1.6rem 1.75rem;
+  border-radius: var(--r-card);
+  background: var(--green);
+  color: var(--glimmer);
+}
+:root[data-theme='dark'] .hello {
+  border: 1px solid var(--line);
+}
+.hello h1 {
+  font-size: 1.7rem;
+}
+.hello p {
+  max-width: 40rem;
+  margin-top: 0.3rem;
+  color: #dfe3cd;
+}
+.hello .day {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  font-size: 0.9rem;
+}
+.hello .btn {
+  border-color: transparent;
+  background: var(--glimmer);
+  color: var(--green);
+}
+.hello .btn:hover:not(:disabled) {
+  background: #fff;
+}
+.hello :focus-visible {
+  outline-color: var(--glimmer);
+}
+.closing {
+  color: var(--ink-2);
+  text-align: center;
+}
+
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 7rem;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.progress > span:first-child {
+  flex: 1;
+  height: 0.4rem;
+  border-radius: 99px;
+  background: var(--chart-track);
+  overflow: hidden;
+}
+.progress > span:first-child > span {
+  display: block;
+  height: 100%;
+  background: var(--moss);
+}
+.range {
+  width: 100%;
+  accent-color: var(--primary);
+}
+.pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The organisation: each level hangs under the person it reports to. */
+.org,
+.org ul {
+  display: grid;
+  gap: 0.6rem;
+}
+.org ul {
+  margin: 0.6rem 0 0 1.35rem;
+  padding-left: 1.35rem;
+  border-left: 2px solid var(--line);
+}
+.org-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  max-width: 44rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-card);
+  background: var(--card);
+  box-shadow: var(--shadow-1);
+}
+.org ul .org-card::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -1.35rem;
+  width: 1.35rem;
+  height: 2px;
+  background: var(--line);
+}
+.org-card .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.month {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+.month .wd {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  text-align: center;
+}
+.month .d {
+  display: grid;
+  align-content: start;
+  gap: 0.15rem;
+  min-height: 4.1rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--line-soft);
+  border-radius: 9px;
+  background: var(--card);
+  font-size: 0.8125rem;
+}
+.month .d .n {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.month .d.worked {
+  background: var(--good-bg);
+  color: var(--good);
+}
+.month .d.leave,
+.month .d.holiday {
+  background: var(--info-bg);
+  color: var(--info);
+}
+.month .d.day_off,
+.month .d.future {
+  background: transparent;
+}
+.month .d.today {
+  box-shadow: inset 0 0 0 2px var(--primary);
+}
+@media (max-width: 640px) {
+  .month {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .month .wd,
+  .month .blank,
+  .month .d.future {
+    display: none;
+  }
+  .month .d {
+    grid-template-columns: 2.2rem minmax(0, 1fr);
+    min-height: 0;
+  }
+}
+
+.podium {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 1rem;
+}
+.podium .card {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 1.1rem 1.25rem;
+}
+.podium .place {
+  font-size: 1.7rem;
+  font-weight: 660;
+  color: var(--moss);
+  font-variant-numeric: tabular-nums;
+}
+.is-me {
+  background: var(--selected);
+}
+.unread {
+  background: var(--selected);
+}
+.steps label {
+  display: flex;
+  gap: 0.7rem;
+  padding: 0.55rem 0;
+}
+.steps input {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin-top: 0.2rem;
+  accent-color: var(--primary);
+}
+.steps input:checked + span > .t {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.medal {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.9rem;
+  height: 2.9rem;
+  border-radius: 50%;
+  background: var(--neutral-bg);
+  color: var(--muted);
+}
+.medal.won {
+  background: var(--good-bg);
+  color: var(--good);
+}
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  font-size: 0.9375rem;
+  font-weight: 400;
+}
+.check input {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-top: 0.2rem;
+  accent-color: var(--primary);
+}
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+.form-grid > .all {
+  grid-column: 1 / -1;
+}
+@media (max-width: 640px) {
+  .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.chip-x,
+.link-btn {
+  border: 0;
+  background: none;
+  color: inherit;
+}
+.chip-x {
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+}
+.link-btn {
+  padding: 0.25rem 0;
+  font-size: 0.875rem;
+  font-weight: 560;
+  text-decoration: underline;
+}
+.permission {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.6rem 0.2rem;
+}
+.permission + .permission {
+  border-top: 1px solid var(--line-soft);
+}
+.permission .where {
+  padding-left: 1.7rem;
+}
+.tile-link {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 0.4rem;
+  transition: box-shadow 0.16s;
+}
+.tile-link:hover {
+  box-shadow: var(--shadow-2);
+}
+.comment {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line-soft);
+}
+.numbered {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding-left: 1.4rem;
+  list-style: decimal;
 }

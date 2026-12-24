@@ -23,7 +23,7 @@ import {
 import { useData } from '@/components/use-list';
 import { when } from '@/lib/client/api';
 import { ago, count, day, money } from '@/lib/client/format';
-import { DISPUTE_REASON, GRIEVANCE_CATEGORY, ROLE_NAMES } from '@/lib/client/labels';
+import { DISPUTE_REASON, GRIEVANCE_CATEGORY, staffLabel } from '@/lib/client/labels';
 
 export default function Customer({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -68,9 +68,7 @@ export default function Customer({ params }: { params: Promise<{ id: string }> }
         badges={
           <>
             {u.deletedAt ? <Badge>Deleted</Badge> : <Status kind="user" value={u.status} />}
-            {u.staffMember?.active && (
-              <Badge tone="info">Staff, {ROLE_NAMES[u.staffMember.role as 'ops']}</Badge>
-            )}
+            {u.staffMember?.active && <Badge tone="info">{staffLabel(u.staffMember.role)}</Badge>}
           </>
         }
         actions={

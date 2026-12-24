@@ -16,6 +16,7 @@ export function ConfirmAction<T>(props: {
   path: string;
   body: (reason: string) => object | string;
   danger?: boolean;
+  wide?: boolean;
   minReason?: number;
   reasonLabel?: string;
   reasonHint?: string;
@@ -28,7 +29,7 @@ export function ConfirmAction<T>(props: {
 }) {
   const toast = useToast();
   return (
-    <Modal title={props.title} lead={props.lead} onClose={props.onClose}>
+    <Modal title={props.title} lead={props.lead} wide={props.wide} onClose={props.onClose}>
       <ActionForm<T>
         label={props.label}
         path={props.path}

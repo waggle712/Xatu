@@ -1,4 +1,4 @@
-import type { OrderStatus, StaffRole } from '@xatu/shared';
+import type { OrderStatus, StaffRole, TaskStatus } from '@xatu/shared';
 
 /** Colour family of a state. Colour never stands alone: the words are always beside it. */
 export type Tone = 'good' | 'warn' | 'bad' | 'info' | 'neutral';
@@ -22,7 +22,71 @@ const ORDER: Record<OrderStatus, readonly [string, Tone]> = {
   partially_refunded: ['Partly refunded', 'warn'],
 };
 
+const TASK: Record<TaskStatus, readonly [string, Tone]> = {
+  draft: ['Draft', 'neutral'],
+  assigned: ['Assigned', 'info'],
+  accepted: ['Accepted', 'info'],
+  in_progress: ['In progress', 'info'],
+  blocked: ['Blocked', 'bad'],
+  submitted: ['Handed in', 'warn'],
+  under_review: ['Under review', 'warn'],
+  revision_requested: ['Changes asked', 'warn'],
+  approved: ['Approved', 'good'],
+  completed: ['Completed', 'good'],
+  cancelled: ['Cancelled', 'neutral'],
+};
+
 const LABELS = {
+  task: TASK as Labels,
+  priority: {
+    low: ['Low', 'neutral'],
+    medium: ['Medium', 'info'],
+    high: ['High', 'warn'],
+    critical: ['Critical', 'bad'],
+  },
+  employee: {
+    active: ['Active', 'good'],
+    probation: ['On probation', 'info'],
+    on_leave: ['On leave', 'info'],
+    notice_period: ['Notice period', 'warn'],
+    resigned: ['Resigned', 'neutral'],
+    terminated: ['Terminated', 'neutral'],
+    inactive: ['Inactive', 'neutral'],
+  },
+  request: {
+    pending: ['Waiting', 'warn'],
+    approved: ['Approved', 'good'],
+    rejected: ['Not approved', 'bad'],
+    cancelled: ['Cancelled', 'neutral'],
+  },
+  attendance: {
+    in: ['Working', 'good'],
+    finished: ['Finished', 'neutral'],
+    leave: ['On leave', 'info'],
+    not_yet: ['Not checked in', 'neutral'],
+  },
+  case: {
+    open: ['New', 'warn'],
+    in_progress: ['Being handled', 'info'],
+    closed: ['Closed', 'neutral'],
+  },
+  opening: {
+    open: ['Open', 'good'],
+    paused: ['Paused', 'warn'],
+    closed: ['Closed', 'neutral'],
+  },
+  resignation: {
+    submitted: ['Waiting', 'warn'],
+    accepted: ['Accepted', 'info'],
+    declined: ['Not accepted', 'neutral'],
+    withdrawn: ['Withdrawn', 'neutral'],
+    ended: ['Ended', 'neutral'],
+  },
+  milestone: {
+    planned: ['Planned', 'neutral'],
+    active: ['Under way', 'info'],
+    done: ['Done', 'good'],
+  },
   order: ORDER as Labels,
   payment: {
     initiated: ['Not finished', 'neutral'],
@@ -145,6 +209,44 @@ export const ROLE_NAMES: Record<StaffRole, string> = {
   super_admin: 'Super admin',
 };
 
+/** Someone who may sign in here: with a marketplace role, or only for the team pages. */
+export const staffLabel = (role: string | null) =>
+  role ? `Staff, ${ROLE_NAMES[role as StaffRole]}` : 'Employee';
+
+export const EMPLOYMENT: Record<string, string> = {
+  full_time: 'Full-time',
+  part_time: 'Part-time',
+  intern: 'Intern',
+  contract: 'Contract',
+  freelancer: 'Freelancer',
+};
+export const MODE: Record<string, string> = {
+  office: 'At the office',
+  remote: 'From home',
+  hybrid: 'Both',
+};
+export const DIFFICULTY: Record<string, string> = {
+  basic: 'Basic',
+  normal: 'Normal',
+  intermediate: 'Intermediate',
+  advanced: 'Advanced',
+  critical: 'Critical',
+};
+export const EVERY: Record<string, string> = {
+  daily: 'Every day',
+  weekly: 'Every week',
+  monthly: 'Every month',
+};
+export const STAGE: Record<string, string> = {
+  applied: 'Applied',
+  screening: 'Screening',
+  interview: 'Interview',
+  offer: 'Offer',
+  hired: 'Hired',
+  not_selected: 'Not selected',
+};
+export const FOUNDER: Record<string, string> = { founder: 'Founder', co_founder: 'Co-founder' };
+
 export const GRIEVANCE_CATEGORY: Record<string, string> = {
   order: 'Order',
   payment_refund: 'Payment or refund',
@@ -224,6 +326,52 @@ const ACTIONS: Record<string, string> = {
   'staff.sign_in': 'Signed in',
   'grievance.acknowledge': 'Acknowledged a grievance',
   'grievance.resolve': 'Resolved a grievance',
+  'employee.view': 'Opened an employee record',
+  'employee.created': 'Added an employee',
+  'employee.changed': 'Changed an employee record',
+  'employee.status': 'Changed an employee’s status',
+  'employee.manager': 'Changed who someone reports to',
+  'employee.permissions': 'Changed someone’s permissions',
+  'employee.sign_in_on': 'Let an employee sign in',
+  'employee.sign_in_off': 'Stopped an employee’s sign-in',
+  'department.created': 'Added a department',
+  'department.changed': 'Changed a department',
+  'designation.created': 'Added a designation',
+  'designation.changed': 'Changed a designation',
+  'org_level.saved': 'Changed a level',
+  'people_settings.changed': 'Changed the HR settings',
+  'leave_type.created': 'Added a leave type',
+  'leave_type.changed': 'Changed a leave type',
+  'holiday.added': 'Added a holiday',
+  'holiday.removed': 'Removed a holiday',
+  'points.adjusted': 'Corrected points',
+  'points.reversed': 'Reversed points',
+  'achievement.created': 'Added an achievement',
+  'achievement.changed': 'Changed an achievement',
+  'achievement.given': 'Gave an achievement',
+  'task_repeat.created': 'Set up a repeating task',
+  'task_repeat.stopped': 'Stopped a repeating task',
+  'announcement.published': 'Published an announcement',
+  'announcement.archived': 'Took down an announcement',
+  'hr_case.view': 'Opened a confidential request',
+  'hr_case.status': 'Changed an HR request',
+  'recognition.hidden': 'Hid a thank-you',
+  'survey.created': 'Started a survey',
+  'survey.closed': 'Closed a survey',
+  'opening.created': 'Added a job opening',
+  'opening.changed': 'Changed a job opening',
+  'candidate.added': 'Added a candidate',
+  'candidate.changed': 'Changed a candidate',
+  'candidate.erased': 'Erased a candidate’s details',
+  'onboarding.started': 'Started onboarding',
+  'onboarding.finished': 'Finished onboarding',
+  'offboarding.started': 'Started offboarding',
+  'offboarding.finished': 'Finished offboarding',
+  'review_round.started': 'Started a review round',
+  'review_round.closed': 'Closed a review round',
+  'milestone.created': 'Added a milestone',
+  'milestone.changed': 'Changed a milestone',
+  'report.downloaded': 'Downloaded a report',
 };
 export const actionLabel = (action: string) => ACTIONS[action] ?? words(action);
 

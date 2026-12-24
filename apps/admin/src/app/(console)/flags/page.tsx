@@ -11,7 +11,6 @@ import { when } from '@/lib/client/api';
 import { ago } from '@/lib/client/format';
 import { FLAG_INFO, words } from '@/lib/client/labels';
 
-const ADMINS = ['admin', 'super_admin'];
 const info = (key: string) => FLAG_INFO[key] ?? { name: words(key), about: '' };
 
 export default function Flags() {
@@ -19,7 +18,8 @@ export default function Flags() {
   const list = useList<FlagAdminView>('flags');
   const [open, setOpen] = useState<FlagAdminView | null>(null);
   const mayChange = (f: FlagAdminView) =>
-    !!me && (ADMINS.includes(me.role) || (me.role === 'ops' && f.killSwitch));
+    !!me &&
+    (me.role === 'admin' || me.role === 'super_admin' || (me.role === 'ops' && f.killSwitch));
   const group = (kill: boolean) => list.items.filter((f) => f.killSwitch === kill);
   const rows = (flags: FlagAdminView[]) => (
     <ul className="mini-list">

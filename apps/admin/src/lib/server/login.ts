@@ -85,7 +85,7 @@ export async function finishSignIn(input: {
   pending: PendingSignIn;
   code: string;
   fetch: Fetch;
-}): Promise<Failure | { ok: true; token: string; role: string; expiresAt: string }> {
+}): Promise<Failure | { ok: true; token: string; role: string | null; expiresAt: string }> {
   const r = await post(
     input.fetch,
     `${input.apiBase}/admin/auth/session`,
@@ -95,7 +95,11 @@ export async function finishSignIn(input: {
   if (!r.ok) {
     return { ok: false, status: r.status, message: await message(r, "That code didn't work.") };
   }
-  const body = (await r.json()) as { token: string; role: string; expiresAt: string };
+  const body = (await r.json()) as {
+    token: string;
+    role: string | null;
+    expiresAt: string;
+  };
   await endAppSession(input.fetch, input.apiBase, input.pending);
   return { ok: true, token: body.token, role: body.role, expiresAt: body.expiresAt };
 }

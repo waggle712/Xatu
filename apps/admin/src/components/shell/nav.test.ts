@@ -1,7 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import type { STAFF_ROLES } from '@xatu/shared';
-import { ADMIN_ROUTE_ROLES, type AdminCounts, staffMay } from '@xatu/shared';
-import { attention, closedPage, NAV, pageOf, PAGES } from './nav';
+import {
+  type Access,
+  ADMIN_ROUTE_ROLES,
+  type AdminCounts,
+  PEOPLE_ROUTES,
+  type StaffRole,
+} from '@xatu/shared';
+import { homeOf } from '@/lib/client/access';
+import { attention, closedPage, NAV, opens, pageOf, PAGES } from './nav';
+
+const staff = (role: StaffRole | null, over: Partial<Access> = {}): Access => ({
+  role,
+  employeeId: null,
+  leads: false,
+  grants: [],
+  ...over,
+});
+const employee = (over: Partial<Access> = {}) => staff(null, { employeeId: 'e1', ...over });
+const seen = (me: Access) => PAGES.filter((p) => opens(me, p)).map((p) => p.href);
 
 const none: AdminCounts = {
   kyc: null,
@@ -44,24 +60,49 @@ describe('menu', () => {
       ]),
     );
   });
-  it('asks a real staff route for every page, so each role only sees its own', () => {
-    for (const p of PAGES) expect(ADMIN_ROUTE_ROLES).toHaveProperty([p.route]);
-    const seen = (role: (typeof STAFF_ROLES)[number]) =>
-      PAGES.filter((p) => staffMay(role, p.route)).map((p) => p.href);
-    expect(seen('finance')).not.toContain('/users');
-    expect(seen('finance')).not.toContain('/kyc');
-    expect(seen('support')).not.toContain('/settlements');
-    expect(seen('ops')).not.toContain('/staff');
-    expect(seen('super_admin')).toHaveLength(PAGES.length);
+  it('asks a real route for every page, so each person only sees their own', () => {
+    for (const p of PAGES)
+      expect({ ...ADMIN_ROUTE_ROLES, ...PEOPLE_ROUTES }).toHaveProperty([p.route]);
+    expect(seen(staff('finance'))).not.toContain('/users');
+    expect(seen(staff('finance'))).not.toContain('/kyc');
+    expect(seen(staff('support'))).not.toContain('/settlements');
+    expect(seen(staff('ops'))).not.toContain('/staff');
+    // Everything, except the page with their own tasks: that needs an employee record.
+    expect(seen(staff('super_admin'))).toHaveLength(PAGES.length - 1);
+    expect(seen(staff('super_admin', { employeeId: 'e1' }))).toHaveLength(PAGES.length);
+  });
+  it('shows an employee the team pages and nothing of the marketplace', () => {
+    const plain = seen(employee());
+    expect(plain.filter((h) => !h.startsWith('/people'))).toEqual(['/settings']);
+    expect(plain).toContain('/people/my-tasks');
+    for (const h of ['/people/tasks', '/people/hiring', '/people/reports', '/people/settings'])
+      expect(plain).not.toContain(h);
+    expect(homeOf(employee())).toBe('/people');
+    expect(homeOf(staff('support'))).toBe('/');
+  });
+  it('opens more to a lead, a head and a holder of a finance permission', () => {
+    expect(seen(employee({ leads: true }))).toContain('/people/tasks');
+    const head = employee({ grants: [{ permission: 'people.reports.view', departmentId: 'd1' }] });
+    expect(seen(head)).toContain('/people/reports');
+    const viewer = employee({
+      grants: [{ permission: 'finance.settlements.view', departmentId: null }],
+    });
+    expect(seen(viewer)).toContain('/settlements');
+    expect(seen(viewer)).not.toContain('/reconciliation');
+  });
+  it('keeps the team pages from a marketplace admin who is not in the team', () => {
+    expect(seen(staff('admin')).filter((h) => h.startsWith('/people'))).toEqual([]);
   });
   it('closes a page only to the roles that may not open it', () => {
-    expect(closedPage('/kyc', 'support')?.label).toBe('KYC verification');
-    expect(closedPage('/kyc', 'ops')).toBeUndefined();
-    expect(closedPage('/', 'support')).toBeUndefined();
+    expect(closedPage('/kyc', staff('support'))?.label).toBe('KYC verification');
+    expect(closedPage('/kyc', staff('ops'))).toBeUndefined();
+    expect(closedPage('/', staff('support'))).toBeUndefined();
   });
   it('finds the page of a detail address, and nothing for an unknown one', () => {
     expect(pageOf('/orders/123')?.href).toBe('/orders');
     expect(pageOf('/')?.href).toBe('/');
+    expect(pageOf('/people')?.href).toBe('/people');
+    expect(pageOf('/people/tasks/123')?.href).toBe('/people/tasks');
     expect(pageOf('/ordersx')).toBeUndefined();
   });
 });
