@@ -84,16 +84,33 @@ export function PersonSelect(props: {
   );
 }
 
-/** Is this person within what the signed-in one may do with this permission? */
-export const reaches = (me: Access | null, permission: Permission) => (p: EmployeeCard) =>
-  !!me &&
-  (me.role === 'super_admin' ||
-    p.managerId === me.employeeId ||
-    me.grants.some(
-      (g) =>
-        g.permission === permission &&
-        (g.departmentId === null || g.departmentId === p.department?.id),
-    ));
+/** What the signed-in person may do with this permission: the server decides, this keeps lists short. */
+export function reachOf(
+  me: Access | null,
+  permission: Permission,
+  people: readonly EmployeeCard[],
+) {
+  const grants = me?.grants.filter((g) => g.permission === permission) ?? [];
+  const all = me?.role === 'super_admin' || grants.some((g) => g.departmentId === null);
+  const team = new Set<string>();
+  if (me?.leads && me.employeeId) {
+    const next = [me.employeeId];
+    while (next.length) {
+      const above = next.pop();
+      for (const p of people)
+        if (p.managerId === above && p.id !== me.employeeId && !team.has(p.id)) {
+          team.add(p.id);
+          next.push(p.id);
+        }
+    }
+  }
+  const inDepartment = (id: string | undefined) => all || grants.some((g) => g.departmentId === id);
+  return {
+    all,
+    inDepartment,
+    covers: (p: EmployeeCard) => team.has(p.id) || inDepartment(p.department?.id),
+  };
+}
 
 /** People of one department come first; everyone else can still be chosen. */
 export const nearestFirst = (people: readonly EmployeeCard[], departmentId: string) => {

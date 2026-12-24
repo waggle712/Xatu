@@ -5,7 +5,7 @@ import { Star } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ListView } from '@/components/list-view';
-import { PersonSelect, reaches, TextField, useOrg } from '@/components/people/bits';
+import { PersonSelect, reachOf, TextField, useOrg } from '@/components/people/bits';
 import { useMay, useMe } from '@/components/staff-context';
 import { ConfirmAction } from '@/components/ui/confirm';
 import { useFilters, withQuery } from '@/components/ui/filters';
@@ -28,8 +28,9 @@ export default function Points() {
   const [older, setOlder] = useState<{ items: PointRow[]; next: string | null } | null>(null);
   useEffect(() => setOlder(null), [data]);
   const [open, setOpen] = useState<'adjust' | PointRow | null>(null);
+  const reach = reachOf(me, 'tasks.manage', org?.people ?? []);
   const others = (org?.people ?? []).filter(
-    (p) => p.id !== me?.employeeId && (manages || reaches(me, 'tasks.manage')(p)),
+    (p) => p.id !== me?.employeeId && (manages || reach.covers(p)),
   );
   const next = older ? older.next : (data?.nextCursor ?? null);
   const more = async () => {

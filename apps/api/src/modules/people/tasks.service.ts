@@ -109,11 +109,16 @@ export class TasksService {
     );
   }
 
+  /** A task someone else gave you stays as they gave it, also for a department head. */
+  private shapes(by: Person, t: Task, isMine: boolean, manages: boolean): boolean {
+    return manages && (!isMine || t.createdById === by.userId || by.role === 'super_admin');
+  }
+
   /** Nobody reviews or approves their own work, whatever their role. */
-  private moves(t: Task, isMine: boolean, manages: boolean): TaskStatus[] {
+  private moves(by: Person, t: Task, isMine: boolean, manages: boolean): TaskStatus[] {
     return (Object.entries(TASK_MOVES[t.status]) as [TaskStatus, string][]).flatMap(([to, who]) => {
       if (who === 'assignee') return isMine ? [to] : [];
-      if (!manages) return [];
+      if (!this.shapes(by, t, isMine, manages)) return [];
       return isMine && to !== 'assigned' && to !== 'cancelled' ? [] : [to];
     });
   }
@@ -242,8 +247,8 @@ export class TasksService {
         at: e.createdAt.toISOString(),
       })),
       may: {
-        moves: this.moves(t, isMine, manages),
-        edit: manages && EDITABLE.includes(t.status),
+        moves: this.moves(by, t, isMine, manages),
+        edit: this.shapes(by, t, isMine, manages) && EDITABLE.includes(t.status),
         progress: isMine && (t.status === 'in_progress' || t.status === 'accepted'),
       },
     };
@@ -295,11 +300,16 @@ export class TasksService {
 
   private async pointsFor(
     tx: Tx,
-    input: { points: number | null; difficulty: Task['difficulty'] },
+    by: Person,
+    input: { points: number | null; difficulty: Task['difficulty']; assigneeId: string | null },
   ) {
-    if (input.points !== null) return input.points;
-    return (await tx.pointRule.findUniqueOrThrow({ where: { difficulty: input.difficulty } }))
-      .points;
+    const usual = (
+      await tx.pointRule.findUniqueOrThrow({ where: { difficulty: input.difficulty } })
+    ).points;
+    if (input.points === null || input.points === usual) return usual;
+    if (input.assigneeId && input.assigneeId === by.employeeId)
+      throw forbidden("You can't choose the points of your own task. Leave the usual ones.");
+    return input.points;
   }
 
   private async setDependencies(tx: Tx, taskId: string, ids: string[], by: Person, scope: Scope) {
@@ -334,7 +344,7 @@ export class TasksService {
         data: {
           code: await this.code(tx),
           ...this.fields(input),
-          points: await this.pointsFor(tx, input),
+          points: await this.pointsFor(tx, by, input),
           status: input.draft ? 'draft' : 'assigned',
           createdById: by.userId,
           events: { create: { kind: 'created', byId: by.userId } },
@@ -374,15 +384,19 @@ export class TasksService {
   update(by: Person, id: string, input: TaskInput): Promise<{ id: string; code: string }> {
     return this.notices.change(by.userId, async (tx, tell) => {
       await tx.$queryRaw`SELECT 1 FROM tasks WHERE id = ${id}::uuid FOR UPDATE`;
-      const { t, scope, manages } = await this.open(tx, by, id);
-      if (!manages) throw forbidden('Only whoever gives this task can change it.');
+      const { t, scope, isMine, manages } = await this.open(tx, by, id);
+      if (!this.shapes(by, t, isMine, manages))
+        throw forbidden('Only whoever gives this task can change it.');
       if (!EDITABLE.includes(t.status))
         throw conflict('handed_in', 'It was already handed in, so it stays as it was agreed.');
       const assignee = await this.checkPlace(tx, by, scope, input);
       await this.files.takeTx(tx, by.userId, input.fileIds);
-      const points = await this.pointsFor(tx, input);
-      const data = this.fields(input);
       const newPerson = input.assigneeId !== t.assigneeId;
+      const points =
+        !newPerson && input.points === t.points && input.difficulty === t.difficulty
+          ? t.points
+          : await this.pointsFor(tx, by, input);
+      const data = this.fields(input);
       const status: TaskStatus =
         t.status === 'draft'
           ? input.draft
@@ -450,9 +464,13 @@ export class TasksService {
         // Two people can press at the same moment; the second sees the first one's result.
         await tx.$queryRaw`SELECT 1 FROM tasks WHERE id = ${id}::uuid FOR UPDATE`;
         const { t, isMine, manages } = await this.open(tx, by, id);
-        if (!this.moves(t, isMine, manages).includes(to)) {
+        if (!this.moves(by, t, isMine, manages).includes(to)) {
           if (isMine && manages && TASK_MOVES[t.status][to] === 'manager')
-            throw forbidden("You can't review your own work. Someone else has to.");
+            throw forbidden(
+              to === 'cancelled'
+                ? 'Only whoever gave you this task can cancel it.'
+                : "You can't review your own work. Someone else has to.",
+            );
           throw conflict('not_now', 'This step is not possible now. Open the task again.');
         }
         if (MOVE_NEEDS_NOTE.includes(to) && !note)
@@ -588,7 +606,7 @@ export class TasksService {
       const r = await tx.taskRepeat.create({
         data: {
           ...rest,
-          points: await this.pointsFor(tx, input),
+          points: await this.pointsFor(tx, by, input),
           nextOn: dayDate(firstOn),
           createdById: by.userId,
         },

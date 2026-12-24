@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  type EmployeeCard,
   type FileRef,
   type OrgView,
   type PeopleSettingsView,
@@ -13,6 +14,7 @@ import {
 } from '@xatu/shared';
 import { useState } from 'react';
 import { DIFFICULTY, EVERY, statusLabel } from '@/lib/client/labels';
+import { useMe } from '../staff-context';
 import { ConfirmAction } from '../ui/confirm';
 import { DateField, SelectField } from '../ui/filters';
 import { useData } from '../use-list';
@@ -23,8 +25,12 @@ import {
   nearestFirst,
   orNull,
   PersonSelect,
+  reachOf,
   TextField,
 } from './bits';
+
+const belongs = (p: EmployeeCard, departmentId: string) =>
+  p.department?.id === departmentId || p.extraDepartments.some((d) => d.id === departmentId);
 
 /** Gives a task, changes one, or sets up one that comes back by itself. */
 export function TaskForm(props: {
@@ -74,12 +80,12 @@ export function TaskForm(props: {
   ].slice(0, 20);
   const usual = settings?.points[f.difficulty as keyof typeof settings.points];
   const department = org.departments.find((d) => d.id === f.departmentId);
-  const people = nearestFirst(org.people, f.departmentId).filter(
-    (p) =>
-      !department?.membersOnly ||
-      p.department?.id === department.id ||
-      p.extraDepartments.some((d) => d.id === department.id),
-  );
+  const me = useMe();
+  const reach = reachOf(me, 'tasks.manage', org.people);
+  const mine = org.people.filter((p) => reach.covers(p) || p.id === t?.assignee?.id);
+  const fits = (p: EmployeeCard, d: typeof department) =>
+    !d || (reach.all && !d.membersOnly) || belongs(p, d.id);
+  const people = nearestFirst(mine, f.departmentId).filter((p) => fits(p, department));
   const isNew = !t;
   return (
     <ConfirmAction<{ id: string }>
@@ -138,16 +144,38 @@ export function TaskForm(props: {
         <SelectField
           label="Department"
           value={f.departmentId}
-          onChange={(departmentId) => set({ departmentId })}
+          onChange={(departmentId) => {
+            const who = mine.find((p) => p.id === f.assigneeId);
+            const stays =
+              who &&
+              fits(
+                who,
+                org.departments.find((d) => d.id === departmentId),
+              );
+            set({ departmentId, assigneeId: stays ? who.id : '' });
+          }}
           options={[
             ['', 'Choose a department'],
-            ...org.departments.filter((d) => d.active).map((d) => [d.id, d.name] as const),
+            ...org.departments
+              .filter(
+                (d) =>
+                  (d.active && (reach.inDepartment(d.id) || mine.some((p) => belongs(p, d.id)))) ||
+                  d.id === f.departmentId,
+              )
+              .map((d) => [d.id, d.name] as const),
           ]}
         />
         <PersonSelect
           label="Who does it"
           value={f.assigneeId}
-          onChange={(assigneeId) => set({ assigneeId })}
+          onChange={(assigneeId) =>
+            set({
+              assigneeId,
+              departmentId:
+                f.departmentId ||
+                (org.people.find((p) => p.id === assigneeId)?.department?.id ?? ''),
+            })
+          }
           people={people}
           none={draft ? 'Decide later' : 'Choose a person'}
           hint={department?.membersOnly && 'Only people of this department can get its tasks.'}

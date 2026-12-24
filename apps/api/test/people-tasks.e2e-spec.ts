@@ -156,6 +156,32 @@ describe('Tasks and points (e2e)', () => {
     await move(own, 'approved', owner.token).expect(201);
   });
 
+  it('a head can not change a task they were given, nor choose what their own is worth', async () => {
+    const id = await give({ assigneeId: head.id }, owner.token);
+    const may = (await c.get(`tasks/${id}`, head.token)).body.may;
+    expect(may.edit).toBe(false);
+    expect(may.moves).not.toContain('cancelled');
+    await c.post(`tasks/${id}`, head.token, task({ assigneeId: head.id, points: 500 })).expect(403);
+    await c.post(`tasks/${id}`, head.token, task({ assigneeId: head.id })).expect(403);
+    await move(id, 'cancelled', head.token, 'I would rather not').expect(403);
+
+    // A task for themselves is fine, at the usual points.
+    await c.post('tasks', head.token, task({ assigneeId: head.id, points: 500 })).expect(403);
+    const own = await give({ assigneeId: head.id });
+    await c
+      .post(`tasks/${own}`, head.token, task({ assigneeId: head.id, points: 500 }))
+      .expect(403);
+    // Nor by taking over a task that was made for someone else.
+    const dear = await give({ points: 400 });
+    await c
+      .post(`tasks/${dear}`, head.token, task({ assigneeId: head.id, points: 400 }))
+      .expect(403);
+    await c
+      .post(`tasks/${own}`, head.token, task({ assigneeId: head.id, title: 'Mine' }))
+      .expect(201);
+    await move(own, 'cancelled', head.token, 'Not needed any more').expect(201);
+  });
+
   it('keeps tasks inside the department', async () => {
     // A plain employee can't give tasks.
     await c.post('tasks', worker.token, task({ assigneeId: colleague.id })).expect(403);
