@@ -2605,6 +2605,15 @@ dialog::backdrop {
 .hello .btn:hover:not(:disabled) {
   background: #fff;
 }
+.hello .input {
+  border-color: rgb(246 233 218 / 0.45);
+  background-color: transparent;
+  color: var(--glimmer);
+}
+.hello .input option {
+  background: #fff;
+  color: #12281d;
+}
 .hello :focus-visible {
   outline-color: var(--glimmer);
 }

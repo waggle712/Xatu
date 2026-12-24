@@ -260,7 +260,11 @@ export function AccessForm(props: Done & { employee: EmployeeDetail }) {
       label={on ? 'Stop sign-in' : 'Allow sign-in'}
       danger={on}
       path={`people/employees/${e.id}/access`}
-      body={(reason) => ({ enabled: !on, phone, reason })}
+      body={(reason) =>
+        on || phone
+          ? { enabled: !on, phone, reason }
+          : 'Close this and add their mobile number under Change details first.'
+      }
       done={on ? 'Sign-in stopped' : 'They can sign in now'}
       onClose={props.onClose}
       onDone={props.onDone}

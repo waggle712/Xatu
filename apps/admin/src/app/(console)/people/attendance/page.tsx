@@ -221,8 +221,14 @@ function Month(props: {
 }) {
   const { data: v, own, onFix } = props;
   const today = todayIst();
-  // Monday first; empty places before the first day.
-  const before = (new Date(v.days[0]!.day).getUTCDay() + 6) % 7;
+  // Monday first; empty places before the first day. Days from before someone was here stay empty.
+  const [year, month] = v.month.split('-').map(Number) as [number, number];
+  const before = (new Date(Date.UTC(year, month - 1, 1)).getUTCDay() + 6) % 7;
+  const known = new Map(v.days.map((d) => [d.day, d]));
+  const days = Array.from({ length: new Date(Date.UTC(year, month, 0)).getUTCDate() }, (_, i) => {
+    const day = `${v.month}-${String(i + 1).padStart(2, '0')}`;
+    return { day, d: known.get(day) };
+  });
   return (
     <div className="stack">
       {own && v.month === today.slice(0, 7) && (
@@ -246,26 +252,28 @@ function Month(props: {
         {Array.from({ length: before }, (_, i) => (
           <span key={i} className="blank" />
         ))}
-        {v.days.map((d) => (
-          <div key={d.day} className={`d ${d.kind}${d.day === today ? ' today' : ''}`}>
+        {days.map(({ day, d }) => (
+          <div key={day} className={`d ${d?.kind ?? 'future'}${day === today ? ' today' : ''}`}>
             <span className="n">
-              <span className="sr-only">{calendarDay(d.day, true)}: </span>
-              <span aria-hidden>{Number(d.day.slice(8))}</span>
+              <span className="sr-only">{calendarDay(day, true)}: </span>
+              <span aria-hidden>{Number(day.slice(8))}</span>
             </span>
-            {d.in ? (
+            {d?.in ? (
               <span>
                 {timeOf(d.in)} to {d.out ? timeOf(d.out) : 'now'}
                 {d.minutes !== null && <span className="small"> ({hours(d.minutes)})</span>}
               </span>
             ) : (
-              <span>
-                {KIND[d.kind]}
-                {d.note && ` ${d.note}`}
-              </span>
+              d && (
+                <span>
+                  {KIND[d.kind]}
+                  {d.note && ` ${d.note}`}
+                </span>
+              )
             )}
-            {onFix && d.kind === 'missing' && (
-              <button type="button" className="link-btn" onClick={() => onFix(d.day)}>
-                Correct<span className="sr-only"> {calendarDay(d.day)}</span>
+            {onFix && d?.kind === 'missing' && (
+              <button type="button" className="link-btn" onClick={() => onFix(day)}>
+                Correct<span className="sr-only"> {calendarDay(day)}</span>
               </button>
             )}
           </div>

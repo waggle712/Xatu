@@ -72,7 +72,7 @@ export default function Announcements() {
                   {ago(a.at)}
                 </p>
                 <p className="pre prose">{a.body}</p>
-                <div className="between">
+                <div className="between" style={{ flexWrap: 'wrap' }}>
                   <span>
                     {me?.employeeId && open && (
                       <Button

@@ -21,7 +21,17 @@ import { forbidden } from '../admin/staff.service.js';
 import { FilesService } from './files.service.js';
 import { NoticesService } from './notices.service.js';
 import { covers, inScope, type Scope, ScopeService } from './scope.service.js';
-import { conflict, CURRENT, dayDate, isoDay, missing, named, selfId, type Tx } from './shared.js';
+import {
+  conflict,
+  CURRENT,
+  dayDate,
+  isoDay,
+  isoDayOr,
+  missing,
+  named,
+  selfId,
+  type Tx,
+} from './shared.js';
 
 type Mode = (typeof WORK_MODES)[number];
 /** Someone who starts late and ends after midnight still ends the same day's work. */
@@ -134,8 +144,10 @@ export class TimeService {
         },
       }),
     ]);
-    // Nothing is missing from before they were here, or after they left.
-    const start = isoDay(e.joiningDate ?? dayDate(todayIst(e.createdAt)));
+    // Nothing is missing from before they joined or could check in here, or after they left.
+    const added = todayIst(e.createdAt);
+    const joined = isoDayOr(e.joiningDate);
+    const start = joined && joined > added ? joined : added;
     const end = e.leftOn ? isoDay(e.leftOn) : last;
     const records = new Map(worked.map((w) => [isoDay(w.day), w]));
     const days = range(first, last)

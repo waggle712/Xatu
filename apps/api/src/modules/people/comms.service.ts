@@ -102,6 +102,15 @@ export class CommsService {
       rows.map(async (r) => {
         const own = r.reads.find((x) => x.employeeId === by.employeeId);
         const publishes = this.publishes(scope, r.departmentId);
+        // Of those it is for today; someone who has left since doesn't count on either side.
+        const people = publishes
+          ? await this.prisma.employee.findMany({
+              where: reached(r.departmentId),
+              select: { id: true },
+            })
+          : [];
+        const now = new Set(people.map((p) => p.id));
+        const reads = r.reads.filter((x) => now.has(x.employeeId));
         return {
           id: r.id,
           title: r.title,
@@ -114,9 +123,9 @@ export class CommsService {
           acknowledgedAt: own?.ackAt?.toISOString() ?? null,
           reach: publishes
             ? {
-                people: await this.prisma.employee.count({ where: reached(r.departmentId) }),
-                read: r.reads.length,
-                acknowledged: r.reads.filter((x) => x.ackAt).length,
+                people: people.length,
+                read: reads.length,
+                acknowledged: reads.filter((x) => x.ackAt).length,
               }
             : null,
           mayArchive: publishes,
