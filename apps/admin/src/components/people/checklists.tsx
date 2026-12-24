@@ -35,39 +35,43 @@ export function Checklists({ lists, onDone }: { lists: ChecklistView[]; onDone: 
               )
             }
           >
-            <ul className="steps">
-              {l.steps.map((s) => {
-                const path = `people/checklists/${l.id}/steps/${s.id}`;
-                return (
-                  <li key={s.id}>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={!!s.doneAt}
-                        disabled={!!l.finishedAt || busy === path}
-                        onChange={(e) =>
-                          void post(path, { done: e.target.checked }, undefined, onDone)
-                        }
-                      />
-                      <span>
-                        <span className="t">{s.title}</span>
-                        {s.doneAt && (
-                          <span className="muted small" style={{ display: 'block' }}>
-                            {s.doneByName && `${s.doneByName}, `}
-                            {day(s.doneAt)}
-                          </span>
-                        )}
-                      </span>
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
-            {!l.finishedAt && (
-              <Button disabled={done < l.steps.length} onClick={() => setFinish(l)}>
-                {leaving ? 'Finish offboarding' : 'Finish onboarding'}
-              </Button>
-            )}
+            <div className="stack">
+              <ul className="steps">
+                {l.steps.map((s) => {
+                  const path = `people/checklists/${l.id}/steps/${s.id}`;
+                  return (
+                    <li key={s.id}>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={!!s.doneAt}
+                          disabled={!!l.finishedAt || busy === path}
+                          onChange={(e) =>
+                            void post(path, { done: e.target.checked }, undefined, onDone)
+                          }
+                        />
+                        <span>
+                          <span className="t">{s.title}</span>
+                          {s.doneAt && (
+                            <span className="muted small" style={{ display: 'block' }}>
+                              {s.doneByName && `${s.doneByName}, `}
+                              {day(s.doneAt)}
+                            </span>
+                          )}
+                        </span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+              {!l.finishedAt && (
+                <div>
+                  <Button disabled={done < l.steps.length} onClick={() => setFinish(l)}>
+                    {leaving ? 'Finish offboarding' : 'Finish onboarding'}
+                  </Button>
+                </div>
+              )}
+            </div>
           </Card>
         );
       })}

@@ -21,6 +21,7 @@ import { AdminRowsService } from '../admin/admin-rows.service.js';
 import type { Person } from '../admin/staff.guard.js';
 import { endSessionsTx, forbidden, StaffService } from '../admin/staff.service.js';
 import { FilesService } from './files.service.js';
+import { NoticesService } from './notices.service.js';
 import {
   cardInclude,
   type CardRow,
@@ -70,6 +71,7 @@ export class PeopleService {
     private readonly staff: StaffService,
     private readonly rows: AdminRowsService,
     private readonly files: FilesService,
+    private readonly notices: NoticesService,
   ) {}
 
   private seesRecord(by: Person, e: { id: string; departmentId: string | null }): boolean {
@@ -337,7 +339,7 @@ export class PeopleService {
     input: EmployeeInput,
   ): Promise<{ id: string; code: string; name: string }> {
     return unique(
-      this.prisma.$transaction(async (tx) => {
+      this.notices.change(by.userId, async (tx) => {
         await lockOrg(tx);
         await this.checkRefs(tx, input, null);
         const [seq] = await tx.$queryRaw<{ n: bigint }[]>`SELECT nextval('employee_code_seq') AS n`;
@@ -369,7 +371,7 @@ export class PeopleService {
     input: EmployeeInput,
   ): Promise<{ id: string; code: string; name: string }> {
     return unique(
-      this.prisma.$transaction(async (tx) => {
+      this.notices.change(by.userId, async (tx) => {
         const before = await this.target(tx, by, id);
         await this.checkRefs(tx, input, before, id);
         const data = this.data(input);
@@ -423,7 +425,7 @@ export class PeopleService {
    * department they head, at once; the record stays. Coming back gives none of that back.
    */
   setStatus(by: Person, id: string, status: EmployeeStatus, reason: string) {
-    return this.prisma.$transaction((tx) => this.setStatusTx(tx, by, id, status, reason));
+    return this.notices.change(by.userId, (tx) => this.setStatusTx(tx, by, id, status, reason));
   }
 
   async setStatusTx(tx: Tx, by: Person, id: string, status: EmployeeStatus, reason: string) {
@@ -492,7 +494,7 @@ export class PeopleService {
   }
 
   async setManager(by: Person, id: string, managerId: string | null, reason: string) {
-    return this.prisma.$transaction(async (tx) => {
+    return this.notices.change(by.userId, async (tx) => {
       const before = await this.target(tx, by, id);
       const above = await this.above(tx, managerId);
       if (above.includes(id))
@@ -534,7 +536,7 @@ export class PeopleService {
     id: string,
     { enabled, phone, reason }: z.output<typeof employeeAccessInputSchema>,
   ) {
-    return this.prisma.$transaction(async (tx) => {
+    return this.notices.change(by.userId, async (tx) => {
       const e = await this.target(tx, by, id);
       let userId = e.userId;
       if (enabled) {
@@ -592,7 +594,7 @@ export class PeopleService {
 
   /** Replaces everything this person may do. Works from their next click. */
   async setPermissions(by: Person, id: string, grants: Grant[], reason: string) {
-    return this.prisma.$transaction(async (tx) => {
+    return this.notices.change(by.userId, async (tx) => {
       const e = await this.target(tx, by, id);
       if (id === by.employeeId) throw forbidden("You can't change your own permissions.");
       if (hasLeft(e.status)) throw conflict('has_left', 'They no longer work here.');

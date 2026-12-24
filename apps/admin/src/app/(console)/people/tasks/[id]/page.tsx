@@ -39,7 +39,7 @@ import { DIFFICULTY, statusLabel } from '@/lib/client/labels';
 const MOVES: Partial<Record<TaskStatus, { label: string; done: string; note: string }>> = {
   assigned: { label: 'Give the task', done: 'Task given', note: 'A few words for them' },
   accepted: { label: 'Accept', done: 'You accepted the task', note: 'A few words' },
-  in_progress: { label: 'Start working', done: 'In progress', note: 'A few words' },
+  in_progress: { label: 'Start working', done: 'Started. Good luck!', note: 'A few words' },
   blocked: {
     label: 'I am blocked',
     done: 'Your reviewer knows you are blocked',

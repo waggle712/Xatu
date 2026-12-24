@@ -11,7 +11,7 @@ import {
 import { ClipboardCheck } from 'lucide-react';
 import { useState } from 'react';
 import { CheckField, orNull, TextField, usePost, Yes } from '@/components/people/bits';
-import { useMay } from '@/components/staff-context';
+import { useMay, useMe } from '@/components/staff-context';
 import { ConfirmAction } from '@/components/ui/confirm';
 import { DateField, SelectField } from '@/components/ui/filters';
 import {
@@ -43,6 +43,7 @@ const RATING = [
 
 export default function Reviews() {
   const { data, error, reload } = useData<TeamReviewsView>('people/reviews');
+  const me = useMe();
   const manages = useMay()('POST /admin/people/review-rounds');
   const [round, setRound] = useState(false);
   const [write, setWrite] = useState<{ review: TeamReviewView; as: 'self' | 'manager' } | null>(
@@ -51,6 +52,20 @@ export default function Reviews() {
   const [close, setClose] = useState<TeamReviewsView['rounds'][number] | null>(null);
   if (error) return <ErrorState message={error} retry={reload} />;
   if (!data) return <Loading />;
+  const own = (r: TeamReviewView) => r.mayReview || r.reviewer?.id === me?.employeeId;
+  const toWrite = data.toWrite.filter(own);
+  const others = data.toWrite.filter((r) => !own(r));
+  const list = (title: string, reviews: TeamReviewView[]) =>
+    reviews.length > 0 && (
+      <div className="stack tight">
+        <h2>{title}</h2>
+        <div className="grid cols-2 top">
+          {reviews.map((r) => (
+            <Review key={r.id} r={r} onWrite={setWrite} onDone={reload} />
+          ))}
+        </div>
+      </div>
+    );
   const nothing = data.mine.length + data.toWrite.length + data.rounds.length === 0;
   return (
     <>
@@ -66,26 +81,9 @@ export default function Reviews() {
         }
       />
       <div className="stack loose">
-        {data.toWrite.length > 0 && (
-          <div className="stack tight">
-            <h2>To write for your team</h2>
-            <div className="grid cols-2 top">
-              {data.toWrite.map((r) => (
-                <Review key={r.id} r={r} onWrite={setWrite} onDone={reload} />
-              ))}
-            </div>
-          </div>
-        )}
-        {data.mine.length > 0 && (
-          <div className="stack tight">
-            <h2>Yours</h2>
-            <div className="grid cols-2 top">
-              {data.mine.map((r) => (
-                <Review key={r.id} r={r} onWrite={setWrite} onDone={reload} />
-              ))}
-            </div>
-          </div>
-        )}
+        {list('To write', toWrite)}
+        {list('Yours', data.mine)}
+        {list('Written by others', others)}
         {data.rounds.length > 0 && (
           <Card title="Rounds" flush>
             <ul className="mini-list">

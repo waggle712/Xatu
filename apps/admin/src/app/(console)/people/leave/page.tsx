@@ -87,7 +87,7 @@ export default function Leave() {
               {mine.data.balances.map((b) => (
                 <Kpi
                   key={b.type.id}
-                  label={`${b.type.name}${b.type.paid ? '' : ' (unpaid)'}`}
+                  label={b.type.name}
                   value={b.left === null ? 'No limit' : `${b.left} left`}
                   note={`${b.used} taken${b.waiting ? `, ${b.waiting} waiting` : ''} in ${mine.data!.year}`}
                 />

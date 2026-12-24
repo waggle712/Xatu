@@ -100,7 +100,7 @@ export class HiringService {
   }
 
   saveOpening(by: Person, id: string | null, input: z.output<typeof openingInputSchema>) {
-    return this.prisma.$transaction(async (tx) => {
+    return this.notices.change(by.userId, async (tx) => {
       if (
         input.departmentId &&
         !(await tx.department.findUnique({ where: { id: input.departmentId } }))
@@ -126,7 +126,7 @@ export class HiringService {
 
   /** The audit log keeps the stage, never the candidate's name or contact. */
   saveCandidate(by: Person, id: string | null, input: z.output<typeof candidateInputSchema>) {
-    return this.prisma.$transaction(async (tx) => {
+    return this.notices.change(by.userId, async (tx) => {
       if (!(await tx.jobOpening.findUnique({ where: { id: input.openingId } })))
         throw missing('opening');
       const before = id ? await tx.candidate.findUnique({ where: { id } }) : null;
@@ -149,7 +149,7 @@ export class HiringService {
 
   /** Removes who it was; the count per stage stays right. */
   eraseCandidate(by: Person, id: string, reason: string) {
-    return this.prisma.$transaction(async (tx) => {
+    return this.notices.change(by.userId, async (tx) => {
       const { count } = await tx.candidate.updateMany({
         where: { id, erasedAt: null },
         data: { name: 'Removed', email: null, phone: null, notes: null, erasedAt: new Date() },
@@ -221,7 +221,7 @@ export class HiringService {
 
   start(by: Person, input: z.output<typeof checklistInputSchema>) {
     return unique(
-      this.prisma.$transaction((tx) => this.startTx(tx, by, input)),
+      this.notices.change(by.userId, (tx) => this.startTx(tx, by, input)),
       'This list is already open for them.',
     );
   }
@@ -243,7 +243,7 @@ export class HiringService {
 
   /** Finishing offboarding also ends their sign-in and permissions; the record stays. */
   finish(by: Person, id: string, reason: string) {
-    return this.prisma.$transaction(async (tx) => {
+    return this.notices.change(by.userId, async (tx) => {
       // Nobody changes a status between the check below and the end of their sign-in.
       await lockOrg(tx);
       const c = await tx.checklist.findUnique({

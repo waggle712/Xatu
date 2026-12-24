@@ -209,7 +209,7 @@ export function StatusForm(props: Done & { employee: EmployeeDetail }) {
       {leaving && (
         <Notice tone="warn">
           Their sign-in, their permissions and any department they lead end at once. Their record,
-          tasks and points stay. For a resignation, use Resignation and offboarding instead.
+          tasks and points stay. For a resignation, use the page Resignation, offboarding.
         </Notice>
       )}
       {hasLeft(now) && !hasLeft(status) && (

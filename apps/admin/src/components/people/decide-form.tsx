@@ -21,12 +21,12 @@ export function DecideForm(props: {
     <ConfirmAction
       title={props.title}
       lead={props.lead}
-      label={approve === false ? 'Turn it down' : 'Approve'}
+      label={approve === null ? 'Send answer' : approve ? 'Approve' : 'Turn it down'}
       danger={approve === false}
       minReason={0}
       path={props.path}
       body={() => {
-        if (approve === null) return 'Choose yes or no.';
+        if (approve === null) return 'Choose Approve or Turn it down.';
         if (!approve && !note.trim()) return 'Say why, so they know what to do.';
         return { approve, note: orNull(note) };
       }}

@@ -261,7 +261,7 @@ export const NAV: { title: string; items: NavItem[] }[] = [
       },
       {
         href: '/people/feedback',
-        label: 'Feedback and HR requests',
+        label: 'Feedback, HR requests',
         icon: MessagesSquare,
         route: 'GET /admin/people/cases',
       },
@@ -273,13 +273,13 @@ export const NAV: { title: string; items: NavItem[] }[] = [
       },
       {
         href: '/people/hiring',
-        label: 'Recruitment and onboarding',
+        label: 'Recruitment, onboarding',
         icon: UserPlus,
         route: 'GET /admin/people/hiring',
       },
       {
         href: '/people/offboarding',
-        label: 'Resignation and offboarding',
+        label: 'Resignation, offboarding',
         icon: DoorOpen,
         route: 'GET /admin/people/resignations',
       },

@@ -2290,6 +2290,7 @@ dialog::backdrop {
   object-fit: cover;
 }
 .quote {
+  margin: 0;
   padding: 0.85rem 1rem;
   border-radius: 12px;
   background: var(--card-2);
