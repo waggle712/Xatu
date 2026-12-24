@@ -14,6 +14,37 @@ describe('FirebaseAdminVerifier', () => {
   });
 });
 
+describe('FirebaseAdminVerifier errors', () => {
+  const failWith = (code: string) => {
+    const verifier = new FirebaseAdminVerifier();
+    const err = Object.assign(new Error('x'), { code });
+    vi.spyOn(verifier as unknown as { auth(): unknown }, 'auth').mockReturnValue({
+      verifyIdToken: vi.fn().mockRejectedValue(err),
+    });
+    return { verifier, err };
+  };
+
+  it.each([
+    'auth/argument-error',
+    'auth/id-token-expired',
+    'auth/id-token-revoked',
+    'auth/user-disabled',
+    'auth/user-not-found',
+  ])('%s is a rejected sign-in', async (code) => {
+    await expect(failWith(code).verifier.verify('t')).rejects.toBeInstanceOf(
+      InvalidFirebaseTokenError,
+    );
+  });
+
+  it.each(['app/invalid-credential', 'auth/insufficient-permission', 'auth/internal-error'])(
+    '%s is our fault: never shown as a wrong code, and never lets anyone in',
+    async (code) => {
+      const { verifier, err } = failWith(code);
+      await expect(verifier.verify('t')).rejects.toBe(err);
+    },
+  );
+});
+
 describe('DevFirebaseVerifier', () => {
   const dev = new DevFirebaseVerifier();
 

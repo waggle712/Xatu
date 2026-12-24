@@ -14,6 +14,7 @@ import {
   ADMIN_ROUTE_ROLES as R,
   auditSearchSchema,
   orderStatusSchema,
+  PAYMENT_STATUSES,
   productModerationSchema,
   sellerStatusSchema,
 } from '@xatu/shared';
@@ -22,21 +23,55 @@ import { Idempotent, IdempotencyInterceptor } from '../../common/idempotency.js'
 import { RateLimit, RateLimitGuard } from '../../common/rate-limit.js';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
 import { AdminConsoleService } from './admin-console.service.js';
+import { AdminInsightsService } from './admin-insights.service.js';
 import { CurrentStaff, StaffGuard, StaffRoles, type StaffUser } from './staff.guard.js';
 
 const q = z.string().trim().max(80).optional();
 const cursor = z.string().uuid().optional();
-const usersQuery = z.object({ q, cursor });
+const day = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((d) => !Number.isNaN(Date.parse(d)));
+/** An IST calendar day as an instant: its start, or (plus one) the start of the next. */
+const istDay = (d: string, plus = 0) =>
+  new Date(Date.parse(`${d}T00:00:00+05:30`) + plus * 86_400_000);
+const days = z.coerce
+  .number()
+  .int()
+  .refine((d) => [7, 30, 90].includes(d))
+  .default(30);
+const usersQuery = z.object({
+  q,
+  cursor,
+  show: z.enum(['customers', 'makers', 'staff', 'suspended', 'deleted']).optional(),
+  sort: z.enum(['newest', 'oldest']).optional(),
+});
 const sellersQuery = z.object({ q, cursor, status: sellerStatusSchema.optional() });
-const ordersQuery = z.object({ q, cursor, status: orderStatusSchema.optional() });
+const ordersQuery = z.object({
+  q,
+  cursor,
+  status: orderStatusSchema.optional(),
+  mode: z.enum(['pickup', 'local_delivery', 'courier']).optional(),
+  payment: z.enum(PAYMENT_STATUSES).optional(),
+  /** Orders with a staff refund that waits for a second person. */
+  refund: z.enum(['to_approve']).optional(),
+  sellerId: z.string().uuid().optional(),
+  from: day.optional(),
+  to: day.optional(),
+});
 const settlementsQuery = z.object({
   cursor,
+  sellerId: z.string().uuid().optional(),
   status: z.enum(['pending_approval', 'approved', 'exported', 'paid', 'cancelled']).optional(),
 });
-const cursorQuery = z.object({ cursor });
+const reconciliationQuery = z.object({ cursor, state: z.enum(['open', 'resolved']).optional() });
+const reconciliationItemsQuery = z.object({ cursor, type: z.string().max(40).optional() });
+const daysQuery = z.object({ days });
+const searchQuery = z.object({ q: z.string().trim().min(2).max(80) });
 const moderationQuery = z.object({
-  moderation: z.enum(['pending', 'live', 'held', 'removed']).default('held'),
-  cursor: z.string().uuid().optional(),
+  moderation: z.enum(['pending', 'live', 'held', 'removed', 'all']).default('held'),
+  q,
+  cursor,
 });
 
 /** The admin console's lists and product moderation (prompt 20). Roles: ADMIN_ROUTE_ROLES. */
@@ -47,36 +82,97 @@ const moderationQuery = z.object({
 @UseInterceptors(IdempotencyInterceptor)
 @RateLimit({ name: 'admin:console', limit: 300, windowSeconds: 60, perUser: true })
 export class AdminConsoleController {
-  constructor(private readonly console: AdminConsoleService) {}
+  constructor(
+    private readonly console: AdminConsoleService,
+    private readonly insights: AdminInsightsService,
+  ) {}
+
+  @Get('overview')
+  @StaffRoles(...R['GET /admin/overview'])
+  overview(
+    @CurrentStaff() staff: StaffUser,
+    @Query(new ZodValidationPipe(daysQuery)) q: z.output<typeof daysQuery>,
+  ) {
+    return this.insights.overview(staff.role, q.days);
+  }
+
+  @Get('counts')
+  @StaffRoles(...R['GET /admin/counts'])
+  counts(@CurrentStaff() staff: StaffUser) {
+    return this.insights.counts(staff.role);
+  }
+
+  @Get('search')
+  @StaffRoles(...R['GET /admin/search'])
+  search(
+    @CurrentStaff() staff: StaffUser,
+    @Query(new ZodValidationPipe(searchQuery)) q: z.output<typeof searchQuery>,
+  ) {
+    return this.insights.search(staff.role, q.q);
+  }
+
+  @Get('staff')
+  @StaffRoles(...R['GET /admin/staff'])
+  staffMembers() {
+    return this.insights.staff();
+  }
 
   @Get('users')
   @StaffRoles(...R['GET /admin/users'])
   users(@Query(new ZodValidationPipe(usersQuery)) q: z.output<typeof usersQuery>) {
-    return this.console.users(q.q, q.cursor);
+    return this.console.users(q);
+  }
+
+  @Get('users/:id')
+  @StaffRoles(...R['GET /admin/users/:id'])
+  user(@CurrentStaff() staff: StaffUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.console.user(staff, id);
   }
 
   @Get('sellers')
   @StaffRoles(...R['GET /admin/sellers'])
-  sellers(@Query(new ZodValidationPipe(sellersQuery)) q: z.output<typeof sellersQuery>) {
-    return this.console.sellers(q.status, q.q, q.cursor);
+  sellers(
+    @CurrentStaff() staff: StaffUser,
+    @Query(new ZodValidationPipe(sellersQuery)) q: z.output<typeof sellersQuery>,
+  ) {
+    return this.console.sellers(staff, q.status, q.q, q.cursor);
+  }
+
+  @Get('sellers/:id')
+  @StaffRoles(...R['GET /admin/sellers/:id'])
+  seller(@CurrentStaff() staff: StaffUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.console.seller(staff, id);
   }
 
   @Get('orders')
   @StaffRoles(...R['GET /admin/orders'])
-  orders(@Query(new ZodValidationPipe(ordersQuery)) q: z.output<typeof ordersQuery>) {
-    return this.console.orders(q.status, q.q, q.cursor);
+  orders(
+    @CurrentStaff() staff: StaffUser,
+    @Query(new ZodValidationPipe(ordersQuery)) q: z.output<typeof ordersQuery>,
+  ) {
+    return this.console.orders(staff, {
+      ...q,
+      from: q.from ? istDay(q.from) : undefined,
+      to: q.to ? istDay(q.to, 1) : undefined,
+    });
   }
 
   @Get('orders/:id')
   @StaffRoles(...R['GET /admin/orders/:id'])
-  order(@Param('id', ParseUUIDPipe) id: string) {
-    return this.console.order(id);
+  order(@CurrentStaff() staff: StaffUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.console.order(staff, id);
   }
 
   @Get('products')
   @StaffRoles(...R['GET /admin/products'])
   products(@Query(new ZodValidationPipe(moderationQuery)) q: z.output<typeof moderationQuery>) {
-    return this.console.products(q.moderation, q.cursor);
+    return this.console.products(q);
+  }
+
+  @Get('products/:id')
+  @StaffRoles(...R['GET /admin/products/:id'])
+  product(@CurrentStaff() staff: StaffUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.console.product(staff, id);
   }
 
   @Post('products/:id/moderate')
@@ -97,13 +193,42 @@ export class AdminConsoleController {
   settlements(
     @Query(new ZodValidationPipe(settlementsQuery)) q: z.output<typeof settlementsQuery>,
   ) {
-    return this.console.settlements(q.status, q.cursor);
+    return this.console.settlements(q.status, q.cursor, q.sellerId);
+  }
+
+  @Get('settlements/:id')
+  @StaffRoles(...R['GET /admin/settlements/:id'])
+  settlement(@Param('id', ParseUUIDPipe) id: string) {
+    return this.console.settlement(id);
+  }
+
+  @Get('commission/makers')
+  @StaffRoles(...R['GET /admin/commission/makers'])
+  commissionByMaker(@Query(new ZodValidationPipe(daysQuery)) q: z.output<typeof daysQuery>) {
+    return this.insights.commissionByMaker(q.days);
+  }
+
+  @Get('reconciliation/summary')
+  @StaffRoles(...R['GET /admin/reconciliation/summary'])
+  reconciliationSummary() {
+    return this.insights.reconciliationSummary();
+  }
+
+  @Get('reconciliation/items')
+  @StaffRoles(...R['GET /admin/reconciliation/items'])
+  reconciliationItems(
+    @Query(new ZodValidationPipe(reconciliationItemsQuery))
+    q: z.output<typeof reconciliationItemsQuery>,
+  ) {
+    return this.insights.reconciliationItems(q.type, q.cursor);
   }
 
   @Get('reconciliation')
   @StaffRoles(...R['GET /admin/reconciliation'])
-  reconciliation(@Query(new ZodValidationPipe(cursorQuery)) q: z.output<typeof cursorQuery>) {
-    return this.console.reconciliation(q.cursor);
+  reconciliation(
+    @Query(new ZodValidationPipe(reconciliationQuery)) q: z.output<typeof reconciliationQuery>,
+  ) {
+    return this.console.reconciliation(q.cursor, q.state === 'resolved');
   }
 
   @Get('audit')

@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { LEGAL_VERSIONS } from '@xatu/shared';
 import { FestivalsService } from '../src/modules/festivals/festivals.service.js';
+import { CatalogService } from '../src/modules/catalog/catalog.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { clearRateLimits, createTestApp } from './support/app.js';
 import { flows } from './support/flows.js';
@@ -296,6 +297,31 @@ describe('Festival pre-orders (e2e)', () => {
       .set(f.auth(buyer.token))
       .send({ quantity: 1 });
     expect(again.status).toBe(404);
+  });
+
+  it('staff hold the listing: its pre-order leaves the festival page and cannot be bought', async () => {
+    const { fest, p, w } = await window(3);
+    const b = await f.user();
+    const shown = async () =>
+      (await f.http().get(`/festivals/${fest.slug}`).set(f.auth(b.token)).expect(200)).body
+        .preorders.length as number;
+    expect(await shown()).toBe(1);
+    await f
+      .http()
+      .put(`/cart/items/${w.variantId}`)
+      .set(f.auth(b.token))
+      .send({ quantity: 1, replaceCart: true })
+      .expect(200);
+    const bag = await f.http().get('/cart').set(f.auth(b.token)).expect(200);
+    await app.get(CatalogService).holdProduct(p.id);
+    expect(await shown()).toBe(0);
+    const res = await f.http().post('/orders').set(f.auth(b.token)).set(f.key()).send({
+      fulfilmentMode: 'pickup',
+      expectedTotalPaise: 30_000,
+      pickupSlotStart: bag.body.pickupSlots[0].start,
+    });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('cart_has_problems');
   });
 
   it('flag off: a pre-order in the bag can no longer be checked out', async () => {

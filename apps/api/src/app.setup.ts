@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import { raw } from 'express';
+import { type Express, type NextFunction, raw, type Request, type Response } from 'express';
 import { APP_NAME } from '@xatu/config/brand';
 import { MAX_IMAGE_BYTES } from '@xatu/shared';
 import { ApiExceptionFilter } from './common/api-exception.filter.js';
@@ -8,6 +8,18 @@ import { env } from './config/env.js';
 
 /** Shared by main.ts and the e2e tests so both run the same app. */
 export function configureApp(app: INestApplication): void {
+  const http = app.getHttpAdapter().getInstance() as Express;
+  http.disable('x-powered-by');
+  // Plain safety headers on every answer; the shared-link and legal pages are opened in browsers.
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    if (env.NODE_ENV === 'production') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+    }
+    next();
+  });
   app.useGlobalFilters(new ApiExceptionFilter());
   if (env.MEDIA_STORAGE === 'local') {
     // Local stand-in for R2 uploads: the raw body, at most a reel video (or 10 MB for photos).
@@ -16,6 +28,8 @@ export function configureApp(app: INestApplication): void {
   }
   app.enableShutdownHooks();
 
+  // The route list helps an attacker more than a customer: laptops and tests only.
+  if (env.NODE_ENV === 'production') return;
   const config = new DocumentBuilder()
     .setTitle(`${APP_NAME} API`)
     .setVersion('0.1.0')

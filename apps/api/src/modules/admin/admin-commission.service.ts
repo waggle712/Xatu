@@ -3,6 +3,7 @@ import { AppError } from '../../common/errors.js';
 import type { CommissionRuleProposal } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { OrdersService } from '../orders/orders.service.js';
+import { AdminRowsService } from './admin-rows.service.js';
 import type { StaffUser } from './staff.guard.js';
 import { forbidden, StaffService } from './staff.service.js';
 
@@ -36,6 +37,7 @@ export class AdminCommissionService {
     private readonly prisma: PrismaService,
     private readonly orders: OrdersService,
     private readonly staff: StaffService,
+    private readonly people: AdminRowsService,
   ) {}
 
   async list() {
@@ -43,6 +45,9 @@ export class AdminCommissionService {
       this.orders.commissionRules(),
       this.prisma.commissionRuleProposal.findMany({ orderBy: { createdAt: 'desc' }, take: 100 }),
     ]);
+    const names = await this.people.staffNames(
+      proposals.flatMap((p) => [p.proposedById, p.decidedById]),
+    );
     return {
       rules: rules.map((r) => ({
         id: r.id,
@@ -52,7 +57,11 @@ export class AdminCommissionService {
         validFrom: r.validFrom,
         validTo: r.validTo,
       })),
-      proposals: proposals.map(view),
+      proposals: proposals.map((p) => ({
+        ...view(p),
+        proposedByName: names.get(p.proposedById) ?? null,
+        decidedByName: p.decidedById ? (names.get(p.decidedById) ?? null) : null,
+      })),
     };
   }
 

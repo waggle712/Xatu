@@ -50,6 +50,12 @@ const asDate = (s: string) => new Date(`${s}T00:00:00Z`);
 const addDays = (s: string, n: number) =>
   ymd(new Date(Date.parse(`${s}T00:00:00Z`) + n * 86_400_000));
 
+/** Neither the pre-order nor the listing it was made from is held or removed by staff. */
+const ALLOWED = {
+  product: { moderationStatus: 'live' },
+  sourceProduct: { moderationStatus: 'live' },
+} as const;
+
 /**
  * Festival Pre-order Calendar (prompt 27). Owns festival_campaigns and preorder_windows.
  * Money moves only through ordinary checkout: the window's hidden item is bought like any
@@ -124,7 +130,7 @@ export class FestivalsService {
       },
       orderBy: { startsOn: 'asc' },
       take: 20,
-      include: { _count: { select: { windows: { where: { status: 'open' } } } } },
+      include: { _count: { select: { windows: { where: { status: 'open', ...ALLOWED } } } } },
     });
     return rows.map((r) => this.campaignView(r, r._count.windows));
   }
@@ -134,7 +140,7 @@ export class FestivalsService {
     const c = await this.prisma.festivalCampaign.findFirst({ where: { slug, active: true } });
     if (!c) throw new AppError('festival_not_found', 'Festival not found.', HttpStatus.NOT_FOUND);
     const windows = await this.prisma.preorderWindow.findMany({
-      where: { campaignId: c.id, status: 'open', seller: { status: 'active' } },
+      where: { campaignId: c.id, status: 'open', seller: { status: 'active' }, ...ALLOWED },
       orderBy: { fulfilmentDate: 'asc' },
       take: 100,
       include: { campaign: true, seller: true, product: { include: { variants: true } } },

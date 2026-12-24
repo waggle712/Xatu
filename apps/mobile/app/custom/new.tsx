@@ -9,11 +9,11 @@ import { BackButton } from '../../src/components/BackButton';
 import { Screen } from '../../src/components/Screen';
 import { TextField } from '../../src/components/TextField';
 import { Card, PageTitle } from '../../src/components/varor';
-import { XImage } from '../../src/components/XImage';
 import { dayFromToday, newKey, useCreateRequest } from '../../src/features/customs/api';
 import { VoiceNotePlayer } from '../../src/features/customs/VoiceNotePlayer';
 import { useBuyerLocation } from '../../src/features/discovery/useBuyerLocation';
 import { useServerFlag } from '../../src/features/flags/api';
+import { PhotoPreview } from '../../src/features/customise/parts';
 import { useImageUpload } from '../../src/features/media/useImageUpload';
 import { useVoiceNote } from '../../src/features/media/useVoiceNote';
 import { useCategories } from '../../src/features/shop/api';
@@ -164,14 +164,8 @@ export default function NewCustomRequest() {
 
       <View style={{ gap: theme.space[2] }}>
         <Text variant="label">{t('custom.new.photo')}</Text>
-        {photoReady?.image ? (
-          <View style={{ width: 160 }}>
-            <XImage
-              image={photoReady.image}
-              aspectRatio={4 / 3}
-              accessibilityLabel={t('custom.new.photo')}
-            />
-          </View>
+        {photo.state.step === 'ready' ? (
+          <PhotoPreview uri={photo.state.uri} label={t('custom.new.photo')} />
         ) : null}
         <Button
           variant="secondary"

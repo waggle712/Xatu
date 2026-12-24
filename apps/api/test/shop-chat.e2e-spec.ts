@@ -651,7 +651,10 @@ describe('Shop chat (e2e)', () => {
     expect(queue.body.items.find((i: { id: string }) => i.id === rep.body.id)).toMatchObject({
       targetType: 'conversation',
       targetId: conv.id,
+      // Which shop, never what was said: the words are only behind the audited page.
+      target: { title: expect.stringMatching(/^Chat with ./), detail: null, photoUrl: null },
     });
+    expect(JSON.stringify(queue.body)).not.toContain('first words');
     await http()
       .get(`/admin/reports/${rep.body.id}/conversation`)
       .set(auth(buyer.token))

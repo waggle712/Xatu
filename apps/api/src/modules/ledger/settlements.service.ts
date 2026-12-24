@@ -6,7 +6,7 @@ import { PaymentsService } from '../payments/payments.service.js';
 import { ProfilesService } from '../profiles/profiles.service.js';
 import { LedgerService } from './ledger.service.js';
 import { deductionsPosting, sellerAccountCode } from './postings.js';
-import { netOfRefunds, pickRate, type SettlementLine, settlementLine } from './settlement-math.js';
+import { orderSettlement, type SettlementLine } from './settlement-math.js';
 
 /** Orders settle 48 hours after completion (the dispute window). */
 export const DISPUTE_WINDOW_MS = 48 * 60 * 60_000;
@@ -35,14 +35,16 @@ export class SettlementsService {
     private readonly profiles: ProfilesService,
   ) {}
 
-  /** Safe to run any number of times: an order already in a batch is never added again. */
-  async createBatches(now: Date, pageSize = 500): Promise<number> {
+  /** Orders completed by `cutoff` that are in no batch yet, oldest first; one shop's or all. */
+  async unsettled(
+    cutoff: Date,
+    { sellerId, pageSize = 500 }: { sellerId?: string; pageSize?: number } = {},
+  ): Promise<string[]> {
     // Every candidate, page by page: settled orders stay `completed`, so never stop at one page.
-    const cutoff = new Date(now.getTime() - DISPUTE_WINDOW_MS);
     const pending: string[] = [];
     let after: { completedAt: Date; id: string } | null = null;
     for (;;) {
-      const page = await this.orders.settlementCandidates(cutoff, after, pageSize);
+      const page = await this.orders.settlementCandidates(cutoff, after, pageSize, sellerId);
       if (page.length === 0) break;
       const ids = page.map((p) => p.id);
       const settled = await this.prisma.settlementLine.findMany({
@@ -54,6 +56,13 @@ export class SettlementsService {
       after = page[page.length - 1]!;
       if (page.length < pageSize) break;
     }
+    return pending;
+  }
+
+  /** Safe to run any number of times: an order already in a batch is never added again. */
+  async createBatches(now: Date, pageSize = 500): Promise<number> {
+    const cutoff = new Date(now.getTime() - DISPUTE_WINDOW_MS);
+    const pending = await this.unsettled(cutoff, { pageSize });
     if (pending.length === 0) return 0;
     const facts = await this.orders.ledgerFacts(pending);
     // Staff refunds (prompt 18): settle what is left; wait while a refund is still open.
@@ -82,25 +91,19 @@ export class SettlementsService {
       const refund = refunds.get(order.id) ?? { completedPaise: 0n, open: false };
       if (refund.open) continue; // settles after the refund is decided (a later night)
       try {
-        const net = netOfRefunds({
-          itemsPaise: order.subtotalPaise,
-          deliveryPaise: order.deliveryFeePaise,
-          commissionPaise: order.commissionPaise,
-          refundedPaise: refund.completedPaise,
-        });
-        const r = {
-          tcsBps: pickRate(rates, 'tcs', at),
-          tdsBps: pickRate(rates, 'tds', at),
-          commissionGstBps: pickRate(rates, 'commission_gst', at),
-        };
-        const line = settlementLine({ ...net, rates: r });
+        const {
+          line,
+          itemsPaise,
+          deliveryPaise,
+          rates: r,
+        } = orderSettlement(order, refund.completedPaise, rates);
         const list = bySeller.get(order.sellerId) ?? [];
         list.push({
           orderId: order.id,
           line,
           at,
-          itemsPaise: net.itemsPaise,
-          deliveryPaise: net.deliveryPaise,
+          itemsPaise,
+          deliveryPaise,
           refundedPaise: refund.completedPaise,
           r,
         });

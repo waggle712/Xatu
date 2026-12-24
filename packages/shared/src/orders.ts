@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { customisationSnapshotSchema } from './customisation.ts';
 import { giftInputSchema, giftViewSchema } from './gifts.ts';
 import { imageSchema } from './media.ts';
 
@@ -307,8 +308,10 @@ export const orderItemViewSchema = z.object({
   unitPricePaise: z.number().int(),
   quantity: z.number().int(),
   lineTotalPaise: z.number().int(),
-  /** The product's photo for order cards (optional: the API adds it later; demo mode sends it). */
+  /** The product's first photo today (the order keeps names and prices, not pictures). */
   photo: imageSchema.nullable().optional(),
+  /** A customised piece: the details, price and days both sides agreed. Never changes. */
+  customisation: customisationSnapshotSchema.nullable().optional(),
 });
 
 export const orderViewSchema = z.object({

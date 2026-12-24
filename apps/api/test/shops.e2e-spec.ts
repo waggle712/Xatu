@@ -281,6 +281,16 @@ describe('Shops (e2e)', () => {
     expect(res.body.shop.id).toBe(shop.id);
   });
 
+  it('a new server already has the starting categories, so shops can open', async () => {
+    const res = await http().get('/categories').expect(200);
+    const slugs = (res.body as { slug: string }[]).map((c) => c.slug);
+    expect(slugs).toEqual(
+      expect.arrayContaining(['cakes', 'terracotta', 'jewellery', 'henna', 'plants']),
+    );
+    const cakes = await prisma.category.findUniqueOrThrow({ where: { slug: 'cakes' } });
+    expect(cakes.requiresFssai).toBe(true);
+  });
+
   it('lists categories in both languages', async () => {
     const res = await http().get('/categories').expect(200);
     expect(res.body).toContainEqual(

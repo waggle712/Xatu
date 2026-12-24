@@ -85,6 +85,34 @@ export const meSchema = z.object({
 });
 export type Me = z.infer<typeof meSchema>;
 
+/** Endings that turn "word.ending" into a web address people would type or tap. */
+const WEB_ENDING =
+  /\.(?:com|in|co|me|net|org|shop|store|app|io|link|site|online|xyz|info|biz|page|dev)(?![\p{L}\p{M}])/iu;
+
+/**
+ * A person's own name. Makers and buyers see it next to reviews, requests and chats, so it can't
+ * carry a phone number, a link or hidden characters: letters of any script, spaces, dots,
+ * apostrophes and hyphens only. Two things are tidied up instead of refused:
+ * - "S.Meena" is kept as "S. Meena". With a space after every dot, no stored name can be read as
+ *   a web address, whatever its letters are.
+ * - The invisible joiners some Indian scripts need are kept only after a vowel sign or virama.
+ */
+export const personNameSchema = z
+  .string()
+  .overwrite((v) => v.replace(/(\p{M})?(?:\u200c|\u200d)+/gu, (m, mark) => (mark ? m : '')))
+  .trim()
+  .regex(/^\p{L}[\u200d\u200c\p{L}\p{M} .'’-]*$/u, 'Use letters only')
+  .refine((v) => !WEB_ENDING.test(v.replace(/\u200c|\u200d/g, '')), 'No links')
+  .overwrite((v) => v.replace(/\.(?=[^ .])/g, '. '))
+  .min(2)
+  .max(60);
+
+/** PATCH /me: change my name or the language messages come in. */
+export const updateMeRequestSchema = z
+  .object({ name: personNameSchema.optional(), language: languageSchema.optional() })
+  .refine((v) => v.name !== undefined || v.language !== undefined, 'Nothing to change');
+export type UpdateMeRequest = z.infer<typeof updateMeRequestSchema>;
+
 export const authSessionSchema = z.object({
   accessToken: z.string(),
   /** ISO timestamp. */

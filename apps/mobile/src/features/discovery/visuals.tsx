@@ -99,7 +99,8 @@ export function MakerCard({ maker, width = 220 }: { maker: NearbyMaker; width?: 
   const { t } = useTranslation();
   const theme = useTheme();
   const x = makerExtras(maker.handle);
-  const cover = x?.cover ? demoImage(x.cover) : x?.portrait ? demoImage(x.portrait) : null;
+  const demoCover = x?.cover ?? x?.portrait;
+  const cover = maker.cover ?? (demoCover ? demoImage(demoCover) : null);
   const logo = x?.logo ? demoImage(x.logo) : x?.portrait ? demoImage(x.portrait) : null;
   return (
     <Press

@@ -10,7 +10,7 @@ import { WebhookProcessor } from '../src/modules/payments/webhook.processor.js';
 import { OutboxRelay } from '../src/outbox/outbox.relay.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { approvedKyc } from './support/kyc.js';
-import { clearRateLimits, createTestApp, signInNewUser } from './support/app.js';
+import { clearRateLimits, createTestApp, signInNewUser, staffSession } from './support/app.js';
 import { withSlot } from './support/orders.js';
 import { type FakeRazorpay, sign, webhookBody } from './support/razorpay.js';
 
@@ -63,7 +63,11 @@ describe('Ledger, refunds, settlements and reconciliation (e2e)', () => {
       where: { id: created.body.id },
       data: { status: 'active', areaName: 'Woraiyur', city: 'Trichy', pickupAvailable: true },
     });
-    return { id: created.body.id as string, handle: created.body.handle as string };
+    return {
+      id: created.body.id as string,
+      handle: created.body.handle as string,
+      token: owner.token,
+    };
   }
 
   /** A paid (placed) order: bag → order → pay → captured webhook → settled. */
@@ -350,10 +354,7 @@ describe('Ledger, refunds, settlements and reconciliation (e2e)', () => {
     await settle(); // the refund call "times out" after Razorpay made the refund
     const first = await prisma.refundRequest.findFirstOrThrow({ where: { paymentId: payment.id } });
     expect(first.providerRefundId).toBeNull();
-    await prisma.refundRequest.updateMany({
-      where: { id: first.id },
-      data: { attempts: first.attempts },
-    });
+    await prisma.$executeRaw`UPDATE refund_requests SET updated_at = now() - interval '2 minutes' WHERE id = ${first.id}::uuid`;
     await app.get(PaymentsPoller).pollOnce(); // retries: finds the refund Razorpay already made
     await settle();
     expect(razorpay.refunds.get(late.id)).toHaveLength(1);
@@ -362,6 +363,61 @@ describe('Ledger, refunds, settlements and reconciliation (e2e)', () => {
       status: 'processing',
       providerRefundId: razorpay.refunds.get(late.id)![0]!.id,
     });
+  });
+
+  it('a refund Razorpay refuses (low balance) is never given up: reason kept, longer gaps, staff see it', async () => {
+    razorpay.refundRefusal =
+      'Your account does not have enough balance to carry out the refund operation.';
+    try {
+      const { payment, late } = await latePaymentNoStock();
+      await settle();
+      const poll = () => app.get(PaymentsPoller).pollOnce();
+      const row = () => prisma.refundRequest.findFirstOrThrow({ where: { paymentId: payment.id } });
+      const waited = async (attempts: number, minutes: number) =>
+        prisma.$executeRaw`UPDATE refund_requests SET attempts = ${attempts},
+          updated_at = now() - make_interval(mins => ${minutes}::int) WHERE payment_id = ${payment.id}::uuid`;
+
+      const first = await row();
+      expect(first).toMatchObject({ status: 'requested', attempts: 1 });
+      expect(first.failureReason).toContain('does not have enough balance');
+
+      // Not again straight away: the 5th try waits 16 minutes.
+      await waited(5, 10);
+      await poll();
+      expect((await row()).attempts).toBe(5);
+      await waited(5, 17);
+      await poll();
+      expect((await row()).attempts).toBe(6);
+
+      // Long past the old limit of 10 tries it still goes on, every 6 hours.
+      await waited(40, 5 * 60);
+      await poll();
+      expect((await row()).attempts).toBe(40);
+
+      const staff = await signInNewUser(app);
+      await prisma.staffMember.create({ data: { userId: staff.userId, role: 'finance' } });
+      const waiting = await http()
+        .get('/admin/refunds/waiting')
+        .set(auth(await staffSession(app, staff.token)))
+        .expect(200);
+      expect(waiting.body.items).toContainEqual(
+        expect.objectContaining({
+          id: first.id,
+          attempts: 40,
+          orderCode: expect.stringMatching(/^XT-/),
+          failureReason: expect.stringContaining('does not have enough balance'),
+        }),
+      );
+
+      // Money came in: the next try goes through, once.
+      razorpay.refundRefusal = null;
+      await waited(40, 6 * 60 + 1);
+      await poll();
+      expect(await row()).toMatchObject({ status: 'processing', failureReason: null });
+      expect(razorpay.refunds.get(late.id)).toHaveLength(1);
+    } finally {
+      razorpay.refundRefusal = null;
+    }
   });
 
   it('a processed refund is found by the poller when its webhook never comes', async () => {
@@ -481,6 +537,102 @@ describe('Ledger, refunds, settlements and reconciliation (e2e)', () => {
       'settlement.mark_paid',
     ]);
     expect(audit.every((a) => a.adminId === admin.userId && a.reason)).toBe(true);
+  });
+
+  // ───────────────────────────── What the maker sees ─────────────────────────────
+
+  describe('GET /seller/earnings', () => {
+    const earnings = async (token: string) =>
+      (await http().get('/seller/earnings').set(auth(token)).expect(200)).body;
+
+    it('shows what the maker gets after deductions, the same amount from waiting to paid', async () => {
+      const s = await shop();
+      const o = await paidOrder({ sellerId: s.id, price: 50_000n });
+      // Paid but not handed over: nothing earned yet.
+      expect((await earnings(s.token)).waiting).toMatchObject({ orders: 0, netPaise: 0 });
+
+      await complete(o.orderId, 1); // inside the 48 h window
+      const parts = {
+        grossPaise: 50_000,
+        commissionPaise: 0,
+        commissionGstPaise: 0,
+        tcsPaise: 250,
+        tdsPaise: 50,
+        netPaise: 49_700,
+      };
+      expect(await earnings(s.token)).toEqual({
+        waiting: { orders: 1, ...parts },
+        underReviewOrders: 0,
+        onTheWayPaise: 0,
+        paidPaise: 0,
+        payoutsPaused: false,
+        payouts: [],
+      });
+
+      await complete(o.orderId, 50);
+      await app.get(SettlementsService).createBatches(new Date());
+      const batched = await earnings(s.token);
+      expect(batched).toMatchObject({
+        waiting: { orders: 0, netPaise: 0 },
+        onTheWayPaise: 49_700,
+        paidPaise: 0,
+      });
+      expect(batched.payouts).toEqual([
+        expect.objectContaining({ ...parts, orders: 1, status: 'checking', paidAt: null }),
+      ]);
+
+      await prisma.settlementBatch.updateMany({
+        where: { sellerId: s.id },
+        data: { status: 'paid', paidAt: new Date(), paymentReference: 'UTR777' },
+      });
+      const paid = await earnings(s.token);
+      expect(paid).toMatchObject({ onTheWayPaise: 0, paidPaise: 49_700 });
+      expect(paid.payouts[0]).toMatchObject({ status: 'paid', reference: 'UTR777' });
+    });
+
+    it('keeps orders with an open refund or problem apart, and says when payouts are paused', async () => {
+      const s = await shop();
+      const refunding = await paidOrder({ sellerId: s.id, price: 20_000n });
+      const disputed = await paidOrder({ sellerId: s.id, price: 30_000n });
+      const good = await paidOrder({ sellerId: s.id, price: 10_000n });
+      for (const o of [refunding, disputed, good]) await complete(o.orderId, 3);
+      await prisma.order.update({
+        where: { id: disputed.orderId },
+        data: { status: 'in_dispute' },
+      });
+      const requester = await signInNewUser(app);
+      await prisma.refundRequest.create({
+        data: {
+          orderId: refunding.orderId,
+          paymentId: refunding.paymentId,
+          amountPaise: 5_000n,
+          kind: 'staff',
+          status: 'requested',
+          reason: 'Broken',
+          requestedById: requester.userId,
+        },
+      });
+      await prisma.sellerProfile.update({
+        where: { id: s.id },
+        data: { payoutsHeldAt: new Date() },
+      });
+      expect(await earnings(s.token)).toMatchObject({
+        waiting: { orders: 1, grossPaise: 10_000 },
+        underReviewOrders: 2,
+        payoutsPaused: true,
+      });
+    });
+
+    it("is only ever the signed-in maker's own", async () => {
+      const mine = await shop();
+      const other = await shop();
+      const o = await paidOrder({ sellerId: other.id });
+      await complete(o.orderId, 3);
+      expect((await earnings(mine.token)).waiting.orders).toBe(0);
+      const buyer = await signInNewUser(app);
+      expect(await earnings(buyer.token)).toMatchObject({ paidPaise: 0, payouts: [] });
+      await http().get('/seller/earnings').expect(401);
+    });
   });
 
   // ───────────────────────────── Reconciliation ─────────────────────────────

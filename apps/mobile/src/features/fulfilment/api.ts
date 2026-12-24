@@ -6,6 +6,7 @@ import { ApiRequestError, apiRequest } from '../../lib/api';
 import { uuidv4 } from '../../lib/uuid';
 import { useSession } from '../../store/session';
 import { useCheckoutEnabled } from '../orders/api';
+import { shopKeys } from '../shop/api';
 
 export type SellerInboxFilter = 'new' | 'active' | 'done';
 
@@ -80,6 +81,8 @@ export function useSellerAction(id: string) {
       key.current = uuidv4();
       qc.setQueryData(sellerOrderKeys.one(id), order);
       void qc.invalidateQueries({ queryKey: ['orders', 'seller', 'list'] });
+      // A finished or cancelled order changes what the dashboard says is to be paid.
+      void qc.invalidateQueries({ queryKey: shopKeys.earnings });
     },
     onError: (err) => {
       if (err instanceof ApiRequestError && err.code !== 'idempotency_in_progress') {

@@ -22,3 +22,15 @@ describe('notificationTarget (shop chat)', () => {
     expect(notificationTarget({ template: 'shop_chat_message', orderId: null })).toBe('/messages');
   });
 });
+
+describe('notificationTarget (customise a product)', () => {
+  it('opens the request for the right side, and the order once it is paid', () => {
+    const at = (template: string, over: object = { requestId: ID }) =>
+      notificationTarget({ template, orderId: null, ...over });
+    expect(at('customise_request_for_seller')).toBe(`/shop/customisation/${ID}`);
+    expect(at('customise_approved_for_buyer')).toBe(`/customisation/${ID}`);
+    expect(at('customise_paid_for_seller', { orderId: ID })).toBe(`/shop/order/${ID}`);
+    expect(at('customise_started_for_buyer', { orderId: ID })).toBe(`/order/${ID}`);
+    expect(at('customise_approved_for_buyer', { requestId: '../settings' })).toBeNull();
+  });
+});

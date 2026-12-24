@@ -44,7 +44,7 @@ Checked on 22 Dec 2026 against Google's pricing pages:
 | `FIREBASE_PROJECT_ID` | Project settings → General → Project ID                                                           |
 | `JWT_SECRET`          | `openssl rand -base64 48`; different per environment, kept in AWS Secrets Manager in staging/prod |
 
-Verifying the token signature needs only the project ID. In **production** the API also checks whether the Firebase token was revoked, which needs a service account: give the App Runner/ECS task a Google service-account key through Secrets Manager and set `GOOGLE_APPLICATION_CREDENTIALS`. Never commit the key.
+Verifying the token signature needs only the project ID. In **production** (and on the staging server) the API also checks whether the Firebase token was revoked, and deletes Firebase accounts when someone deletes theirs. Both need a service account: Project settings → Service accounts → **Generate new private key**, then put the file's JSON in `FIREBASE_SERVICE_ACCOUNT` through Secrets Manager (or give the server Application Default Credentials). Without it every SMS sign-in fails. Delete the downloaded file afterwards. Never commit the key.
 
 ## 5. What the API enforces
 

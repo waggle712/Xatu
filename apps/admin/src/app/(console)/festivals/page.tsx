@@ -1,17 +1,146 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { FESTIVAL_BANNERS, type FestivalMetrics, type FestivalView } from '@xatu/shared';
-import { ActionForm } from '@/components/action-form';
-import { apiGet } from '@/lib/client/api';
+import {
+  FESTIVAL_BANNERS,
+  type FestivalMetrics,
+  type FestivalView,
+  type FlagAdminView,
+} from '@xatu/shared';
+import { CalendarHeart, Plus } from 'lucide-react';
+import Link from 'next/link';
+import { useState } from 'react';
+import { ListView } from '@/components/list-view';
+import { useMay } from '@/components/staff-context';
+import { ConfirmAction } from '@/components/ui/confirm';
+import { Badge, Button, ErrorState, Notice, PageHeader } from '@/components/ui/primitives';
+import { useData } from '@/components/use-list';
+import { calendarDay, count, plural } from '@/lib/client/format';
+import { words } from '@/lib/client/labels';
 
 type Banner = (typeof FESTIVAL_BANNERS)[number];
+const today = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 
 /** Festival Pre-order Calendar (prompt 27): set up festivals and see how pre-orders went. */
 export default function Festivals() {
-  const [list, setList] = useState<FestivalView[] | null>(null);
-  const [metrics, setMetrics] = useState<FestivalMetrics | null>(null);
-  const [error, setError] = useState('');
+  const may = useMay();
+  const list = useData<FestivalView[]>('festivals');
+  const metrics = useData<FestivalMetrics>('festivals/metrics');
+  const flags = useData<{ items: FlagAdminView[] }>(may('GET /admin/flags') ? 'flags' : null);
+  const [adding, setAdding] = useState(false);
+  const bySlug = new Map(metrics.data?.festivals.map((f) => [f.slug, f]) ?? []);
+  const off = flags.data?.items.find((f) => f.key === 'festival_preorders')?.enabled === false;
+  const now = today();
+  const add = may('POST /admin/festivals') && (
+    <Button variant="primary" icon={Plus} onClick={() => setAdding(true)}>
+      Add a festival
+    </Button>
+  );
+  return (
+    <>
+      <PageHeader
+        title="Festivals"
+        lead="Makers offer pre-orders for these. Buyers pay in full and pick up on the day the maker chose."
+        actions={add}
+      />
+      <div className="stack loose">
+        {off && (
+          <Notice tone="warn">
+            Festival pre-orders are off, so buyers don’t see these yet.{' '}
+            <Link href="/flags">Open the features</Link>
+          </Notice>
+        )}
+        {metrics.error && (
+          <div className="card">
+            <ErrorState message={metrics.error} retry={metrics.reload} />
+          </div>
+        )}
+        <ListView
+          items={list.data ?? []}
+          state={list.error ? 'error' : list.data ? 'ready' : 'loading'}
+          error={list.error}
+          reload={list.reload}
+          more={null}
+          caption="Festivals"
+          rowKey={(f) => f.id}
+          empty="No festivals yet"
+          emptyIcon={CalendarHeart}
+          emptyNote="Add the next one, for example Pongal."
+          columns={[
+            {
+              label: 'Festival',
+              cell: (f) => (
+                <>
+                  <span className="strong">{f.nameEn}</span>
+                  <div className="muted small" lang="ta">
+                    {f.nameTa}
+                  </div>
+                </>
+              ),
+            },
+            { label: 'City', wide: true, cell: (f) => f.city },
+            {
+              label: 'Dates',
+              cell: (f) => (
+                <>
+                  {f.startsOn === f.endsOn
+                    ? calendarDay(f.startsOn)
+                    : `${calendarDay(f.startsOn)} to ${calendarDay(f.endsOn)}`}
+                  <div className="muted small">Orders from {calendarDay(f.preordersOpenOn)}</div>
+                </>
+              ),
+            },
+            { label: 'Makers offering', end: true, cell: (f) => count(f.openWindows) },
+            {
+              label: 'Pre-orders',
+              end: true,
+              cell: (f) => {
+                const m = bySlug.get(f.slug);
+                if (!m) return '—';
+                return (
+                  <>
+                    {count(m.preorders)}
+                    <div className="muted small">{plural(m.units, 'piece')}</div>
+                  </>
+                );
+              },
+            },
+            {
+              label: 'On time',
+              end: true,
+              wide: true,
+              cell: (f) => {
+                const m = bySlug.get(f.slug);
+                return m && m.fulfilled > 0 ? `${Math.round(m.onTimeRate * 100)}%` : '—';
+              },
+            },
+            {
+              label: 'State',
+              cell: (f) =>
+                f.endsOn < now ? (
+                  <Badge>Over</Badge>
+                ) : f.preordersOpenOn <= now ? (
+                  <Badge tone="good">Taking orders</Badge>
+                ) : (
+                  <Badge tone="info">Coming</Badge>
+                ),
+            },
+          ]}
+        />
+      </div>
+      {adding && (
+        <AddFestival
+          onClose={() => setAdding(false)}
+          onDone={() => {
+            list.reload();
+            metrics.reload();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function AddFestival(props: { onClose: () => void; onDone: () => void }) {
   const [form, setForm] = useState({
     slug: '',
     nameEn: '',
@@ -22,136 +151,80 @@ export default function Festivals() {
     startsOn: '',
     endsOn: '',
   });
-
-  const load = useCallback(() => {
-    setError('');
-    Promise.all([apiGet<FestivalView[]>('festivals'), apiGet<FestivalMetrics>('festivals/metrics')])
-      .then(([l, m]) => {
-        setList(l);
-        setMetrics(m);
-      })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not load.'));
-  }, []);
-  useEffect(load, [load]);
-
-  const byslug = new Map(metrics?.festivals.map((f) => [f.slug, f]) ?? []);
   const set =
     (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
       setForm({ ...form, [k]: e.target.value });
-
+  const date = (k: 'preordersOpenOn' | 'startsOn' | 'endsOn', label: string) => (
+    <label className="field">
+      {label}
+      <input className="input" type="date" value={form[k]} onChange={set(k)} />
+    </label>
+  );
   return (
-    <>
-      <h1>Festivals</h1>
-      <p className="muted">
-        Makers open pre-order windows for these. Buyers pay in full at checkout and pick up on the
-        maker&apos;s chosen day. Turn on &quot;festival_preorders&quot; under Features to show them.
-      </p>
-      {error && <p role="alert">{error}</p>}
-      <section className="card stack">
-        <h2>Pre-orders by festival</h2>
-        {!list ? (
-          <p className="muted">Loading…</p>
-        ) : list.length === 0 ? (
-          <p className="muted">No festivals yet. Add Pongal first.</p>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Festival</th>
-                <th>City</th>
-                <th>Dates</th>
-                <th>Open windows</th>
-                <th>Pre-orders (units)</th>
-                <th>On time</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((f) => {
-                const m = byslug.get(f.slug);
-                return (
-                  <tr key={f.id}>
-                    <td>
-                      {f.nameEn} <span className="muted">{f.nameTa}</span>
-                    </td>
-                    <td>{f.city}</td>
-                    <td>
-                      {f.startsOn} to {f.endsOn}
-                      <br />
-                      <span className="muted">pre-orders from {f.preordersOpenOn}</span>
-                    </td>
-                    <td>{f.openWindows}</td>
-                    <td>
-                      {m?.preorders ?? 0} ({m?.units ?? 0})
-                    </td>
-                    <td>
-                      {m && m.fulfilled > 0
-                        ? `${Math.round(m.onTimeRate * 100)}% (${m.onTime} on time)`
-                        : '—'}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </section>
-      <section className="card stack">
-        <h2>Add a festival</h2>
-        <ActionForm<FestivalView>
-          label="Add festival"
-          path="festivals"
-          body={(reason) =>
-            !form.slug || !form.nameEn || !form.nameTa || !form.startsOn || !form.endsOn
-              ? 'Fill in every field.'
-              : {
-                  ...form,
-                  preordersOpenOn: form.preordersOpenOn || form.startsOn,
-                  active: true,
-                  reason,
-                }
-          }
-          onDone={load}
-        >
-          <label>
-            Short name for links (lowercase, e.g. pongal-2027-trichy)
-            <input value={form.slug} onChange={set('slug')} pattern="[a-z0-9-]{3,60}" required />
-          </label>
-          <label>
-            Name (English)
-            <input value={form.nameEn} onChange={set('nameEn')} required />
-          </label>
-          <label>
-            Name (Tamil)
-            <input value={form.nameTa} onChange={set('nameTa')} required lang="ta" />
-          </label>
-          <label>
-            City
-            <input value={form.city} onChange={set('city')} required />
-          </label>
-          <label>
-            Banner
-            <select value={form.banner} onChange={set('banner')}>
-              {FESTIVAL_BANNERS.map((b) => (
-                <option key={b} value={b}>
-                  {b.replace('_', ' ')}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Pre-orders open on
-            <input type="date" value={form.preordersOpenOn} onChange={set('preordersOpenOn')} />
-          </label>
-          <label>
-            Festival starts
-            <input type="date" value={form.startsOn} onChange={set('startsOn')} required />
-          </label>
-          <label>
-            Festival ends
-            <input type="date" value={form.endsOn} onChange={set('endsOn')} required />
-          </label>
-        </ActionForm>
-      </section>
-    </>
+    <ConfirmAction<FestivalView>
+      title="Add a festival"
+      label="Add festival"
+      path="festivals"
+      body={(reason) => {
+        if (
+          !form.slug ||
+          !form.nameEn ||
+          !form.nameTa ||
+          !form.city ||
+          !form.startsOn ||
+          !form.endsOn
+        )
+          return 'Fill in every field.';
+        if (!/^[a-z0-9-]{3,60}$/.test(form.slug))
+          return 'The short name can only have small letters, numbers and hyphens.';
+        if (form.endsOn < form.startsOn) return 'The festival ends before it starts.';
+        return {
+          ...form,
+          preordersOpenOn: form.preordersOpenOn || form.startsOn,
+          active: true,
+          reason,
+        };
+      }}
+      done={(f) => `${f.nameEn} added`}
+      onClose={props.onClose}
+      onDone={props.onDone}
+    >
+      <div className="grid cols-2">
+        <label className="field">
+          Name in English
+          <input className="input" value={form.nameEn} onChange={set('nameEn')} />
+        </label>
+        <label className="field">
+          Name in Tamil
+          <input className="input" lang="ta" value={form.nameTa} onChange={set('nameTa')} />
+        </label>
+        <label className="field">
+          City
+          <input className="input" value={form.city} onChange={set('city')} />
+        </label>
+        <label className="field">
+          Picture
+          <select className="input" value={form.banner} onChange={set('banner')}>
+            {FESTIVAL_BANNERS.map((b) => (
+              <option key={b} value={b}>
+                {words(b)}
+              </option>
+            ))}
+          </select>
+        </label>
+        {date('startsOn', 'Starts')}
+        {date('endsOn', 'Ends')}
+        {date('preordersOpenOn', 'Pre-orders open')}
+        <label className="field">
+          Short name for links
+          <input
+            className="input"
+            placeholder="pongal-2027-trichy"
+            value={form.slug}
+            onChange={set('slug')}
+          />
+        </label>
+      </div>
+    </ConfirmAction>
   );
 }

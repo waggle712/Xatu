@@ -24,14 +24,14 @@ export function useFeed(point: Point, category: string | null) {
 }
 
 /** Search results. Not persisted. */
-export function useSearch(q: string, point: Point) {
+export function useSearch(q: string, point: Point, category: string | null) {
   return useInfiniteQuery({
-    queryKey: ['search', q, point?.lat ?? null, point?.lng ?? null],
+    queryKey: ['search', q, point?.lat ?? null, point?.lng ?? null, category],
     enabled: q.length > 0,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) =>
       apiRequest<SearchPage>(
-        `/search?q=${encodeURIComponent(q)}${where(point)}${
+        `/search?q=${encodeURIComponent(q)}${where(point)}${category ? `&category=${category}` : ''}${
           pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''
         }`,
         { auth: false },

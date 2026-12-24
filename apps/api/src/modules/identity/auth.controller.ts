@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   type AuthSession,
@@ -7,6 +7,8 @@ import {
   type Me,
   type RefreshRequest,
   refreshRequestSchema,
+  type UpdateMeRequest,
+  updateMeRequestSchema,
 } from '@xatu/shared';
 import type { Request } from 'express';
 import { z } from 'zod';
@@ -66,6 +68,19 @@ export class AuthController {
   @ApiOperation({ summary: 'The signed-in user' })
   me(@CurrentUser() user: AuthUser): Promise<Me> {
     return this.identity.getMe(user.id);
+  }
+
+  @Patch('me')
+  @UseGuards(AuthGuard)
+  @RateLimit({ name: 'me:update', limit: 30, windowSeconds: 60 })
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Change my name or the language my messages come in' })
+  @ApiBody({ schema: jsonSchema(updateMeRequestSchema) })
+  updateMe(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodValidationPipe(updateMeRequestSchema)) body: UpdateMeRequest,
+  ): Promise<Me> {
+    return this.identity.updateMe(user.id, body);
   }
 }
 

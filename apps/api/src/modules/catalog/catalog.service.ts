@@ -1,5 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import {
+  type CustomisationSnapshot,
+  type CustomiseSettings,
   canTransitionProduct,
   type CreateProductRequest,
   type FulfilmentMode,
@@ -7,6 +9,7 @@ import {
   type Image,
   isProductPublic,
   moderationOnPublish,
+  type ModerationStatus,
   type ProductCard,
   type ProductDraft,
   type ProductPage,
@@ -87,6 +90,17 @@ export class CatalogService {
       data: { moderationStatus: 'held' },
     });
     return { before: p.moderationStatus, after: 'held' };
+  }
+
+  /**
+   * True while staff allow this listing. The row stays share-locked until the caller's transaction
+   * ends, so a take-down can't slip in between this check and what the caller writes.
+   */
+  async allowedTx(tx: Tx, productId: string): Promise<boolean> {
+    const rows = await tx.$queryRaw<{ ok: boolean }[]>`
+      SELECT moderation_status::text = 'live' AS ok FROM products
+      WHERE id = ${productId}::uuid FOR SHARE`;
+    return rows[0]?.ok ?? false;
   }
 
   /** Staff moderation (admin console, prompt 20), inside the caller's transaction. */
@@ -201,6 +215,59 @@ export class CatalogService {
     return this.getOwn(userId, product.id);
   }
 
+  // ── Customise this product ──
+
+  /** What buyers may change on this product, with the fee and days. Open requests keep theirs. */
+  async setCustomise(
+    userId: string,
+    productId: string,
+    input: CustomiseSettings,
+  ): Promise<SellerProduct> {
+    const product = await this.loadOwned(userId, productId);
+    if (product.status === 'archived') {
+      throw new AppError(
+        'product_archived',
+        'Restore this product before editing it.',
+        HttpStatus.CONFLICT,
+      );
+    }
+    const data = {
+      ...input,
+      options: input.options,
+      text: input.text ?? Prisma.DbNull,
+      feePaise: paiseToBigInt(input.feePaise),
+    };
+    await this.prisma.$transaction(async (tx) => {
+      await tx.productCustomise.upsert({
+        where: { productId: product.id },
+        create: { productId: product.id, ...data },
+        update: data,
+      });
+      await this.outbox(tx, 'catalog.product_updated', product.id, {
+        productId: product.id,
+        fields: ['customise'],
+      });
+    });
+    return this.getOwn(userId, product.id);
+  }
+
+  /** A live product its maker takes custom orders for, with one of its options; else null. */
+  async customisable(productId: string, variantId: string): Promise<CustomisableProduct | null> {
+    const row = await this.prisma.product.findUnique({
+      where: { id: productId },
+      include: { ...withChildren, customise: true },
+    });
+    const variant = row?.variants.find((v) => v.id === variantId);
+    if (!row?.title || !row.customise?.enabled || !variant || !isProductPublic(row)) return null;
+    return {
+      sellerId: row.sellerId,
+      title: row.title,
+      variantLabel: variant.label,
+      basePaise: paiseToNumber(variant.pricePaise),
+      settings: toCustomiseSettings(row.customise),
+    };
+  }
+
   /** Replaces the photo list (order = display order; the first is the cover). */
   async setPhotos(userId: string, productId: string, mediaIds: string[]): Promise<SellerProduct> {
     const product = await this.loadOwned(userId, productId);
@@ -304,6 +371,7 @@ export class CatalogService {
       include: {
         ...withChildren,
         category: { select: { slug: true, nameEn: true, nameTa: true } },
+        customise: true,
       },
     });
     const maker = row
@@ -316,7 +384,10 @@ export class CatalogService {
         HttpStatus.NOT_FOUND,
       );
     }
-    const images = await this.media.imagesFor(row.media.map((m) => m.mediaId));
+    const [images, held] = await Promise.all([
+      this.media.imagesFor(row.media.map((m) => m.mediaId)),
+      heldUnits(this.prisma, variantIdsOf([row])),
+    ]);
     return {
       id: row.id,
       title: row.title,
@@ -328,7 +399,7 @@ export class CatalogService {
       leadTimeDays: row.leadTimeDays,
       // Never offer a mode the shop has since turned off.
       fulfilmentModes: row.fulfilmentModes.filter((m) => maker.offeredModes.includes(m)),
-      variants: row.variants.map(toVariantView),
+      variants: row.variants.map((v) => toBuyerVariantView(v, held)),
       photos: row.media.flatMap((m) => images.get(m.mediaId) ?? []),
       maker: {
         handle: maker.handle,
@@ -338,6 +409,7 @@ export class CatalogService {
         city: maker.city,
         acceptingOrders: maker.acceptingOrders,
       },
+      customise: row.customise?.enabled ? toCustomiseSettings(row.customise) : null,
     };
   }
 
@@ -435,9 +507,12 @@ export class CatalogService {
       take: PAGE_SIZE + 1,
     });
     const page = rows.slice(0, PAGE_SIZE);
-    const images = await this.media.imagesFor(page.flatMap((r) => r.media.map((m) => m.mediaId)));
+    const [images, held] = await Promise.all([
+      this.media.imagesFor(page.flatMap((r) => r.media.map((m) => m.mediaId))),
+      heldUnits(this.prisma, variantIdsOf(page)),
+    ]);
     return {
-      items: page.map((row) => ({ ...this.card(row, images), title: row.title! })),
+      items: page.map((row) => ({ ...this.card(row, images, held), title: row.title! })),
       nextCursor: rows.length > PAGE_SIZE ? encodeCursor(page[page.length - 1]!) : null,
     };
   }
@@ -521,16 +596,17 @@ export class CatalogService {
       take: PAGE_SIZE + 1,
     });
     const page = saved.slice(0, PAGE_SIZE);
-    const [makers, images] = await Promise.all([
+    const [makers, images, held] = await Promise.all([
       this.profiles.publicSellers([...new Set(page.map((s) => s.product.sellerId))]),
       this.media.imagesFor(page.flatMap((s) => s.product.media.map((m) => m.mediaId))),
+      heldUnits(this.prisma, variantIdsOf(page.map((s) => s.product))),
     ]);
     const items: SavedProductCard[] = [];
     for (const { product } of page) {
       const maker = makers.get(product.sellerId);
       if (!maker) continue; // the shop is no longer public
       items.push({
-        ...this.card(product, images),
+        ...this.card(product, images, held),
         title: product.title!,
         maker: { handle: maker.handle, businessName: maker.businessName, verified: maker.verified },
       });
@@ -587,7 +663,23 @@ export class CatalogService {
             // A festival pre-order item shows its source product's photo (prompt 27).
             preorderWindow: {
               select: {
-                sourceProduct: { select: { media: { orderBy: { position: 'asc' }, take: 1 } } },
+                sourceProduct: {
+                  select: {
+                    moderationStatus: true,
+                    media: { orderBy: { position: 'asc' }, take: 1 },
+                  },
+                },
+              },
+            },
+            // A customised item shows the photo of the product it was made from.
+            customisedAs: {
+              select: {
+                product: {
+                  select: {
+                    moderationStatus: true,
+                    media: { orderBy: { position: 'asc' }, take: 1 },
+                  },
+                },
               },
             },
           },
@@ -595,7 +687,9 @@ export class CatalogService {
       },
     });
     const firstMedia = (v: (typeof variants)[number]) =>
-      v.product.media[0] ?? v.product.preorderWindow?.sourceProduct.media[0];
+      v.product.media[0] ??
+      v.product.preorderWindow?.sourceProduct.media[0] ??
+      v.product.customisedAs?.product.media[0];
     const sellers = await this.profiles.publicSellers([
       ...new Set(variants.map((v) => v.product.sellerId)),
     ]);
@@ -626,11 +720,43 @@ export class CatalogService {
             available: Math.max(0, v.stock - (held.get(v.id) ?? 0)),
             fulfilmentModes: p.fulfilmentModes,
             photo: (first && images.get(first.mediaId)) ?? null,
-            public: isBuyableBy(p, buyerId) && !!p.title && sellers.has(p.sellerId),
+            public:
+              isBuyableBy(p, buyerId) && sourceAllowed(p) && !!p.title && sellers.has(p.sellerId),
             leadTimeDays: leadDays(p),
             availableOn: ymdOrNull(p.availableOn),
           },
         ];
+      }),
+    );
+  }
+
+  /** The first photo of each product, for order lists. Hidden or removed products keep theirs. */
+  async coverPhotos(productIds: string[]): Promise<Map<string, Image>> {
+    if (productIds.length === 0) return new Map();
+    const media = { orderBy: { position: 'asc' }, take: 1, select: { mediaId: true } } as const;
+    const rows = await this.prisma.product.findMany({
+      where: { id: { in: [...new Set(productIds)] } },
+      select: {
+        id: true,
+        media,
+        // A festival pre-order item shows its source product's photo (prompt 27).
+        preorderWindow: { select: { sourceProduct: { select: { media } } } },
+        customisedAs: { select: { product: { select: { media } } } },
+      },
+    });
+    const first = rows.flatMap((r) => {
+      const mediaId = (
+        r.media[0] ??
+        r.preorderWindow?.sourceProduct.media[0] ??
+        r.customisedAs?.product.media[0]
+      )?.mediaId;
+      return mediaId ? [{ productId: r.id, mediaId }] : [];
+    });
+    const images = await this.media.imagesFor(first.map((f) => f.mediaId));
+    return new Map(
+      first.flatMap((f) => {
+        const image = images.get(f.mediaId);
+        return image ? [[f.productId, image] as const] : [];
       }),
     );
   }
@@ -678,6 +804,10 @@ export class CatalogService {
     const byId = new Map(locked.map((r) => [r.id, r]));
     const products = await tx.product.findMany({
       where: { id: { in: [...new Set(locked.map((r) => r.product_id))] } },
+      include: {
+        preorderWindow: { select: { sourceProduct: { select: { moderationStatus: true } } } },
+        customisedAs: { select: { product: { select: { moderationStatus: true } } } },
+      },
     });
     const productById = new Map(products.map((p) => [p.id, p]));
     const held = await heldUnits(tx, ids);
@@ -692,6 +822,7 @@ export class CatalogService {
         !product ||
         row.deleted_at ||
         !isBuyableBy(product, input.buyerId) ||
+        !sourceAllowed(product) ||
         !product.title
       ) {
         throw new AppError(
@@ -720,6 +851,7 @@ export class CatalogService {
         fulfilmentModes: product.fulfilmentModes,
         leadTimeDays: leadDays(product),
         availableOn: ymdOrNull(product.availableOn),
+        customisation: product.customisation as CustomisationSnapshot | null,
       });
     }
     if (short.length > 0) {
@@ -766,8 +898,12 @@ export class CatalogService {
     input: { orderId: string; lines: { variantId: string; quantity: number }[] },
   ): Promise<boolean> {
     const ids = [...new Set(input.lines.map((l) => l.variantId))].sort();
-    const locked = await tx.$queryRaw<{ id: string; stock: number }[]>`
-      SELECT id, stock FROM product_variants WHERE id = ANY(${ids}::uuid[]) ORDER BY id FOR UPDATE`;
+    const locked = await tx.$queryRaw<{ id: string; stock: number; withdrawn: boolean }[]>`
+      SELECT v.id, v.stock, (v.deleted_at IS NOT NULL AND p.status::text = 'custom') AS withdrawn
+      FROM product_variants v JOIN products p ON p.id = v.product_id
+      WHERE v.id = ANY(${ids}::uuid[]) ORDER BY v.id FOR UPDATE OF v`;
+    // A one-off piece whose request was closed before this money arrived: refund, don't make it.
+    if (locked.some((r) => r.withdrawn)) return false;
     const stockOf = new Map(locked.map((r) => [r.id, r.stock]));
     const own = await tx.$queryRaw<{ variant_id: string; held: bigint }[]>`
       SELECT variant_id, SUM(quantity)::bigint AS held FROM inventory_reservations
@@ -1166,6 +1302,9 @@ export class CatalogService {
       pricePaise: bigint;
       leadTimeDays: number;
       fulfilmentModes: FulfilmentMode[];
+      titleTa?: string | null;
+      /** A customised piece: what both sides agreed, copied to the order. */
+      customisation?: CustomisationSnapshot;
     },
   ): Promise<{ productId: string; variantId: string }> {
     const product = await tx.product.create({
@@ -1173,6 +1312,8 @@ export class CatalogService {
         sellerId: input.sellerId,
         categoryId: input.categoryId,
         title: input.title,
+        titleTa: input.titleTa ?? null,
+        ...(input.customisation ? { customisation: input.customisation } : {}),
         status: 'custom',
         customForId: input.buyerId,
         moderationStatus: 'live',
@@ -1180,7 +1321,13 @@ export class CatalogService {
         leadTimeDays: Math.min(MAX_LEAD_TIME_DAYS, Math.max(1, input.leadTimeDays)),
         fulfilmentModes: input.fulfilmentModes,
         publishedAt: new Date(),
-        variants: { create: { pricePaise: input.pricePaise, stock: 1 } },
+        variants: {
+          create: {
+            pricePaise: input.pricePaise,
+            stock: 1,
+            ...(input.customisation ? CUSTOMISED_LABEL : {}),
+          },
+        },
       },
       include: { variants: true },
     });
@@ -1189,6 +1336,39 @@ export class CatalogService {
       data: { variantId, delta: 1, stockAfter: 1, reason: 'listing_created', actorId: null },
     });
     return { productId: product.id, variantId };
+  }
+
+  /** The one option of a one-off item still on sale, or null. */
+  async customVariantId(productId: string): Promise<string | null> {
+    const v = await this.prisma.productVariant.findFirst({
+      where: { productId, deletedAt: null, product: { status: 'custom' } },
+      select: { id: true },
+    });
+    return v?.id ?? null;
+  }
+
+  /**
+   * Takes a one-off item off sale for good (request closed, or already bought once). False when a
+   * buyer is paying for it right now or has just paid, unless `bought`.
+   */
+  async retireCustomTx(tx: Tx, productId: string, bought = false): Promise<boolean> {
+    const rows = await tx.$queryRaw<{ id: string; stock: number; deleted_at: Date | null }[]>`
+      SELECT v.id, v.stock, v.deleted_at FROM product_variants v JOIN products p ON p.id = v.product_id
+      WHERE v.product_id = ${productId}::uuid AND p.status::text = 'custom' FOR UPDATE OF v`;
+    const onSale = rows.filter((r) => !r.deleted_at);
+    const open = onSale.map((r) => r.id);
+    if (open.length === 0) return true;
+    if (!bought) {
+      // Already sold: the order is placed and is about to be linked to its request.
+      if (onSale.some((r) => r.stock < 1)) return false;
+      const held = await heldUnits(tx, open);
+      if (open.some((id) => (held.get(id) ?? 0) > 0)) return false;
+    }
+    await tx.productVariant.updateMany({
+      where: { id: { in: open } },
+      data: { deletedAt: new Date() },
+    });
+    return true;
   }
 
   /**
@@ -1374,7 +1554,10 @@ export class CatalogService {
   }
 
   private async toSellerProduct(row: ProductRow): Promise<SellerProduct> {
-    const images = await this.media.imagesFor(row.media.map((m) => m.mediaId));
+    const [images, customise] = await Promise.all([
+      this.media.imagesFor(row.media.map((m) => m.mediaId)),
+      this.prisma.productCustomise.findUnique({ where: { productId: row.id } }),
+    ]);
     return {
       id: row.id,
       title: row.title,
@@ -1391,11 +1574,17 @@ export class CatalogService {
       photos: row.media.flatMap((m) => images.get(m.mediaId) ?? []),
       publishProblems: publishProblems(readiness(row)),
       updatedAt: row.updatedAt.toISOString(),
+      customise: customise ? toCustomiseSettings(customise) : null,
     };
   }
 
-  private card(row: ProductRow, images: Map<string, ProductCard['photo'] & object>) {
-    const variants = row.variants.map(toVariantView);
+  /** `held`: units in other people's checkouts, for buyers. Left out on the maker's own list. */
+  private card(
+    row: ProductRow,
+    images: Map<string, ProductCard['photo'] & object>,
+    held: Map<string, number> = new Map(),
+  ) {
+    const variants = row.variants.map((v) => toBuyerVariantView(v, held));
     const first = row.media[0];
     return {
       id: row.id,
@@ -1430,9 +1619,17 @@ function toVariantView(v: ProductVariant) {
   };
 }
 
+/** What buyers may see: the stock less the units someone is paying for right now. */
+function toBuyerVariantView(v: ProductVariant, held: Map<string, number>) {
+  return { ...toVariantView(v), stock: Math.max(0, v.stock - (held.get(v.id) ?? 0)) };
+}
+
+const variantIdsOf = (rows: ProductRow[]): string[] =>
+  rows.flatMap((r) => r.variants.map((v) => v.id));
+
 /**
  * Units held right now by unpaid orders, per variant: active holds that haven't expired by the
- * DATABASE clock. The one count used by checkout and by seller stock edits.
+ * DATABASE clock. The one count used by checkout, by seller stock edits and by buyers' pages.
  */
 async function heldUnits(
   db: Tx | PrismaService,
@@ -1465,6 +1662,34 @@ export interface CartVariant {
   availableOn: string | null;
 }
 
+export interface CustomisableProduct {
+  sellerId: string;
+  title: string;
+  variantLabel: string | null;
+  basePaise: number;
+  settings: CustomiseSettings;
+}
+
+/** Shown on the bag and the order for a customised item. */
+const CUSTOMISED_LABEL = { label: 'Made for you', labelTa: 'உங்களுக்காகச் செய்வது' };
+
+function toCustomiseSettings(
+  c: Prisma.ProductCustomiseGetPayload<Record<string, never>>,
+): CustomiseSettings {
+  return {
+    enabled: c.enabled,
+    description: c.description,
+    options: c.options as unknown as CustomiseSettings['options'],
+    text: c.text as unknown as CustomiseSettings['text'],
+    photo: c.photo,
+    allowNote: c.allowNote,
+    feePaise: paiseToNumber(c.feePaise),
+    minDays: c.minDays,
+    maxDays: c.maxDays,
+    restrictions: c.restrictions,
+  };
+}
+
 export interface ReservedLine {
   variantId: string;
   productId: string;
@@ -1479,6 +1704,8 @@ export interface ReservedLine {
   fulfilmentModes: FulfilmentMode[];
   leadTimeDays: number;
   availableOn: string | null;
+  /** A customised piece: what was agreed; copied to the order line. */
+  customisation: CustomisationSnapshot | null;
 }
 
 /** A @db.Date column as YYYY-MM-DD (Prisma gives it as UTC midnight). */
@@ -1524,4 +1751,17 @@ function readiness(row: ProductRow) {
 /** Days a made-to-order product needs before pickup (0 for ready stock). */
 function leadDays(p: { madeToOrder: boolean; leadTimeDays: number | null }): number {
   return p.madeToOrder ? Math.max(0, p.leadTimeDays ?? 0) : 0;
+}
+
+/**
+ * A pre-order or customised piece is made from a listing: while staff hold or remove that listing,
+ * the piece can't be bought either. The piece keeps its own moderation status.
+ */
+function sourceAllowed(p: {
+  preorderWindow: { sourceProduct: { moderationStatus: ModerationStatus } } | null;
+  customisedAs: { product: { moderationStatus: ModerationStatus } } | null;
+}): boolean {
+  return [p.preorderWindow?.sourceProduct, p.customisedAs?.product].every(
+    (source) => !source || source.moderationStatus === 'live',
+  );
 }

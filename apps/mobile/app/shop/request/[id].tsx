@@ -3,7 +3,8 @@ import { Button, Chip, Text, useTheme } from '@xatu/ui';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Image, View } from 'react-native';
+import { Image, View } from 'react-native';
+import { ChoiceSheet } from '../../../src/components/ChoiceSheet';
 import { BackButton } from '../../../src/components/BackButton';
 import { Screen } from '../../../src/components/Screen';
 import { ErrorState, LoadingState } from '../../../src/components/States';
@@ -17,6 +18,7 @@ import {
   useSendQuote,
 } from '../../../src/features/customs/api';
 import { VoiceNotePlayer } from '../../../src/features/customs/VoiceNotePlayer';
+import { shortDate } from '../../../src/lib/dates';
 import { errorMessage } from '../../../src/lib/errors';
 
 const READY_IN_DAYS = [1, 3, 5, 7, 14];
@@ -25,12 +27,13 @@ const REASONS: ReportCustomRequest['reason'][] = ['spam', 'abusive', 'not_allowe
 /** A maker reads a nearby request, listens to the voice note, and sends one quote. */
 export default function MakerRequest() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const theme = useTheme();
   const request = useNearbyRequest(id);
   const send = useSendQuote(id);
   const report = useReportRequest(id);
   const [key] = useState(newKey);
+  const [reporting, setReporting] = useState(false);
   const [rupees, setRupees] = useState('');
   const [readyIn, setReadyIn] = useState(3);
   const [note, setNote] = useState('');
@@ -58,15 +61,6 @@ export default function MakerRequest() {
   const price = Math.round(Number(rupees.replace(/[^0-9.]/g, '')) * 100);
   const full = r.quoteCount >= CUSTOM_MAX_QUOTES;
 
-  const reportIt = () =>
-    Alert.alert(t('custom.report.title'), t('custom.report.body'), [
-      ...REASONS.map((reason) => ({
-        text: t(`custom.report.${reason}`),
-        onPress: () => report.mutate({ reason }, { onSuccess: () => router.back() }),
-      })),
-      { text: t('custom.notNow'), style: 'cancel' as const },
-    ]);
-
   return (
     <Screen>
       <BackButton />
@@ -88,7 +82,7 @@ export default function MakerRequest() {
           {t('custom.budgetLine', {
             min: formatPaise(r.budgetMinPaise),
             max: formatPaise(r.budgetMaxPaise),
-            date: r.neededBy,
+            date: shortDate(r.neededBy, i18n.language),
           })}
         </Text>
       </Card>
@@ -150,7 +144,19 @@ export default function MakerRequest() {
           />
         </Card>
       )}
-      <Button variant="tonal" label={t('custom.report.cta')} onPress={reportIt} />
+      <Button variant="tonal" label={t('custom.report.cta')} onPress={() => setReporting(true)} />
+      {reporting ? (
+        <ChoiceSheet
+          title={t('custom.report.title')}
+          body={t('custom.report.body')}
+          choices={REASONS.map((reason) => ({
+            label: t(`custom.report.${reason}`),
+            onPress: () => report.mutate({ reason }, { onSuccess: () => router.back() }),
+          }))}
+          closeLabel={t('custom.notNow')}
+          onClose={() => setReporting(false)}
+        />
+      ) : null}
     </Screen>
   );
 }

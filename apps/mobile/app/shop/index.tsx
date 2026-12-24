@@ -14,6 +14,7 @@ import {
   MessageCircle,
   Package,
   PackagePlus,
+  Palette,
   ShoppingBag,
   Store,
   Wallet,
@@ -37,12 +38,14 @@ import { useMyProducts } from '../../src/features/catalog/api';
 import { useFulfilmentEnabled, useSellerOrders } from '../../src/features/fulfilment/api';
 import { CoverPhotoEditor } from '../../src/features/media/CoverPhotoEditor';
 import { OrderStatusPill } from '../../src/features/orders/parts';
+import { useCustomisations } from '../../src/features/customise/api';
 import { useServerFlag } from '../../src/features/flags/api';
 import { useShopChatUnread } from '../../src/features/shopchat/api';
-import { useMyShop, useShopAction } from '../../src/features/shop/api';
+import { useMyShop, useSellerEarnings, useShopAction } from '../../src/features/shop/api';
 import { useFeatureFlag } from '../../src/lib/analytics';
 import { errorMessage } from '../../src/lib/errors';
 import { useRefreshByUser } from '../../src/lib/useRefreshByUser';
+import { shopStatusKey } from '../../src/features/shop/status';
 import { useKyc } from '../../src/features/trust/api';
 
 const DETAILS = ['category', 'story'];
@@ -102,17 +105,17 @@ function ShopDashboard({ shop }: { shop: MyShop }) {
   const catalog = useFeatureFlag('catalog');
   const shopChat = useServerFlag('shop_chat');
   const reels = useServerFlag('reels');
+  const customProducts = useServerFlag('custom_products');
   const shopChatUnread = useShopChatUnread('seller');
   const fulfilment = useFulfilmentEnabled();
   const live = shop.status !== 'draft' && shop.status !== 'kyc_pending';
   const fresh = useSellerOrders('new');
   const active = useSellerOrders('active');
-  const done = useSellerOrders('done');
+  const customs = useCustomisations('maker', live && customProducts);
+  const newCustoms = (customs.data ?? []).filter((r) => r.status === 'requested').length;
+  const earnings = useSellerEarnings(live);
   const products = useMyProducts();
   const kyc = useKyc();
-  const sales = (done.data ?? [])
-    .filter((o) => o.status === 'completed')
-    .reduce((n, o) => n + o.totalPaise, 0);
   const liveProducts = (products.data ?? []).filter((p) => p.status === 'active').length;
   const statusTone =
     shop.status === 'active' ? 'sage' : shop.status === 'suspended' ? 'coral' : 'warm';
@@ -128,9 +131,16 @@ function ShopDashboard({ shop }: { shop: MyShop }) {
       icon: Package,
       label: t('v.maker.inProgress'),
       value: String(active.data?.length ?? 0),
-      to: '/shop/orders',
+      to: '/shop/orders?tab=active',
     },
-    { icon: IndianRupee, label: t('v.maker.sales'), value: formatPaise(sales) },
+    {
+      icon: IndianRupee,
+      label: t('earnings.toBePaid'),
+      value: earnings.data
+        ? formatPaise(earnings.data.waiting.netPaise + earnings.data.onTheWayPaise)
+        : '–',
+      to: '/shop/earnings',
+    },
     { icon: Store, label: t('v.maker.liveProducts'), value: String(liveProducts) },
   ];
   const actions: { icon: LucideIcon; label: string; onPress: () => void; done?: boolean }[] = [
@@ -143,6 +153,18 @@ function ShopDashboard({ shop }: { shop: MyShop }) {
             icon: ShoppingBag,
             label: t('sellerOrders.title'),
             onPress: () => router.push('/shop/orders' as never),
+          },
+        ]
+      : []),
+    ...(customProducts && live
+      ? [
+          {
+            icon: Palette,
+            label:
+              newCustoms > 0
+                ? t('customise.maker.entryCount', { count: newCustoms })
+                : t('customise.maker.entry'),
+            onPress: () => router.push('/shop/customisations' as never),
           },
         ]
       : []),
@@ -191,7 +213,11 @@ function ShopDashboard({ shop }: { shop: MyShop }) {
           {
             icon: BadgeCheck,
             label: t(
-              kyc.data?.status === 'approved' ? 'v.trust.kyc.cardVerified' : 'v.trust.kyc.card',
+              kyc.data?.status === 'approved'
+                ? 'v.trust.kyc.cardVerified'
+                : live
+                  ? 'v.trust.kyc.title'
+                  : 'v.trust.kyc.card',
             ),
             onPress: () => router.push('/shop/kyc' as never),
             done: kyc.data?.status === 'approved',
@@ -236,7 +262,7 @@ function ShopDashboard({ shop }: { shop: MyShop }) {
             />
           </View>
           <Text variant="caption" color={shop.status === 'suspended' ? 'critical' : 'inkMuted'}>
-            {t(`shop.status.${shop.status}`, { app: APP_NAME })}
+            {t(shopStatusKey(shop.status, kyc.data?.status), { app: APP_NAME })}
           </Text>
         </Card>
       </Rise>
@@ -276,34 +302,34 @@ function ShopDashboard({ shop }: { shop: MyShop }) {
         <Text variant="title">{t('v.maker.quick')}</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[3] }}>
           {actions.map((a) => (
-            <Press
-              key={a.label}
-              accessibilityRole="button"
-              accessibilityLabel={a.label}
-              onPress={a.onPress}
-              style={{
-                width: 100,
-                flexGrow: 1,
-                minHeight: 96,
-                padding: theme.space[3],
-                gap: theme.space[2],
-                alignItems: 'center',
-                justifyContent: 'center',
-                borderRadius: theme.radius.md,
-                backgroundColor: theme.colors.surfaceRaised,
-                borderWidth: 1,
-                borderColor: a.done === false ? theme.colors.coral : theme.colors.line,
-              }}
-            >
-              <a.icon size={24} color={theme.colors.brand} />
-              <Text
-                variant="caption"
-                style={{ textAlign: 'center', fontFamily: 'HindMadurai_600SemiBold' }}
-                numberOfLines={2}
+            // Three across, filling the row; Press styles only its inside, so the width sits here.
+            <View key={a.label} style={{ flexBasis: '30%', flexGrow: 1, maxWidth: '32%' }}>
+              <Press
+                accessibilityRole="button"
+                accessibilityLabel={a.label}
+                onPress={a.onPress}
+                style={{
+                  minHeight: 96,
+                  padding: theme.space[3],
+                  gap: theme.space[2],
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: theme.radius.md,
+                  backgroundColor: theme.colors.surfaceRaised,
+                  borderWidth: 1,
+                  borderColor: a.done === false ? theme.colors.coral : theme.colors.line,
+                }}
               >
-                {a.label}
-              </Text>
-            </Press>
+                <a.icon size={24} color={theme.colors.brand} />
+                <Text
+                  variant="caption"
+                  style={{ textAlign: 'center', fontFamily: 'HindMadurai_600SemiBold' }}
+                  numberOfLines={3}
+                >
+                  {a.label}
+                </Text>
+              </Press>
+            </View>
           ))}
         </View>
       </View>
@@ -336,15 +362,18 @@ function ShopDashboard({ shop }: { shop: MyShop }) {
       {live ? (
         <Card
           tone="sage"
+          onPress={() => router.push('/shop/earnings' as never)}
+          accessibilityLabel={t('earnings.title')}
           style={{ flexDirection: 'row', gap: theme.space[3], alignItems: 'center' }}
         >
           <Wallet size={24} color={theme.colors.brand} />
           <View style={{ flex: 1 }}>
-            <Text variant="label">{t('v.maker.payoutsTitle')}</Text>
+            <Text variant="label">{t('earnings.title')}</Text>
             <Text variant="caption" color="inkMuted">
               {t('v.maker.payoutsBody')}
             </Text>
           </View>
+          <ChevronRight size={18} color={theme.colors.inkMuted} />
         </Card>
       ) : null}
 

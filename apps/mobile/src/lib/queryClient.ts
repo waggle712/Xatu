@@ -13,8 +13,12 @@ export const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 30_000, gcTime: 24 * 60 * 60 * 1000 } },
 });
 
-/** Only buyer-facing, non-personal lists are kept on the phone for offline use. */
-const PERSISTED_ROOTS = new Set(['feed', 'categories']);
+/**
+ * Only buyer-facing, non-personal lists are kept on the phone for offline use, and the feature
+ * switches: without them the Reels tab appeared a moment after every start and moved the others
+ * under the finger. They are asked for again on start, and the server enforces them anyway.
+ */
+const PERSISTED_ROOTS = new Set(['feed', 'categories', 'flags']);
 
 export function shouldPersist(query: Query): boolean {
   // Keep any query that has data, even if its latest refresh failed: a failed refresh while

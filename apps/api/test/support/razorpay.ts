@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { createHmac, randomBytes } from 'node:crypto';
 import { join } from 'node:path';
-import type {
-  RazorpayClient,
-  RazorpayOrder,
-  RazorpayPayment,
-  RazorpayRefund,
-  RazorpayReconItem,
+import {
+  type RazorpayClient,
+  RazorpayError,
+  type RazorpayOrder,
+  type RazorpayPayment,
+  type RazorpayRefund,
+  type RazorpayReconItem,
 } from '../../src/modules/payments/razorpay.client.js';
 
 const id = (prefix: string) => `${prefix}_${randomBytes(7).toString('hex')}`;
@@ -20,6 +21,9 @@ export class FakeRazorpay implements RazorpayClient {
   refunds = new Map<string, RazorpayRefund[]>();
   /** Simulate a timeout: the refund is created at Razorpay but the call fails. */
   failNextRefundAfterCreating = false;
+  /** Razorpay refuses new refunds with this reason until it is cleared (e.g. a low balance). */
+  refundRefusal: string | null = null;
+  createRefundCalls = 0;
   /** What the settlement report returns. */
   recon: RazorpayReconItem[] = [];
 
@@ -29,6 +33,13 @@ export class FakeRazorpay implements RazorpayClient {
     receipt: string;
     notes: Record<string, string>;
   }) {
+    this.createRefundCalls += 1;
+    if (this.refundRefusal) {
+      throw new RazorpayError('POST', `/v1/payments/${input.paymentId}/refund`, 400, {
+        code: 'BAD_REQUEST_ERROR',
+        description: this.refundRefusal,
+      });
+    }
     const existing = this.refunds.get(input.paymentId) ?? [];
     if (existing.some((r) => r.receipt === input.receipt)) {
       throw new Error('Duplicate receipt found for this refund request');

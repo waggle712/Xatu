@@ -668,6 +668,8 @@ describe('Seller reels (e2e)', () => {
         heldReason: 'Claims need checking',
       });
       await modPost(ops.token, id, { status: 'live', reason: 'Checked, all fine' }).expect(201);
+      // Its files come back from the private folder through the outbox (2 s in the real app).
+      await app.get(OutboxRelay).drain();
       await http().get(`/reels/${id}`).expect(200);
       expect(await reelRow(id)).toMatchObject({ moderationStatus: 'live', heldReason: null });
       const audits = await prisma.adminAuditLog.findMany({
@@ -725,6 +727,11 @@ describe('Seller reels (e2e)', () => {
       });
       expect(list.body.items[1].openReports).toBe(0);
       expect(list.body.nextCursor).toBeNull();
+      const reported = await http()
+        .get(`/admin/reels?shop=${s.handle}&reported=true`)
+        .set(auth(support.token))
+        .expect(200);
+      expect(reported.body.items.map((i: { id: string }) => i.id)).toEqual([newer]);
       const held = await http()
         .get(`/admin/reels?status=held&shop=${s.id}`)
         .set(auth(support.token))
@@ -754,6 +761,18 @@ describe('Seller reels (e2e)', () => {
       expect(detail.body.reports).toHaveLength(1);
       expect(detail.body.reports[0]).toMatchObject({ reason: 'offensive', status: 'open' });
       await http().get(`/admin/reels/${randomUUID()}`).set(auth(support.token)).expect(404);
+
+      // Deleted by its maker: marked in the full list, and no longer among the live ones.
+      await http().delete(`/seller/reels/${older}`).set(auth(s.token)).expect(204);
+      const ids = async (query: string) =>
+        (
+          await http().get(`/admin/reels?shop=${s.handle}${query}`).set(auth(support.token))
+        ).body.items.map((i: { id: string; deleted: boolean }) => [i.id, i.deleted]);
+      expect(await ids('')).toEqual([
+        [newer, false],
+        [older, true],
+      ]);
+      expect(await ids('&status=live')).toEqual([[newer, false]]);
     });
 
     it('restoring to live closes the open reports, so one new reporter does not re-hide it', async () => {

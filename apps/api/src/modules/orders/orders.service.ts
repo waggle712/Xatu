@@ -1,5 +1,6 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import {
+  type CustomisationSnapshot,
   canTransitionOrder,
   type CreateOrderRequest,
   GIFT_CLAIM_HOURS,
@@ -13,9 +14,11 @@ import {
   RESERVATION_TTL_MINUTES,
   respondBy,
   type SellerOrderView,
+  type Image,
 } from '@xatu/shared';
 import { randomInt } from 'node:crypto';
 import { AnalyticsService } from '../../analytics/analytics.service.js';
+import { decodeCursor, encodeCursor } from '../../common/cursor.js';
 import { AppError } from '../../common/errors.js';
 import { paiseToNumber } from '../../common/money.js';
 import {
@@ -47,6 +50,18 @@ import { assertRequiredConsents } from '../privacy/consents.js';
 type Tx = Prisma.TransactionClient;
 type OrderRow = Order & { items: OrderItem[]; gift: GiftOrder | null };
 const ORDER_INCLUDE = { items: true, gift: true } as const;
+/** Enough of an order to tell whether the maker approved all of it before payment. */
+const APPROVED_SELECT = {
+  groupOrderId: true,
+  gift: { select: { id: true } },
+  items: { select: { customisation: true } },
+} as const;
+const isApproved = (o: {
+  groupOrderId: string | null;
+  gift: unknown;
+  items: { customisation: unknown }[];
+}): boolean =>
+  !o.groupOrderId && !o.gift && o.items.length > 0 && o.items.every((i) => !!i.customisation);
 type TimelineRow = { toStatus: OrderStatus; createdAt: Date };
 
 /** Paid and waiting for the maker; the buyer may still cancel (decided 12 Nov 2026). */
@@ -111,6 +126,8 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I
  * a compare-and-set on the current status and writes an order_events row and an outbox row in
  * the same transaction. Payment (prompt 15) is the only way to `placed`.
  */
+const ORDERS_PAGE = 50;
+
 @Injectable()
 export class OrdersService {
   private readonly logger = new Logger(OrdersService.name);
@@ -387,6 +404,7 @@ export class OrdersService {
             commissionBps: l.commissionBps,
             commissionPaise: totals.lines[i]!.commissionPaise,
             commissionRuleId: l.rule?.id ?? null,
+            ...(l.customisation ? { customisation: l.customisation } : {}),
           })),
         },
       },
@@ -418,29 +436,54 @@ export class OrdersService {
     });
   }
 
-  async list(buyerId: string): Promise<{ items: OrderView[] }> {
-    const rows = await this.prisma.order.findMany({
-      where: { buyerId },
+  /** The buyer's orders, newest first, a page at a time. */
+  async list(
+    buyerId: string,
+    cursor?: string,
+  ): Promise<{ items: OrderView[]; nextCursor: string | null }> {
+    const after = cursor === undefined ? null : decodeCursor(cursor);
+    const found = await this.prisma.order.findMany({
+      where: {
+        buyerId,
+        ...(after
+          ? {
+              OR: [
+                { createdAt: { lt: after.createdAt } },
+                { createdAt: after.createdAt, id: { lt: after.id } },
+              ],
+            }
+          : {}),
+      },
       include: ORDER_INCLUDE,
-      orderBy: { createdAt: 'desc' },
-      take: 50,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: ORDERS_PAGE + 1,
     });
-    const timelines = await this.timelines(rows.map((r) => r.id));
-    return { items: rows.map((r) => toView(r, { timeline: timelines.get(r.id) ?? [] })) };
+    const rows = found.slice(0, ORDERS_PAGE);
+    const last = rows[rows.length - 1];
+    const [timelines, photos] = await Promise.all([
+      this.timelines(rows.map((r) => r.id)),
+      this.photosFor(rows),
+    ]);
+    return {
+      items: rows.map((r) => toView(r, { timeline: timelines.get(r.id) ?? [], photos })),
+      nextCursor: found.length > ORDERS_PAGE && last ? encodeCursor(last) : null,
+    };
   }
 
   /** The buyer's order, with its code and the exact pickup place once the maker accepted. */
   async get(buyerId: string, orderId: string): Promise<OrderView> {
     const order = await this.owned(buyerId, orderId);
     const accepted = AFTER_ACCEPT.includes(order.status);
-    const [timelines, place] = await Promise.all([
+    const [timelines, photos, place] = await Promise.all([
       this.timelines([order.id]),
+      this.photosFor([order]),
       accepted && order.fulfilmentMode === 'pickup'
         ? this.profiles.pickupPlace(order.sellerId)
         : Promise.resolve(null),
     ]);
     return toView(order, {
       timeline: timelines.get(order.id) ?? [],
+      photos,
       pickupCode:
         accepted && order.pickupCodeNonce && !order.pickupCodeUsedAt && !order.gift
           ? pickupCode(order.id, order.pickupCodeNonce)
@@ -793,14 +836,24 @@ export class OrdersService {
       orderBy: filter === 'new' ? { respondBy: 'asc' } : { createdAt: 'desc' },
       take: 100,
     });
-    const timelines = await this.timelines(rows.map((r) => r.id));
-    return { items: rows.map((r) => toSellerView(r, timelines.get(r.id) ?? [])) };
+    const [timelines, photos] = await Promise.all([
+      this.timelines(rows.map((r) => r.id)),
+      this.photosFor(rows),
+    ]);
+    return { items: rows.map((r) => toSellerView(r, timelines.get(r.id) ?? [], photos)) };
   }
 
   async sellerGet(userId: string, orderId: string): Promise<SellerOrderView> {
     const order = await this.sellerOwned(userId, orderId);
-    const timelines = await this.timelines([order.id]);
-    return toSellerView(order, timelines.get(order.id) ?? []);
+    const [timelines, photos] = await Promise.all([
+      this.timelines([order.id]),
+      this.photosFor([order]),
+    ]);
+    return toSellerView(order, timelines.get(order.id) ?? [], photos);
+  }
+
+  private photosFor(orders: OrderRow[]): Promise<Map<string, Image>> {
+    return this.catalog.coverPhotos(orders.flatMap((o) => o.items.map((i) => i.productId)));
   }
 
   /** Accept: the buyer gets their pickup / handover code (made now; only a keyed hash is kept). */
@@ -844,6 +897,31 @@ export class OrdersService {
         : 0,
     });
     return this.sellerGet(userId, orderId);
+  }
+
+  /**
+   * A paid order of customised pieces only: the maker already approved each one (price and days),
+   * so it is accepted at once. Anything else in the bag, a gift or a group order waits for the
+   * maker as usual. Safe to run twice.
+   */
+  async acceptApproved(orderId: string): Promise<void> {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      select: { status: true, sellerId: true, ...APPROVED_SELECT },
+    });
+    if (!order || order.status !== 'placed' || !isApproved(order)) return;
+    const owner = (await this.profiles.ownerUserIds([order.sellerId])).get(order.sellerId);
+    if (owner) await this.accept(owner, orderId);
+  }
+
+  /** The buyer's unpaid, still open order that holds this product, if there is one. */
+  async awaitingPaymentFor(buyerId: string, productId: string): Promise<string | null> {
+    const order = await this.prisma.order.findFirst({
+      where: { buyerId, status: 'awaiting_payment', items: { some: { productId } } },
+      select: { id: true },
+      orderBy: { createdAt: 'desc' },
+    });
+    return order?.id ?? null;
   }
 
   /** Reject a paid order before accepting: stock back on sale, the buyer refunded automatically. */
@@ -1167,6 +1245,7 @@ export class OrdersService {
         id: true,
         productId: true,
         titleSnapshot: true,
+        product: { select: { customisedAs: { select: { productId: true } } } },
         order: {
           select: { id: true, buyerId: true, sellerId: true, status: true, completedAt: true },
         },
@@ -1175,7 +1254,9 @@ export class OrdersService {
     if (!item) return null;
     return {
       orderItemId: item.id,
-      productId: item.productId,
+      // A customised piece is a hidden one-off product: its review belongs to the listing it was
+      // made from, where other buyers can read it.
+      productId: item.product.customisedAs?.productId ?? item.productId,
       title: item.titleSnapshot,
       orderId: item.order.id,
       buyerId: item.order.buyerId,
@@ -1212,6 +1293,8 @@ export class OrdersService {
     groupOrderId: string | null;
     /** False while the order's group hasn't closed (or was cancelled): the maker doesn't know it. */
     makerSees: boolean;
+    /** Customised pieces the maker approved before payment: accepted without asking again. */
+    approved: boolean;
     /** Paid at some point (chat and the maker only ever deal with those). */
     wasPlaced: boolean;
     endedAt: Date | null;
@@ -1230,8 +1313,8 @@ export class OrdersService {
         completedAt: true,
         totalPaise: true,
         respondBy: true,
-        groupOrderId: true,
         groupOrder: { select: { status: true } },
+        ...APPROVED_SELECT,
       },
     });
     if (!o) return null;
@@ -1260,6 +1343,7 @@ export class OrdersService {
       respondBy: o.respondBy,
       groupOrderId: o.groupOrderId,
       makerSees: !o.groupOrder || o.groupOrder.status === 'closed',
+      approved: isApproved(o),
       wasPlaced: placedAt !== null,
       endedAt: ended ? (o.completedAt ?? o.updatedAt) : null,
     };
@@ -1449,6 +1533,11 @@ export class OrdersService {
     return new Map(rows.map((r) => [r.id, r]));
   }
 
+  /** One shop's orders with an open problem report (for its earnings page). */
+  inDisputeCount(sellerId: string): Promise<number> {
+    return this.prisma.order.count({ where: { sellerId, status: 'in_dispute' } });
+  }
+
   /**
    * Completed orders past the dispute window (status still `completed`: no dispute or refund),
    * oldest first, one keyset page at a time on (completed_at, id).
@@ -1457,9 +1546,11 @@ export class OrdersService {
     completedBefore: Date,
     after: { completedAt: Date; id: string } | null,
     limit = 500,
+    sellerId?: string,
   ): Promise<{ id: string; completedAt: Date }[]> {
     const rows = await this.prisma.order.findMany({
       where: {
+        ...(sellerId ? { sellerId } : {}),
         // Partly refunded by staff: the rest still settles (net of the refunds).
         status: { in: ['completed', 'partially_refunded'] },
         completedAt: { lte: completedBefore },
@@ -1610,11 +1701,13 @@ function newOrderCode(): string {
 
 interface ViewExtras {
   timeline: TimelineRow[];
+  /** Product photos by product id. */
+  photos?: Map<string, Image>;
   pickupCode?: string | null;
   pickupPlace?: { addressLine: string; landmark: string | null } | null;
 }
 
-function baseView(o: OrderRow, timeline: TimelineRow[]) {
+function baseView(o: OrderRow, timeline: TimelineRow[], photos?: Map<string, Image>) {
   const seller = o.sellerSnapshot as {
     handle: string;
     businessName: string;
@@ -1642,6 +1735,8 @@ function baseView(o: OrderRow, timeline: TimelineRow[]) {
       unitPricePaise: paiseToNumber(i.unitPricePaise),
       quantity: i.quantity,
       lineTotalPaise: paiseToNumber(i.lineTotalPaise),
+      photo: photos?.get(i.productId) ?? null,
+      customisation: i.customisation as CustomisationSnapshot | null,
     })),
     subtotalPaise: paiseToNumber(o.subtotalPaise),
     deliveryFeePaise: paiseToNumber(o.deliveryFeePaise),
@@ -1701,7 +1796,7 @@ function assertGiftClaimed(o: OrderRow): void {
 
 function toView(o: OrderRow, x: ViewExtras): OrderView {
   return {
-    ...baseView(o, x.timeline),
+    ...baseView(o, x.timeline, x.photos),
     address: o.gift ? null : addressOf(o),
     groupOrderId: o.groupOrderId,
     gift: o.gift ? giftView(o.gift) : null,
@@ -1713,7 +1808,11 @@ function toView(o: OrderRow, x: ViewExtras): OrderView {
 }
 
 /** The maker's view: the delivery address only after accepting; never the pickup code. */
-function toSellerView(o: OrderRow, timeline: TimelineRow[]): SellerOrderView {
+function toSellerView(
+  o: OrderRow,
+  timeline: TimelineRow[],
+  photos: Map<string, Image>,
+): SellerOrderView {
   const address = addressOf(o);
   const accepted = o.acceptedAt !== null;
   const actions: SellerOrderView['actions'] =
@@ -1727,7 +1826,7 @@ function toSellerView(o: OrderRow, timeline: TimelineRow[]): SellerOrderView {
             ? ['complete', 'cancel']
             : [];
   return {
-    ...baseView(o, timeline),
+    ...baseView(o, timeline, photos),
     address: accepted ? address : null,
     deliveryPincode: address?.pincode ?? null,
     gift: o.gift

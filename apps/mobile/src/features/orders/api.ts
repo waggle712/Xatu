@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Address, AddressInput, Cart, CreateOrderRequest, OrderView } from '@xatu/shared';
 import { useRef } from 'react';
 import { ApiRequestError, apiRequest } from '../../lib/api';
@@ -62,11 +62,15 @@ export function useAddresses() {
   });
 }
 
-export function useCreateAddress() {
+/** Adds an address, or changes the one with `id`. */
+export function useSaveAddress(id?: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: AddressInput) =>
-      apiRequest<Address>('/me/addresses', { method: 'POST', body }),
+      apiRequest<Address>(id ? `/me/addresses/${id}` : '/me/addresses', {
+        method: id ? 'PATCH' : 'POST',
+        body,
+      }),
     onSuccess: () => qc.invalidateQueries({ queryKey: orderKeys.addresses }),
   });
 }
@@ -109,10 +113,16 @@ export function usePlaceOrder() {
 
 export function useOrders() {
   const enabled = useCheckoutEnabled();
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: orderKeys.list,
     enabled,
-    queryFn: async () => (await apiRequest<{ items: OrderView[] }>('/orders')).items,
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) =>
+      apiRequest<{ items: OrderView[]; nextCursor?: string | null }>(
+        `/orders${pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : ''}`,
+      ),
+    getNextPageParam: (last) => last.nextCursor,
+    select: (d) => d.pages.flatMap((p) => p.items),
   });
 }
 

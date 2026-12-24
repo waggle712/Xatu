@@ -17,8 +17,9 @@ import {
 } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, RefreshControl, ScrollView, useWindowDimensions, View } from 'react-native';
+import { RefreshControl, ScrollView, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ChoiceSheet } from '../../src/components/ChoiceSheet';
 import { HexAvatar } from '../../src/components/HexAvatar';
 import { EmptyState, ErrorState, OfflineBanner } from '../../src/components/States';
 import { BrandHeader, Card, Rise, Skeleton, Tag } from '../../src/components/varor';
@@ -144,6 +145,7 @@ function ShopProfile({ shop }: { shop: PublicShop }) {
   const catalog = useFeatureFlag('catalog');
   const [tab, setTab] = useState<Tab>('products');
   const [sort, setSort] = useState<'popular' | 'priceLow' | 'priceHigh'>('popular');
+  const [sorting, setSorting] = useState(false);
   const x = makerExtras(shop.handle);
   const rating = useShopReviews(shop.handle).data?.summary;
   const products = useShopProducts(shop.handle, catalog);
@@ -389,26 +391,33 @@ function ShopProfile({ shop }: { shop: PublicShop }) {
               <View
                 style={{
                   flexDirection: 'row',
+                  // Tamil labels are long: the sort button drops to its own line, not off the edge.
+                  flexWrap: 'wrap',
                   alignItems: 'center',
                   justifyContent: 'space-between',
+                  gap: theme.space[2],
                 }}
               >
                 <Text variant="heading">{t('v.store.allProducts', { count: items.length })}</Text>
                 <Chip
                   label={t(`v.sort.${sort}`)}
                   icon={(c) => <ArrowUpDown size={14} color={c} />}
-                  onPress={() =>
-                    Alert.alert(t('v.sort.title'), undefined, [
-                      ...(['popular', 'priceLow', 'priceHigh'] as const).map((s) => ({
-                        text: t(`v.sort.${s}`),
-                        onPress: () => setSort(s),
-                      })),
-                      { text: t('v.cancel'), style: 'cancel' as const },
-                    ])
-                  }
+                  onPress={() => setSorting(true)}
                 />
               </View>
               <TileGrid items={items} width={contentWidth} source="feed" />
+              {sorting ? (
+                <ChoiceSheet
+                  title={t('v.sort.title')}
+                  choices={(['popular', 'priceLow', 'priceHigh'] as const).map((s) => ({
+                    label: t(`v.sort.${s}`),
+                    selected: s === sort,
+                    onPress: () => setSort(s),
+                  }))}
+                  closeLabel={t('v.cancel')}
+                  onClose={() => setSorting(false)}
+                />
+              ) : null}
             </>
           )
         ) : tab === 'reviews' ? (

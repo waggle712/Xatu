@@ -18,7 +18,7 @@ import { reelInclude, ReelsService } from './reels.service.js';
 
 /** Followed shops' reels count as "new" for this long. */
 const FOLLOWED_DAYS = 14;
-/** A reel watched to the end is left out of this viewer's feed for this long. */
+/** A reel watched to the end goes to the end of this viewer's feed for this long. */
 const COMPLETED_DAYS = 7;
 const IST_OFFSET_MS = 5.5 * 3600_000;
 /** A page link is good for a day; a little clock skew from other servers is allowed. */
@@ -37,8 +37,8 @@ interface Cursor {
   lat: number;
   lng: number;
   r: number;
-  /** 1 = followed shops, 2 = nearby. */
-  p: 1 | 2;
+  /** 1 = followed shops, 2 = nearby, 3 = already watched. */
+  p: 1 | 2 | 3;
   /** Sort value within the part (bigint as a string). */
   s: string;
   id: string;
@@ -52,7 +52,7 @@ export interface FeedSqlParams {
   userId: string | null;
   /** Every key this viewer has watched under (see viewerKeys). */
   viewerKeys: string[];
-  after: { p: 1 | 2; s: bigint; id: string } | null;
+  after: { p: Cursor['p']; s: bigint; id: string } | null;
   limit: number;
   /** Nearby reels older than this (from asOf) are left out (REELS_FEED_MAX_AGE_DAYS). */
   maxAgeDays: number;
@@ -114,7 +114,7 @@ export class ReelsFeedService {
               lat: origin.lat,
               lng: origin.lng,
               r: radiusKm,
-              p: last.part === 1 ? 1 : 2,
+              p: last.part as Cursor['p'],
               s: last.sort.toString(),
               id: last.id,
             })
@@ -126,8 +126,11 @@ export class ReelsFeedService {
    * The feed in one query. Part 1: reels of shops the viewer follows from the last 14 days,
    * newest first. Part 2: other visible reels of shops within the radius, at most maxAgeDays old, by
    * 0.6 * (likes + 2 * product taps + 1) / (views + 10) + 0.4 * exp(-age hours / 72), ties by id.
-   * Both leave out reels this viewer watched to the end in the last 7 days. Times are measured
-   * from `asOf` (fixed by the first page) so pages line up. Public for the EXPLAIN check.
+   * Both leave out reels this viewer watched to the end in the last 7 days. Part 3: those watched
+   * reels again, by the same rules, the one watched longest ago first, so the feed never looks
+   * empty while there are reels (owner's decision, 2026-12-23). One watched after `asOf` was shown
+   * by an earlier page and is left out. Times are measured from `asOf` (fixed by the first page)
+   * so pages line up. Public for the EXPLAIN check.
    */
   feedSql(p: FeedSqlParams): Prisma.Sql {
     const asOf = Prisma.sql`${p.asOf}::timestamp`;
@@ -156,6 +159,28 @@ export class ReelsFeedService {
           SELECT 1 FROM shop_follows f
           WHERE f.user_id = ${p.userId}::uuid AND f.seller_id = r.seller_id))`
       : Prisma.empty;
+    const watched = p.viewerKeys.length
+      ? Prisma.sql`
+          UNION ALL
+          SELECT r.id, 3 AS part, -(extract(epoch FROM w.seen_at) * 1000000)::bigint AS sort
+          FROM (
+            SELECT reel_id, max(last_seen_at) AS seen_at FROM reel_views
+            WHERE viewer_key = ANY(${p.viewerKeys}::text[]) AND completed
+              AND last_seen_at > ${asOf} - ${Prisma.raw(`interval '${COMPLETED_DAYS} days'`)}
+            GROUP BY reel_id
+          ) w
+          JOIN reels r ON r.id = w.reel_id
+          JOIN seller_profiles s ON s.id = r.seller_id
+          WHERE w.seen_at <= ${asOf} AND ${REEL_VISIBLE_SQL} AND r.created_at <= ${asOf}
+            AND (
+              (r.created_at > ${followedSince} AND EXISTS (
+                SELECT 1 FROM shop_follows f
+                WHERE f.user_id = ${p.userId}::uuid AND f.seller_id = r.seller_id))
+              OR (r.created_at > ${asOf} - make_interval(days => ${p.maxAgeDays}::int)
+                AND s.approx_location IS NOT NULL
+                AND ST_DWithin(s.approx_location, ${point}, ${p.radiusKm * 1000}))
+            )`
+      : Prisma.empty;
     const after = p.after
       ? Prisma.sql`WHERE part > ${p.after.p}
           OR (part = ${p.after.p} AND (sort, id) < (${p.after.s}, ${p.after.id}::uuid))`
@@ -176,6 +201,7 @@ export class ReelsFeedService {
           AND ST_DWithin(s.approx_location, ${point}, ${p.radiusKm * 1000})
           ${notFollowed}
           ${notDone}
+        ${watched}
       ) feed
       ${after}
       ORDER BY part, sort DESC, id DESC
@@ -355,7 +381,7 @@ function decodeCursor(raw: string): Cursor {
     typeof c.lat !== 'number' ||
     typeof c.lng !== 'number' ||
     typeof c.r !== 'number' ||
-    (c.p !== 1 && c.p !== 2) ||
+    (c.p !== 1 && c.p !== 2 && c.p !== 3) ||
     typeof c.s !== 'string' ||
     !/^-?\d{1,19}$/.test(c.s) ||
     BigInt(c.s) < INT64_MIN ||

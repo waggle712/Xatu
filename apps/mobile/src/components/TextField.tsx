@@ -1,5 +1,5 @@
 import { Text, useTheme } from '@xatu/ui';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { StyleSheet, TextInput, type TextInputProps, View } from 'react-native';
 
 interface Props extends TextInputProps {
@@ -8,8 +8,11 @@ interface Props extends TextInputProps {
   prefix?: ReactNode;
 }
 
-export function TextField({ label, error, prefix, style, ...rest }: Props) {
+export function TextField({ label, error, prefix, style, defaultValue, ...rest }: Props) {
   const theme = useTheme();
+  // Starting text only. React Native writes a changed defaultValue over what is being typed, so an
+  // autosave answer would wipe the newest words. To load new text, give the field a new key.
+  const [startText] = useState(defaultValue);
   return (
     <View style={{ gap: theme.space[2] }}>
       <Text variant="label" color="inkMuted">
@@ -36,6 +39,7 @@ export function TextField({ label, error, prefix, style, ...rest }: Props) {
             { color: theme.colors.ink, fontFamily: 'HindMadurai_500Medium', fontSize: 18 },
             style,
           ]}
+          defaultValue={startText}
           {...rest}
         />
       </View>

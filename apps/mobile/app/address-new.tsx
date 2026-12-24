@@ -1,36 +1,58 @@
-import { addressInputSchema } from '@xatu/shared';
+import { type Address, addressInputSchema } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
+import { ErrorState, LoadingState } from '../src/components/States';
 import { Screen } from '../src/components/Screen';
 import { ScreenHeader } from '../src/components/ScreenHeader';
 import { TextField } from '../src/components/TextField';
-import { useCreateAddress } from '../src/features/orders/api';
+import { useAddresses, useSaveAddress } from '../src/features/orders/api';
 import { errorMessage } from '../src/lib/errors';
 
-/** Add a delivery address (local delivery). Checked with the same schema as the API. */
-export default function NewAddressScreen() {
+/** Add a delivery address, or change a saved one (`?id=`). */
+export default function AddressScreen() {
+  const { t } = useTranslation();
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const saved = useAddresses();
+  if (!id) return <AddressForm />;
+  const address = saved.data?.find((a) => a.id === id);
+  if (address) return <AddressForm address={address} />;
+  return (
+    <Screen edges={['top', 'bottom']}>
+      <ScreenHeader title={t('address.editTitle')} />
+      {saved.isPending ? (
+        <LoadingState />
+      ) : (
+        <ErrorState message={errorMessage(saved.error, t)} onRetry={() => void saved.refetch()} />
+      )}
+    </Screen>
+  );
+}
+
+/** Checked with the same schema as the API. */
+function AddressForm({ address }: { address?: Address }) {
   const { t } = useTranslation();
   const theme = useTheme();
-  const create = useCreateAddress();
+  const save = useSaveAddress(address?.id);
   const [form, setForm] = useState({
-    name: '',
-    phone: '',
-    line1: '',
-    line2: '',
-    landmark: '',
-    city: 'Trichy',
-    pincode: '',
+    name: address?.name ?? '',
+    phone: address?.phone.replace(/^\+91/, '') ?? '',
+    line1: address?.line1 ?? '',
+    line2: address?.line2 ?? '',
+    landmark: address?.landmark ?? '',
+    city: address?.city ?? 'Trichy',
+    pincode: address?.pincode ?? '',
   });
   const [shown, setShown] = useState(false);
   const input = {
     name: form.name,
     phone: form.phone,
     line1: form.line1,
-    ...(form.line2.trim() ? { line2: form.line2 } : {}),
-    ...(form.landmark.trim() ? { landmark: form.landmark } : {}),
+    // When changing an address an emptied box is sent too, so the old text goes away.
+    ...(address || form.line2.trim() ? { line2: form.line2 } : {}),
+    ...(address || form.landmark.trim() ? { landmark: form.landmark } : {}),
     city: form.city,
     pincode: form.pincode,
   };
@@ -43,7 +65,10 @@ export default function NewAddressScreen() {
 
   return (
     <Screen edges={['top', 'bottom']}>
-      <ScreenHeader title={t('address.title')} subtitle={t('address.subtitle')} />
+      <ScreenHeader
+        title={t(address ? 'address.editTitle' : 'address.title')}
+        subtitle={t('address.subtitle')}
+      />
       <View style={{ gap: theme.space[3] }}>
         <TextField
           label={t('address.name')}
@@ -99,17 +124,17 @@ export default function NewAddressScreen() {
           error={issue('pincode')}
         />
       </View>
-      {create.isError ? (
+      {save.isError ? (
         <Text color="critical" accessibilityLiveRegion="polite">
-          {errorMessage(create.error, t)}
+          {errorMessage(save.error, t)}
         </Text>
       ) : null}
       <Button
         label={t('address.save')}
-        loading={create.isPending}
+        loading={save.isPending}
         onPress={() => {
           setShown(true);
-          if (parsed.success) create.mutate(input, { onSuccess: () => router.back() });
+          if (parsed.success) save.mutate(input, { onSuccess: () => router.back() });
         }}
       />
     </Screen>

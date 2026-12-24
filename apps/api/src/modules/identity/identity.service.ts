@@ -1,5 +1,11 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
-import type { AuthSession, CreateSessionRequest, Me } from '@xatu/shared';
+import {
+  type AuthSession,
+  type CreateSessionRequest,
+  givenName,
+  type Me,
+  type UpdateMeRequest,
+} from '@xatu/shared';
 import { AnalyticsService } from '../../analytics/analytics.service.js';
 import { AppError } from '../../common/errors.js';
 import { env } from '../../config/env.js';
@@ -223,7 +229,7 @@ export class IdentityService {
       where: { id: { in: userIds } },
       select: { id: true, name: true },
     });
-    return new Map(rows.map((r) => [r.id, r.name ? r.name.trim().split(/\s+/)[0]! : null]));
+    return new Map(rows.map((r) => [r.id, givenName(r.name)]));
   }
 
   // ── Devices (push tokens) ──
@@ -267,6 +273,18 @@ export class IdentityService {
 
   async getMe(userId: string): Promise<Me> {
     return toMe(await this.loadUser(userId));
+  }
+
+  /** Only the name and the message language: everything else about an account has its own path. */
+  async updateMe(userId: string, input: UpdateMeRequest): Promise<Me> {
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        ...(input.name === undefined ? {} : { name: input.name }),
+        ...(input.language === undefined ? {} : { language: input.language }),
+      },
+    });
+    return this.getMe(userId);
   }
 
   private async issueSession(

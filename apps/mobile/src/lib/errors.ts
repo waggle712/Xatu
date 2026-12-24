@@ -82,6 +82,16 @@ const KNOWN_CODES = [
   'otp_expired',
   'otp_too_many_attempts',
   'invalid_phone_proof',
+  'customise_incomplete',
+  'customise_too_large',
+  'contact_details',
+  'needed_by_out_of_range',
+  'too_many_requests_open',
+  'too_many_messages',
+  'offer_changed',
+  'request_not_open',
+  'payment_in_progress',
+  'temporarily_unavailable',
 ] as const;
 
 /** Any error → a short message in the person's language. Never shows raw server text. */

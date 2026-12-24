@@ -129,7 +129,11 @@ export class KycService {
     return this.prisma.sellerKyc.findMany({
       where: status ? { status } : { status: { in: ['submitted', 'in_review'] } },
       include: { seller: { select: { handle: true, businessName: true, city: true } } },
-      orderBy: { submittedAt: 'asc' },
+      // Waiting ones oldest first; decided ones newest first.
+      orderBy: {
+        submittedAt:
+          status && ['approved', 'rejected', 'expired'].includes(status) ? 'desc' : 'asc',
+      },
       take: 100,
     });
   }

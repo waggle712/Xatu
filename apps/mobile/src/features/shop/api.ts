@@ -4,12 +4,14 @@ import type {
   CreateShopRequest,
   MyShop,
   PublicShop,
+  SellerEarnings,
   UpdateShopRequest,
 } from '@xatu/shared';
 import { apiRequest } from '../../lib/api';
 
 export const shopKeys = {
   mine: ['shop', 'mine'] as const,
+  earnings: ['shop', 'earnings'] as const,
   public: (handle: string) => ['shop', 'public', handle] as const,
   categories: ['categories'] as const,
 };
@@ -19,6 +21,15 @@ export function useCategories() {
     queryKey: shopKeys.categories,
     queryFn: () => apiRequest<Category[]>('/categories', { auth: false }),
     staleTime: 24 * 60 * 60 * 1000,
+  });
+}
+
+/** The signed-in maker's earnings and payouts. */
+export function useSellerEarnings(enabled = true) {
+  return useQuery({
+    queryKey: shopKeys.earnings,
+    enabled,
+    queryFn: () => apiRequest<SellerEarnings>('/seller/earnings'),
   });
 }
 

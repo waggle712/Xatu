@@ -1,0 +1,111 @@
+# The small staging server: the same API image as production, as two containers (API and worker),
+# with Redis and an HTTPS proxy beside them. The database is RDS. No secret is stored here:
+# server/fetch-env.sh reads them from Secrets Manager into /run (memory only) at deploy time.
+name: varor-staging
+
+x-app: &app
+  image: ${API_IMAGE:?}
+  restart: unless-stopped
+  env_file:
+    - path: ${ENV_DIR:-/run/varor}/app.env
+      format: raw
+  volumes:
+    - ${ENV_DIR:-/run/varor}/db-ca.pem:/certs/db-ca.pem:ro
+  logging: &logging
+    driver: json-file
+    options: { max-size: 10m, max-file: '5' }
+
+x-app-env: &app-env
+  NODE_ENV: production
+  PORT: '3000'
+  NODE_EXTRA_CA_CERTS: /certs/db-ca.pem
+  REDIS_URL: redis://redis:6379
+  # One proxy (Caddy) in front, so rate limits see the real client address.
+  TRUST_PROXY: '1'
+  SENTRY_ENVIRONMENT: staging
+  MEDIA_STORAGE: r2
+  # Staging only: no KYC provider is chosen yet. Never set on the real site.
+  ALLOW_FAKE_KYC: 'true'
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ['80:80', '443:443']
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?}
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN:?}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    logging: *logging
+    depends_on: [api]
+
+  api:
+    <<: *app
+    environment:
+      <<: *app-env
+      RUN_WORKERS: 'false'
+    mem_limit: 640m
+    depends_on:
+      redis: { condition: service_healthy }
+
+  worker:
+    <<: *app
+    command: ['node', 'dist/src/worker.js']
+    environment:
+      <<: *app-env
+      RUN_WORKERS: 'true'
+    mem_limit: 900m
+    healthcheck: { disable: true }
+    depends_on:
+      redis: { condition: service_healthy }
+
+  # Staff console. It gets no secrets: it only talks to the API, as the signed-in staff member.
+  admin:
+    image: ${ADMIN_IMAGE:?}
+    restart: unless-stopped
+    environment:
+      ADMIN_API_URL: http://api:3000
+    mem_limit: 320m
+    logging: *logging
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # BullMQ needs noeviction: a full Redis must refuse writes, never drop jobs.
+    command:
+      [
+        'redis-server',
+        '--appendonly',
+        'yes',
+        '--maxmemory',
+        '128mb',
+        '--maxmemory-policy',
+        'noeviction',
+      ]
+    volumes: ['redis:/data']
+    logging: *logging
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # One-off before each deploy, as the database owner.
+  migrate:
+    image: ${MIGRATE_IMAGE:?}
+    profiles: [tools]
+    env_file:
+      - path: ${ENV_DIR:-/run/varor}/migrate.env
+        format: raw
+    environment:
+      # Prisma's sslcert setting reads only the first certificate; the RDS file holds several.
+      SSL_CERT_FILE: /certs/db-ca.pem
+    volumes:
+      - ${ENV_DIR:-/run/varor}/db-ca.pem:/certs/db-ca.pem:ro
+    logging: *logging
+
+volumes:
+  caddy_data:
+  redis:

@@ -29,8 +29,9 @@ export function PhotoAttach({
   const add = async () => {
     const asset = await upload.pick('library');
     if (!asset) return;
-    // Private evidence has no public URL; show a plain tile for it.
-    const next = [...photos, { id: asset.id, uri: asset.image?.urls.thumb ?? null }];
+    // Private evidence has no public URL: show the picked file itself.
+    const uri = asset.image?.urls.thumb ?? upload.localUri();
+    const next = [...photos, { id: asset.id, uri }];
     setPhotos(next);
     onChange(next.map((p) => p.id));
     upload.reset();

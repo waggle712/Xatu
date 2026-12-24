@@ -61,7 +61,9 @@ describe('Feature flags and kill switches (e2e)', () => {
       .set(f.key())
       .send({ enabled: true, reason: 'Pilot in Woraiyur' })
       .expect(403);
-    await f.http().get('/admin/flags').set(f.auth(support.token)).expect(200);
+    // The console reads every staff list from `items`; a bare array crashed its page.
+    const list = await f.http().get('/admin/flags').set(f.auth(support.token)).expect(200);
+    expect(list.body.items.map((x: { key: string }) => x.key)).toEqual([...FLAG_KEYS]);
     await f
       .http()
       .post('/admin/flags/fresh_today')

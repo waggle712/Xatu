@@ -1,6 +1,7 @@
 import { roundPoint } from '@xatu/shared';
 import * as Location from 'expo-location';
 import { useCallback, useEffect, useState } from 'react';
+import { currentPosition } from '../../lib/location';
 import { decision, useConsents, useDecideConsents } from '../privacy/api';
 import type { Point } from './api';
 
@@ -18,11 +19,13 @@ export function useBuyerLocation() {
   const [point, setPoint] = useState<Point>(lastPoint);
   const [status, setStatus] = useState<Status>(lastPoint ? 'granted' : 'checking');
 
-  const locate = useCallback(async () => {
+  const locate = useCallback(async (mayAsk: boolean) => {
     const known = await Location.getLastKnownPositionAsync({ maxAge: 10 * 60 * 1000 });
-    const pos =
-      known ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
-    lastPoint = roundPoint({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+    lastPoint = roundPoint(
+      known
+        ? { lat: known.coords.latitude, lng: known.coords.longitude }
+        : await currentPosition({ mayAsk }),
+    );
     setPoint(lastPoint);
   }, []);
 
@@ -47,7 +50,7 @@ export function useBuyerLocation() {
     void Location.getForegroundPermissionsAsync().then(async (perm) => {
       if (perm.granted) {
         setStatus('granted');
-        await locate().catch(() => undefined);
+        await locate(false).catch(() => undefined);
       } else {
         setStatus(perm.canAskAgain ? 'undetermined' : 'denied');
       }
@@ -71,7 +74,7 @@ export function useBuyerLocation() {
       return;
     }
     setStatus('granted');
-    await locate().catch(() => undefined);
+    await locate(true).catch(() => undefined);
   }, [locate, consented, decide]);
 
   return { point, status, request };

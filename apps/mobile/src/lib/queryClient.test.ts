@@ -27,6 +27,10 @@ describe('offline cache', () => {
     expect(shouldPersist(queryFor(['categories']))).toBe(true);
   });
 
+  it('keeps the feature switches, so the tab bar does not change after every start', () => {
+    expect(shouldPersist(queryFor(['flags', true]))).toBe(true);
+  });
+
   it('keeps the feed after a failed offline refresh, and skips queries with no data', async () => {
     const key = ['feed', 1, 2, null];
     client.setQueryData(key, { pages: [] });

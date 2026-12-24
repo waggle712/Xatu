@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { customiseSettingsSchema } from './customisation.ts';
 import { imageSchema } from './media.ts';
 
 // ───────────────────────────── Limits ─────────────────────────────
@@ -228,6 +229,8 @@ export const sellerProductSchema = z.object({
   photos: z.array(imageSchema),
   publishProblems: z.array(publishProblemSchema),
   updatedAt: z.string(),
+  /** What buyers may change, or null when the maker never set it up. */
+  customise: customiseSettingsSchema.nullable().optional(),
 });
 export type SellerProduct = z.infer<typeof sellerProductSchema>;
 
@@ -273,6 +276,8 @@ export const publicProductSchema = z.object({
     /** Paused shops stay visible but can't take orders. */
     acceptingOrders: z.boolean(),
   }),
+  /** "Customise this product", when the maker takes custom orders for it now. */
+  customise: customiseSettingsSchema.nullable().optional(),
 });
 export type PublicProduct = z.infer<typeof publicProductSchema>;
 

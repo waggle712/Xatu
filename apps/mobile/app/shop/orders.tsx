@@ -1,7 +1,7 @@
 import { formatPaise, type SellerOrderView } from '@xatu/shared';
 import { Text, useTheme } from '@xatu/ui';
 import { useAudioPlayer } from 'expo-audio';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { ChevronRight } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -18,6 +18,7 @@ import {
 import { useSlotText } from '../../src/features/fulfilment/parts';
 import { registerForPush } from '../../src/features/notifications/push';
 import { OrderStatusPill } from '../../src/features/orders/parts';
+import { pieceCount, pieces } from '../../src/features/orders/pieces';
 import { errorMessage } from '../../src/lib/errors';
 import { useSession } from '../../src/store/session';
 import { useRefreshByUser } from '../../src/lib/useRefreshByUser';
@@ -33,7 +34,8 @@ export default function SellerOrdersScreen() {
   const { t } = useTranslation();
   const theme = useTheme();
   const enabled = useFulfilmentEnabled();
-  const [filter, setFilter] = useState<SellerInboxFilter>('new');
+  const { tab } = useLocalSearchParams<{ tab?: string }>();
+  const [filter, setFilter] = useState<SellerInboxFilter>(FILTERS.find((f) => f === tab) ?? 'new');
   const list = useSellerOrders(filter);
   const pull = useRefreshByUser(list.refetch);
   const fresh = useSellerOrders('new');
@@ -127,7 +129,7 @@ function SellerOrderRow({ order }: { order: SellerOrderView }) {
   const theme = useTheme();
   const lang = useSession((s) => s.language);
   const slotText = useSlotText();
-  const count = order.items.reduce((n, i) => n + i.quantity, 0);
+  const count = pieceCount(order.items);
   const due = order.respondBy
     ? new Date(order.respondBy).toLocaleTimeString(lang === 'ta' ? 'ta-IN' : 'en-IN', {
         weekday: 'short',
@@ -162,7 +164,7 @@ function SellerOrderRow({ order }: { order: SellerOrderView }) {
         </Text>
         <Text variant="caption" color="inkMuted" numberOfLines={2}>
           {order.items
-            .map((i) => `${i.quantity} × ${lang === 'ta' ? i.titleTa || i.title : i.title}`)
+            .map((i) => `${pieces(i)} × ${lang === 'ta' ? i.titleTa || i.title : i.title}`)
             .join(', ')}
         </Text>
         <Text variant="caption">{when}</Text>

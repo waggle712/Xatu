@@ -11,6 +11,7 @@ import {
   Leaf,
   MapPin,
   Minus,
+  Palette,
   Plus,
   ShieldCheck,
   ShoppingBag,
@@ -44,6 +45,7 @@ import { XImage } from '../../src/components/XImage';
 import { makerExtras, productExtras } from '../../src/demo/extras';
 import { demoImage } from '../../src/demo/fixtures';
 import { usePublicProduct, useShopProducts } from '../../src/features/catalog/api';
+import { useServerFlag } from '../../src/features/flags/api';
 import { distanceText } from '../../src/features/discovery/FeedParts';
 import { ProductTile } from '../../src/features/discovery/ProductTile';
 import {
@@ -137,7 +139,8 @@ function ProductDetails({
   const { t } = useTranslation();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
+  const largeText = fontScale >= 1.4;
   const language = useSession((s) => s.language);
   const checkout = useCheckoutEnabled();
   const cart = useCart();
@@ -170,6 +173,10 @@ function ProductDetails({
 
   const soldOut = !product.madeToOrder && variant.stock <= 0;
   const canBuy = checkout && product.maker.acceptingOrders && !soldOut;
+  // Made after asking, so it works even when the ready pieces are sold out.
+  const customProducts = useServerFlag('custom_products');
+  const canCustomise =
+    checkout && customProducts && product.maker.acceptingOrders && !!product.customise;
   const maxQty = product.madeToOrder ? 10 : Math.max(1, Math.min(10, variant.stock));
   const inBag = cart.data?.lines.find((l) => l.variantId === variant.id)?.quantity ?? 0;
   const availability =
@@ -344,7 +351,14 @@ function ProductDetails({
           ) : null}
 
           {/* Maker */}
-          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
+          <Card
+            style={{
+              flexDirection: 'row',
+              flexWrap: largeText ? 'wrap' : 'nowrap',
+              alignItems: 'center',
+              gap: theme.space[3],
+            }}
+          >
             <View
               style={{
                 width: 56,
@@ -389,6 +403,7 @@ function ProductDetails({
               size="small"
               variant="secondary"
               label={t('v.product.visitStore')}
+              style={largeText ? { flexBasis: '100%' } : undefined}
               onPress={() => router.push(`/s/${product.maker.handle}`)}
             />
           </Card>
@@ -432,6 +447,18 @@ function ProductDetails({
           {!product.maker.acceptingOrders ? (
             <Card tone="coral">
               <Text>{t('catalog.page.notAccepting')}</Text>
+            </Card>
+          ) : null}
+
+          {canCustomise ? (
+            <Card tone="sage" style={{ gap: theme.space[3] }}>
+              <Text>{t('customise.ctaBody')}</Text>
+              <Button
+                variant="secondary"
+                label={t('customise.cta')}
+                icon={<Palette size={20} color={theme.colors.brand} />}
+                onPress={() => router.push(`/customise/${product.id}` as never)}
+              />
             </Card>
           ) : null}
 
@@ -570,13 +597,16 @@ function ProductDetails({
           borderTopColor: theme.colors.line,
         }}
       >
-        <Button
-          style={{ flex: 1 }}
-          variant="secondary"
-          label={saved ? t('v.product.inWishlist') : t('v.product.addWishlist')}
-          loading={toggleSave.isPending}
-          onPress={() => toggleSave.mutate({ on: !saved })}
-        />
+        {/* Large text: one full-width button; the heart on the photo still saves. */}
+        {largeText ? null : (
+          <Button
+            style={{ flex: 1 }}
+            variant="secondary"
+            label={saved ? t('v.product.inWishlist') : t('v.product.addWishlist')}
+            loading={toggleSave.isPending}
+            onPress={() => toggleSave.mutate({ on: !saved })}
+          />
+        )}
         {canBuy ? (
           <Button
             style={{ flex: 1 }}

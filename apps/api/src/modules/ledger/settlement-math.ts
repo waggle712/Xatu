@@ -88,3 +88,34 @@ export function netOfRefunds(input: {
     itemsPaise === 0n ? 0n : (commissionPaise * netItems * 2n + itemsPaise) / (itemsPaise * 2n);
   return { itemsPaise: netItems, deliveryPaise: netDelivery, commissionPaise: netCommission };
 }
+
+/** One finished order: what is left after refunds, the rates at its completion, and its line. */
+export function orderSettlement(
+  order: {
+    subtotalPaise: bigint;
+    deliveryFeePaise: bigint;
+    commissionPaise: bigint;
+    completedAt: Date | null;
+  },
+  refundedPaise: bigint,
+  rateRows: RateRow[],
+) {
+  if (!order.completedAt) throw new Error('The order is not completed');
+  const net = netOfRefunds({
+    itemsPaise: order.subtotalPaise,
+    deliveryPaise: order.deliveryFeePaise,
+    commissionPaise: order.commissionPaise,
+    refundedPaise,
+  });
+  const rates: SettlementRates = {
+    tcsBps: pickRate(rateRows, 'tcs', order.completedAt),
+    tdsBps: pickRate(rateRows, 'tds', order.completedAt),
+    commissionGstBps: pickRate(rateRows, 'commission_gst', order.completedAt),
+  };
+  return {
+    itemsPaise: net.itemsPaise,
+    deliveryPaise: net.deliveryPaise,
+    rates,
+    line: settlementLine({ ...net, rates }),
+  };
+}

@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import { apiPost, newKey } from '@/lib/client/api';
+import { Button, Notice } from './ui/primitives';
 
 const DEFAULT_MIN_REASON = 8;
 
@@ -29,18 +30,23 @@ export function ActionForm<T>(props: {
   path: string;
   /** Builds the body from the reason; return a string to show as a problem instead. */
   body: (reason: string) => object | string;
-  reasonField?: string;
-  danger?: boolean;
+  danger?: boolean | undefined;
   /** Shortest reason accepted (the API's own minimum for this action). */
-  minReason?: number;
+  minReason?: number | undefined;
+  reasonLabel?: string | undefined;
+  reasonHint?: string | undefined;
+  /** Ready sentences to start from; a person still reads and edits them. */
+  reasonIdeas?: readonly string[] | undefined;
   children?: ReactNode;
   onDone: (result: T) => void;
+  onCancel?: (() => void) | undefined;
 }) {
   const min = props.minReason ?? DEFAULT_MIN_REASON;
   const [reason, setReason] = useState('');
   const [key, setKey] = useState(newKey);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const id = useId();
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -65,18 +71,44 @@ export function ActionForm<T>(props: {
   return (
     <form className="stack" onSubmit={submit}>
       {props.children}
-      <label>
-        Reason (kept in the audit log)
-        <textarea value={reason} onChange={(e) => setReason(e.target.value)} required />
-      </label>
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-      <button className={props.danger ? 'danger' : 'primary'} disabled={busy}>
-        {busy ? 'Working…' : props.label}
-      </button>
+      <div className="field">
+        <label htmlFor={id}>{props.reasonLabel ?? 'Reason'}</label>
+        {props.reasonIdeas && (
+          <select
+            className="input"
+            aria-label="Start from a ready message"
+            value=""
+            onChange={(e) => setReason(e.target.value)}
+          >
+            <option value="">Start from a ready message</option>
+            {props.reasonIdeas.map((t) => (
+              <option key={t}>{t}</option>
+            ))}
+          </select>
+        )}
+        <textarea
+          id={id}
+          className="input"
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          aria-describedby={`${id}-hint`}
+          required
+        />
+        <span className="hint" id={`${id}-hint`}>
+          {props.reasonHint ?? 'Kept in the audit log.'} At least {min} characters.
+        </span>
+      </div>
+      {error && <Notice tone="bad">{error}</Notice>}
+      <div className="modal-actions">
+        {props.onCancel && (
+          <Button variant="quiet" onClick={props.onCancel}>
+            Cancel
+          </Button>
+        )}
+        <Button type="submit" variant={props.danger ? 'danger-solid' : 'primary'} busy={busy}>
+          {busy ? 'Working…' : props.label}
+        </Button>
+      </div>
     </form>
   );
 }

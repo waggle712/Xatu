@@ -2,6 +2,7 @@ import { HttpStatus, Injectable, Logger, type OnModuleInit } from '@nestjs/commo
 import {
   type ConsentDecision,
   type ConsentState,
+  CUSTOMISATION_OPEN,
   DELETION_COOLING_OFF_DAYS,
   type DeletionBlocker,
   type DeletionRequest,
@@ -101,6 +102,7 @@ export class PrivacyService implements OnModuleInit {
       reports,
       grievances,
       disputes,
+      customisations,
     ] = await Promise.all([
       p.consentRecord.findMany({ where: { userId }, orderBy: { grantedAt: 'asc' } }),
       p.address.findMany({ where: { userId, deletedAt: null } }),
@@ -124,6 +126,11 @@ export class PrivacyService implements OnModuleInit {
       p.report.findMany({ where: { reporterId: userId } }),
       p.grievance.findMany({ where: { userId } }),
       p.dispute.findMany({ where: { buyerId: userId } }),
+      p.customisation.findMany({
+        where: { buyerId: userId },
+        include: { product: { select: { title: true } }, messages: true },
+        orderBy: { createdAt: 'asc' },
+      }),
     ]);
     const [saved, follows, notifications, sessions] = await Promise.all([
       p.savedProduct.findMany({ where: { userId }, select: { productId: true, createdAt: true } }),
@@ -206,6 +213,19 @@ export class PrivacyService implements OnModuleInit {
         deliveryAddress: o.gift ? null : o.addressSnapshot,
         createdAt: o.createdAt,
         completedAt: o.completedAt,
+      })),
+      customRequests: customisations.map((c) => ({
+        product: c.product.title,
+        status: c.status,
+        quantity: c.quantity,
+        choices: c.lines,
+        note: c.note,
+        neededBy: c.neededBy,
+        estimatePaise: c.estimatePaise,
+        offerPaise: c.offerPaise,
+        offerDays: c.offerDays,
+        messages: c.messages.filter((m) => m.fromBuyer).map((m) => m.body),
+        at: c.createdAt,
       })),
       chatMessages: messages.map((m) => ({ orderId: m.orderId, body: m.body, at: m.createdAt })),
       shopMessages: shopMessages.map((m) => ({
@@ -712,6 +732,32 @@ async function wipeTx(
       where: { sellerId: shop.id },
       data: { note: null },
     });
+    // Customise this product: nothing new comes in, open requests end, the maker's words go.
+    await tx.productCustomise.updateMany({
+      where: { product: { sellerId: shop.id } },
+      data: { enabled: false, description: null, restrictions: null },
+    });
+    await tx.customisation.updateMany({
+      where: { sellerId: shop.id, status: { in: [...CUSTOMISATION_OPEN] } },
+      data: { status: 'declined', expiresAt: null },
+    });
+    await tx.customisation.updateMany({
+      where: { sellerId: shop.id },
+      data: { offerNote: null, declineReason: null },
+    });
+    // The same note inside what was agreed: only the note goes, the order's terms stay.
+    await tx.$executeRaw`
+      UPDATE order_items i SET customisation = jsonb_set(i.customisation, '{makerNote}', 'null')
+      FROM orders o
+      WHERE o.id = i.order_id AND o.seller_id = ${shop.id}::uuid
+        AND i.customisation->>'makerNote' IS NOT NULL`;
+    await tx.$executeRaw`
+      UPDATE products SET customisation = jsonb_set(customisation, '{makerNote}', 'null')
+      WHERE seller_id = ${shop.id}::uuid AND customisation->>'makerNote' IS NOT NULL`;
+    await tx.customisationMessage.updateMany({
+      where: { fromBuyer: false, customisation: { sellerId: shop.id } },
+      data: { body: '' },
+    });
   }
 
   // ── Content the person wrote.
@@ -819,6 +865,29 @@ async function wipeTx(
       data: { text: '', lat: 0, lng: 0 },
     })
   ).count;
+  // Customise this product: open requests end; the choices, words and what the order kept of them go.
+  await tx.customisation.updateMany({
+    where: { buyerId: userId, status: { in: [...CUSTOMISATION_OPEN] } },
+    data: { status: 'cancelled', expiresAt: null },
+  });
+  counts.customisations = (
+    await tx.customisation.updateMany({
+      where: { buyerId: userId },
+      data: { lines: [], note: null, neededBy: null },
+    })
+  ).count;
+  await tx.customisationMessage.updateMany({
+    where: { fromBuyer: true, customisation: { buyerId: userId } },
+    data: { body: '' },
+  });
+  await tx.orderItem.updateMany({
+    where: { order: { buyerId: userId }, customisation: { not: Prisma.DbNull } },
+    data: { customisation: Prisma.DbNull },
+  });
+  await tx.product.updateMany({
+    where: { customForId: userId, customisation: { not: Prisma.DbNull } },
+    data: { customisation: Prisma.DbNull },
+  });
   await tx.cartItem.deleteMany({ where: { cart: { userId } } });
   await tx.cart.deleteMany({ where: { userId } });
   await tx.idempotencyRecord.deleteMany({ where: { userId } });

@@ -1,9 +1,10 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import type { kycDecisionSchema, KycQueueItem, KycStatus } from '@xatu/shared';
+import type { AdminKycItem, kycDecisionSchema, KycStatus } from '@xatu/shared';
 import type { z } from 'zod';
 import { AppError } from '../../common/errors.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type { StaffUser } from '../admin/staff.guard.js';
+import { AdminRowsService } from '../admin/admin-rows.service.js';
 import { StaffService } from '../admin/staff.service.js';
 import { KycService, kycAuditView, toView } from '../profiles/kyc.service.js';
 import { ProfilesService } from '../profiles/profiles.service.js';
@@ -22,16 +23,34 @@ export class KycReviewService {
     private readonly kyc: KycService,
     private readonly staff: StaffService,
     private readonly profiles: ProfilesService,
+    private readonly rows: AdminRowsService,
   ) {}
 
-  async queue(status?: KycStatus): Promise<{ items: KycQueueItem[] }> {
+  async queue(by: StaffUser, status?: KycStatus): Promise<{ items: AdminKycItem[] }> {
     const rows = await this.kyc.queue(status);
+    const shops = new Map(
+      (
+        await this.rows.sellers(by.role, { where: { id: { in: rows.map((r) => r.sellerId) } } })
+      ).map((s) => [s.id, s]),
+    );
     return {
-      items: rows.map((r) => ({
-        ...toView(r, !!r.fssaiNumber),
-        sellerId: r.sellerId,
-        shop: { handle: r.seller.handle, businessName: r.seller.businessName, city: r.seller.city },
-      })),
+      items: rows.map((r) => {
+        const shop = shops.get(r.sellerId);
+        return {
+          ...toView(r, !!r.fssaiNumber),
+          sellerId: r.sellerId,
+          shop: {
+            handle: r.seller.handle,
+            businessName: r.seller.businessName,
+            city: r.seller.city,
+          },
+          photoUrl: shop?.photoUrl ?? null,
+          ownerName: shop?.ownerName ?? null,
+          areaName: shop?.areaName ?? null,
+          shopStatus: shop?.status ?? '',
+          categoryName: shop?.categoryName ?? null,
+        };
+      }),
     };
   }
 

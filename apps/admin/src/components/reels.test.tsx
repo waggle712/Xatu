@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { AdminReelDetail, AdminReelItem } from '@xatu/shared';
-import { ListView } from './list-view';
-import { reelColumns } from './reel-columns';
+import { ReelCard } from './reel-card';
 import { ReelDetailView } from './reel-detail-view';
 import { REEL_MIN_REASON, ReelModeration, reelActionLabel } from './reel-moderation';
 
@@ -11,19 +10,19 @@ const item = (over: Partial<AdminReelItem>): AdminReelItem => ({
   status: 'live',
   heldReason: null,
   caption: 'a reel',
-  shop: { id: 's', handle: 'shop', businessName: 'Shop Co' },
+  shop: { id: 's', handle: 'shop', businessName: 'Shop Co', photoUrl: null },
   openReports: 0,
   deleted: false,
   createdAt: '2026-12-01T10:00:00.000Z',
+  coverUrl: null,
+  durationMs: 12000,
+  stats: { views: 5, likes: 2, productTaps: 1 },
   ...over,
 });
 
 const detail = (over: Partial<AdminReelDetail> = {}): AdminReelDetail => ({
   ...item({ id: 'rd', caption: 'cap text' }),
   videoUrl: 'https://cdn.example/v.mp4',
-  coverUrl: null,
-  durationMs: 12000,
-  stats: { views: 5, likes: 2, productTaps: 1 },
   products: [{ id: 'p', title: 'Mug', status: 'draft', moderationStatus: 'held' }],
   edits: [{ before: 'old caption', after: 'new caption', createdAt: '2026-12-02T10:00:00.000Z' }],
   reports: [
@@ -38,27 +37,32 @@ const detail = (over: Partial<AdminReelDetail> = {}): AdminReelDetail => ({
   ...over,
 });
 
-describe('reels list', () => {
-  const html = renderToStaticMarkup(
-    <ListView
-      items={[
-        item({ id: 'new', caption: 'newest one', openReports: 3 }),
-        item({ id: 'old', caption: 'older one', status: 'held' }),
-      ]}
-      state="ready"
-      error=""
-      columns={reelColumns}
-      empty="No reels here."
-      rowKey={(r) => r.id}
-      reload={() => {}}
-      more={null}
-    />,
-  );
-  it('keeps the API order and shows open report counts', () => {
-    expect(html.indexOf('newest one')).toBeLessThan(html.indexOf('older one'));
-    expect(html).toContain('Open reports');
-    expect(html).toContain('<td>3</td>');
+describe('reel card', () => {
+  it('shows the real cover, open reports and engagement, and links to the review page', () => {
+    const html = renderToStaticMarkup(
+      <ReelCard
+        reel={item({
+          id: 'new',
+          caption: 'newest one',
+          openReports: 3,
+          coverUrl: 'https://cdn.example/c.jpg',
+        })}
+        onPlay={() => {}}
+      />,
+    );
     expect(html).toContain('href="/reels/new"');
+    expect(html).toContain('src="https://cdn.example/c.jpg"');
+    expect(html).toContain('3 reports');
+    expect(html).toContain('0:12');
+    expect(html).toContain('aria-label="Play: newest one"');
+  });
+  it('has no play button for a reel the maker deleted, and no made-up picture', () => {
+    const html = renderToStaticMarkup(
+      <ReelCard reel={item({ deleted: true })} onPlay={() => {}} />,
+    );
+    expect(html).not.toContain('Play:');
+    expect(html).toContain('Deleted by the maker');
+    expect(html).not.toContain('<img');
   });
 });
 
@@ -72,7 +76,7 @@ describe('reel detail', () => {
     expect(html).toContain('preload="metadata"');
     expect(html).not.toContain('autoPlay');
     expect(html).toContain('src="https://cdn.example/v.mp4"');
-    expect(html).toContain('held');
+    expect(html).toContain('On hold');
     expect(html).toContain('bad content');
     expect(html).toContain('old caption');
     expect(html).toContain('new caption');
@@ -93,23 +97,26 @@ describe('reel detail', () => {
 });
 
 describe('reel moderation', () => {
-  it('requires a reason of at least 5 characters', () => {
-    expect(REEL_MIN_REASON).toBe(5);
-    const html = renderToStaticMarkup(
-      <ReelModeration reelId="r" status="live" onDone={() => {}} />,
+  const buttons = (status: 'live' | 'held' | 'removed', openReports = 0) =>
+    renderToStaticMarkup(
+      <ReelModeration reelId="r" status={status} openReports={openReports} onDone={() => {}} />,
     );
-    expect(html).toContain('Reason');
-    expect(html).toContain('Hold');
-    expect(html).toContain('Remove');
+  it('offers only what changes something, and asks for a reason of at least 5 characters', () => {
+    expect(REEL_MIN_REASON).toBe(5);
+    const live = buttons('live');
+    expect(live).toContain('Hold');
+    expect(live).toContain('Remove');
+    expect(live).not.toContain('Restore to live');
+    expect(live).not.toContain('Keep live');
+    expect(buttons('live', 2)).toContain('Keep live and close open reports');
+    expect(buttons('removed')).not.toContain('>Remove<');
   });
 
   it('warns that restoring closes open reports, and labels live-to-live clearly', () => {
-    const html = renderToStaticMarkup(
-      <ReelModeration reelId="r" status="held" onDone={() => {}} />,
-    );
-    expect(html).toContain('Restoring closes this reel&#x27;s open reports.');
+    expect(buttons('held')).toContain('Restoring closes this reel&#x27;s open reports.');
     expect(reelActionLabel('held', 'live')).toBe('Restore to live');
     expect(reelActionLabel('live', 'live')).toContain('close open reports');
+    expect(reelActionLabel('pending', 'live')).toBe('Approve');
   });
 });
 

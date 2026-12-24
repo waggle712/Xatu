@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { type App, getApps, initializeApp } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
+import { type App, cert, getApps, initializeApp } from 'firebase-admin/app';
+import { type Auth, getAuth } from 'firebase-admin/auth';
 import { env } from '../../config/env.js';
 
 export interface VerifiedPhoneIdentity {
@@ -21,9 +21,19 @@ export abstract class FirebaseVerifier {
 
 export class InvalidFirebaseTokenError extends Error {}
 
+/** The person's token is bad. Any other failure is ours (credentials, network) and must surface. */
+const REJECTED_TOKEN_CODES = new Set([
+  'auth/argument-error',
+  'auth/id-token-expired',
+  'auth/id-token-revoked',
+  'auth/user-disabled',
+  'auth/user-not-found',
+]);
+
 /**
  * Real verifier. Checking the signature needs only the project id (Google's public keys);
- * checking revocation needs Application Default Credentials (a service account) on the server.
+ * checking revocation needs a service account (FIREBASE_SERVICE_ACCOUNT, or Application Default
+ * Credentials) on the server.
  */
 @Injectable()
 export class FirebaseAdminVerifier extends FirebaseVerifier {
@@ -32,16 +42,28 @@ export class FirebaseAdminVerifier extends FirebaseVerifier {
   private getApp(): App {
     this.app ??=
       getApps().find((a) => a.name === 'xatu') ??
-      initializeApp({ projectId: env.FIREBASE_PROJECT_ID }, 'xatu');
+      initializeApp(
+        {
+          projectId: env.FIREBASE_PROJECT_ID,
+          ...(env.FIREBASE_SERVICE_ACCOUNT
+            ? { credential: cert(env.FIREBASE_SERVICE_ACCOUNT) }
+            : {}),
+        },
+        'xatu',
+      );
     return this.app;
+  }
+
+  private auth(): Auth {
+    return getAuth(this.getApp());
   }
 
   async verify(idToken: string): Promise<VerifiedPhoneIdentity> {
     let decoded;
     try {
-      // checkRevoked needs a service account; enable it once deployed with credentials.
-      decoded = await getAuth(this.getApp()).verifyIdToken(idToken, env.NODE_ENV === 'production');
-    } catch {
+      decoded = await this.auth().verifyIdToken(idToken, env.NODE_ENV === 'production');
+    } catch (err) {
+      if (!REJECTED_TOKEN_CODES.has((err as { code?: string }).code ?? '')) throw err;
       throw new InvalidFirebaseTokenError('Firebase ID token is invalid or expired');
     }
     if (decoded.firebase.sign_in_provider !== 'phone' || !decoded.phone_number) {
@@ -54,10 +76,10 @@ export class FirebaseAdminVerifier extends FirebaseVerifier {
     };
   }
 
-  /** Needs a service account (Application Default Credentials) on the server. */
+  /** Needs a service account on the server. */
   async deleteUser(firebaseUid: string): Promise<void> {
     try {
-      await getAuth(this.getApp()).deleteUser(firebaseUid);
+      await this.auth().deleteUser(firebaseUid);
     } catch (err) {
       if ((err as { code?: string }).code === 'auth/user-not-found') return;
       throw err;

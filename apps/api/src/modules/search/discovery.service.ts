@@ -88,9 +88,7 @@ export class DiscoveryService {
     const asOf = cursor ? new Date(cursor.asOf) : new Date();
     const radiusM = query.radiusKm * 1000;
     const point = Prisma.sql`ST_SetSRID(ST_MakePoint(${origin.lng}, ${origin.lat}), 4326)::geography`;
-    const categoryFilter = category
-      ? Prisma.sql`AND p.category_id = (SELECT id FROM categories WHERE slug = ${category})`
-      : Prisma.empty;
+    const categoryFilter = inCategory(category);
 
     // 50% nearness (halves at 3 km), 30% freshness (two-week decay), 20% shop reliability
     // (verified for now; orders, reviews and disputes join this in prompts 17-19).
@@ -134,13 +132,14 @@ export class DiscoveryService {
   async search(query: SearchQuery): Promise<SearchPage> {
     const origin = this.origin(query);
     const q = normaliseQuery(query.q);
+    const category = query.category ?? null;
     const cursor = query.cursor ? decodeCursor(query.cursor) : null;
     if (cursor) {
       this.checkCursor(cursor, {
         kind: 'search',
         ...origin,
         r: SEARCH_RADIUS_KM,
-        c: null,
+        c: category,
         q,
       });
     }
@@ -159,7 +158,7 @@ export class DiscoveryService {
                      0.8 * word_similarity(t, c.business_name)))
                    FROM unnest(${terms}::text[]) t)
           + 0.2 / (1 + c.meters / 3000.0)))::bigint AS score
-        FROM (${this.candidates(point, SEARCH_RADIUS_KM * 1000, asOf, Prisma.empty)}) c
+        FROM (${this.candidates(point, SEARCH_RADIUS_KM * 1000, asOf, inCategory(category))}) c
         WHERE EXISTS (
           SELECT 1 FROM unnest(${terms}::text[]) t
           WHERE t <% c.title OR t <% coalesce(c.title_ta, '') OR t <% c.business_name)
@@ -181,7 +180,7 @@ export class DiscoveryService {
               lat: origin.lat,
               lng: origin.lng,
               r: SEARCH_RADIUS_KM,
-              c: null,
+              c: category,
               q,
               s: last.score.toString(),
               id: last.id,
@@ -208,9 +207,15 @@ export class DiscoveryService {
       FROM products p
       JOIN seller_profiles s ON s.id = p.seller_id
       JOIN LATERAL (
-        SELECT min(price_paise) AS min_price, coalesce(sum(stock), 0)::int AS total_stock,
-               count(*)::int AS variant_count
-        FROM product_variants WHERE product_id = p.id AND deleted_at IS NULL
+        -- Units someone is paying for right now are not free (as in the catalog's heldUnits).
+        SELECT min(pv.price_paise) AS min_price, count(*)::int AS variant_count,
+               coalesce(sum(greatest(pv.stock - coalesce(h.held, 0), 0)), 0)::int AS total_stock
+        FROM product_variants pv
+        LEFT JOIN LATERAL (
+          SELECT sum(quantity) AS held FROM inventory_reservations
+          WHERE variant_id = pv.id AND status = 'active' AND expires_at > now()
+        ) h ON true
+        WHERE pv.product_id = p.id AND pv.deleted_at IS NULL
       ) v ON v.variant_count > 0
       WHERE p.status = 'active' AND p.moderation_status = 'live'
         AND p.title IS NOT NULL AND p.published_at IS NOT NULL AND p.published_at <= ${asOf}
@@ -232,16 +237,20 @@ export class DiscoveryService {
         lng: number;
         meters: number;
         live_products: number;
+        cover_media_id: string | null;
       }[]
     >`
-      SELECT c.handle, c.business_name, c.verified, c.area_name, c.city,
+      SELECT c.handle, c.business_name, c.verified, c.area_name, c.city, s.cover_media_id,
              ST_Y(s.approx_location::geometry) AS lat, ST_X(s.approx_location::geometry) AS lng,
              min(c.meters) AS meters, count(*)::int AS live_products
       FROM (${this.candidates(point, radiusM, new Date(), extra)}) c
       JOIN seller_profiles s ON s.handle = c.handle
-      GROUP BY c.handle, c.business_name, c.verified, c.area_name, c.city, s.approx_location
+      GROUP BY c.handle, c.business_name, c.verified, c.area_name, c.city, s.cover_media_id, s.approx_location
       ORDER BY meters, c.handle
       LIMIT ${MAX_MAKERS}`;
+    const covers = await this.media.imagesFor(
+      rows.flatMap((r) => (r.cover_media_id ? [r.cover_media_id] : [])),
+    );
     return rows.map((r): NearbyMaker => ({
       handle: r.handle,
       businessName: r.business_name,
@@ -251,6 +260,7 @@ export class DiscoveryService {
       location: roundPoint({ lat: r.lat, lng: r.lng }),
       distanceKm: Math.round(r.meters / 100) / 10,
       liveProducts: r.live_products,
+      cover: (r.cover_media_id && covers.get(r.cover_media_id)) || null,
     }));
   }
 
@@ -367,3 +377,8 @@ function decodeCursor(raw: string): Cursor {
 function invalidCursor(): AppError {
   return new AppError('invalid_cursor', 'This page link is not valid.', HttpStatus.BAD_REQUEST);
 }
+
+const inCategory = (slug: string | null): Prisma.Sql =>
+  slug
+    ? Prisma.sql`AND p.category_id = (SELECT id FROM categories WHERE slug = ${slug})`
+    : Prisma.empty;

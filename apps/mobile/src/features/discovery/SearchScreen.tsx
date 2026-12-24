@@ -6,7 +6,6 @@ import { ArrowUpDown, Clock, MapPin, Search, Star, X, Zap } from 'lucide-react-n
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -15,6 +14,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ChoiceSheet } from '../../components/ChoiceSheet';
 import { EmptyState, ErrorState, OfflineBanner } from '../../components/States';
 import { Rise, Skeleton } from '../../components/varor';
 import { DEMO_MODE } from '../../demo/config';
@@ -52,9 +52,10 @@ export function SearchScreen() {
   const [fast, setFast] = useState(false);
   const [top, setTop] = useState(false);
   const [sort, setSort] = useState<Sort>('popular');
+  const [sorting, setSorting] = useState(false);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const feed = useFeed(location.point, category);
-  const search = useSearch(q, location.point);
+  const search = useSearch(q, location.point, category);
   const active = q ? search : feed;
   const pull = useRefreshByUser(active.refetch);
 
@@ -78,11 +79,7 @@ export function SearchScreen() {
   const pages = (active.data?.pages ?? []) as { items: FeedItem[]; terms?: string[] }[];
   const raw = useMemo(() => pages.flatMap((p) => p.items), [pages]);
   const items = useMemo(() => {
-    // Search has no category parameter; narrow results by category where the data says it.
-    let list =
-      q && category
-        ? raw.filter((x) => (productExtras(x.id)?.category ?? category) === category)
-        : raw;
+    let list = raw;
     if (near) list = list.filter((x) => x.distanceKm <= 10);
     if (fast) list = list.filter((x) => makerExtras(x.maker.handle)?.localDelivery ?? true);
     if (top) list = list.filter((x) => (productExtras(x.id)?.rating ?? 5) >= 4.8);
@@ -95,7 +92,7 @@ export function SearchScreen() {
         (a, b) => (productExtras(b.id)?.reviews ?? 0) - (productExtras(a.id)?.reviews ?? 0),
       );
     return sorted;
-  }, [raw, q, category, near, fast, top, sort]);
+  }, [raw, near, fast, top, sort]);
   const terms = pages[0]?.terms ?? [];
   const extraTerms = terms.filter((term) => term !== q);
 
@@ -113,17 +110,20 @@ export function SearchScreen() {
     if (firstPage.items.length > 0) void addRecent(q).then(setRecent);
   }, [search.data, q]);
 
-  const chooseSort = () =>
-    Alert.alert(t('v.sort.title'), undefined, [
-      ...SORTS.map((s) => ({
-        text: (s === sort ? '✓ ' : '') + t(`v.sort.${s}`),
-        onPress: () => setSort(s),
-      })),
-      { text: t('v.cancel'), style: 'cancel' as const },
-    ]);
-
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.surface }}>
+      {sorting ? (
+        <ChoiceSheet
+          title={t('v.sort.title')}
+          choices={SORTS.map((s) => ({
+            label: t(`v.sort.${s}`),
+            selected: s === sort,
+            onPress: () => setSort(s),
+          }))}
+          closeLabel={t('v.cancel')}
+          onClose={() => setSorting(false)}
+        />
+      ) : null}
       <ScrollView
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -296,7 +296,7 @@ export function SearchScreen() {
           ) : null}
           <Chip
             label={t(`v.sort.${sort}`)}
-            onPress={chooseSort}
+            onPress={() => setSorting(true)}
             icon={(c) => <ArrowUpDown size={16} color={c} />}
           />
         </ScrollView>

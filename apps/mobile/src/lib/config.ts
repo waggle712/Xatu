@@ -17,9 +17,22 @@ export const AUTH_MODE: 'firebase' | 'dev' =
 export const WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL || API_URL).replace(/\/$/, '');
 
 /**
- * Development builds only: skip Firebase's device check (Play Integrity / reCAPTCHA) so the
- * Firebase test phone numbers work on emulators. Real numbers fail while it is on. Ignored in
- * release builds.
+ * Test switches below work only in development and in staging builds (EXPO_PUBLIC_APP_ENV=staging,
+ * the test server). A production build ignores them, whatever is set when it is built.
+ */
+const TEST_SWITCHES = __DEV__ || process.env.EXPO_PUBLIC_APP_ENV === 'staging';
+
+/**
+ * Skip Firebase's device check (Play Integrity / reCAPTCHA) so the Firebase test phone numbers
+ * work on emulators and on phones that installed the APK directly. Real numbers fail while it is on.
  */
 export const FIREBASE_TEST_NUMBERS_ONLY =
-  __DEV__ && process.env.EXPO_PUBLIC_FIREBASE_TEST_NUMBERS_ONLY === 'true';
+  TEST_SWITCHES && process.env.EXPO_PUBLIC_FIREBASE_TEST_NUMBERS_ONLY === 'true';
+
+/** EXPO_PUBLIC_FLAG_OVERRIDES="seller_onboarding,checkout" turns feature flags on without PostHog. */
+export const FLAG_OVERRIDES: string[] = TEST_SWITCHES
+  ? (process.env.EXPO_PUBLIC_FLAG_OVERRIDES ?? '')
+      .split(',')
+      .map((f) => f.trim())
+      .filter(Boolean)
+  : [];

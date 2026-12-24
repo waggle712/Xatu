@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { Address } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
-import { Building2, Home, MapPin, Plus, Trash2 } from 'lucide-react-native';
+import { Building2, Home, MapPin, Pencil, Plus, Trash2 } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { Alert, View } from 'react-native';
 import { SimplePage } from '../src/components/SimplePage';
@@ -12,7 +12,7 @@ import { orderKeys, useAddresses } from '../src/features/orders/api';
 import { apiRequest } from '../src/lib/api';
 import { errorMessage } from '../src/lib/errors';
 
-/** Saved delivery addresses: add and remove. */
+/** Saved delivery addresses: add, change and remove. */
 export default function AddressesScreen() {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -68,6 +68,11 @@ export default function AddressesScreen() {
                     {a.phone}
                   </Text>
                 </View>
+                <IconButton
+                  label={t('v.addresses.edit', { name: a.name })}
+                  icon={<Pencil size={20} color={theme.colors.brand} />}
+                  onPress={() => router.push(`/address-new?id=${a.id}`)}
+                />
                 <IconButton
                   label={t('v.addresses.remove')}
                   icon={<Trash2 size={20} color={theme.colors.critical} />}

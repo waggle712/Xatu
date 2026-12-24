@@ -1,8 +1,12 @@
 import { Module, type OnModuleInit } from '@nestjs/common';
 import { OutboxRelay } from '../../outbox/outbox.relay.js';
+import { RateLimitGuard } from '../../common/rate-limit.js';
+import { IdentityModule } from '../identity/identity.module.js';
 import { OrdersModule } from '../orders/orders.module.js';
 import { PaymentsModule } from '../payments/payments.module.js';
 import { ProfilesModule } from '../profiles/profiles.module.js';
+import { EarningsController } from './earnings.controller.js';
+import { EarningsService } from './earnings.service.js';
 import { FinanceService } from './finance.service.js';
 import { LedgerJobs } from './ledger.jobs.js';
 import { LedgerService } from './ledger.service.js';
@@ -16,8 +20,17 @@ import { SettlementsService } from './settlements.service.js';
  * order.cancelled_*, payment.refunded) and reads orders and payments only through their services.
  */
 @Module({
-  imports: [OrdersModule, PaymentsModule, ProfilesModule],
-  providers: [LedgerService, SettlementsService, FinanceService, ReconciliationService, LedgerJobs],
+  imports: [IdentityModule, OrdersModule, PaymentsModule, ProfilesModule],
+  controllers: [EarningsController],
+  providers: [
+    LedgerService,
+    SettlementsService,
+    EarningsService,
+    FinanceService,
+    ReconciliationService,
+    LedgerJobs,
+    RateLimitGuard,
+  ],
   exports: [LedgerService, FinanceService],
 })
 export class LedgerModule implements OnModuleInit {

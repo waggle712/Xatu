@@ -4,6 +4,7 @@ import request from 'supertest';
 import { OrdersExpiry } from '../src/modules/orders/orders.expiry.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { clearRateLimits, createTestApp, signInNewUser } from './support/app.js';
+import { readyPhoto } from './support/media.js';
 import { withSlot } from './support/orders.js';
 
 // Prompt 14: bag, stock holds (15-minute reservations under row locks) and order creation.
@@ -147,6 +148,59 @@ describe('Cart, stock holds and orders (e2e)', () => {
       expect(variant.stock).toBe(1);
       expect(await prisma.order.count({ where: { items: { some: { variantId } } } })).toBe(1);
     }, 60_000);
+
+    it('other buyers see only what is free while someone is paying; the maker still sees the full stock', async () => {
+      const s = await shop();
+      const p = await product(s.id, { stock: 1, variants: 2 });
+      const one = p.variantIds[0]!;
+      const looker = await buyer();
+      await http().put(`/me/saved-products/${p.id}`).set(auth(looker.token)).expect(204);
+      const seen = async () => {
+        const page = await http().get(`/products/${p.id}`).expect(200);
+        const list = await http().get(`/shops/${s.handle}/products`).expect(200);
+        const saved = await http().get('/me/saved-products').set(auth(looker.token)).expect(200);
+        const inStock = (r: { body: { items: { id: string; inStock: boolean }[] } }) =>
+          r.body.items.find((i) => i.id === p.id)?.inStock;
+        return {
+          stock: page.body.variants.map((v: { stock: number }) => v.stock),
+          shop: inStock(list),
+          saved: inStock(saved),
+        };
+      };
+      expect(await seen()).toEqual({ stock: [1, 1], shop: true, saved: true });
+
+      const orders: { token: string; id: string }[] = [];
+      const hold = async (variantId: string) => {
+        const b = await buyer();
+        await addToCart(b.token, variantId, 1).expect(200);
+        const body = { fulfilmentMode: 'pickup', expectedTotalPaise: 45_000 };
+        const order = await placeOrder(b.token, body).expect(201);
+        orders.push({ token: b.token, id: order.body.id });
+      };
+      await hold(one);
+      expect(await seen()).toEqual({ stock: [0, 1], shop: true, saved: true });
+      await hold(p.variantIds[1]!);
+      expect(await seen()).toEqual({ stock: [0, 0], shop: false, saved: false });
+
+      // The maker edits the real stock, so holds are not taken off their own page.
+      const own = await http().get(`/seller/products/${p.id}`).set(auth(s.token)).expect(200);
+      expect(own.body.variants.map((v: { stock: number }) => v.stock)).toEqual([1, 1]);
+      const mine = await http().get('/seller/products').set(auth(s.token)).expect(200);
+      expect(mine.body.items[0]).toMatchObject({ inStock: true, totalStock: 2 });
+
+      // Cancelled: free at once. Time ran out: free before any job runs.
+      await http()
+        .post(`/orders/${orders[0]!.id}/cancel`)
+        .set(auth(orders[0]!.token))
+        .set(key())
+        .expect(200);
+      expect(await seen()).toEqual({ stock: [1, 0], shop: true, saved: true });
+      await prisma.inventoryReservation.updateMany({
+        where: { orderId: orders[1]!.id },
+        data: { expiresAt: new Date(Date.now() - 1000) },
+      });
+      expect(await seen()).toEqual({ stock: [1, 1], shop: true, saved: true });
+    });
 
     it('two buyers locking two variants in opposite order never deadlock', async () => {
       const s = await shop();
@@ -367,6 +421,67 @@ describe('Cart, stock holds and orders (e2e)', () => {
         expectedTotalPaise: 135_000,
       }).expect(409);
       expect(again.body.error.code).toBe('cart_empty');
+    });
+
+    it("shows each item with its product's first photo, also after the product is hidden", async () => {
+      const s = await shop();
+      const p = await product(s.id);
+      const mediaIds = [await readyPhoto(app, s.token), await readyPhoto(app, s.token)];
+      await prisma.productMedia.createMany({
+        data: mediaIds.map((mediaId, position) => ({ productId: p.id, mediaId, position })),
+      });
+      const b = await buyer();
+      await addToCart(b.token, p.variantIds[0]!, 1).expect(200);
+      const made = await placeOrder(b.token, {
+        fulfilmentMode: 'pickup',
+        expectedTotalPaise: 45_000,
+      }).expect(201);
+      await prisma.product.update({ where: { id: p.id }, data: { status: 'archived' } });
+
+      const one = await http().get(`/orders/${made.body.id}`).set(auth(b.token)).expect(200);
+      expect(one.body.items[0].photo).toMatchObject({ id: mediaIds[0] });
+      const list = await http().get('/orders').set(auth(b.token)).expect(200);
+      expect(list.body.items[0].items[0].photo).toEqual(one.body.items[0].photo);
+    });
+
+    it('the order list goes back past the first 50, each order once', async () => {
+      const s = await shop();
+      const p = await product(s.id);
+      const b = await buyer();
+      await addToCart(b.token, p.variantIds[0]!, 1).expect(200);
+      const made = await placeOrder(b.token, {
+        fulfilmentMode: 'pickup',
+        expectedTotalPaise: 45_000,
+      }).expect(201);
+      const {
+        id: _id,
+        code: _code,
+        ...row
+      } = await prisma.order.findUniqueOrThrow({
+        where: { id: made.body.id },
+      });
+      const day = 86_400_000;
+      await prisma.order.createMany({
+        data: Array.from({ length: 54 }, (_, i) => ({
+          ...row,
+          code: `XT-PG${String(i).padStart(4, '0')}`,
+          status: 'expired' as const,
+          // Two share each moment, so the page break can't lose or repeat one.
+          createdAt: new Date(row.createdAt.getTime() - (1 + Math.floor(i / 2)) * day),
+        })) as never,
+      });
+      const one = await http().get('/orders').set(auth(b.token)).expect(200);
+      expect(one.body.items).toHaveLength(50);
+      expect(one.body.items[0].id).toBe(made.body.id);
+      const two = await http()
+        .get(`/orders?cursor=${one.body.nextCursor}`)
+        .set(auth(b.token))
+        .expect(200);
+      expect(two.body.items).toHaveLength(5);
+      expect(two.body.nextCursor).toBeNull();
+      const ids = [...one.body.items, ...two.body.items].map((o: { id: string }) => o.id);
+      expect(new Set(ids).size).toBe(55);
+      await http().get('/orders?cursor=nonsense').set(auth(b.token)).expect(400);
     });
 
     it('needs an Idempotency-Key, replays the same response for a retry, and refuses a reused key with a different body', async () => {

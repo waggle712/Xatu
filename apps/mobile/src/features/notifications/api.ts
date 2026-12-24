@@ -64,6 +64,12 @@ export function notificationTarget(n: {
   if (n.template === 'preorder_reminder') return '/orders';
   if (n.template === 'preorder_reminder_for_seller') return '/shop/preorders';
   if (requestId && n.template === 'custom_request_for_seller') return `/shop/request/${requestId}`;
+  // Customise this product: the request itself; paid and started ones open the order below.
+  if (requestId && n.template.startsWith('customise_')) {
+    return n.template.endsWith('_for_seller')
+      ? `/shop/customisation/${requestId}`
+      : `/customisation/${requestId}`;
+  }
   if (requestId && n.template.startsWith('custom_')) {
     return n.template.endsWith('_for_seller') ? '/shop/orders' : `/custom/${requestId}`;
   }

@@ -4,7 +4,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { AlertTriangle, Check, MessageCircle } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Keyboard, View } from 'react-native';
+import { Keyboard, View } from 'react-native';
+import { ChoiceSheet } from '../../../src/components/ChoiceSheet';
 import {
   EmptyState,
   ErrorState,
@@ -20,9 +21,11 @@ import {
   useSellerAction,
   useSellerOrder,
 } from '../../../src/features/fulfilment/api';
+import { AgreedCard } from '../../../src/features/customise/parts';
 import { slotPassed } from '../../../src/features/fulfilment/format';
 import { NoteCard, OrderTimeline, useSlotText } from '../../../src/features/fulfilment/parts';
 import { MoneyRow, OrderStatusPill } from '../../../src/features/orders/parts';
+import { pieces } from '../../../src/features/orders/pieces';
 import { ApiRequestError } from '../../../src/lib/api';
 import { errorMessage } from '../../../src/lib/errors';
 import { useSession } from '../../../src/store/session';
@@ -77,23 +80,8 @@ function Details({ order }: { order: SellerOrderView }) {
         timeZone: 'Asia/Kolkata',
       })
     : null;
-  const cancel = () =>
-    Alert.alert(t('sellerOrder.cancelTitle'), t('sellerOrder.cancelBody'), [
-      ...CANCEL_REASONS.map((reason) => ({
-        text: t(`sellerOrder.cancelReasons.${reason}`),
-        style: 'destructive' as const,
-        onPress: () => run({ action: 'cancel', reason }),
-      })),
-      { text: t('sellerOrder.keep'), style: 'cancel' as const },
-    ]);
-  const reject = () =>
-    Alert.alert(t('sellerOrder.rejectTitle'), t('sellerOrder.rejectBody'), [
-      ...REASONS.map((reason) => ({
-        text: t(`sellerOrder.reasons.${reason}`),
-        onPress: () => run({ action: 'reject', reason }),
-      })),
-      { text: t('sellerOrder.keep'), style: 'cancel' as const },
-    ]);
+  // A sheet, not an alert: Android alerts hide every button after the third, "Keep" included.
+  const [asking, setAsking] = useState<'cancel' | 'reject' | null>(null);
 
   return (
     <View style={{ gap: theme.space[4] }}>
@@ -162,9 +150,9 @@ function Details({ order }: { order: SellerOrderView }) {
             style={{ flexDirection: 'row', gap: theme.space[2], flexWrap: 'wrap' }}
           >
             <Text style={{ flex: 1, minWidth: 160 }}>
-              {i.quantity} ×{' '}
+              {pieces(i)} ×{' '}
               {(lang === 'ta' ? i.titleTa || i.title : i.title) +
-                (i.variantLabel ? ` (${i.variantLabel})` : '')}
+                (i.variantLabel && !i.customisation ? ` (${i.variantLabel})` : '')}
             </Text>
             <Text variant="label">{formatPaise(i.lineTotalPaise)}</Text>
           </View>
@@ -172,6 +160,17 @@ function Details({ order }: { order: SellerOrderView }) {
         <MoneyRow label={t('checkout.deliveryFee')} paise={order.deliveryFeePaise} />
         <MoneyRow label={t('checkout.total')} paise={order.totalPaise} strong />
       </View>
+
+      {order.items.map((i) => {
+        const agreed = i.customisation;
+        return agreed ? (
+          <AgreedCard
+            key={i.id}
+            agreed={agreed}
+            onOpen={() => router.push(`/shop/customisation/${agreed.requestId}` as never)}
+          />
+        ) : null;
+      })}
 
       {act.isError && left === null ? (
         <Text color="critical" accessibilityLiveRegion="polite">
@@ -207,7 +206,7 @@ function Details({ order }: { order: SellerOrderView }) {
             label={t('sellerOrder.reject')}
             disabled={act.isPending}
             loading={act.isPending && act.variables?.action === 'reject'}
-            onPress={reject}
+            onPress={() => setAsking('reject')}
           />
         </View>
       ) : null}
@@ -265,13 +264,13 @@ function Details({ order }: { order: SellerOrderView }) {
           label={t('sellerOrder.cancel')}
           disabled={act.isPending}
           loading={act.isPending && act.variables?.action === 'cancel'}
-          onPress={cancel}
+          onPress={() => setAsking('cancel')}
         />
       ) : null}
 
       <OrderTimeline
         order={order}
-        makerName={t('sellerOrder.you')}
+        makerName={null}
         slotLabel={order.pickupSlot ? slotText(order.pickupSlot) : null}
       />
       <Button
@@ -280,6 +279,30 @@ function Details({ order }: { order: SellerOrderView }) {
         icon={<MessageCircle size={20} strokeWidth={2} color={theme.colors.ink} />}
         onPress={() => router.push(`/chat/${order.id}` as never)}
       />
+      {asking === 'cancel' ? (
+        <ChoiceSheet
+          title={t('sellerOrder.cancelTitle')}
+          body={t('sellerOrder.cancelBody')}
+          choices={CANCEL_REASONS.map((reason) => ({
+            label: t(`sellerOrder.cancelReasons.${reason}`),
+            onPress: () => run({ action: 'cancel', reason }),
+          }))}
+          closeLabel={t('sellerOrder.keep')}
+          onClose={() => setAsking(null)}
+        />
+      ) : null}
+      {asking === 'reject' ? (
+        <ChoiceSheet
+          title={t('sellerOrder.rejectTitle')}
+          body={t('sellerOrder.rejectBody')}
+          choices={REASONS.map((reason) => ({
+            label: t(`sellerOrder.reasons.${reason}`),
+            onPress: () => run({ action: 'reject', reason }),
+          }))}
+          closeLabel={t('sellerOrder.keep')}
+          onClose={() => setAsking(null)}
+        />
+      ) : null}
     </View>
   );
 }

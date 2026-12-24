@@ -11,18 +11,22 @@ export function Stepper({
   value,
   min,
   max,
+  step = 1,
   onChange,
 }: {
   label: string;
   value: number;
   min: number;
   max: number;
+  /** How much one press changes; the ends are always reachable. */
+  step?: number;
   onChange: (value: number) => void;
 }) {
   const { t } = useTranslation();
   const theme = useTheme();
   const button = (delta: number) => {
-    const disabled = value + delta < min || value + delta > max;
+    const next = Math.min(max, Math.max(min, value + delta * step));
+    const disabled = next === value;
     const Icon = delta < 0 ? Minus : Plus;
     return (
       <Pressable
@@ -30,7 +34,7 @@ export function Stepper({
         accessibilityLabel={`${t(delta < 0 ? 'catalog.details.less' : 'catalog.details.more')}, ${label}`}
         accessibilityState={{ disabled }}
         disabled={disabled}
-        onPress={() => onChange(value + delta)}
+        onPress={() => onChange(next)}
         style={(s) => ({
           width: 48,
           height: 48,
@@ -56,7 +60,7 @@ export function Stepper({
         accessible
         accessibilityRole="adjustable"
         accessibilityLabel={label}
-        accessibilityValue={{ min, max, now: value }}
+        accessibilityValue={{ min, max, now: value, text: String(value) }}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
         onAccessibilityAction={(e) => {
           if (e.nativeEvent.actionName === 'increment' && value < max) onChange(value + 1);

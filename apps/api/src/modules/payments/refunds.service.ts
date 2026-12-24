@@ -1,19 +1,26 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import * as Sentry from '@sentry/nestjs';
+import type { WaitingRefund } from '@xatu/shared';
 import { paiseToNumber } from '../../common/money.js';
 import { Prisma, type RefundRequest } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { kindFromReason } from './payments.service.js';
+import { refundRetryDelayMs, shouldAlertStuckRefund } from './refund-retry.js';
 import { RAZORPAY_CLIENT, type RazorpayClient, type RazorpayRefund } from './razorpay.client.js';
 
-const MAX_ATTEMPTS = 10;
+/** Not at Razorpay yet: automatic refunds, and staff refunds someone approved. */
+const UNSENT: Prisma.RefundRequestWhereInput[] = [
+  { status: 'requested', kind: { not: 'staff' } },
+  { status: 'approved', kind: 'staff' },
+];
 
 /**
  * Automatic refunds (decided 12 Nov 2026) for payments marked refund_pending: the buyer got
  * nothing, so the money goes back by itself through Razorpay (test mode). Never twice: the
  * refund_requests row is written first (one open per payment), its id is Razorpay's `receipt`
  * (Razorpay refuses a duplicate receipt), and before any retry the payment's existing refunds
- * are fetched and adopted. The payment becomes `refunded` (and the ledger posts it) only when
+ * are fetched and adopted. A refund Razorpay refuses is retried with growing gaps and never given
+ * up (refund-retry.ts); staff see it in the console with Razorpay's reason. The payment becomes `refunded` (and the ledger posts it) only when
  * Razorpay reports the refund `processed`, by webhook or fetch.
  */
 @Injectable()
@@ -102,7 +109,7 @@ export class RefundsService {
         where: { id: refund.id },
         data: { failureReason: String(err).slice(0, 300) },
       });
-      if (refund.attempts + 1 >= MAX_ATTEMPTS)
+      if (shouldAlertStuckRefund(refund.attempts + 1))
         Sentry.captureException(err, { extra: { refundRequestId: refund.id } });
     }
   }
@@ -176,22 +183,45 @@ export class RefundsService {
     });
   }
 
+  /** For staff: refunds whose money hasn't gone back yet and that Razorpay refused, oldest first. */
+  async waiting(): Promise<WaitingRefund[]> {
+    const rows = await this.prisma.refundRequest.findMany({
+      where: { failureReason: { not: null }, OR: [...UNSENT, { status: 'failed' }] },
+      orderBy: { createdAt: 'asc' },
+      take: 200,
+      include: { order: { select: { code: true } } },
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      orderId: r.orderId,
+      orderCode: r.order.code,
+      amountPaise: paiseToNumber(r.amountPaise),
+      kind: r.kind,
+      status: r.status,
+      attempts: r.attempts,
+      failureReason: r.failureReason,
+      // Razorpay took this one and then failed it: a person has to look, nothing retries it.
+      nextTryAt:
+        r.status === 'failed'
+          ? null
+          : new Date(r.updatedAt.getTime() + refundRetryDelayMs(r.attempts)).toISOString(),
+      createdAt: r.createdAt.toISOString(),
+    }));
+  }
+
   /** Poller: retry unsent refunds, and ask Razorpay about refunds it hasn't confirmed yet. */
   async pollOnce(): Promise<void> {
     const stale = new Date(Date.now() - 10 * 60_000);
     // Automatic refunds not yet sent, and approved staff refunds whose send failed. A staff
     // refund still waiting for approval (`requested`) is never sent.
     const unsent = await this.prisma.refundRequest.findMany({
-      where: {
-        attempts: { lt: MAX_ATTEMPTS },
-        OR: [
-          { status: 'requested', kind: { not: 'staff' } },
-          { status: 'approved', kind: 'staff' },
-        ],
-      },
-      take: 50,
+      where: { OR: UNSENT },
+      orderBy: { updatedAt: 'asc' },
+      take: 1000,
     });
-    for (const r of unsent) await this.send(r);
+    const now = Date.now();
+    const due = unsent.filter((r) => r.updatedAt.getTime() + refundRetryDelayMs(r.attempts) <= now);
+    for (const r of due.slice(0, 50)) await this.send(r);
     const waiting = await this.prisma.refundRequest.findMany({
       where: { status: 'processing', updatedAt: { lte: stale } },
       include: { payment: { select: { providerPaymentId: true } } },

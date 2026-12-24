@@ -2,6 +2,26 @@ import 'dotenv/config';
 import { MAX_VIDEO_UPLOAD_BYTES } from '@xatu/shared';
 import { z } from 'zod';
 
+const serviceAccountSchema = z
+  .object({
+    project_id: z.string().min(1),
+    client_email: z.string().min(1),
+    private_key: z.string().min(1),
+  })
+  .transform((k) => ({
+    projectId: k.project_id,
+    clientEmail: k.client_email,
+    privateKey: k.private_key,
+  }));
+
+function parseJson(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+}
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
@@ -10,6 +30,23 @@ const envSchema = z.object({
 
   /** Firebase project whose phone-auth ID tokens we accept. */
   FIREBASE_PROJECT_ID: z.string().min(1),
+  /**
+   * Service account key file (its JSON, on one line) for revocation checks at sign-in and for
+   * deleting Firebase accounts. Unset: Google's Application Default Credentials are used.
+   */
+  FIREBASE_SERVICE_ACCOUNT: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z
+      .string()
+      .transform((raw, ctx) => {
+        const parsed = serviceAccountSchema.safeParse(parseJson(raw));
+        if (parsed.success) return parsed.data;
+        // Never include the value: this message is logged.
+        ctx.addIssue({ code: 'custom', message: 'is not a service account key file' });
+        return z.NEVER;
+      })
+      .optional(),
+  ),
   /** HS256 secret for our own access tokens. At least 32 random characters. */
   JWT_SECRET: z.string().min(32),
   JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(900),
@@ -165,6 +202,14 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     throw new Error(`Invalid environment: ${problems}`);
   }
   const d = parsed.data;
+  if (
+    d.FIREBASE_SERVICE_ACCOUNT &&
+    d.FIREBASE_SERVICE_ACCOUNT.projectId !== d.FIREBASE_PROJECT_ID
+  ) {
+    throw new Error(
+      'Invalid environment: FIREBASE_SERVICE_ACCOUNT belongs to another project than FIREBASE_PROJECT_ID',
+    );
+  }
   if (d.MEDIA_STORAGE === 'r2') {
     const missing = (
       [

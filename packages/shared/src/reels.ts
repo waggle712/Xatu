@@ -121,10 +121,11 @@ export const reelModerationSchema = z.strictObject({
 });
 export type ReelModeration = z.infer<typeof reelModerationSchema>;
 
-/** GET /admin/reels: `shop` is a shop handle or id. */
+/** GET /admin/reels: `shop` is a shop handle or id; `reported` keeps reels with open reports. */
 export const adminReelsQuerySchema = z.strictObject({
   status: z.enum(['pending', 'live', 'held', 'removed']).optional(),
   shop: z.string().trim().min(1).max(80).optional(),
+  reported: z.literal('true').optional(),
   cursor: z.string().max(200).optional(),
 });
 export type AdminReelsQuery = z.infer<typeof adminReelsQuerySchema>;
@@ -139,18 +140,18 @@ export type AdminReelItem = {
   status: 'pending' | 'live' | 'held' | 'removed';
   heldReason: string | null;
   caption: string;
-  shop: { id: string; handle: string; businessName: string };
+  shop: { id: string; handle: string; businessName: string; photoUrl: string | null };
   openReports: number;
   deleted: boolean;
   createdAt: string;
+  coverUrl: string | null;
+  durationMs: number;
+  stats: { views: number; likes: number; productTaps: number };
 };
 export type AdminReelPage = { items: AdminReelItem[]; nextCursor: string | null };
 
 export type AdminReelDetail = AdminReelItem & {
   videoUrl: string | null;
-  coverUrl: string | null;
-  durationMs: number;
-  stats: { views: number; likes: number; productTaps: number };
   products: { id: string; title: string | null; status: string; moderationStatus: string }[];
   edits: { before: unknown; after: unknown; createdAt: string }[];
   reports: {

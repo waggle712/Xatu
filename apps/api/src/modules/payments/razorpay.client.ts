@@ -44,6 +44,26 @@ export interface RazorpayReconItem {
   order_id: string | null;
 }
 
+/** Razorpay said no. Keeps its own code and reason, so a refused refund says why. */
+export class RazorpayError extends Error {
+  readonly code: string | null;
+
+  constructor(
+    method: string,
+    path: string,
+    readonly status: number,
+    error?: { code?: unknown; description?: unknown } | null,
+  ) {
+    const code = typeof error?.code === 'string' ? error.code : null;
+    const reason = typeof error?.description === 'string' ? error.description : null;
+    super(
+      `Razorpay ${method} ${path} → ${status}${code ? ` ${code}` : ''}${reason ? `: ${reason}` : ''}`,
+    );
+    this.name = 'RazorpayError';
+    this.code = code;
+  }
+}
+
 /** The Razorpay calls payments and the ledger need. Tests replace it with a fake; nothing leaves the machine. */
 export interface RazorpayClient {
   createOrder(input: {
@@ -77,7 +97,12 @@ export class HttpRazorpayClient implements RazorpayClient {
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(10_000),
     });
-    if (!res.ok) throw new Error(`Razorpay ${method} ${path} → ${res.status}`);
+    if (!res.ok) {
+      const answer = (await res.json().catch(() => null)) as {
+        error?: { code?: unknown; description?: unknown };
+      } | null;
+      throw new RazorpayError(method, path, res.status, answer?.error);
+    }
     return (await res.json()) as T;
   }
 

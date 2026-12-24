@@ -40,6 +40,8 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
+      // Always named: without this Android screen readers say only "busy" after the first loading.
+      accessibilityLabel={label}
       accessibilityState={{ disabled: !!isDisabled, busy: !!loading }}
       disabled={isDisabled}
       style={(state) => [

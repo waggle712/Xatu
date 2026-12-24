@@ -88,13 +88,24 @@ export function SlotPicker({
  * The buyer's handover code (the Order design's dark card). Six digits, read out or shown to the
  * maker at pickup or delivery. Each digit is its own box; the whole card is one accessible label.
  */
-export function PickupCodeCard({ code, makerName }: { code: string; makerName: string }) {
+export function PickupCodeCard({
+  code,
+  makerName,
+  mode,
+}: {
+  code: string;
+  makerName: string;
+  mode: 'pickup' | 'local_delivery';
+}) {
   const { t } = useTranslation();
   const theme = useTheme();
+  const delivery = mode === 'local_delivery';
+  const title = t(delivery ? 'fulfil.deliveryCodeTitle' : 'fulfil.codeTitle');
+  const body = t(delivery ? 'fulfil.deliveryCodeBody' : 'fulfil.codeBody', { name: makerName });
   return (
     <View
       accessible
-      accessibilityLabel={`${t('fulfil.codeTitle')}: ${code.split('').join(' ')}. ${t('fulfil.codeBody', { name: makerName })}`}
+      accessibilityLabel={`${title}: ${code.split('').join(' ')}. ${body}`}
       style={{
         backgroundColor: theme.colors.plum,
         borderRadius: theme.radius.lg,
@@ -105,7 +116,7 @@ export function PickupCodeCard({ code, makerName }: { code: string; makerName: s
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
         <Smartphone size={22} strokeWidth={1.75} color={theme.colors.onPlum} />
         <Text variant="heading" color="onPlum">
-          {t('fulfil.codeTitle')}
+          {title}
         </Text>
       </View>
       <View
@@ -134,7 +145,7 @@ export function PickupCodeCard({ code, makerName }: { code: string; makerName: s
           </View>
         ))}
       </View>
-      <Text color="onPlum">{t('fulfil.codeBody', { name: makerName })}</Text>
+      <Text color="onPlum">{body}</Text>
     </View>
   );
 }
@@ -214,7 +225,8 @@ export function OrderTimeline({
     fulfilmentMode: 'pickup' | 'local_delivery';
     timeline: { status: OrderStatus; at: string }[];
   };
-  makerName: string;
+  /** null on the maker's own screen: "You accepted". */
+  makerName: string | null;
   slotLabel: string | null;
 }) {
   const { t } = useTranslation();
@@ -239,7 +251,12 @@ export function OrderTimeline({
             : s.state === 'current'
               ? theme.colors.marigold
               : 'transparent';
-        const title = t(`fulfil.steps.${s.key}`, { name: makerName });
+        const title =
+          s.key === 'accepted' && makerName === null
+            ? t('fulfil.youAccepted')
+            : s.key === 'completed' && order.fulfilmentMode === 'local_delivery'
+              ? t('fulfil.delivered')
+              : t(`fulfil.steps.${s.key}`, { name: makerName ?? '' });
         const sub = s.at
           ? when(s.at)
           : s.key === 'ready_for_pickup' && slotLabel

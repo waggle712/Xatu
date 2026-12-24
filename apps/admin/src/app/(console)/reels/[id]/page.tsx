@@ -1,46 +1,42 @@
 'use client';
 
-import { use, useCallback, useEffect, useState } from 'react';
 import type { AdminReelDetail } from '@xatu/shared';
+import { use } from 'react';
 import { ReelDetailView } from '@/components/reel-detail-view';
 import { ReelModeration } from '@/components/reel-moderation';
+import { useCounts } from '@/components/shell/counts';
+import { useCrumb } from '@/components/shell/topbar';
 import { useMay } from '@/components/staff-context';
-import { apiGet } from '@/lib/client/api';
+import { ErrorState, Loading } from '@/components/ui/primitives';
+import { useData } from '@/components/use-list';
 
 export default function ReelPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const may = useMay();
-  const [reel, setReel] = useState<AdminReelDetail | null>(null);
-  const [error, setError] = useState('');
-
-  const load = useCallback(async () => {
-    setError('');
-    try {
-      setReel(await apiGet<AdminReelDetail>(`reels/${id}`));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not load.');
-    }
-  }, [id]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  if (error) {
+  const { refresh } = useCounts();
+  const { data: reel, error, reload } = useData<AdminReelDetail>(`reels/${id}`);
+  useCrumb(reel && (reel.caption.trim() || `Reel by ${reel.shop.businessName}`));
+  if (error || !reel) {
     return (
-      <div role="alert">
-        <p className="error">{error}</p>
-        <button onClick={() => void load()}>Try again</button>
+      <div className="card">
+        {error ? <ErrorState message={error} retry={reload} /> : <Loading tall />}
       </div>
     );
   }
-  if (!reel) return <p className="muted">Loading…</p>;
   return (
     <ReelDetailView
       reel={reel}
       actions={
         may('POST /admin/reels/:id/moderation') && !reel.deleted ? (
-          <ReelModeration reelId={reel.id} status={reel.status} onDone={() => void load()} />
+          <ReelModeration
+            reelId={reel.id}
+            status={reel.status}
+            openReports={reel.openReports}
+            onDone={() => {
+              reload();
+              refresh();
+            }}
+          />
         ) : null
       }
     />

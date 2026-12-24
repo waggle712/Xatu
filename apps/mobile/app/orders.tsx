@@ -2,7 +2,7 @@ import { formatPaise, type OrderView } from '@xatu/shared';
 import { Button, Chip, Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
 import { Bell, ChevronRight, MapPin, MessageCircle, Package, RotateCcw } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -22,6 +22,7 @@ import { useCheckoutEnabled, useOrders } from '../src/features/orders/api';
 import { OrderStatusPill } from '../src/features/orders/parts';
 import { OrderAgainRow } from '../src/features/orders/OrderAgainRow';
 import { useReorder } from '../src/features/orders/reorder';
+import { canReorder, pieceCount } from '../src/features/orders/pieces';
 import { errorMessage } from '../src/lib/errors';
 import { useRefreshByUser } from '../src/lib/useRefreshByUser';
 import { useSession } from '../src/store/session';
@@ -50,11 +51,6 @@ export default function OrdersScreen() {
   const pull = useRefreshByUser(orders.refetch);
   const [filter, setFilter] = useState<Filter>('all');
   const list = orders.data ?? [];
-  const counts = useMemo(() => {
-    const c = { all: list.length, ongoing: 0, completed: 0, cancelled: 0 };
-    for (const o of list) c[group(o)]++;
-    return c;
-  }, [list]);
   const shown = filter === 'all' ? list : list.filter((o) => group(o) === filter);
 
   return (
@@ -85,7 +81,8 @@ export default function OrdersScreen() {
           {(['all', 'ongoing', 'completed', 'cancelled'] as Filter[]).map((f) => (
             <Chip
               key={f}
-              label={t('v.orders.filter', { name: t(`v.orders.${f}`), count: counts[f] })}
+              label={t(`v.orders.${f}`)}
+              accessibilityLabel={t('v.orders.filter', { name: t(`v.orders.${f}`) })}
               selected={filter === f}
               onPress={() => setFilter(f)}
             />
@@ -116,6 +113,14 @@ export default function OrdersScreen() {
             </Rise>
           ))
         )}
+        {orders.hasNextPage ? (
+          <Button
+            variant="secondary"
+            label={t('v.orders.older')}
+            loading={orders.isFetchingNextPage}
+            onPress={() => void orders.fetchNextPage()}
+          />
+        ) : null}
         <Skyline height={70} variant="line" />
       </ScrollView>
     </SafeAreaView>
@@ -126,7 +131,7 @@ function OrderCard({ order }: { order: OrderView }) {
   const { t } = useTranslation();
   const theme = useTheme();
   const language = useSession((s) => s.language);
-  const count = order.items.reduce((n, i) => n + i.quantity, 0);
+  const count = pieceCount(order.items);
   const g = group(order);
   const paid = order.timeline.some((s) => s.status === 'placed');
   const date = new Date(order.createdAt).toLocaleString(language === 'ta' ? 'ta-IN' : 'en-IN', {
@@ -211,15 +216,17 @@ function OrderCard({ order }: { order: OrderView }) {
               label={t('v.orders.details')}
               onPress={open}
             />
-            <Button
-              style={{ flex: 1 }}
-              size="small"
-              variant="tonal"
-              label={t('v.order.reorder')}
-              icon={<RotateCcw size={16} color={theme.colors.brand} />}
-              loading={again.pending}
-              onPress={reorder}
-            />
+            {canReorder(order.items) ? (
+              <Button
+                style={{ flex: 1 }}
+                size="small"
+                variant="tonal"
+                label={t('v.order.reorder')}
+                icon={<RotateCcw size={16} color={theme.colors.brand} />}
+                loading={again.pending}
+                onPress={reorder}
+              />
+            ) : null}
           </>
         )}
       </View>

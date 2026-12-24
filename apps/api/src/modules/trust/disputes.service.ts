@@ -1,5 +1,6 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import {
+  type AdminDisputeView,
   type decideDisputeSchema,
   DISPUTE_SELLER_RESPONSE_HOURS,
   DISPUTE_WINDOW_HOURS,
@@ -14,6 +15,7 @@ import { paiseToNumber } from '../../common/money.js';
 import type { Dispute } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AdminRefundsService } from '../admin/admin-refunds.service.js';
+import { AdminRowsService } from '../admin/admin-rows.service.js';
 import type { StaffUser } from '../admin/staff.guard.js';
 import { StaffService } from '../admin/staff.service.js';
 import { LedgerService } from '../ledger/ledger.service.js';
@@ -51,6 +53,7 @@ export class DisputesService {
     private readonly refunds: AdminRefundsService,
     private readonly staff: StaffService,
     private readonly ledger: LedgerService,
+    private readonly rows: AdminRowsService,
   ) {}
 
   // ───────────────────────────── Buyer ─────────────────────────────
@@ -163,19 +166,53 @@ export class DisputesService {
 
   // ───────────────────────────── Ops ─────────────────────────────
 
-  async staffList(status: DisputeStatus | undefined): Promise<{ items: DisputeView[] }> {
+  async staffList(
+    by: StaffUser,
+    status: DisputeStatus | undefined,
+  ): Promise<{ items: AdminDisputeView[] }> {
     const rows = await this.prisma.dispute.findMany({
       where: status ? { status } : { status: { in: OPEN } },
-      orderBy: { createdAt: 'asc' },
+      // Open ones oldest first; closed ones newest first.
+      orderBy: { createdAt: status && !OPEN.includes(status) ? 'desc' : 'asc' },
       take: 100,
     });
-    return { items: await Promise.all(rows.map((r) => this.toView(r))) };
+    return { items: await this.staffViews(by, rows) };
   }
 
-  async staffGet(id: string): Promise<DisputeView> {
+  async staffGet(by: StaffUser, id: string): Promise<AdminDisputeView> {
     const d = await this.prisma.dispute.findUnique({ where: { id } });
     if (!d) throw notFound();
-    return this.toView(d);
+    return (await this.staffViews(by, [d]))[0]!;
+  }
+
+  /** With the order, the buyer (for roles that may see customers), the shop and who decided. */
+  private async staffViews(by: StaffUser, rows: Dispute[]): Promise<AdminDisputeView[]> {
+    const [views, orders, people, shops, names] = await Promise.all([
+      Promise.all(rows.map((r) => this.toView(r))),
+      this.prisma.order.findMany({
+        where: { id: { in: rows.map((r) => r.orderId) } },
+        select: { id: true, code: true, totalPaise: true },
+      }),
+      this.rows.people(
+        by.role,
+        rows.map((r) => r.buyerId),
+      ),
+      this.rows.shops(rows.map((r) => r.sellerId)),
+      this.rows.staffNames(rows.map((r) => r.decidedById)),
+    ]);
+    const order = new Map(orders.map((o) => [o.id, o]));
+    return rows.map((r, i) => {
+      const o = order.get(r.orderId)!;
+      return {
+        ...views[i]!,
+        order: { id: o.id, code: o.code, totalPaise: paiseToNumber(o.totalPaise) },
+        buyer: people.get(r.buyerId) ?? { id: r.buyerId, name: null, phone: null },
+        maker: shops.get(r.sellerId)!,
+        sellerRespondedAt: r.sellerRespondedAt?.toISOString() ?? null,
+        decidedAt: r.decidedAt?.toISOString() ?? null,
+        decidedByName: r.decidedById ? (names.get(r.decidedById) ?? null) : null,
+      };
+    });
   }
 
   async decide(staff: StaffUser, id: string, input: DecideDispute): Promise<DisputeView> {

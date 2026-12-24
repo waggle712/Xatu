@@ -2,6 +2,8 @@
 
 This is a guide only. Nothing here runs automatically, and nobody deploys from CI yet.
 
+> Team testing uses a smaller, cheaper server: [infra/staging](../infra/staging/README.md). This guide is the launch setup.
+
 ## Why ECS Express Mode, not App Runner
 
 The kit planned AWS App Runner. **AWS closed App Runner to new customers on 30 April 2026** and recommends **Amazon ECS Express Mode** instead. Varor has no App Runner account, so we deploy with ECS Express Mode. It gives what App Runner would have:

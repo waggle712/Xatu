@@ -14,7 +14,8 @@ export type UploadState =
   | { step: 'preparing' }
   | { step: 'uploading'; progress: number }
   | { step: 'processing' }
-  | { step: 'ready'; asset: MediaAsset }
+  /** `uri` is the picked file on this phone: private photos have no public address to show. */
+  | { step: 'ready'; asset: MediaAsset; uri: string }
   | {
       step: 'failed';
       reason: 'permission' | 'network' | 'rejected' | 'timeout' | 'unknown';
@@ -118,7 +119,7 @@ export function useImageUpload(purpose: MediaPurpose, aspect: [number, number]) 
           fail('rejected', asset.rejectReason ?? undefined);
           return null;
         }
-        setState({ step: 'ready', asset });
+        setState({ step: 'ready', asset, uri: file.uri });
         track('media_upload_succeeded', {
           purpose,
           media_id: asset.id,
@@ -209,5 +210,8 @@ export function useImageUpload(purpose: MediaPurpose, aspect: [number, number]) 
     [send],
   );
 
-  return { state, pick, retry, reset, uploadFile };
+  /** The picked file on this phone, for a preview right after `pick`. */
+  const localUri = useCallback(() => prepared.current?.uri ?? null, []);
+
+  return { state, pick, retry, reset, uploadFile, localUri };
 }

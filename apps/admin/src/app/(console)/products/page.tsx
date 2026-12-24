@@ -1,87 +1,96 @@
 'use client';
 
-import { useState } from 'react';
-import { ActionForm } from '@/components/action-form';
+import type { AdminProductRow } from '@xatu/shared';
+import { Boxes, Package } from 'lucide-react';
+import { useCallback } from 'react';
 import { ListView } from '@/components/list-view';
-import { useMay } from '@/components/staff-context';
-import { StatusFilter } from '@/components/status-filter';
+import { useCounts } from '@/components/shell/counts';
+import { SearchField, useFilters, withQuery } from '@/components/ui/filters';
+import { PageHeader, Status, Tabs, Thumb, Who } from '@/components/ui/primitives';
 import { useList } from '@/components/use-list';
-import { when } from '@/lib/client/api';
+import { day, money } from '@/lib/client/format';
 
-interface ProductRow {
-  id: string;
-  title: string | null;
-  sellerId: string;
-  status: string;
-  moderationStatus: string;
-  updatedAt: string;
-}
-const MODERATION = ['held', 'pending', 'live', 'removed'] as const;
+const TABS = [
+  ['held', 'On hold'],
+  ['live', 'Live'],
+  ['removed', 'Removed'],
+  ['pending', 'Never published'],
+  ['all', 'All'],
+] as const;
 
 export default function Products() {
-  const may = useMay();
-  const [moderation, setModeration] = useState('held');
-  const [open, setOpen] = useState<string | null>(null);
-  const [to, setTo] = useState('live');
-  const list = useList<ProductRow>(`products?moderation=${moderation}`);
+  const { values: f, set } = useFilters(['moderation', 'q']);
+  const { counts } = useCounts();
+  const n = counts?.products;
+  const moderation = f.moderation || 'held';
+  const list = useList<AdminProductRow>(withQuery('products', { moderation, q: f.q }));
+  const search = useCallback((q: string) => set({ q }), [set]);
   return (
     <>
-      <h1>Product moderation</h1>
-      <div className="row card">
-        <StatusFilter
-          label="Moderation"
-          value={moderation}
-          options={MODERATION}
-          all={false}
-          onChange={setModeration}
+      <PageHeader
+        title="Product moderation"
+        lead="Products go live when the maker publishes them. Hold one to hide it while you check, or remove it for good."
+      />
+      <Tabs
+        label="Moderation"
+        value={moderation}
+        onChange={(v) => set({ moderation: v })}
+        tabs={TABS.map(([value, label]) => ({
+          value: value as string,
+          label,
+          n: n
+            ? value === 'all'
+              ? Object.values(n).reduce((a, x) => a + x, 0)
+              : (n[value] ?? 0)
+            : undefined,
+        }))}
+      />
+      <div className="toolbar">
+        <SearchField
+          label="Search"
+          placeholder="Product or shop name"
+          value={f.q}
+          onChange={search}
         />
       </div>
       <ListView
         {...list}
+        caption="Products"
         rowKey={(p) => p.id}
-        empty="No products here."
+        emptyIcon={Boxes}
+        empty={
+          f.q
+            ? 'No products match here'
+            : moderation === 'held'
+              ? 'Nothing is on hold'
+              : 'No products here'
+        }
+        emptyNote={f.q && moderation !== 'all' ? 'Look in “All” to search every state.' : undefined}
         columns={[
           {
             label: 'Product',
-            cell: (p) => p.title ?? <span className="muted">Untitled draft</span>,
+            cell: (p) => (
+              <Who
+                photo={<Thumb src={p.photoUrl} icon={Package} lg />}
+                href={`/products/${p.id}`}
+                title={p.title ?? 'Untitled draft'}
+                sub={p.shop.businessName}
+              />
+            ),
           },
-          { label: 'Listing', cell: (p) => p.status },
-          { label: 'Moderation', cell: (p) => <span className="badge">{p.moderationStatus}</span> },
-          { label: 'Updated', cell: (p) => when(p.updatedAt) },
+          { label: 'Category', wide: true, cell: (p) => p.categoryName ?? '—' },
           {
-            label: '',
-            cell: (p) =>
-              may('POST /admin/products/:id/moderate') ? (
-                <button onClick={() => setOpen(open === p.id ? null : p.id)}>
-                  {open === p.id ? 'Close' : 'Change'}
-                </button>
-              ) : null,
+            label: 'Price from',
+            end: true,
+            cell: (p) => (p.fromPaise === null ? '—' : money(p.fromPaise)),
+          },
+          { label: 'Added', wide: true, cell: (p) => day(p.createdAt) },
+          { label: 'Listing', cell: (p) => <Status kind="product" value={p.status} /> },
+          {
+            label: 'Moderation',
+            cell: (p) => <Status kind="moderation" value={p.moderationStatus} />,
           },
         ]}
-        expanded={(p) =>
-          open === p.id ? (
-            <ActionForm
-              label="Save"
-              danger={to !== 'live'}
-              path={`products/${p.id}/moderate`}
-              body={(reason) =>
-                to === p.moderationStatus ? `It is already ${to}.` : { status: to, reason }
-              }
-              onDone={() => {
-                setOpen(null);
-                list.reload();
-              }}
-            >
-              <StatusFilter
-                label="Set to"
-                value={to}
-                options={['live', 'held', 'removed']}
-                all={false}
-                onChange={setTo}
-              />
-            </ActionForm>
-          ) : null
-        }
       />
     </>
   );

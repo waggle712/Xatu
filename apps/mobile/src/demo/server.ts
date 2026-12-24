@@ -799,6 +799,7 @@ export async function demoRequest(method: Method, rawPath: string, body: Body): 
   if (is('GET', '/festivals') || is('GET', '/seller/preorder-windows')) return [];
   // Request a Custom (prompt 26): off in demo builds; lists are empty.
   if (is('GET', '/custom-requests') || is('GET', '/seller/custom-requests')) return [];
+  if (is('GET', '/customisations') || is('GET', '/seller/customisations')) return [];
   // Order again and buyer preferences (prompt 24).
   if (is('GET', '/me/order-again')) return [];
   if (is('GET', '/me/preferences'))
@@ -809,7 +810,11 @@ export async function demoRequest(method: Method, rawPath: string, body: Body): 
   }
   // Server flags (prompts 23–30): demo builds keep every new feature off.
   if (is('GET', '/flags') || is('GET', '/me/flags')) {
-    return Object.fromEntries(FLAG_KEYS.map((k) => [k, flagDefault(k)]));
+    // Custom orders need a real maker to answer, so the demo doesn't offer them.
+    return {
+      ...Object.fromEntries(FLAG_KEYS.map((k) => [k, flagDefault(k)])),
+      custom_products: false,
+    };
   }
 
   // ── Privacy (prompt 21): consents, legal info, export, deletion ──
@@ -905,13 +910,16 @@ export async function demoRequest(method: Method, rawPath: string, body: Body): 
             location: m.location,
             distanceKm: m.distanceKm,
             liveProducts: DEMO_PRODUCTS.filter((p) => p.maker === m.handle).length,
+            cover: null, // the card draws the bundled demo picture
           })).sort((a, b) => a.distanceKm - b.distanceKm),
     };
   }
   if (is('GET', '/search')) {
     const term = (q.get('q') ?? '').trim().toLowerCase();
+    const category = q.get('category');
     const items = DEMO_PRODUCTS.filter((p) => {
       const m = makerByHandle(p.maker)!;
+      if (category && p.category !== category) return false;
       return [p.title, p.titleTa, p.description, m.businessName, categoryBySlug(p.category).nameEn]
         .join(' ')
         .toLowerCase()
@@ -1359,6 +1367,28 @@ export async function demoRequest(method: Method, rawPath: string, body: Body): 
   }
 
   // ── Maker: orders ──
+  if (is('GET', '/seller/earnings')) {
+    const done = state.sellerOrders.filter((o) => o.status === 'completed');
+    const gross = done.reduce((n, o) => n + o.totalPaise, 0);
+    const tcs = Math.round(gross * 0.005);
+    const tds = Math.round(gross * 0.001);
+    return {
+      waiting: {
+        orders: done.length,
+        grossPaise: gross,
+        commissionPaise: 0,
+        commissionGstPaise: 0,
+        tcsPaise: tcs,
+        tdsPaise: tds,
+        netPaise: gross - tcs - tds,
+      },
+      underReviewOrders: 0,
+      onTheWayPaise: 0,
+      paidPaise: 0,
+      payoutsPaused: false,
+      payouts: [],
+    };
+  }
   if (is('GET', '/seller/orders')) {
     const f = q.get('filter') ?? 'new';
     const groups: Record<string, OrderStatus[]> = {

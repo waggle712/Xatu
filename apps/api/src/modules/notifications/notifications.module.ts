@@ -14,6 +14,7 @@ export const NOTIFYING_TOPICS = [
   'order.placed',
   'order.seller_reminder',
   'order.accepted',
+  'order.preparing',
   'order.ready_for_pickup',
   'order.out_for_delivery',
   'order.cancelled_by_seller',

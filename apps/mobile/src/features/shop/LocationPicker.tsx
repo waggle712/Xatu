@@ -6,6 +6,7 @@ import { MapPin } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, StyleSheet, View } from 'react-native';
+import { currentPosition } from '../../lib/location';
 
 export interface LatLng {
   lat: number;
@@ -36,15 +37,14 @@ export function LocationPicker({ value, onChange, onAddressGuess }: Props) {
   const theme = useTheme();
   const [camera, setCamera] = useState<LatLng>(value ?? TRICHY);
   const [cameraKey, setCameraKey] = useState(0);
-  const [status, setStatus] = useState<'idle' | 'locating' | 'denied'>('idle');
+  const [status, setStatus] = useState<'idle' | 'locating' | 'denied' | 'failed'>('idle');
 
   const useCurrentLocation = async () => {
     setStatus('locating');
     const perm = await Location.requestForegroundPermissionsAsync();
     if (perm.status !== 'granted') return setStatus('denied');
     try {
-      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-      const point = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      const point = await currentPosition();
       onChange(point);
       setCamera(point);
       setCameraKey((k) => k + 1); // re-centre the map
@@ -57,8 +57,9 @@ export function LocationPicker({ value, onChange, onAddressGuess }: Props) {
           area: place.district ?? place.subregion ?? undefined,
           pincode: place.postalCode ?? undefined,
         });
-    } finally {
-      setStatus((s) => (s === 'locating' ? 'idle' : s));
+      setStatus('idle');
+    } catch {
+      setStatus('failed');
     }
   };
 
@@ -134,7 +135,12 @@ export function LocationPicker({ value, onChange, onAddressGuess }: Props) {
       />
       {status === 'denied' ? (
         <Text variant="caption" color="critical" accessibilityLiveRegion="polite">
-          {t('shop.location.permissionDenied')}
+          {t(mapAvailable ? 'shop.location.permissionDenied' : 'shop.location.permissionNeeded')}
+        </Text>
+      ) : null}
+      {status === 'failed' ? (
+        <Text variant="caption" color="critical" accessibilityLiveRegion="polite">
+          {t('shop.location.notFound')}
         </Text>
       ) : null}
     </View>

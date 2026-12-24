@@ -1,83 +1,136 @@
 'use client';
 
-import Link from 'next/link';
+import { LockKeyhole } from 'lucide-react';
 import { usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
-import { type AdminRoute, staffMay } from '@xatu/shared';
+import { useCallback, useEffect, useState } from 'react';
 import { apiGet } from '@/lib/client/api';
+import { CountsProvider } from './shell/counts';
+import { closedPage } from './shell/nav';
+import { SearchPalette } from './shell/search';
+import { Sidebar } from './shell/sidebar';
+import { CrumbProvider, Topbar } from './shell/topbar';
 import { type Me, StaffContext } from './staff-context';
+import { ROLE_NAMES } from '@/lib/client/labels';
+import { Empty, ErrorState, LinkButton, Loading } from './ui/primitives';
+import { ToastProvider } from './ui/toast';
 
-const NAV: { href: string; label: string; route: AdminRoute }[] = [
-  { href: '/', label: 'Home', route: 'GET /admin/me' },
-  { href: '/users', label: 'Users', route: 'GET /admin/users' },
-  { href: '/sellers', label: 'Sellers', route: 'GET /admin/sellers' },
-  { href: '/kyc', label: 'KYC queue', route: 'GET /admin/kyc' },
-  { href: '/products', label: 'Product moderation', route: 'GET /admin/products' },
-  { href: '/orders', label: 'Orders and refunds', route: 'GET /admin/orders' },
-  { href: '/disputes', label: 'Disputes', route: 'GET /admin/disputes' },
-  { href: '/reports', label: 'Reports', route: 'GET /admin/reports' },
-  { href: '/reels', label: 'Reels', route: 'GET /admin/reels' },
-  { href: '/grievances', label: 'Grievances', route: 'GET /admin/grievances' },
-  { href: '/settlements', label: 'Settlements', route: 'GET /admin/settlements' },
-  { href: '/reconciliation', label: 'Reconciliation', route: 'GET /admin/reconciliation' },
-  { href: '/commission', label: 'Commission', route: 'GET /admin/commission' },
-  { href: '/flags', label: 'Features and kill switches', route: 'GET /admin/flags' },
-  { href: '/growth', label: 'Growth features', route: 'GET /admin/custom-requests/metrics' },
-  { href: '/festivals', label: 'Festivals', route: 'GET /admin/festivals' },
-  { href: '/audit', label: 'Audit log', route: 'GET /admin/audit' },
-];
+const COLLAPSED = 'varor-console-menu';
 
 export function ConsoleShell({ children }: { children: React.ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState('');
+  const [collapsed, setCollapsed] = useState(false);
+  const [drawer, setDrawer] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [crumb, setCrumb] = useState<string | null>(null);
   const path = usePathname();
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    setError('');
     apiGet<Me>('me')
       .then(setMe)
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not load.'));
+  }, []);
+  useEffect(() => {
+    load();
+    setCollapsed(localStorage.getItem(COLLAPSED) === 'narrow');
+  }, [load]);
+  // The phone menu closes when a page opens.
+  useEffect(() => setDrawer(false), [path]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        // Not over an open form: its text would be hidden behind the search.
+        if (!document.querySelector('dialog[open]')) setSearching(true);
+      }
+      if (e.key === 'Escape') setDrawer(false);
+    };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
   }, []);
 
   async function signOut() {
     await fetch('/api/auth/logout', { method: 'POST' });
     window.location.assign('/login');
   }
+  function toggleMenu() {
+    localStorage.setItem(COLLAPSED, collapsed ? 'wide' : 'narrow');
+    setCollapsed(!collapsed);
+  }
 
   if (error) {
     return (
-      <main className="main" role="alert">
-        <p className="error">{error}</p>
-        <button onClick={() => window.location.reload()}>Try again</button>
+      <main className="page">
+        <div className="card">
+          <ErrorState message={error} retry={load} />
+        </div>
       </main>
     );
   }
   if (!me) {
     return (
-      <main className="main" aria-live="polite">
-        <p className="muted">Loading…</p>
+      <main className="page">
+        <Loading rows={5} tall />
       </main>
     );
   }
+  const closed = closedPage(path, me.role);
   return (
     <StaffContext.Provider value={me}>
-      <div className="shell">
-        <nav className="nav" aria-label="Console">
-          <p className="muted">
-            {me.name ?? me.phone}
-            <br />
-            <span className="badge">{me.role.replace('_', ' ')}</span>
-          </p>
-          {NAV.filter((n) => staffMay(me.role, n.route)).map((n) => (
-            <Link key={n.href} href={n.href} aria-current={path === n.href ? 'page' : undefined}>
-              {n.label}
-            </Link>
-          ))}
-          <button onClick={() => void signOut()} style={{ marginTop: '1rem', width: '100%' }}>
-            Sign out
-          </button>
-        </nav>
-        <main className="main">{children}</main>
-      </div>
+      <CountsProvider>
+        <ToastProvider>
+          <a className="skip-link" href="#content">
+            Skip to the page
+          </a>
+          <div
+            className="shell"
+            data-collapsed={collapsed}
+            data-drawer={drawer ? 'open' : 'closed'}
+          >
+            <Sidebar
+              role={me.role}
+              collapsed={collapsed && !drawer}
+              onCollapse={toggleMenu}
+              onNavigate={() => setDrawer(false)}
+            />
+            {drawer && (
+              <button
+                type="button"
+                className="scrim"
+                aria-label="Close the menu"
+                onClick={() => setDrawer(false)}
+              />
+            )}
+            <Topbar
+              me={me}
+              crumb={crumb}
+              onMenu={() => setDrawer(true)}
+              onSearch={() => setSearching(true)}
+              onSignOut={() => void signOut()}
+            />
+            <main className="page" id="content" tabIndex={-1} style={{ outline: 'none' }}>
+              <CrumbProvider onName={setCrumb}>
+                {closed ? (
+                  <div className="card">
+                    <Empty
+                      icon={LockKeyhole}
+                      title={`${closed.label} is not open to your role`}
+                      action={<LinkButton href="/">Open the dashboard</LinkButton>}
+                    >
+                      You are signed in as {ROLE_NAMES[me.role]}. Settings lists what each role may
+                      do.
+                    </Empty>
+                  </div>
+                ) : (
+                  children
+                )}
+              </CrumbProvider>
+            </main>
+          </div>
+          {searching && <SearchPalette onClose={() => setSearching(false)} />}
+        </ToastProvider>
+      </CountsProvider>
     </StaffContext.Provider>
   );
 }
