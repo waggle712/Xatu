@@ -121,6 +121,11 @@ export class SettlementsService {
           data: { kind: 'settlement_blocked', entityId: order.id, details: { error: String(err) } },
           skipDuplicates: true,
         });
+        // Marked solved, but it still can't be settled: back on the staff's list.
+        await this.prisma.reconciliationIssue.updateMany({
+          where: { kind: 'settlement_blocked', entityId: order.id, resolvedAt: { not: null } },
+          data: { resolvedAt: null, resolution: null },
+        });
         Sentry.captureMessage(`Order ${order.id} can't be settled: ${String(err)}`, 'error');
       }
     }

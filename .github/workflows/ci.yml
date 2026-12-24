@@ -43,6 +43,9 @@ jobs:
       - name: Unit tests
         run: pnpm test
 
+      - name: Test server's 5-minute check
+        run: infra/staging/server/watch.test.sh
+
       # The staff console: a production build catches server/client and shared-code problems.
       - name: Build admin console
         run: pnpm --filter admin build

@@ -6,10 +6,15 @@ import type {
   AdminReconciliationSummary,
 } from '@xatu/shared';
 import { CircleCheck, FileSearch, HandCoins } from 'lucide-react';
+import { useState } from 'react';
 import { ListView } from '@/components/list-view';
+import { useCounts } from '@/components/shell/counts';
+import { useMay } from '@/components/staff-context';
+import { ConfirmAction } from '@/components/ui/confirm';
 import { SelectField, useFilters, withQuery } from '@/components/ui/filters';
 import {
   Badge,
+  Button,
   Card,
   ErrorState,
   Kpi,
@@ -119,7 +124,7 @@ export default function Reconciliation() {
             {view === 'lines' ? (
               <Lines type={f.type} onType={(type) => set({ type })} />
             ) : (
-              <Issues key={view} resolved={view === 'resolved'} />
+              <Issues key={view} resolved={view === 'resolved'} onSolved={reload} />
             )}
           </div>
           {s.runs.length > 0 && (
@@ -152,30 +157,71 @@ export default function Reconciliation() {
   );
 }
 
-function Issues({ resolved }: { resolved: boolean }) {
+function Issues({ resolved, onSolved }: { resolved: boolean; onSolved: () => void }) {
+  const { refresh } = useCounts();
+  const maySolve = useMay()('POST /admin/reconciliation/:id/resolve') && !resolved;
+  const [solving, setSolving] = useState<AdminReconciliationIssue | null>(null);
   const list = useList<AdminReconciliationIssue>(
     withQuery('reconciliation', { state: resolved ? 'resolved' : '' }),
   );
+  const name = (i: AdminReconciliationIssue) => RECON_KIND[i.kind]?.name ?? words(i.kind);
   return (
-    <ListView
-      {...list}
-      caption="Problems"
-      rowKey={(i) => i.id}
-      empty={resolved ? 'Nothing was solved yet' : 'No open problems. Everything matches.'}
-      emptyIcon={CircleCheck}
-      columns={[
-        {
-          label: 'Problem',
-          cell: (i) => <span className="strong">{RECON_KIND[i.kind]?.name ?? words(i.kind)}</span>,
-        },
-        { label: 'Payment or refund', cell: (i) => <code>{i.entityId}</code> },
-        { label: 'Details', cell: (i) => <Details value={i.details} /> },
-        { label: 'Found', cell: (i) => when(i.createdAt) },
-        ...(resolved
-          ? [{ label: 'Solved', cell: (i: AdminReconciliationIssue) => when(i.resolvedAt) }]
-          : []),
-      ]}
-    />
+    <>
+      <ListView
+        {...list}
+        caption="Problems"
+        rowKey={(i) => i.id}
+        empty={resolved ? 'Nothing was solved yet' : 'No open problems. Everything matches.'}
+        emptyIcon={CircleCheck}
+        columns={[
+          { label: 'Problem', cell: (i) => <span className="strong">{name(i)}</span> },
+          { label: 'Payment or refund', cell: (i) => <code>{i.entityId}</code> },
+          { label: 'Details', cell: (i) => <Details value={i.details} /> },
+          { label: 'Found', cell: (i) => when(i.createdAt) },
+          ...(resolved
+            ? [
+                { label: 'Solved', cell: (i: AdminReconciliationIssue) => when(i.resolvedAt) },
+                {
+                  label: 'How',
+                  cell: (i: AdminReconciliationIssue) =>
+                    i.resolution ?? <span className="muted">Not written down</span>,
+                },
+              ]
+            : []),
+          ...(maySolve
+            ? [
+                {
+                  label: '',
+                  end: true,
+                  cell: (i: AdminReconciliationIssue) => (
+                    <Button size="sm" onClick={() => setSolving(i)}>
+                      Mark solved<span className="sr-only">: {i.entityId}</span>
+                    </Button>
+                  ),
+                },
+              ]
+            : []),
+        ]}
+      />
+      {solving && (
+        <ConfirmAction
+          title={`Mark solved: ${name(solving)}`}
+          lead="Only when the money is right on both sides. This takes it off the list; it moves no money and changes no payment, refund or payout."
+          label="Mark solved"
+          path={`reconciliation/${solving.id}/resolve`}
+          body={(reason) => ({ reason })}
+          reasonLabel="How it was solved"
+          reasonHint="Shown under Solved and kept in the audit log."
+          done="Marked solved"
+          onClose={() => setSolving(null)}
+          onDone={() => {
+            list.reload();
+            onSolved();
+            refresh();
+          }}
+        />
+      )}
+    </>
   );
 }
 

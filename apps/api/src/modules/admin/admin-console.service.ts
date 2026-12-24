@@ -624,6 +624,36 @@ export class AdminConsoleService {
     return page(rows);
   }
 
+  /** A person checked this mismatch and dealt with it. Changes no money: only the list and the log. */
+  async resolveReconciliation(by: StaffUser, id: string, reason: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const issue = await tx.reconciliationIssue.findUnique({ where: { id } });
+      if (!issue) throw notFound('issue_not_found', 'This problem is not available.');
+      const resolvedAt = new Date();
+      const { count: solved } = await tx.reconciliationIssue.updateMany({
+        where: { id, resolvedAt: null },
+        data: { resolvedAt, resolution: reason },
+      });
+      if (solved !== 1) {
+        throw new AppError(
+          'issue_already_solved',
+          'This problem was already marked solved.',
+          HttpStatus.CONFLICT,
+        );
+      }
+      await this.staff.audit(tx, {
+        adminId: by.userId,
+        action: 'reconciliation.resolve',
+        targetType: 'reconciliation_issue',
+        targetId: id,
+        before: issue,
+        after: { ...issue, resolvedAt, resolution: reason },
+        reason,
+      });
+      return { id, resolvedAt: resolvedAt.toISOString() };
+    });
+  }
+
   async audit(f: z.output<typeof auditSearchSchema>) {
     const where: Prisma.AdminAuditLogWhereInput = {
       ...before(f.cursor),

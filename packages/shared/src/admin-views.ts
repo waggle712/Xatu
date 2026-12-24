@@ -312,6 +312,8 @@ export interface AdminReconciliationIssue {
   details: unknown;
   createdAt: string;
   resolvedAt: string | null;
+  /** How staff solved it. */
+  resolution: string | null;
 }
 
 export interface AdminReconciliationSummary {

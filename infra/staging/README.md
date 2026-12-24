@@ -14,6 +14,8 @@ ElastiCache). All 13 pre-launch tests must pass again on that setup before any r
 | `compose.yml`         | API, worker, staff console, Redis and the HTTPS proxy                               |
 | `server/deploy.sh`    | On the server: migrates, starts the new version, goes back if it is not healthy     |
 | `server/fetch-env.sh` | On the server: reads the secrets into memory-only files                             |
+| `server/watch.sh`     | On the server, every 5 minutes: emails the owner when something is wrong            |
+| `alerts.yml`          | CloudFormation, on its own: that email address and two alarms                       |
 
 ## First time
 
@@ -41,6 +43,28 @@ The first staff member signs in once in the app, then on the server:
 **They must open the console and set up their authenticator straight away**: until then, the phone
 code alone is enough to claim the account. Don't use a test number the team shares.
 
+## Emails when something is wrong
+
+`server/watch.sh` looks at Redis (75% full), the disk (80%), the API, the console and the worker.
+AWS itself watches whether the server is there and the database's disk. Once, or after changing
+`alerts.yml`:
+
+```bash
+stack() { aws cloudformation describe-stacks --profile varor-staging --region ap-south-1 --stack-name xatu-staging --query "$1" --output text; }
+aws cloudformation deploy --profile varor-staging --region ap-south-1 --stack-name varor-staging-alerts \
+  --template-file infra/staging/alerts.yml --capabilities CAPABILITY_IAM --parameter-overrides \
+  AlertEmail="$(stack "Stacks[0].Parameters[?ParameterKey=='AlertEmail'].ParameterValue")" \
+  ServerId="$(stack "Stacks[0].Outputs[?OutputKey=='ServerId'].OutputValue")" \
+  ServerRoleName="$(aws cloudformation describe-stack-resource --profile varor-staging --region ap-south-1 --stack-name xatu-staging --logical-resource-id ServerRole --query StackResourceDetail.PhysicalResourceId --output text)"
+```
+
+Then the owner presses **Confirm subscription** in the email from AWS; nothing arrives before that.
+What it last found: `journalctl -u varor-watch -n 5` on the server. Email and two alarms are inside
+AWS's always-free amounts.
+
+Don't redeploy `template.yml` for a small change: it picks up the newest server image, which
+**replaces the server** (and Redis with it).
+
 ## Every release
 
 Push the commit, then run step 5 again. After changing a secret, run step 5 again too.
@@ -56,6 +80,6 @@ Push the commit, then run step 5 again. After changing a secret, run step 5 agai
 
 ## Stop paying
 
-Delete the stack: `aws cloudformation delete-stack --stack-name xatu-staging`. This removes the
+Delete `varor-staging-alerts` first, then the main stack: `aws cloudformation delete-stack --stack-name xatu-staging`. This removes the
 server and the images; the database is kept as a final snapshot, which costs a little until you
 delete it in RDS → Snapshots.

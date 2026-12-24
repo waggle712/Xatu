@@ -17,6 +17,14 @@ export type VerifyOutcome =
   'verified' | 'already_verified' | 'amount_mismatch' | 'unknown_order' | 'not_captured';
 
 /**
+ * Refunds that are paid back or still have to be. A failed one counts until staff try it again
+ * (then the refund sent in its place counts): the buyer is owed it, so the maker isn't paid it.
+ */
+export const COUNTED = {
+  NOT: [{ status: 'rejected' }, { status: 'failed', replacedById: { not: null } }],
+} satisfies Prisma.RefundRequestWhereInput;
+
+/**
  * Payments (separate state machine). A payment becomes `verified` ONLY here, from provider
  * evidence: a signature-checked webhook or a server-side fetch from Razorpay. The app's success
  * callback never verifies anything. On verification it writes `payment.verified` to the outbox;
@@ -269,7 +277,7 @@ export class PaymentsService {
     const p = rows[0];
     if (!p) return null;
     const refunds = await tx.refundRequest.findMany({
-      where: { paymentId, status: { notIn: ['rejected', 'failed'] } },
+      where: { paymentId, ...COUNTED },
       select: { amountPaise: true, status: true },
     });
     const sum = (f: (r: { status: string }) => boolean) =>
@@ -286,14 +294,14 @@ export class PaymentsService {
 
   /**
    * Per order: refunds already back with the buyer, and whether any refund is still open
-   * (requested, approved or processing). Settlement holds orders with an open refund.
+   * (requested, approved, processing, or failed and not tried again). Settlement holds those.
    */
   async refundTotals(
     orderIds: string[],
     tx: Prisma.TransactionClient = this.prisma,
   ): Promise<Map<string, { completedPaise: bigint; open: boolean }>> {
     const rows = await tx.refundRequest.findMany({
-      where: { orderId: { in: orderIds }, status: { notIn: ['rejected', 'failed'] } },
+      where: { orderId: { in: orderIds }, ...COUNTED },
       select: { orderId: true, amountPaise: true, status: true },
     });
     const out = new Map<string, { completedPaise: bigint; open: boolean }>();

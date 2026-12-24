@@ -6,6 +6,7 @@ import { FinanceService } from '../src/modules/ledger/finance.service.js';
 import { LedgerService } from '../src/modules/ledger/ledger.service.js';
 import { SettlementsService } from '../src/modules/ledger/settlements.service.js';
 import { NotificationsService } from '../src/modules/notifications/notifications.service.js';
+import { PaymentsPoller } from '../src/modules/payments/payments.poller.js';
 import { WebhookProcessor } from '../src/modules/payments/webhook.processor.js';
 import { OutboxRelay } from '../src/outbox/outbox.relay.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -411,6 +412,153 @@ describe('Refunds and cancellations (e2e)', () => {
     await app.get(SettlementsService).createBatches(new Date(Date.now() + 86_400_000));
     const line = await prisma.settlementLine.findUniqueOrThrow({ where: { orderId: o.orderId } });
     expect(line.grossPaise).toBe(BigInt(o.total - 20_000));
+  });
+
+  // ───────────────────────────── Try again ─────────────────────────────
+
+  const retry = (token: string, id: string, reason = 'Razorpay balance topped up') =>
+    http().post(`/admin/refunds/${id}/retry`).set(auth(token)).set(key()).send({ reason });
+
+  /** Razorpay takes the order's only refund, then fails it. Returns our row for it. */
+  async function razorpayFails(o: Paid) {
+    await settle();
+    const atRazorpay = razorpay.refunds.get(o.providerPaymentId)!.at(-1)!;
+    atRazorpay.status = 'failed';
+    await webhook('refund.failed', {
+      orderId: o.providerOrderId,
+      paymentId: o.providerPaymentId,
+      amount: atRazorpay.amount,
+      xatuOrderId: o.orderId,
+      refundId: atRazorpay.id,
+      receipt: atRazorpay.receipt!,
+    });
+    await settle();
+    const row = await prisma.refundRequest.findUniqueOrThrow({
+      where: { id: atRazorpay.receipt! },
+    });
+    expect(row.status).toBe('failed');
+    return { row, atRazorpay };
+  }
+  /** The poller's next pass, once the new refund's first wait is over. */
+  async function nextPass(id: string) {
+    await prisma.$executeRaw`UPDATE refund_requests SET updated_at = now() - interval '2 minutes' WHERE id = ${id}::uuid`;
+    await app.get(PaymentsPoller).pollOnce();
+  }
+
+  it('a refund Razorpay failed: the maker waits, and Try again sends one new refund', async () => {
+    const o = await paidOrder();
+    await handOver(o, 50);
+    const sup = await staff('support');
+    const fin = await staff('finance');
+    await refund(sup.token, o, 20_000).expect(201);
+    const { row } = await razorpayFails(o);
+
+    // The buyer is still owed ₹200: the maker is not paid it, and nobody refunds it a second way.
+    await app.get(SettlementsService).createBatches(new Date());
+    expect(await prisma.settlementLine.count({ where: { orderId: o.orderId } })).toBe(0);
+    const byHand = await refund(fin.token, o, 20_000).expect(409);
+    expect(byHand.body.error.code).toBe('refund_in_progress');
+
+    await retry(sup.token, row.id).expect(403);
+    const two = await Promise.all([retry(fin.token, row.id), retry(fin.token, row.id)]);
+    expect(two.map((r) => r.status).sort()).toEqual([200, 409]);
+    const made = two.find((r) => r.status === 200)!.body;
+    expect(made).toMatchObject({ status: 'approved', kind: 'staff', amountPaise: 20_000 });
+    expect(made.requestedById).toBe(sup.userId);
+    const old = await prisma.refundRequest.findUniqueOrThrow({ where: { id: row.id } });
+    expect(old).toMatchObject({ status: 'failed', replacedById: made.id });
+    const waiting = await http().get('/admin/refunds/waiting').set(auth(fin.token)).expect(200);
+    expect(waiting.body.items.map((w: { id: string }) => w.id)).not.toContain(row.id);
+
+    await nextPass(made.id);
+    expect(razorpay.refunds.get(o.providerPaymentId)).toHaveLength(2);
+    await razorpayProcesses(o);
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: o.paymentId } })).status).toBe(
+      'partially_refunded',
+    );
+    await app.get(SettlementsService).createBatches(new Date(Date.now() + 86_400_000));
+    const line = await prisma.settlementLine.findUniqueOrThrow({ where: { orderId: o.orderId } });
+    expect(line.grossPaise).toBe(BigInt(o.total - 20_000));
+    expect(await prisma.adminAuditLog.findMany({ where: { targetId: row.id } })).toMatchObject([
+      { action: 'refund.create_approved' },
+      { action: 'refund.retry', adminId: fin.userId, reason: 'Razorpay balance topped up' },
+    ]);
+    await retry(fin.token, made.id).expect(409); // it went through: nothing to try again
+  });
+
+  it('Try again on a whole-order refund and on an automatic one; both reach the buyer', async () => {
+    const fin = await staff('finance');
+    const whole = await paidOrder();
+    await handOver(whole, 50);
+    await refund(fin.token, whole, whole.total).expect(201);
+    const cancelled = await paidOrder();
+    await sellerAction(cancelled, 'accept').expect(200);
+    await sellerAction(cancelled, 'cancel', { reason: 'damaged' }).expect(200);
+    for (const o of [whole, cancelled]) {
+      const { row } = await razorpayFails(o);
+      const made = (await retry(fin.token, row.id).expect(200)).body;
+      expect(made).toMatchObject({ kind: row.kind, amountPaise: o.total });
+      await nextPass(made.id);
+      expect(razorpay.refunds.get(o.providerPaymentId)).toHaveLength(2);
+      await razorpayProcesses(o);
+      expect((await prisma.payment.findUniqueOrThrow({ where: { id: o.paymentId } })).status).toBe(
+        'refunded',
+      );
+      expect(await net(`seller_payable:${o.seller.id}`)).toBe(0n);
+    }
+  });
+
+  it('Try again asks Razorpay first: a refund that did go through is never sent twice', async () => {
+    const o = await paidOrder();
+    await handOver(o, 50);
+    const fin = await staff('finance');
+    await refund(fin.token, o, 20_000).expect(201);
+    const { row, atRazorpay } = await razorpayFails(o);
+
+    razorpay.refundsDown = true;
+    try {
+      const down = await retry(fin.token, row.id).expect(503);
+      expect(down.body.error.code).toBe('razorpay_unavailable');
+    } finally {
+      razorpay.refundsDown = false;
+    }
+    expect(await prisma.refundRequest.count({ where: { paymentId: o.paymentId } })).toBe(1);
+
+    atRazorpay.status = 'processed';
+    const res = await retry(fin.token, row.id).expect(200);
+    expect(res.body).toMatchObject({ id: row.id, status: 'completed' });
+    expect(razorpay.refunds.get(o.providerPaymentId)).toHaveLength(1);
+    expect(await prisma.refundRequest.count({ where: { paymentId: o.paymentId } })).toBe(1);
+  });
+
+  it('Try again on a refund Razorpay refused sends the same one on the next pass, not hours later', async () => {
+    const o = await paidOrder();
+    await handOver(o, 50);
+    const fin = await staff('finance');
+    razorpay.refundRefusal = 'Your account does not have enough balance.';
+    try {
+      const { id } = (await refund(fin.token, o, 20_000).expect(201)).body;
+      await settle();
+      const tooSoon = await retry(fin.token, id).expect(409); // tried a moment ago
+      expect(tooSoon.body.error.code).toBe('refund_just_tried');
+      await prisma.$executeRaw`UPDATE refund_requests SET attempts = 40, updated_at = now() - interval '1 hour' WHERE id = ${id}::uuid`;
+      razorpay.refundRefusal = null;
+      await app.get(PaymentsPoller).pollOnce();
+      expect(razorpay.refunds.get(o.providerPaymentId) ?? []).toHaveLength(0); // 6-hour gap
+      expect((await retry(fin.token, id).expect(200)).body).toMatchObject({ id });
+      await app.get(PaymentsPoller).pollOnce();
+      expect(razorpay.refunds.get(o.providerPaymentId)).toHaveLength(1);
+      await retry(fin.token, id).expect(409); // Razorpay has it now
+    } finally {
+      razorpay.refundRefusal = null;
+    }
+    // A refund that still waits for approval can't be pushed through this way.
+    const other = await paidOrder(150_000n);
+    await handOver(other);
+    const sup = await staff('support');
+    const big = await refund(sup.token, other, 250_000).expect(201);
+    expect(big.body.status).toBe('requested');
+    await retry(fin.token, big.body.id).expect(409);
   });
 
   // ───────────────────────────── Maker cancels after accepting ─────────────────────────────

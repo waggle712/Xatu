@@ -24,6 +24,8 @@ export class FakeRazorpay implements RazorpayClient {
   /** Razorpay refuses new refunds with this reason until it is cleared (e.g. a low balance). */
   refundRefusal: string | null = null;
   createRefundCalls = 0;
+  /** Asking about refunds fails (Razorpay is down) until it is cleared. */
+  refundsDown = false;
   /** What the settlement report returns. */
   recon: RazorpayReconItem[] = [];
 
@@ -61,6 +63,7 @@ export class FakeRazorpay implements RazorpayClient {
   }
 
   async fetchPaymentRefunds(paymentId: string) {
+    if (this.refundsDown) throw new Error('Razorpay is down');
     return this.refunds.get(paymentId) ?? [];
   }
 

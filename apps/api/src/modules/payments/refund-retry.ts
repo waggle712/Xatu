@@ -10,6 +10,14 @@ export function refundRetryDelayMs(attempts: number): number {
   return Math.min(2 ** Math.max(attempts - 1, 0), LONGEST_MINUTES) * MINUTE;
 }
 
+/** Two tries of one refund are at least this far apart (a call to Razorpay gives up after 10 s). */
+export const JUST_TRIED_MS = MINUTE;
+
+/** A last-try time so long ago that the refund is due on the next pass, whatever its tries. */
+export function longAgo(now = Date.now()): Date {
+  return new Date(now - (LONGEST_MINUTES + 1) * MINUTE);
+}
+
 /** Tell us after about a quarter of an hour (5th try), then about once a day. */
 export function shouldAlertStuckRefund(attempts: number): boolean {
   return attempts === 5 || (attempts > 10 && attempts % 4 === 0);

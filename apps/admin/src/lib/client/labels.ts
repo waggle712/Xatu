@@ -304,6 +304,8 @@ const ACTIONS: Record<string, string> = {
   'refund.request': 'Asked for a refund',
   'refund.approve': 'Approved a refund',
   'refund.reject': 'Turned down a refund',
+  'refund.retry': 'Tried a refund again',
+  'reconciliation.resolve': 'Solved a mismatch with Razorpay',
   'dispute.decide_refund': 'Decided a dispute with a refund',
   'dispute.decide_no_refund': 'Closed a dispute without a refund',
   'report.actioned': 'Acted on a report',

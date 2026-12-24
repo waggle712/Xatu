@@ -252,7 +252,7 @@ Step by step, with the checks and timings: [docs/runbooks/restore.md](runbooks/r
 - [ ] RDS: private, encrypted, Multi-AZ (prod), PITR on, restore rehearsed
 - [ ] App user without DDL rights; migrations with the master user only
 - [ ] `AUTH_DEV_BYPASS` absent everywhere outside laptops
-- [ ] Alarms: 5xx rate, `/health` failures, RDS CPU and storage, and payment-webhook failures (once payments exist)
+- [ ] Alarms: Redis memory at 75% (a full Redis stops every sign-in, 24 Dec 2026), 5xx rate, `/health` failures, RDS CPU and storage, and payment-webhook failures (once payments exist)
 - [ ] Budget alert on the AWS account
 
 ## Privacy and account deletion (prompt 21)

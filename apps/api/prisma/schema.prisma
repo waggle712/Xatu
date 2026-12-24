@@ -963,11 +963,15 @@ model RefundRequest {
   failureReason    String?      @map("failure_reason")
   attempts         Int          @default(0)
   approvedById     String?      @map("approved_by_id") @db.Uuid
+  /// A failed refund that staff tried again: the one sent in its place.
+  replacedById     String?      @unique @map("replaced_by_id") @db.Uuid
   createdAt        DateTime     @default(now()) @map("created_at")
   updatedAt        DateTime     @updatedAt @map("updated_at")
 
-  order   Order   @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  order      Order          @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  payment    Payment        @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  replacedBy RefundRequest? @relation("RefundReplacement", fields: [replacedById], references: [id], onDelete: Restrict)
+  replaces   RefundRequest? @relation("RefundReplacement")
 
   @@index([orderId])
   @@map("refund_requests")
@@ -1449,6 +1453,8 @@ model ReconciliationIssue {
   entityId   String    @map("entity_id")
   details    Json
   resolvedAt DateTime? @map("resolved_at")
+  /// How staff solved it, in their words (who did it is in the audit log).
+  resolution String?
   createdAt  DateTime  @default(now()) @map("created_at")
   updatedAt  DateTime  @updatedAt @map("updated_at")
 
