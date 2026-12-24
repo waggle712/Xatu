@@ -109,16 +109,17 @@ export class TasksService {
     );
   }
 
-  /** A task someone else gave you stays as they gave it, also for a department head. */
-  private shapes(by: Person, t: Task, isMine: boolean, manages: boolean): boolean {
-    return manages && (!isMine || t.createdById === by.userId || by.role === 'super_admin');
+  /** A task someone else gave you, or drafted for you, stays as they wrote it. Heads too. */
+  private shapes(by: Person, t: Task, manages: boolean): boolean {
+    const forMe = !!t.assigneeId && t.assigneeId === by.employeeId;
+    return manages && (!forMe || t.createdById === by.userId || by.role === 'super_admin');
   }
 
   /** Nobody reviews or approves their own work, whatever their role. */
   private moves(by: Person, t: Task, isMine: boolean, manages: boolean): TaskStatus[] {
     return (Object.entries(TASK_MOVES[t.status]) as [TaskStatus, string][]).flatMap(([to, who]) => {
       if (who === 'assignee') return isMine ? [to] : [];
-      if (!this.shapes(by, t, isMine, manages)) return [];
+      if (!this.shapes(by, t, manages)) return [];
       return isMine && to !== 'assigned' && to !== 'cancelled' ? [] : [to];
     });
   }
@@ -248,7 +249,7 @@ export class TasksService {
       })),
       may: {
         moves: this.moves(by, t, isMine, manages),
-        edit: this.shapes(by, t, isMine, manages) && EDITABLE.includes(t.status),
+        edit: this.shapes(by, t, manages) && EDITABLE.includes(t.status),
         progress: isMine && (t.status === 'in_progress' || t.status === 'accepted'),
       },
     };
@@ -384,8 +385,8 @@ export class TasksService {
   update(by: Person, id: string, input: TaskInput): Promise<{ id: string; code: string }> {
     return this.notices.change(by.userId, async (tx, tell) => {
       await tx.$queryRaw`SELECT 1 FROM tasks WHERE id = ${id}::uuid FOR UPDATE`;
-      const { t, scope, isMine, manages } = await this.open(tx, by, id);
-      if (!this.shapes(by, t, isMine, manages))
+      const { t, scope, manages } = await this.open(tx, by, id);
+      if (!this.shapes(by, t, manages))
         throw forbidden('Only whoever gives this task can change it.');
       if (!EDITABLE.includes(t.status))
         throw conflict('handed_in', 'It was already handed in, so it stays as it was agreed.');
@@ -458,77 +459,73 @@ export class TasksService {
     to: TaskStatus,
     note: string | null,
   ): Promise<{ status: TaskStatus }> {
-    return this.notices.change(
-      by.userId,
-      async (tx, tell) => {
-        // Two people can press at the same moment; the second sees the first one's result.
-        await tx.$queryRaw`SELECT 1 FROM tasks WHERE id = ${id}::uuid FOR UPDATE`;
-        const { t, isMine, manages } = await this.open(tx, by, id);
-        if (!this.moves(by, t, isMine, manages).includes(to)) {
-          if (isMine && manages && TASK_MOVES[t.status][to] === 'manager')
-            throw forbidden(
-              to === 'cancelled'
-                ? 'Only whoever gave you this task can cancel it.'
-                : "You can't review your own work. Someone else has to.",
-            );
-          throw conflict('not_now', 'This step is not possible now. Open the task again.');
-        }
-        if (MOVE_NEEDS_NOTE.includes(to) && !note)
-          throw conflict('note_needed', 'Write a few words so the other person knows why.');
-        if (to === 'assigned' && !t.assigneeId)
-          throw conflict('no_person', 'Choose who does it first.');
-        if (to === 'in_progress' || to === 'submitted') {
-          const waiting = await tx.taskDependency.findFirst({
-            where: { taskId: id, dependsOn: { status: { notIn: [...DONE] } } },
-            select: { dependsOn: { select: { code: true } } },
-          });
-          if (waiting)
-            throw conflict('waiting', `${waiting.dependsOn.code} has to be finished first.`);
-        }
-        const now = new Date();
-        const after = await tx.task.update({
-          where: { id },
-          data: {
-            status: to,
-            // The first time counts, so a second round of changes doesn't make it late.
-            ...(to === 'submitted' ? { submittedAt: t.submittedAt ?? now, progress: 100 } : {}),
-            ...(to === 'approved' ? { approvedAt: now, approvedById: by.userId } : {}),
-          },
-        });
-        await tx.taskEvent.create({
-          data: { taskId: id, kind: 'status', from: t.status, to, text: note, byId: by.userId },
-        });
-        if (to === 'approved') await this.points.awardTx(tx, after, by.userId, tell);
-        const say = (title: string) => ({
-          kind: 'task' as const,
-          title: `${title}: ${t.title}`,
-          body: note,
-          href: `/people/tasks/${id}`,
-        });
-        if (isMine && (to === 'submitted' || to === 'blocked')) {
-          const e = await tx.employee.findUniqueOrThrow({ where: { id: t.assigneeId! } });
-          const reviewers = await this.notices.deciders(tx, 'tasks.manage', {
-            id: e.id,
-            departmentId: t.departmentId,
-            managerId: e.managerId,
-          });
-          tell(reviewers, say(to === 'submitted' ? 'Ready for review' : 'Blocked'));
-        } else if (!isMine && to !== 'completed' && to !== 'under_review')
-          tell(
-            t.assignee?.userId,
-            to === 'assigned'
-              ? { ...say('New task'), body: t.code }
-              : to === 'approved'
-                ? {
-                    ...say('Approved'),
-                    body: t.points > 0 ? `You earned ${t.points} points.` : note,
-                  }
-                : say(to === 'cancelled' ? 'Cancelled' : 'Please change something'),
+    return this.notices.change(by.userId, async (tx, tell) => {
+      // Two people can press at the same moment; the second sees the first one's result.
+      await tx.$queryRaw`SELECT 1 FROM tasks WHERE id = ${id}::uuid FOR UPDATE`;
+      const { t, isMine, manages } = await this.open(tx, by, id);
+      if (!this.moves(by, t, isMine, manages).includes(to)) {
+        if (isMine && manages && TASK_MOVES[t.status][to] === 'manager')
+          throw forbidden(
+            to === 'cancelled'
+              ? 'Only whoever gave you this task can cancel it.'
+              : "You can't review your own work. Someone else has to.",
           );
-        return { status: to };
-      },
-      to === 'approved',
-    );
+        throw conflict('not_now', 'This step is not possible now. Open the task again.');
+      }
+      if (MOVE_NEEDS_NOTE.includes(to) && !note)
+        throw conflict('note_needed', 'Write a few words so the other person knows why.');
+      if (to === 'assigned' && !t.assigneeId)
+        throw conflict('no_person', 'Choose who does it first.');
+      if (to === 'in_progress' || to === 'submitted') {
+        const waiting = await tx.taskDependency.findFirst({
+          where: { taskId: id, dependsOn: { status: { notIn: [...DONE] } } },
+          select: { dependsOn: { select: { code: true } } },
+        });
+        if (waiting)
+          throw conflict('waiting', `${waiting.dependsOn.code} has to be finished first.`);
+      }
+      const now = new Date();
+      const after = await tx.task.update({
+        where: { id },
+        data: {
+          status: to,
+          // The first time counts, so a second round of changes doesn't make it late.
+          ...(to === 'submitted' ? { submittedAt: t.submittedAt ?? now, progress: 100 } : {}),
+          ...(to === 'approved' ? { approvedAt: now, approvedById: by.userId } : {}),
+        },
+      });
+      await tx.taskEvent.create({
+        data: { taskId: id, kind: 'status', from: t.status, to, text: note, byId: by.userId },
+      });
+      if (to === 'approved') await this.points.awardTx(tx, after, by.userId, tell);
+      const say = (title: string) => ({
+        kind: 'task' as const,
+        title: `${title}: ${t.title}`,
+        body: note,
+        href: `/people/tasks/${id}`,
+      });
+      if (isMine && (to === 'submitted' || to === 'blocked')) {
+        const e = await tx.employee.findUniqueOrThrow({ where: { id: t.assigneeId! } });
+        const reviewers = await this.notices.deciders(tx, 'tasks.manage', {
+          id: e.id,
+          departmentId: t.departmentId,
+          managerId: e.managerId,
+        });
+        tell(reviewers, say(to === 'submitted' ? 'Ready for review' : 'Blocked'));
+      } else if (!isMine && to !== 'completed' && to !== 'under_review')
+        tell(
+          t.assignee?.userId,
+          to === 'assigned'
+            ? { ...say('New task'), body: t.code }
+            : to === 'approved'
+              ? {
+                  ...say('Approved'),
+                  body: t.points > 0 ? `You earned ${t.points} points.` : note,
+                }
+              : say(to === 'cancelled' ? 'Cancelled' : 'Please change something'),
+        );
+      return { status: to };
+    });
   }
 
   progress(by: Person, id: string, progress: number, stage: string | null) {

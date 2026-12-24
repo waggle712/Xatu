@@ -306,29 +306,25 @@ export class ReviewsService {
   }
 
   saveMilestone(by: Person, id: string | null, input: z.output<typeof milestoneInputSchema>) {
-    return this.notices.change(
-      by.userId,
-      async (tx) => {
-        const before = id ? await tx.milestone.findUnique({ where: { id } }) : null;
-        if (id && !before) throw missing('entry');
-        if (input.ownerId && !(await tx.employee.findUnique({ where: { id: input.ownerId } })))
-          throw missing('employee');
-        const data = { ...input, day: input.day ? dayDate(input.day) : null };
-        const after = id
-          ? await tx.milestone.update({ where: { id }, data })
-          : await tx.milestone.create({ data });
-        await this.staff.audit(tx, {
-          adminId: by.userId,
-          action: id ? 'milestone.changed' : 'milestone.created',
-          targetType: 'milestone',
-          targetId: after.id,
-          before,
-          after,
-          reason: 'Founders and leadership',
-        });
-        return { id: after.id };
-      },
-      true,
-    );
+    return this.notices.change(by.userId, async (tx) => {
+      const before = id ? await tx.milestone.findUnique({ where: { id } }) : null;
+      if (id && !before) throw missing('entry');
+      if (input.ownerId && !(await tx.employee.findUnique({ where: { id: input.ownerId } })))
+        throw missing('employee');
+      const data = { ...input, day: input.day ? dayDate(input.day) : null };
+      const after = id
+        ? await tx.milestone.update({ where: { id }, data })
+        : await tx.milestone.create({ data });
+      await this.staff.audit(tx, {
+        adminId: by.userId,
+        action: id ? 'milestone.changed' : 'milestone.created',
+        targetType: 'milestone',
+        targetId: after.id,
+        before,
+        after,
+        reason: 'Founders and leadership',
+      });
+      return { id: after.id };
+    });
   }
 }

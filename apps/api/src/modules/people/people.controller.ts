@@ -210,8 +210,8 @@ export class PeopleController {
 
   @Sse('stream')
   @People('GET /admin/people/stream')
-  stream(@CurrentPerson() by: Person) {
-    return this.live.stream(by.userId);
+  stream() {
+    return this.live.stream();
   }
 
   @Read('notices')

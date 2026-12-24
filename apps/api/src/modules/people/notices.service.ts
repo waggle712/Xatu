@@ -27,13 +27,9 @@ export class NoticesService {
 
   /**
    * Runs a change in one transaction. What it tells people is stored with it, and open consoles
-   * refresh after it is saved. `everyone` when more than those told can see the change.
+   * refresh after it is saved: all of them, as many people may be looking at the same thing.
    */
-  async change<T>(
-    byUserId: string | null,
-    run: (tx: Tx, tell: Tell) => Promise<T>,
-    everyone = false,
-  ): Promise<T> {
+  async change<T>(byUserId: string | null, run: (tx: Tx, tell: Tell) => Promise<T>): Promise<T> {
     const out: { userId: string; notice: Notice }[] = [];
     const tell: Tell = (to, notice) => {
       for (const userId of new Set([to].flat()))
@@ -45,11 +41,7 @@ export class NoticesService {
       if (out.length > 0) await this.store(tx, out);
       return r;
     });
-    await this.live.ping(
-      everyone
-        ? null
-        : [...new Set([...out.map((o) => o.userId), ...(byUserId ? [byUserId] : [])])],
-    );
+    await this.live.ping();
     return result;
   }
 

@@ -165,6 +165,14 @@ describe('Tasks and points (e2e)', () => {
     await c.post(`tasks/${id}`, head.token, task({ assigneeId: head.id })).expect(403);
     await move(id, 'cancelled', head.token, 'I would rather not').expect(403);
 
+    // The same while it is only a draft someone else wrote for them.
+    const draft = await give({ assigneeId: head.id, draft: true, points: 30 }, owner.token);
+    await c
+      .post(`tasks/${draft}`, head.token, task({ assigneeId: head.id, points: 30, title: 'Easy' }))
+      .expect(403);
+    await move(draft, 'assigned', head.token).expect(409);
+    await move(draft, 'assigned', owner.token).expect(201);
+
     // A task for themselves is fine, at the usual points.
     await c.post('tasks', head.token, task({ assigneeId: head.id, points: 500 })).expect(403);
     const own = await give({ assigneeId: head.id });

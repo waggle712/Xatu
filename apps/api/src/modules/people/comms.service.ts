@@ -129,40 +129,36 @@ export class CommsService {
     const scope = await this.scopes.of(by, 'people.announce');
     if (!this.publishes(scope, input.departmentId))
       throw forbidden('You can publish to your own department only.');
-    return this.notices.change(
-      by.userId,
-      async (tx, tell) => {
-        if (input.departmentId) {
-          const d = await tx.department.findUnique({ where: { id: input.departmentId } });
-          if (!d?.active) throw missing('department');
-        }
-        const a = await tx.announcement.create({ data: { ...input, byId: by.userId } });
-        const people = await tx.employee.findMany({
-          where: reached(input.departmentId),
-          select: { userId: true },
-        });
-        tell(
-          people.map((p) => p.userId),
-          {
-            kind: 'announcement',
-            title: a.title,
-            body: a.needsAck ? 'Please read it and confirm.' : null,
-            href: '/people/announcements',
-          },
-        );
-        await this.staff.audit(tx, {
-          adminId: by.userId,
-          action: 'announcement.published',
-          targetType: 'announcement',
-          targetId: a.id,
-          before: null,
-          after: { title: a.title, departmentId: a.departmentId, needsAck: a.needsAck },
-          reason: 'Published an announcement',
-        });
-        return { id: a.id };
-      },
-      true,
-    );
+    return this.notices.change(by.userId, async (tx, tell) => {
+      if (input.departmentId) {
+        const d = await tx.department.findUnique({ where: { id: input.departmentId } });
+        if (!d?.active) throw missing('department');
+      }
+      const a = await tx.announcement.create({ data: { ...input, byId: by.userId } });
+      const people = await tx.employee.findMany({
+        where: reached(input.departmentId),
+        select: { userId: true },
+      });
+      tell(
+        people.map((p) => p.userId),
+        {
+          kind: 'announcement',
+          title: a.title,
+          body: a.needsAck ? 'Please read it and confirm.' : null,
+          href: '/people/announcements',
+        },
+      );
+      await this.staff.audit(tx, {
+        adminId: by.userId,
+        action: 'announcement.published',
+        targetType: 'announcement',
+        targetId: a.id,
+        before: null,
+        after: { title: a.title, departmentId: a.departmentId, needsAck: a.needsAck },
+        reason: 'Published an announcement',
+      });
+      return { id: a.id };
+    });
   }
 
   async seen(by: Person, id: string, acknowledge: boolean) {
@@ -185,26 +181,22 @@ export class CommsService {
 
   async archive(by: Person, id: string, reason: string) {
     const scope = await this.scopes.of(by, 'people.announce');
-    return this.notices.change(
-      by.userId,
-      async (tx) => {
-        const a = await tx.announcement.findUnique({ where: { id } });
-        if (!a || a.archivedAt || !this.publishes(scope, a.departmentId))
-          throw missing('announcement');
-        await tx.announcement.update({ where: { id }, data: { archivedAt: new Date() } });
-        await this.staff.audit(tx, {
-          adminId: by.userId,
-          action: 'announcement.archived',
-          targetType: 'announcement',
-          targetId: id,
-          before: { title: a.title },
-          after: { archived: true },
-          reason,
-        });
-        return { id };
-      },
-      true,
-    );
+    return this.notices.change(by.userId, async (tx) => {
+      const a = await tx.announcement.findUnique({ where: { id } });
+      if (!a || a.archivedAt || !this.publishes(scope, a.departmentId))
+        throw missing('announcement');
+      await tx.announcement.update({ where: { id }, data: { archivedAt: new Date() } });
+      await this.staff.audit(tx, {
+        adminId: by.userId,
+        action: 'announcement.archived',
+        targetType: 'announcement',
+        targetId: id,
+        before: { title: a.title },
+        after: { archived: true },
+        reason,
+      });
+      return { id };
+    });
   }
 
   // ───────────────────────────── Feedback and HR requests ─────────────────────────────
@@ -443,55 +435,47 @@ export class CommsService {
   thank(by: Person, toId: string, text: string) {
     const fromId = selfId(by);
     if (toId === fromId) throw conflict('self', 'Choose a colleague.');
-    return this.notices.change(
-      by.userId,
-      async (tx, tell) => {
-        const [to, today, from] = await Promise.all([
-          tx.employee.findUnique({ where: { id: toId } }),
-          tx.recognition.count({ where: { fromId, createdAt: { gte: istStart(todayIst()) } } }),
-          tx.employee.findUniqueOrThrow({ where: { id: fromId } }),
-        ]);
-        if (!to || hasLeft(to.status)) throw missing('employee');
-        if (today >= THANKS_A_DAY)
-          throw new AppError(
-            'enough_today',
-            `You can thank ${THANKS_A_DAY} times a day. Go on tomorrow.`,
-            HttpStatus.TOO_MANY_REQUESTS,
-          );
-        const r = await tx.recognition.create({ data: { fromId, toId, text } });
-        tell(to.userId, {
-          kind: 'thanks',
-          title: `${from.name} thanked you`,
-          body: text,
-          href: '/people/welfare',
-        });
-        await this.points.earnTx(tx, toId, tell);
-        return { id: r.id };
-      },
-      true,
-    );
+    return this.notices.change(by.userId, async (tx, tell) => {
+      const [to, today, from] = await Promise.all([
+        tx.employee.findUnique({ where: { id: toId } }),
+        tx.recognition.count({ where: { fromId, createdAt: { gte: istStart(todayIst()) } } }),
+        tx.employee.findUniqueOrThrow({ where: { id: fromId } }),
+      ]);
+      if (!to || hasLeft(to.status)) throw missing('employee');
+      if (today >= THANKS_A_DAY)
+        throw new AppError(
+          'enough_today',
+          `You can thank ${THANKS_A_DAY} times a day. Go on tomorrow.`,
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      const r = await tx.recognition.create({ data: { fromId, toId, text } });
+      tell(to.userId, {
+        kind: 'thanks',
+        title: `${from.name} thanked you`,
+        body: text,
+        href: '/people/welfare',
+      });
+      await this.points.earnTx(tx, toId, tell);
+      return { id: r.id };
+    });
   }
 
   hideThanks(by: Person, id: string, reason: string) {
-    return this.notices.change(
-      by.userId,
-      async (tx) => {
-        const r = await tx.recognition.findUnique({ where: { id } });
-        if (!r || r.hiddenAt) throw missing('message');
-        await tx.recognition.update({ where: { id }, data: { hiddenAt: new Date() } });
-        await this.staff.audit(tx, {
-          adminId: by.userId,
-          action: 'recognition.hidden',
-          targetType: 'recognition',
-          targetId: id,
-          before: { text: r.text },
-          after: { hidden: true },
-          reason,
-        });
-        return { id };
-      },
-      true,
-    );
+    return this.notices.change(by.userId, async (tx) => {
+      const r = await tx.recognition.findUnique({ where: { id } });
+      if (!r || r.hiddenAt) throw missing('message');
+      await tx.recognition.update({ where: { id }, data: { hiddenAt: new Date() } });
+      await this.staff.audit(tx, {
+        adminId: by.userId,
+        action: 'recognition.hidden',
+        targetType: 'recognition',
+        targetId: id,
+        before: { text: r.text },
+        after: { hidden: true },
+        reason,
+      });
+      return { id };
+    });
   }
 
   async setBirthday(by: Person, birthday: string | null, show: boolean) {
@@ -513,35 +497,31 @@ export class CommsService {
 
   addSurvey(by: Person, input: z.output<typeof surveyInputSchema>) {
     if (input.closesOn < todayIst()) throw conflict('past', 'Choose a day that is still to come.');
-    return this.notices.change(
-      by.userId,
-      async (tx, tell) => {
-        const s = await tx.survey.create({
-          data: { ...input, closesOn: dayDate(input.closesOn), byId: by.userId },
-        });
-        const people = await tx.employee.findMany({ where: CURRENT, select: { userId: true } });
-        tell(
-          people.map((p) => p.userId),
-          {
-            kind: 'announcement',
-            title: `Survey: ${s.title}`,
-            body: 'Your answers are kept without your name.',
-            href: '/people/welfare',
-          },
-        );
-        await this.staff.audit(tx, {
-          adminId: by.userId,
-          action: 'survey.created',
-          targetType: 'survey',
-          targetId: s.id,
-          before: null,
-          after: { title: s.title, questions: input.questions.length },
-          reason: 'Started a survey',
-        });
-        return { id: s.id };
-      },
-      true,
-    );
+    return this.notices.change(by.userId, async (tx, tell) => {
+      const s = await tx.survey.create({
+        data: { ...input, closesOn: dayDate(input.closesOn), byId: by.userId },
+      });
+      const people = await tx.employee.findMany({ where: CURRENT, select: { userId: true } });
+      tell(
+        people.map((p) => p.userId),
+        {
+          kind: 'announcement',
+          title: `Survey: ${s.title}`,
+          body: 'Your answers are kept without your name.',
+          href: '/people/welfare',
+        },
+      );
+      await this.staff.audit(tx, {
+        adminId: by.userId,
+        action: 'survey.created',
+        targetType: 'survey',
+        targetId: s.id,
+        before: null,
+        after: { title: s.title, questions: input.questions.length },
+        reason: 'Started a survey',
+      });
+      return { id: s.id };
+    });
   }
 
   /** Two rows that don't know each other: that someone answered, and what was answered. */

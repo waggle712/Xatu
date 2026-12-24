@@ -20,8 +20,8 @@ export function startLive(): () => void {
     }
     missed = false;
     clearTimeout(soon);
-    // A few changes in a row are one refresh.
-    soon = setTimeout(() => window.dispatchEvent(new Event(EVENT)), 250);
+    // A few changes in a row are one refresh, and not every console asks in the same moment.
+    soon = setTimeout(() => window.dispatchEvent(new Event(EVENT)), 250 + Math.random() * 500);
   };
   const open = () => {
     source = new EventSource('/api/admin/people/stream');

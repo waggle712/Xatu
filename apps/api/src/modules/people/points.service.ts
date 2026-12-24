@@ -152,74 +152,66 @@ export class PointsService {
   }
 
   adjust(by: Person, input: { employeeId: string; points: number; reason: string }) {
-    return this.notices.change(
-      by.userId,
-      async (tx, tell) => {
-        const e = await this.target(tx, by, input.employeeId);
-        const entry = await tx.pointEntry.create({
-          data: { ...input, kind: 'adjustment', byId: by.userId },
-        });
-        await this.staff.audit(tx, {
-          adminId: by.userId,
-          action: 'points.adjusted',
-          targetType: 'employee',
-          targetId: e.id,
-          before: null,
-          after: { entryId: entry.id, points: input.points },
-          reason: input.reason,
-        });
-        tell(e.userId, {
-          kind: 'points',
-          title: `${input.points > 0 ? 'Points added' : 'Points taken back'}: ${Math.abs(input.points)}`,
-          body: input.reason,
-          href: '/people/points',
-        });
-        return { id: entry.id };
-      },
-      true,
-    );
+    return this.notices.change(by.userId, async (tx, tell) => {
+      const e = await this.target(tx, by, input.employeeId);
+      const entry = await tx.pointEntry.create({
+        data: { ...input, kind: 'adjustment', byId: by.userId },
+      });
+      await this.staff.audit(tx, {
+        adminId: by.userId,
+        action: 'points.adjusted',
+        targetType: 'employee',
+        targetId: e.id,
+        before: null,
+        after: { entryId: entry.id, points: input.points },
+        reason: input.reason,
+      });
+      tell(e.userId, {
+        kind: 'points',
+        title: `${input.points > 0 ? 'Points added' : 'Points taken back'}: ${Math.abs(input.points)}`,
+        body: input.reason,
+        href: '/people/points',
+      });
+      return { id: entry.id };
+    });
   }
 
   reverse(by: Person, id: string, reason: string) {
     return unique(
-      this.notices.change(
-        by.userId,
-        async (tx, tell) => {
-          const entry = await tx.pointEntry.findUnique({ where: { id } });
-          if (!entry) throw missing('entry');
-          if (entry.kind === 'reversal')
-            throw conflict('is_reversal', 'This entry already takes another one back.');
-          const e = await this.target(tx, by, entry.employeeId);
-          const back = await tx.pointEntry.create({
-            data: {
-              employeeId: e.id,
-              kind: 'reversal',
-              points: -entry.points,
-              taskId: entry.taskId,
-              reversesId: id,
-              reason,
-              byId: by.userId,
-            },
-          });
-          await this.staff.audit(tx, {
-            adminId: by.userId,
-            action: 'points.reversed',
-            targetType: 'employee',
-            targetId: e.id,
-            before: { entryId: id, points: entry.points },
-            after: { entryId: back.id, points: back.points },
+      this.notices.change(by.userId, async (tx, tell) => {
+        const entry = await tx.pointEntry.findUnique({ where: { id } });
+        if (!entry) throw missing('entry');
+        if (entry.kind === 'reversal')
+          throw conflict('is_reversal', 'This entry already takes another one back.');
+        const e = await this.target(tx, by, entry.employeeId);
+        const back = await tx.pointEntry.create({
+          data: {
+            employeeId: e.id,
+            kind: 'reversal',
+            points: -entry.points,
+            taskId: entry.taskId,
+            reversesId: id,
             reason,
-          });
-          tell(e.userId, {
-            kind: 'points',
-            title: 'A points entry was reversed',
-            body: reason,
-            href: '/people/points',
-          });
-          return { id: back.id };
-        },
-        true,
-      ),
+            byId: by.userId,
+          },
+        });
+        await this.staff.audit(tx, {
+          adminId: by.userId,
+          action: 'points.reversed',
+          targetType: 'employee',
+          targetId: e.id,
+          before: { entryId: id, points: entry.points },
+          after: { entryId: back.id, points: back.points },
+          reason,
+        });
+        tell(e.userId, {
+          kind: 'points',
+          title: 'A points entry was reversed',
+          body: reason,
+          href: '/people/points',
+        });
+        return { id: back.id };
+      }),
       'This entry was already reversed.',
     );
   }
