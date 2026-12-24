@@ -84,7 +84,8 @@ export interface AdminUserRow {
   roles: string[];
   createdAt: string;
   deletedAt: string | null;
-  staffMember: { role: string; active: boolean } | null;
+  /** `role` is null for an employee without marketplace access. */
+  staffMember: { role: string | null; active: boolean } | null;
   orderCount: number;
   /** Paid orders that were not cancelled or fully refunded. */
   spentPaise: number;

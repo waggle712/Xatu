@@ -129,9 +129,14 @@ export class AdminRowsService {
     if (wanted.length === 0) return new Map();
     const rows = await this.prisma.user.findMany({
       where: { id: { in: wanted } },
-      select: { id: true, name: true },
+      select: { id: true, name: true, employee: { select: { name: true } } },
     });
-    return new Map(rows.flatMap((r) => (r.name ? [[r.id, r.name] as const] : [])));
+    return new Map(
+      rows.flatMap((r) => {
+        const name = r.employee?.name ?? r.name;
+        return name ? [[r.id, name] as const] : [];
+      }),
+    );
   }
 
   async orders(

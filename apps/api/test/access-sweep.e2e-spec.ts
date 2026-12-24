@@ -5,17 +5,9 @@ import { clearRateLimits, createTestApp } from './support/app.js';
 import { flows } from './support/flows.js';
 import { readyPhoto, readyReelVideo } from './support/media.js';
 import type { FakeRazorpay } from './support/razorpay.js';
+import { registeredRoutes } from './support/routes.js';
 
 /** Express 5 router: every registered "METHOD /path". */
-function registeredRoutes(app: INestApplication): string[] {
-  const instance = app.getHttpAdapter().getInstance() as {
-    router: { stack: { route?: { path: string; methods: Record<string, boolean> } }[] };
-  };
-  return instance.router.stack.flatMap((l) =>
-    l.route ? Object.keys(l.route.methods).map((m) => `${m.toUpperCase()} ${l.route!.path}`) : [],
-  );
-}
-
 /** What anyone may open without signing in. Everything else must answer 401. */
 const PUBLIC = new Set([
   'GET /health',

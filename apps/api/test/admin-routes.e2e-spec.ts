@@ -4,24 +4,9 @@ import request from 'supertest';
 import { ADMIN_ROUTE_ROLES, ADMIN_SIGN_IN_ROUTES, STAFF_ROLES, type StaffRole } from '@xatu/shared';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { clearRateLimits, createTestApp, signInNewUser, staffSession } from './support/app.js';
+import { registeredRoutes } from './support/routes.js';
 
 /** Express 5 router: every registered "METHOD /path". */
-function registeredRoutes(app: INestApplication): string[] {
-  const instance = app.getHttpAdapter().getInstance() as {
-    router?: { stack: { route?: { path: string; methods: Record<string, boolean> } }[] };
-    _router?: { stack: { route?: { path: string; methods: Record<string, boolean> } }[] };
-  };
-  const stack = (instance.router ?? instance._router)!.stack;
-  const out: string[] = [];
-  for (const layer of stack) {
-    if (!layer.route) continue;
-    for (const m of Object.keys(layer.route.methods)) {
-      out.push(`${m.toUpperCase()} ${layer.route.path}`);
-    }
-  }
-  return out;
-}
-
 // Pre-launch test #9 (prompt 20): every staff route is in the role matrix, an app token never
 // opens one, and no role outside a route's list gets through.
 describe('Admin route inventory and role matrix (e2e)', () => {
@@ -53,7 +38,11 @@ describe('Admin route inventory and role matrix (e2e)', () => {
   };
 
   it('every /admin route is in the matrix, and every matrix entry exists', () => {
-    const admin = registeredRoutes(app).filter((r) => r.split(' ')[1]!.startsWith('/admin'));
+    // The people routes have their own rules and their own test (people-access.e2e-spec.ts).
+    const admin = registeredRoutes(app).filter((r) => {
+      const path = r.split(' ')[1]!;
+      return path.startsWith('/admin') && !path.startsWith('/admin/people');
+    });
     const known = new Set([...Object.keys(ADMIN_ROUTE_ROLES), ...ADMIN_SIGN_IN_ROUTES]);
     expect(admin.filter((r) => !known.has(r))).toEqual([]);
     expect([...known].filter((r) => !admin.includes(r))).toEqual([]);

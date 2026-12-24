@@ -305,6 +305,7 @@ model User {
   savedProducts      SavedProduct[]
   follows            ShopFollow[]
   staffMember        StaffMember?
+  employee           Employee?
   grievances         Grievance[]
   deletions          AccountDeletion[]
   giftsSent          GiftOrder[]
@@ -1201,13 +1202,14 @@ model Grievance {
 /// Every sensitive admin action (verification, suspension, refund approval...).
 /// A user who works for the platform. Granted by CLI (audited) until the admin console exists.
 model StaffMember {
-  id          String    @id @default(uuid(7)) @db.Uuid
-  userId      String    @unique @map("user_id") @db.Uuid
-  role        StaffRole
-  active      Boolean   @default(true)
-  grantedById String?   @map("granted_by_id") @db.Uuid
-  createdAt   DateTime  @default(now()) @map("created_at")
-  updatedAt   DateTime  @updatedAt @map("updated_at")
+  id          String     @id @default(uuid(7)) @db.Uuid
+  userId      String     @unique @map("user_id") @db.Uuid
+  /// Marketplace role. Null: an employee who may sign in, with no marketplace access.
+  role        StaffRole?
+  active      Boolean    @default(true)
+  grantedById String?    @map("granted_by_id") @db.Uuid
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
 
   user     User           @relation(fields: [userId], references: [id], onDelete: Restrict)
   mfa      StaffMfa?
@@ -2083,4 +2085,159 @@ model ReelEdit {
 
   @@index([reelId, createdAt])
   @@map("reel_edits")
+}
+
+// ───────────────────────────── People (the company's own team) ─────────────────────────────
+
+enum EmploymentType {
+  full_time
+  part_time
+  intern
+  contract
+  freelancer
+}
+
+enum EmployeeStatus {
+  active
+  probation
+  on_leave
+  notice_period
+  resigned
+  terminated
+  inactive
+}
+
+enum FounderStatus {
+  founder
+  co_founder
+}
+
+/// Names of the levels of the hierarchy (1 is the top). Set up by the team, not in code.
+model OrgLevel {
+  level     Int      @id
+  name      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  designations Designation[]
+
+  @@map("org_levels")
+}
+
+model Department {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  name      String   @unique
+  about     String?
+  /// Sees the records of the people in it.
+  headId    String?  @map("head_id") @db.Uuid
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  head      Employee?            @relation("DepartmentHead", fields: [headId], references: [id], onDelete: Restrict)
+  employees Employee[]           @relation("PrimaryDepartment")
+  extra     EmployeeDepartment[]
+  grants    EmployeePermission[]
+
+  @@index([headId])
+  @@map("departments")
+}
+
+model Designation {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  name      String   @unique
+  level     Int
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  orgLevel  OrgLevel              @relation(fields: [level], references: [level], onDelete: Restrict)
+  employees Employee[]            @relation("PrimaryDesignation")
+  extra     EmployeeDesignation[]
+
+  @@index([level])
+  @@map("designations")
+}
+
+/// One person in the team, however many responsibilities they have. Never deleted.
+model Employee {
+  id               String          @id @default(uuid(7)) @db.Uuid
+  /// VAR-EMP-0001, from employee_code_seq.
+  code             String          @unique
+  /// Their console sign-in, once a super admin gave them one.
+  userId           String?         @unique @map("user_id") @db.Uuid
+  name             String
+  email            String?
+  phone            String?         @unique
+  founderStatus    FounderStatus?  @map("founder_status")
+  designationId    String?         @map("designation_id") @db.Uuid
+  departmentId     String?         @map("department_id") @db.Uuid
+  managerId        String?         @map("manager_id") @db.Uuid
+  responsibilities String?
+  joiningDate      DateTime?       @map("joining_date") @db.Date
+  employmentType   EmploymentType? @map("employment_type")
+  status           EmployeeStatus  @default(active)
+  workLocation     String?         @map("work_location")
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user              User?                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  designation       Designation?          @relation("PrimaryDesignation", fields: [designationId], references: [id], onDelete: Restrict)
+  department        Department?           @relation("PrimaryDepartment", fields: [departmentId], references: [id], onDelete: Restrict)
+  manager           Employee?             @relation("ReportsTo", fields: [managerId], references: [id], onDelete: Restrict)
+  reports           Employee[]            @relation("ReportsTo")
+  headOf            Department[]          @relation("DepartmentHead")
+  extraDesignations EmployeeDesignation[]
+  extraDepartments  EmployeeDepartment[]
+  permissions       EmployeePermission[]
+
+  @@index([departmentId])
+  @@index([designationId])
+  @@index([managerId])
+  @@index([status])
+  @@map("employees")
+}
+
+model EmployeeDesignation {
+  employeeId    String   @map("employee_id") @db.Uuid
+  designationId String   @map("designation_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  employee    Employee    @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  designation Designation @relation(fields: [designationId], references: [id], onDelete: Restrict)
+
+  @@id([employeeId, designationId])
+  @@index([designationId])
+  @@map("employee_designations")
+}
+
+model EmployeeDepartment {
+  employeeId   String   @map("employee_id") @db.Uuid
+  departmentId String   @map("department_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  employee   Employee   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+
+  @@id([employeeId, departmentId])
+  @@index([departmentId])
+  @@map("employee_departments")
+}
+
+/// One permission given by a super admin; department_id null is the whole company. The keys are
+/// in packages/shared (PERMISSIONS). Changes are in admin_audit_logs.
+model EmployeePermission {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  employeeId   String   @map("employee_id") @db.Uuid
+  permission   String
+  departmentId String?  @map("department_id") @db.Uuid
+  grantedById  String   @map("granted_by_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  employee   Employee    @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+
+  @@index([employeeId])
+  @@index([departmentId])
+  @@map("employee_permissions")
 }

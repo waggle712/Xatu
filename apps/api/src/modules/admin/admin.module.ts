@@ -31,7 +31,8 @@ import { AdminCustomsController } from './admin-customs.controller.js';
 import { AdminFestivalsController } from './admin-festivals.controller.js';
 import { AdminGiftsController } from './admin-gifts.controller.js';
 import { AdminGroupOrdersController } from './admin-group-orders.controller.js';
-import { StaffGuard } from './staff.guard.js';
+import { AccessService } from './access.service.js';
+import { PeopleGuard, StaffGuard } from './staff.guard.js';
 import { StaffService } from './staff.service.js';
 
 /**
@@ -70,7 +71,9 @@ import { StaffService } from './staff.service.js';
     AdminFlagsService,
     StaffService,
     AdminAuthService,
+    AccessService,
     StaffGuard,
+    PeopleGuard,
     AdminRefundsService,
     AdminSellersService,
     AdminCommissionService,
@@ -80,6 +83,14 @@ import { StaffService } from './staff.service.js';
     RateLimitGuard,
     IdempotencyInterceptor,
   ],
-  exports: [AdminRowsService, StaffService, AdminAuthService, StaffGuard, AdminRefundsService],
+  exports: [
+    AdminRowsService,
+    StaffService,
+    AdminAuthService,
+    AccessService,
+    StaffGuard,
+    PeopleGuard,
+    AdminRefundsService,
+  ],
 })
 export class AdminModule {}

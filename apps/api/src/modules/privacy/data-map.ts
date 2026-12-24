@@ -105,6 +105,16 @@ export const DATA_MAP: Record<Prisma.ModelName, { action: DataAction; why: strin
   Notification: { action: 'delete', why: 'The person’s inbox.' },
   NotificationDelivery: { action: 'delete', why: 'Removed with the notifications.' },
   StaffMember: { action: 'none', why: 'Deletion is refused while staff access is active.' },
+  Employee: {
+    action: 'none',
+    why: 'The employment record (name, contact, designation) belongs to the company, not the shopping account. Deletion of the account is refused while the person can sign in to the console.',
+  },
+  EmployeeDesignation: { action: 'none', why: 'Employment record.' },
+  EmployeeDepartment: { action: 'none', why: 'Employment record.' },
+  EmployeePermission: { action: 'none', why: 'Employment record.' },
+  Department: { action: 'none', why: 'Company setup.' },
+  Designation: { action: 'none', why: 'Company setup.' },
+  OrgLevel: { action: 'none', why: 'Company setup.' },
   StaffMfa: { action: 'none', why: 'Staff only; removed when access is removed.' },
   AdminSession: { action: 'none', why: 'Staff only; ended when access is removed.' },
   AdminAuditLog: {

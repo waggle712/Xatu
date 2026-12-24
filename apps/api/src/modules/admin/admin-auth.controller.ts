@@ -1,11 +1,12 @@
 import { Body, Controller, Get, HttpCode, Post, UseGuards } from '@nestjs/common';
+import type { Access } from '@xatu/shared';
 import { z } from 'zod';
 import { RateLimit, RateLimitGuard } from '../../common/rate-limit.js';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
 import { AuthGuard, CurrentUser } from '../identity/auth.guard.js';
 import type { AuthUser } from '../identity/auth-user.js';
 import { AdminAuthService } from './admin-auth.service.js';
-import { CurrentAdminSession, CurrentStaff, type StaffUser, StaffGuard } from './staff.guard.js';
+import { AnyoneSignedIn, CurrentAccess, CurrentAdminSession, StaffGuard } from './staff.guard.js';
 
 const codeSchema = z.object({ code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code') });
 
@@ -36,6 +37,7 @@ export class AdminAuthController {
 
   @Post('logout')
   @HttpCode(204)
+  @AnyoneSignedIn()
   @UseGuards(StaffGuard)
   async logout(@CurrentAdminSession() sessionId: string): Promise<void> {
     await this.adminAuth.logout(sessionId);
@@ -46,7 +48,8 @@ export class AdminAuthController {
 @UseGuards(StaffGuard)
 export class AdminMeController {
   @Get('me')
-  me(@CurrentStaff() staff: StaffUser, @CurrentUser() user: AuthUser) {
-    return { userId: staff.userId, role: staff.role, phone: user.phone, name: user.name };
+  @AnyoneSignedIn()
+  me(@CurrentAccess() access: Access, @CurrentUser() user: AuthUser) {
+    return { userId: user.id, phone: user.phone, name: user.name, ...access };
   }
 }
