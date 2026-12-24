@@ -25,7 +25,7 @@ const BATCH = 100;
 const ALERT_AFTER_ATTEMPTS = 5;
 const FIRST_RETRY_MS = 5_000;
 const MAX_RETRY_MS = 60 * 60_000;
-const LOCK_KEY = 'outbox:relay:lock';
+export const OUTBOX_LOCK_KEY = 'outbox:relay:lock';
 const LOCK_MS = 60_000;
 
 /**
@@ -78,7 +78,7 @@ export class OutboxRelay implements OnModuleInit, OnModuleDestroy {
   async drain(): Promise<number> {
     const token = `${process.pid}:${Math.random()}`;
     for (let waited = 0; ; waited += 100) {
-      if ((await this.redis.set(LOCK_KEY, token, 'PX', LOCK_MS, 'NX')) === 'OK') break;
+      if ((await this.redis.set(OUTBOX_LOCK_KEY, token, 'PX', LOCK_MS, 'NX')) === 'OK') break;
       if (waited > 30_000) return 0;
       await new Promise((r) => setTimeout(r, 100));
     }
@@ -140,7 +140,7 @@ export class OutboxRelay implements OnModuleInit, OnModuleDestroy {
       await this.redis.eval(
         "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end",
         1,
-        LOCK_KEY,
+        OUTBOX_LOCK_KEY,
         token,
       );
     }
