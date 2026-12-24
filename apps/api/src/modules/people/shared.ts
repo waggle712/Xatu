@@ -20,10 +20,11 @@ export const cardInclude = {
   department: ref,
   extraDepartments: { include: { department: ref }, orderBy: { createdAt: 'asc' } },
   manager: ref,
+  photoFile: { select: { key: true } },
 } as const satisfies Prisma.EmployeeInclude;
 export type CardRow = Prisma.EmployeeGetPayload<{ include: typeof cardInclude }>;
 
-export const card = (e: CardRow): EmployeeCard => ({
+export const card = (e: CardRow, photoUrl: string | null): EmployeeCard => ({
   id: e.id,
   code: e.code,
   name: e.name,
@@ -36,7 +37,23 @@ export const card = (e: CardRow): EmployeeCard => ({
   managerId: e.managerId,
   managerName: e.manager?.name ?? null,
   workLocation: e.workLocation,
+  photoUrl,
 });
+
+export const named = { select: { id: true, name: true } } as const;
+export const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+export const isoDayOr = (d: Date | null) => (d ? isoDay(d) : null);
+/** A calendar day for a DATE column. */
+export const dayDate = (d: string) => new Date(`${d}T00:00:00Z`);
+/** Midnight in India at the start of a calendar day. */
+export const istStart = (d: string) => new Date(`${d}T00:00:00+05:30`);
+
+/** The signed-in person's own record; a super admin may not have one. */
+export function selfId(by: { employeeId: string | null }): string {
+  if (!by.employeeId)
+    throw conflict('no_record', 'You have no employee record yet. Add one in the directory.');
+  return by.employeeId;
+}
 
 /** One organisation change at a time, so two can't together make a circle or an orphan. */
 export const lockOrg = (tx: Tx) =>

@@ -2125,19 +2125,27 @@ model OrgLevel {
 }
 
 model Department {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  name      String   @unique
-  about     String?
+  id          String   @id @default(uuid(7)) @db.Uuid
+  name        String   @unique
+  about       String?
   /// Sees the records of the people in it.
-  headId    String?  @map("head_id") @db.Uuid
-  active    Boolean  @default(true)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  headId      String?  @map("head_id") @db.Uuid
+  /// Its own steps for work in progress, in order.
+  stages      String[] @default([])
+  /// Its tasks go only to people who belong to it.
+  membersOnly Boolean  @default(false) @map("members_only")
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  head      Employee?            @relation("DepartmentHead", fields: [headId], references: [id], onDelete: Restrict)
-  employees Employee[]           @relation("PrimaryDepartment")
-  extra     EmployeeDepartment[]
-  grants    EmployeePermission[]
+  head          Employee?            @relation("DepartmentHead", fields: [headId], references: [id], onDelete: Restrict)
+  employees     Employee[]           @relation("PrimaryDepartment")
+  extra         EmployeeDepartment[]
+  tasks         Task[]
+  taskRepeats   TaskRepeat[]
+  announcements Announcement[]
+  openings      JobOpening[]
+  grants        EmployeePermission[]
 
   @@index([headId])
   @@map("departments")
@@ -2178,6 +2186,12 @@ model Employee {
   employmentType   EmploymentType? @map("employment_type")
   status           EmployeeStatus  @default(active)
   workLocation     String?         @map("work_location")
+  photoFileId      String?         @unique @map("photo_file_id") @db.Uuid
+  /// Month and day (12-24); no year is asked. Shown to colleagues only when they said so.
+  birthday         String?
+  showBirthday     Boolean         @default(false) @map("show_birthday")
+  /// The day they left; empty while they work here.
+  leftOn DateTime? @map("left_on") @db.Date
   createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -2190,6 +2204,24 @@ model Employee {
   extraDesignations EmployeeDesignation[]
   extraDepartments  EmployeeDepartment[]
   permissions       EmployeePermission[]
+  photoFile         PeopleFile?           @relation("EmployeePhoto", fields: [photoFileId], references: [id], onDelete: SetNull)
+  tasks             Task[]
+  taskRepeats       TaskRepeat[]
+  points            PointEntry[]
+  achievements      EmployeeAchievement[]
+  attendance        AttendanceDay[]
+  attendanceFixes   AttendanceFix[]
+  leave             LeaveRequest[]
+  announcementsSeen AnnouncementRead[]
+  cases             HrCase[]
+  thanksGiven       Recognition[]         @relation("ThanksFrom")
+  thanksReceived    Recognition[]         @relation("ThanksTo")
+  surveysDone       SurveyDone[]
+  checklists        Checklist[]
+  resignations      Resignation[]
+  reviews           PerformanceReview[]   @relation("ReviewOf")
+  reviewing         PerformanceReview[]   @relation("ReviewBy")
+  milestones        Milestone[]
 
   @@index([departmentId])
   @@index([designationId])
@@ -2240,4 +2272,691 @@ model EmployeePermission {
   @@index([employeeId])
   @@index([departmentId])
   @@map("employee_permissions")
+}
+
+// ───────────────────────────── The team's daily work ─────────────────────────────
+
+enum TaskStatus {
+  draft
+  assigned
+  accepted
+  in_progress
+  blocked
+  submitted
+  under_review
+  revision_requested
+  approved
+  completed
+  cancelled
+}
+
+enum TaskPriority {
+  low
+  medium
+  high
+  critical
+}
+
+enum TaskDifficulty {
+  basic
+  normal
+  intermediate
+  advanced
+  critical
+}
+
+enum RepeatEvery {
+  daily
+  weekly
+  monthly
+}
+
+enum PointKind {
+  award
+  adjustment
+  reversal
+}
+
+enum WorkMode {
+  office
+  remote
+  hybrid
+}
+
+enum DecisionStatus {
+  pending
+  approved
+  rejected
+  cancelled
+}
+
+enum HrCaseKind {
+  feedback
+  hr_request
+}
+
+enum HrCaseStatus {
+  open
+  in_progress
+  closed
+}
+
+enum ChecklistKind {
+  onboarding
+  offboarding
+}
+
+enum OpeningStatus {
+  open
+  paused
+  closed
+}
+
+enum CandidateStage {
+  applied
+  screening
+  interview
+  offer
+  hired
+  not_selected
+}
+
+enum ResignationStatus {
+  submitted
+  accepted
+  declined
+  withdrawn
+}
+
+enum ReviewKind {
+  monthly
+  quarterly
+  half_yearly
+  annual
+}
+
+enum MilestoneKind {
+  initiative
+  milestone
+  achievement
+}
+
+enum MilestoneStatus {
+  planned
+  active
+  done
+}
+
+/// People in *_by_id columns are user ids (whoever was signed in), as in admin_audit_logs.
+model Task {
+  id            String         @id @default(uuid(7)) @db.Uuid
+  /// VAR-TASK-0001, from task_code_seq.
+  code          String         @unique
+  title         String
+  about         String?
+  acceptance    String?
+  departmentId  String         @map("department_id") @db.Uuid
+  assigneeId    String?        @map("assignee_id") @db.Uuid
+  createdById   String         @map("created_by_id") @db.Uuid
+  repeatId      String?        @map("repeat_id") @db.Uuid
+  priority      TaskPriority
+  difficulty    TaskDifficulty
+  estimateHours Decimal?       @map("estimate_hours") @db.Decimal(5, 1)
+  points        Int
+  status        TaskStatus
+  progress      Int            @default(0)
+  stage         String?
+  startOn       DateTime?      @map("start_on") @db.Date
+  dueOn         DateTime?      @map("due_on") @db.Date
+  submittedAt   DateTime?      @map("submitted_at") @db.Timestamptz(3)
+  approvedAt    DateTime?      @map("approved_at") @db.Timestamptz(3)
+  approvedById  String?        @map("approved_by_id") @db.Uuid
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  department   Department       @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  assignee     Employee?        @relation(fields: [assigneeId], references: [id], onDelete: Restrict)
+  repeat       TaskRepeat?      @relation(fields: [repeatId], references: [id], onDelete: Restrict)
+  dependsOn    TaskDependency[] @relation("Waiting")
+  neededBy     TaskDependency[] @relation("Needed")
+  events       TaskEvent[]
+  files        PeopleFile[]
+  pointEntries PointEntry[]
+
+  @@unique([repeatId, startOn])
+  @@index([assigneeId, status])
+  @@index([departmentId, status])
+  @@index([status, dueOn])
+  @@map("tasks")
+}
+
+model TaskDependency {
+  taskId      String @map("task_id") @db.Uuid
+  dependsOnId String @map("depends_on_id") @db.Uuid
+
+  task      Task @relation("Waiting", fields: [taskId], references: [id], onDelete: Cascade)
+  dependsOn Task @relation("Needed", fields: [dependsOnId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, dependsOnId])
+  @@index([dependsOnId])
+  @@map("task_dependencies")
+}
+
+/// The task's own history and its comments. Append-only for the app's database user.
+model TaskEvent {
+  id        String      @id @default(uuid(7)) @db.Uuid
+  taskId    String      @map("task_id") @db.Uuid
+  /// created, status, comment, changed, progress
+  kind      String
+  from      TaskStatus?
+  to        TaskStatus?
+  text      String?
+  /// Null: the server (a repeating task).
+  byId      String?     @map("by_id") @db.Uuid
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Restrict)
+
+  @@index([taskId, id])
+  @@map("task_events")
+}
+
+model TaskRepeat {
+  id            String         @id @default(uuid(7)) @db.Uuid
+  title         String
+  about         String?
+  acceptance    String?
+  departmentId  String         @map("department_id") @db.Uuid
+  assigneeId    String         @map("assignee_id") @db.Uuid
+  createdById   String         @map("created_by_id") @db.Uuid
+  priority      TaskPriority
+  difficulty    TaskDifficulty
+  estimateHours Decimal?       @map("estimate_hours") @db.Decimal(5, 1)
+  points        Int
+  every         RepeatEvery
+  nextOn        DateTime       @map("next_on") @db.Date
+  dueInDays     Int            @map("due_in_days")
+  active        Boolean        @default(true)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  assignee   Employee   @relation(fields: [assigneeId], references: [id], onDelete: Restrict)
+  tasks      Task[]
+
+  @@index([active, nextOn])
+  @@map("task_repeats")
+}
+
+model PointRule {
+  difficulty TaskDifficulty @id
+  points     Int
+  updatedAt  DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("point_rules")
+}
+
+/// Append-only for the app's database user: a mistake is put right with a new row.
+model PointEntry {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  employeeId String    @map("employee_id") @db.Uuid
+  kind       PointKind
+  points     Int
+  reason     String
+  taskId     String?   @map("task_id") @db.Uuid
+  reversesId String?   @unique @map("reverses_id") @db.Uuid
+  byId       String    @map("by_id") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  employee   Employee    @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  task       Task?       @relation(fields: [taskId], references: [id], onDelete: Restrict)
+  reverses   PointEntry? @relation("Reversal", fields: [reversesId], references: [id], onDelete: Restrict)
+  reversedBy PointEntry? @relation("Reversal")
+
+  @@index([employeeId, id])
+  @@index([createdAt])
+  @@map("point_entries")
+}
+
+model Achievement {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  name      String   @unique
+  about     String
+  rule      String
+  threshold Int
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  earned EmployeeAchievement[]
+
+  @@map("achievements")
+}
+
+model EmployeeAchievement {
+  employeeId    String   @map("employee_id") @db.Uuid
+  achievementId String   @map("achievement_id") @db.Uuid
+  /// Null: earned by the rule.
+  byId          String?  @map("by_id") @db.Uuid
+  reason        String?
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  employee    Employee    @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  achievement Achievement @relation(fields: [achievementId], references: [id], onDelete: Restrict)
+
+  @@id([employeeId, achievementId])
+  @@index([achievementId])
+  @@map("employee_achievements")
+}
+
+/// One row (id 1).
+model PeopleSettings {
+  id             Int      @id @default(1)
+  /// everyone, leads or nobody
+  leaderboardFor String   @default("everyone") @map("leaderboard_for")
+  /// 0 is Sunday.
+  workdays       Int[]
+  dayStart       String   @map("day_start")
+  dayEnd         String   @map("day_end")
+  onboarding     String[]
+  offboarding    String[]
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("people_settings")
+}
+
+model PeopleNotice {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  kind      String
+  title     String
+  body      String?
+  href      String?
+  readAt    DateTime? @map("read_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([userId, id])
+  @@map("people_notices")
+}
+
+model PeopleNoticePrefs {
+  userId    String   @id @map("user_id") @db.Uuid
+  muted     String[]
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("people_notice_prefs")
+}
+
+/// Private files (photos, task files, leave documents). Attached to one thing, or swept.
+model PeopleFile {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  key          String   @unique
+  name         String
+  contentType  String   @map("content_type")
+  bytes        Int
+  uploadedById String   @map("uploaded_by_id") @db.Uuid
+  taskId       String?  @map("task_id") @db.Uuid
+  leaveId      String?  @unique @map("leave_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  task    Task?         @relation(fields: [taskId], references: [id], onDelete: Restrict)
+  leave   LeaveRequest? @relation(fields: [leaveId], references: [id], onDelete: Restrict)
+  photoOf Employee?     @relation("EmployeePhoto")
+
+  @@index([taskId])
+  @@index([createdAt])
+  @@map("people_files")
+}
+
+model AttendanceDay {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  employeeId String    @map("employee_id") @db.Uuid
+  day        DateTime  @db.Date
+  inAt       DateTime  @map("in_at") @db.Timestamptz(3)
+  outAt      DateTime? @map("out_at") @db.Timestamptz(3)
+  mode       WorkMode
+  /// Set when a correction was approved.
+  corrected  Boolean   @default(false)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@unique([employeeId, day])
+  @@index([day])
+  @@map("attendance_days")
+}
+
+model AttendanceFix {
+  id           String         @id @default(uuid(7)) @db.Uuid
+  employeeId   String         @map("employee_id") @db.Uuid
+  day          DateTime       @db.Date
+  inAt         DateTime       @map("in_at") @db.Timestamptz(3)
+  outAt        DateTime       @map("out_at") @db.Timestamptz(3)
+  mode         WorkMode
+  note         String
+  status       DecisionStatus @default(pending)
+  decidedById  String?        @map("decided_by_id") @db.Uuid
+  decidedAt    DateTime?      @map("decided_at") @db.Timestamptz(3)
+  decisionNote String?        @map("decision_note")
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@index([employeeId, day])
+  @@index([status])
+  @@map("attendance_fixes")
+}
+
+model Holiday {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  day       DateTime @unique @db.Date
+  name      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("holidays")
+}
+
+model LeaveType {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  name       String   @unique
+  /// Null: no yearly limit is kept.
+  yearlyDays Decimal? @map("yearly_days") @db.Decimal(4, 1)
+  paid       Boolean
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  requests LeaveRequest[]
+
+  @@map("leave_types")
+}
+
+model LeaveRequest {
+  id           String         @id @default(uuid(7)) @db.Uuid
+  employeeId   String         @map("employee_id") @db.Uuid
+  typeId       String         @map("type_id") @db.Uuid
+  fromDay      DateTime       @map("from_day") @db.Date
+  toDay        DateTime       @map("to_day") @db.Date
+  halfDay      Boolean        @default(false) @map("half_day")
+  /// Working days, counted when it was asked.
+  days         Decimal        @db.Decimal(4, 1)
+  /// Private (may be medical): only for the person and whoever decides.
+  reason       String
+  status       DecisionStatus @default(pending)
+  decidedById  String?        @map("decided_by_id") @db.Uuid
+  decidedAt    DateTime?      @map("decided_at") @db.Timestamptz(3)
+  decisionNote String?        @map("decision_note")
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  employee Employee    @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  type     LeaveType   @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  file     PeopleFile?
+
+  @@index([employeeId, fromDay])
+  @@index([status])
+  @@map("leave_requests")
+}
+
+model Announcement {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  title        String
+  body         String
+  departmentId String?   @map("department_id") @db.Uuid
+  needsAck     Boolean   @default(false) @map("needs_ack")
+  byId         String    @map("by_id") @db.Uuid
+  archivedAt   DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  department Department?        @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  reads      AnnouncementRead[]
+
+  @@index([departmentId])
+  @@map("announcements")
+}
+
+model AnnouncementRead {
+  announcementId String    @map("announcement_id") @db.Uuid
+  employeeId     String    @map("employee_id") @db.Uuid
+  readAt         DateTime  @default(now()) @map("read_at") @db.Timestamptz(3)
+  ackAt          DateTime? @map("ack_at") @db.Timestamptz(3)
+
+  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Restrict)
+  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@id([announcementId, employeeId])
+  @@index([employeeId])
+  @@map("announcement_reads")
+}
+
+/// Feedback and HR requests. employee_id is null for feedback sent without a name: who sent it is stored nowhere.
+model HrCase {
+  id         String       @id @default(uuid(7)) @db.Uuid
+  code       String       @unique
+  kind       HrCaseKind
+  subject    String
+  status     HrCaseStatus @default(open)
+  employeeId String?      @map("employee_id") @db.Uuid
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  employee Employee?       @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  messages HrCaseMessage[]
+
+  @@index([employeeId])
+  @@index([status])
+  @@map("hr_cases")
+}
+
+model HrCaseMessage {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  caseId    String   @map("case_id") @db.Uuid
+  fromHr    Boolean  @map("from_hr")
+  byId      String?  @map("by_id") @db.Uuid
+  text      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  case HrCase @relation(fields: [caseId], references: [id], onDelete: Restrict)
+
+  @@index([caseId, id])
+  @@map("hr_case_messages")
+}
+
+model Recognition {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  fromId    String    @map("from_id") @db.Uuid
+  toId      String    @map("to_id") @db.Uuid
+  text      String
+  hiddenAt  DateTime? @map("hidden_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  from Employee @relation("ThanksFrom", fields: [fromId], references: [id], onDelete: Restrict)
+  to   Employee @relation("ThanksTo", fields: [toId], references: [id], onDelete: Restrict)
+
+  @@index([toId])
+  @@index([fromId])
+  @@map("recognitions")
+}
+
+model Survey {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  title     String
+  about     String?
+  questions Json
+  closesOn  DateTime  @map("closes_on") @db.Date
+  closedAt  DateTime? @map("closed_at") @db.Timestamptz(3)
+  byId      String    @map("by_id") @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  done    SurveyDone[]
+  answers SurveyAnswer[]
+
+  @@map("surveys")
+}
+
+/// Who answered, without a time, and never next to what they answered.
+model SurveyDone {
+  surveyId   String @map("survey_id") @db.Uuid
+  employeeId String @map("employee_id") @db.Uuid
+
+  survey   Survey   @relation(fields: [surveyId], references: [id], onDelete: Restrict)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@id([surveyId, employeeId])
+  @@index([employeeId])
+  @@map("survey_done")
+}
+
+/// What was answered. The id is random and there is no time or person, so it leads to nobody.
+model SurveyAnswer {
+  id       String @id @default(uuid(4)) @db.Uuid
+  surveyId String @map("survey_id") @db.Uuid
+  answers  Json
+
+  survey Survey @relation(fields: [surveyId], references: [id], onDelete: Restrict)
+
+  @@index([surveyId])
+  @@map("survey_answers")
+}
+
+model JobOpening {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  title          String
+  about          String?
+  departmentId   String?        @map("department_id") @db.Uuid
+  employmentType EmploymentType @map("employment_type")
+  wanted         Int
+  status         OpeningStatus  @default(open)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  candidates Candidate[]
+
+  @@index([departmentId])
+  @@map("job_openings")
+}
+
+model Candidate {
+  id        String         @id @default(uuid(7)) @db.Uuid
+  openingId String         @map("opening_id") @db.Uuid
+  name      String
+  email     String?
+  phone     String?
+  stage     CandidateStage
+  notes     String?
+  erasedAt  DateTime?      @map("erased_at") @db.Timestamptz(3)
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  opening JobOpening @relation(fields: [openingId], references: [id], onDelete: Restrict)
+
+  @@index([openingId])
+  @@map("candidates")
+}
+
+model Checklist {
+  id          String        @id @default(uuid(7)) @db.Uuid
+  employeeId  String        @map("employee_id") @db.Uuid
+  kind        ChecklistKind
+  lastDay     DateTime?     @map("last_day") @db.Date
+  finishedAt  DateTime?     @map("finished_at") @db.Timestamptz(3)
+  createdById String        @map("created_by_id") @db.Uuid
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  employee Employee        @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  steps    ChecklistStep[]
+
+  @@index([employeeId])
+  @@map("checklists")
+}
+
+model ChecklistStep {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  checklistId String    @map("checklist_id") @db.Uuid
+  position    Int
+  title       String
+  doneAt      DateTime? @map("done_at") @db.Timestamptz(3)
+  doneById    String?   @map("done_by_id") @db.Uuid
+
+  checklist Checklist @relation(fields: [checklistId], references: [id], onDelete: Restrict)
+
+  @@unique([checklistId, position])
+  @@map("checklist_steps")
+}
+
+model Resignation {
+  id           String            @id @default(uuid(7)) @db.Uuid
+  employeeId   String            @map("employee_id") @db.Uuid
+  reason       String
+  askedLastDay DateTime          @map("asked_last_day") @db.Date
+  lastDay      DateTime?         @map("last_day") @db.Date
+  status       ResignationStatus @default(submitted)
+  note         String?
+  decidedById  String?           @map("decided_by_id") @db.Uuid
+  decidedAt    DateTime?         @map("decided_at") @db.Timestamptz(3)
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@index([employeeId])
+  @@index([status])
+  @@map("resignations")
+}
+
+model ReviewRound {
+  id          String     @id @default(uuid(7)) @db.Uuid
+  name        String
+  kind        ReviewKind
+  fromDay     DateTime   @map("from_day") @db.Date
+  toDay       DateTime   @map("to_day") @db.Date
+  closedAt    DateTime?  @map("closed_at") @db.Timestamptz(3)
+  createdById String     @map("created_by_id") @db.Uuid
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  reviews PerformanceReview[]
+
+  @@map("review_rounds")
+}
+
+model PerformanceReview {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  roundId        String    @map("round_id") @db.Uuid
+  employeeId     String    @map("employee_id") @db.Uuid
+  reviewerId     String?   @map("reviewer_id") @db.Uuid
+  /// {went, improve, goals} from the person.
+  self           Json?
+  /// The same from the reviewer; the person sees it once shared.
+  manager        Json?
+  rating         Int?
+  sharedAt       DateTime? @map("shared_at") @db.Timestamptz(3)
+  acknowledgedAt DateTime? @map("acknowledged_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  round    ReviewRound @relation(fields: [roundId], references: [id], onDelete: Restrict)
+  employee Employee    @relation("ReviewOf", fields: [employeeId], references: [id], onDelete: Restrict)
+  reviewer Employee?   @relation("ReviewBy", fields: [reviewerId], references: [id], onDelete: Restrict)
+
+  @@unique([roundId, employeeId])
+  @@index([employeeId])
+  @@index([reviewerId])
+  @@map("performance_reviews")
+}
+
+model Milestone {
+  id        String          @id @default(uuid(7)) @db.Uuid
+  kind      MilestoneKind
+  title     String
+  about     String?
+  status    MilestoneStatus
+  day       DateTime?       @db.Date
+  ownerId   String?         @map("owner_id") @db.Uuid
+  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner Employee? @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+
+  @@index([ownerId])
+  @@map("milestones")
 }

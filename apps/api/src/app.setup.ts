@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import { type Express, type NextFunction, raw, type Request, type Response } from 'express';
+import { type Express, json, type NextFunction, raw, type Request, type Response } from 'express';
 import { APP_NAME } from '@xatu/config/brand';
 import { MAX_IMAGE_BYTES } from '@xatu/shared';
 import { ApiExceptionFilter } from './common/api-exception.filter.js';
@@ -26,6 +26,12 @@ export function configureApp(app: INestApplication): void {
     const limit = Math.max(MAX_IMAGE_BYTES, env.REELS_MAX_BYTES);
     app.use('/media/local/upload', raw({ type: () => true, limit }));
   }
+  // Staff files (5 MB, base64); every other JSON body keeps the small default limit.
+  // Wrapped, because Nest leaves out its own JSON reader when it finds one by its usual name.
+  const staffFiles = json({ limit: '7mb' });
+  app.use('/admin/people/files', (req: Request, res: Response, next: NextFunction) =>
+    staffFiles(req, res, next),
+  );
   app.enableShutdownHooks();
 
   // The route list helps an attacker more than a customer: laptops and tests only.

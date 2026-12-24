@@ -2,7 +2,9 @@ import type { INestApplication } from '@nestjs/common';
 import {
   ADMIN_ROUTE_ROLES,
   type AdminRoute,
+  mayPeople,
   PEOPLE_ROUTES,
+  type PeopleRoute,
   type Permission,
   PERMISSION_OPENS,
 } from '@xatu/shared';
@@ -10,7 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { clearRateLimits, createTestApp } from './support/app.js';
 import { company } from './support/people.js';
-import { registeredRoutes } from './support/routes.js';
+import { openStream, registeredRoutes } from './support/routes.js';
 
 type Company = ReturnType<typeof company>;
 
@@ -35,6 +37,8 @@ describe('People routes: who may call what (e2e)', () => {
 
   const call = (route: string, token: string) => {
     const [method, path] = route.split(' ') as [string, string];
+    // The live updates never end by themselves, so only their first line is read.
+    if (path.endsWith('/stream')) return openStream(app, token);
     const url = path.replace(/:[A-Za-z]+/g, () => randomUUID());
     const r = c.http();
     return (method === 'GET' ? r.get(url) : r.post(url).send({}))
@@ -64,17 +68,34 @@ describe('People routes: who may call what (e2e)', () => {
 
   it('opens a permission route only to its holder', async () => {
     const wanted = new Set(
-      Object.values(PEOPLE_ROUTES).filter((n) => n !== 'team' && n !== 'super_admin'),
+      Object.values(PEOPLE_ROUTES)
+        .filter((n) => n !== 'team' && n !== 'super_admin')
+        .map((n) => n.replace('lead or ', '')),
     ) as Set<Permission>;
+    expect(wanted.size).toBeGreaterThan(10);
     for (const p of wanted) {
       const holder = await c.employee({ grants: [{ permission: p, departmentId: null }] });
       for (const [route, need] of Object.entries(PEOPLE_ROUTES)) {
         await clearRateLimits(app);
         const { status } = await call(route, holder.token);
-        if (need === p || need === 'team')
+        if (need === p || need === `lead or ${p}` || need === 'team')
           expect([401, 403], `${route} with ${p}`).not.toContain(status);
         else expect(status, `${route} with ${p}`).toBe(403);
       }
+    }
+  });
+
+  it('opens the team routes to someone others report to, and only those', async () => {
+    const lead = await c.employee();
+    await c.employee({ managerId: lead.id });
+    const access = { role: null, employeeId: lead.id, leads: true, grants: [] };
+    for (const [route, need] of Object.entries(PEOPLE_ROUTES)) {
+      await clearRateLimits(app);
+      const { status } = await call(route, lead.token);
+      const open = need === 'team' || need.startsWith('lead or ');
+      expect(mayPeople(access, route as PeopleRoute), route).toBe(open);
+      if (open) expect([401, 403], route).not.toContain(status);
+      else expect(status, route).toBe(403);
     }
   });
 
@@ -82,7 +103,11 @@ describe('People routes: who may call what (e2e)', () => {
     const open = ['GET /admin/me', 'POST /admin/auth/logout'];
     for (const route of Object.keys(ADMIN_ROUTE_ROLES).filter((r) => !open.includes(r)))
       expect((await call(route, plain.token)).status, route).toBe(403);
-    const me = await call('GET /admin/me', plain.token).expect(200);
+    const me = await c
+      .http()
+      .get('/admin/me')
+      .set('Authorization', `Bearer ${plain.token}`)
+      .expect(200);
     expect(me.body).toMatchObject({ role: null, grants: [] });
     expect(me.body.employeeId).toBeTruthy();
   });

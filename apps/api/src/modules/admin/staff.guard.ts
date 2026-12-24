@@ -48,10 +48,14 @@ type StaffRequest = Request & {
 };
 
 /** Accepts only an admin session, never a plain app access token. */
-async function signIn(auth: AdminAuthService, req: StaffRequest): Promise<AdminPrincipal> {
+async function signIn(
+  auth: AdminAuthService,
+  req: StaffRequest,
+  background = req.headers['x-admin-background'] === '1',
+): Promise<AdminPrincipal> {
   const header = req.headers.authorization;
   const token = header?.startsWith('Bearer ') ? header.slice(7) : '';
-  const principal = await auth.resolve(token, req.headers['x-admin-background'] === '1');
+  const principal = await auth.resolve(token, background);
   req.user = principal.user;
   req.adminSessionId = principal.sessionId;
   return principal;
@@ -102,9 +106,11 @@ export class PeopleGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<StaffRequest>();
-    const { staff } = await signIn(this.adminAuth, req);
-    const access = await this.access.of(staff.userId, staff.role);
     const route = this.reflector.get<PeopleRoute | undefined>(PEOPLE_KEY, context.getHandler());
+    // The live connection opens by itself, so it never keeps an idle session alive.
+    const live = route === 'GET /admin/people/stream';
+    const { staff } = await signIn(this.adminAuth, req, live || undefined);
+    const access = await this.access.of(staff.userId, staff.role);
     if (!route || !mayPeople(access, route)) throw forbidden();
     req.person = { userId: staff.userId, ...access };
     return true;

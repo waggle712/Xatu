@@ -138,6 +138,25 @@ describe('Employees and the organisation (e2e)', () => {
         active: true,
       })
       .expect(403);
+    // Nor give a friend a department, or take a colleague under them.
+    const friend = await c.employee();
+    await c
+      .post(`departments/${id}`, hr.token, {
+        name: 'Human Resources',
+        about: null,
+        headId: friend.id,
+        active: true,
+      })
+      .expect(403);
+    await c.post(`employees/${friend.id}/manager`, hr.token, { managerId: hr.id }).expect(403);
+    // Someone's number is their sign-in, so what they may do can't be moved to another one.
+    await c.prisma.staffMember.update({
+      where: { userId: friend.userId },
+      data: { active: false },
+    });
+    await c.prisma.department.update({ where: { id }, data: { headId: friend.id } });
+    await c.post(`employees/${friend.id}`, hr.token, c.input({ phone: c.phone() })).expect(403);
+    await c.prisma.department.update({ where: { id }, data: { headId: null } });
     // The owner's own employee record: other super admins change those.
     const boss = await c.employee({ role: 'super_admin' });
     await c.post(`employees/${boss.id}/permissions`, boss.token, { grants: [] }).expect(403);
@@ -174,10 +193,14 @@ describe('Employees and the organisation (e2e)', () => {
 
   it('turns sign-in on only with a phone number, and off at once', async () => {
     const { id } = await add();
-    await c.post(`employees/${id}/access`, owner.token, { enabled: true }).expect(409);
+    await c.post(`employees/${id}/access`, owner.token, { enabled: true }).expect(400);
     const phone = c.phone();
     await c.post(`employees/${id}`, owner.token, c.input({ phone })).expect(201);
-    await c.post(`employees/${id}/access`, owner.token, { enabled: true }).expect(201);
+    // A number that changed since the page was opened is not let in.
+    await c
+      .post(`employees/${id}/access`, owner.token, { enabled: true, phone: c.phone() })
+      .expect(409);
+    await c.post(`employees/${id}/access`, owner.token, { enabled: true, phone }).expect(201);
     const user = await c.prisma.user.findUniqueOrThrow({
       where: { phone },
       include: { staffMember: true },
@@ -208,6 +231,14 @@ describe('Employees and the organisation (e2e)', () => {
     expect(after).toMatchObject({ status: 'resigned', permissions: [], headOf: [] });
     const left = await c.get('employees?show=left', owner.token).expect(200);
     expect(left.body.items.map((r: EmployeeRow) => r.id)).toContain(e.id);
+    // A staff account with their number that was never linked to the record ends too.
+    const old = await c.staff('support');
+    const { phone } = await c.prisma.user.findUniqueOrThrow({ where: { id: old.userId } });
+    const unlinked = await add({ phone });
+    await c
+      .post(`employees/${unlinked.id}/status`, owner.token, { status: 'inactive' })
+      .expect(201);
+    await c.http().get('/admin/me').set('Authorization', `Bearer ${old.token}`).expect(401);
     // Coming back does not bring the old access back.
     await c.post(`employees/${e.id}/status`, owner.token, { status: 'active' }).expect(201);
     expect((await view(e.id)).access).toMatchObject({ signIn: 'off', grants: [] });

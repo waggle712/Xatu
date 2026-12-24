@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   type EmployeeDetail,
   type EmployeeInput,
+  type employeeAccessInputSchema,
   type employeeSearchSchema,
   type EmployeePrivate,
   type EmployeeRow,
@@ -11,6 +12,7 @@ import {
   LEFT_STATUSES,
   type PeopleOverview,
   type Permission,
+  todayIst,
 } from '@xatu/shared';
 import type { z } from 'zod';
 import type { Employee, Prisma } from '../../generated/prisma/client.js';
@@ -18,12 +20,14 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { AdminRowsService } from '../admin/admin-rows.service.js';
 import type { Person } from '../admin/staff.guard.js';
 import { endSessionsTx, forbidden, StaffService } from '../admin/staff.service.js';
+import { FilesService } from './files.service.js';
 import {
-  card,
   cardInclude,
   type CardRow,
   conflict,
   CURRENT,
+  dayDate,
+  isoDayOr,
   lockOrg,
   missing,
   type Tx,
@@ -32,7 +36,6 @@ import {
 
 const PAGE = 50;
 const DAY_MS = 86_400_000;
-const isoDay = (d: Date | null) => d?.toISOString().slice(0, 10) ?? null;
 
 /** Contact details in the audit log: enough to see that they changed, not what they are. */
 const masked = (v: string | null) => (v ? `…${v.slice(-4)}` : null);
@@ -44,7 +47,7 @@ const forAudit = (e: Employee) => ({
   founderStatus: e.founderStatus,
   designationId: e.designationId,
   departmentId: e.departmentId,
-  joiningDate: isoDay(e.joiningDate),
+  joiningDate: isoDayOr(e.joiningDate),
   employmentType: e.employmentType,
   workLocation: e.workLocation,
 });
@@ -66,6 +69,7 @@ export class PeopleService {
     private readonly prisma: PrismaService,
     private readonly staff: StaffService,
     private readonly rows: AdminRowsService,
+    private readonly files: FilesService,
   ) {}
 
   private seesRecord(by: Person, e: { id: string; departmentId: string | null }): boolean {
@@ -74,16 +78,17 @@ export class PeopleService {
     return scope === 'all' || (!!e.departmentId && scope.includes(e.departmentId));
   }
 
-  private row(by: Person, e: CardRow): EmployeeRow {
+  private async row(by: Person, e: CardRow): Promise<EmployeeRow> {
     const own: EmployeePrivate = {
       email: e.email,
       phone: e.phone,
-      joiningDate: isoDay(e.joiningDate),
+      joiningDate: isoDayOr(e.joiningDate),
       employmentType: e.employmentType,
       status: e.status,
       createdAt: e.createdAt.toISOString(),
     };
-    return { ...card(e), private: this.seesRecord(by, e) ? own : null };
+    const [card] = await this.files.cards([e]);
+    return { ...card!, private: this.seesRecord(by, e) ? own : null };
   }
 
   async list(
@@ -125,7 +130,7 @@ export class PeopleService {
     });
     const items = found.slice(0, PAGE);
     return {
-      items: items.map((e) => this.row(by, e)),
+      items: await Promise.all(items.map((e) => this.row(by, e))),
       nextCursor: found.length > PAGE ? items.at(-1)!.id : null,
     };
   }
@@ -181,7 +186,7 @@ export class PeopleService {
         )
       : null;
     return {
-      ...this.row(by, e),
+      ...(await this.row(by, e)),
       isMe,
       reports: e.reports.map((r) => ({ ...r, designation: r.designation?.name ?? null })),
       heads: e.headOf,
@@ -310,7 +315,7 @@ export class PeopleService {
       designationId: input.designationId,
       departmentId: input.departmentId,
       responsibilities: input.responsibilities,
-      joiningDate: input.joiningDate ? new Date(`${input.joiningDate}T00:00:00Z`) : null,
+      joiningDate: input.joiningDate ? dayDate(input.joiningDate) : null,
       employmentType: input.employmentType,
       workLocation: input.workLocation,
     };
@@ -377,6 +382,17 @@ export class PeopleService {
               'They sign in with this phone number. Turn their sign-in off first, then change it.',
             );
         }
+        // A new number is a new sign-in, and what this record may do would go with it.
+        if (newPhone && by.role !== 'super_admin') {
+          const [permissions, heads] = await Promise.all([
+            tx.employeePermission.count({ where: { employeeId: id } }),
+            tx.department.count({ where: { headId: id } }),
+          ]);
+          if (permissions + heads > 0)
+            throw forbidden(
+              'They have permissions, so only a super admin can change their number.',
+            );
+        }
         const after = await tx.employee.update({
           where: { id },
           // A new number is a new sign-in: the old account is let go.
@@ -406,50 +422,60 @@ export class PeopleService {
    * Changes the employment status. Leaving also ends their sign-in, their permissions and any
    * department they head, at once; the record stays. Coming back gives none of that back.
    */
-  async setStatus(by: Person, id: string, status: EmployeeStatus, reason: string) {
-    return this.prisma.$transaction(async (tx) => {
-      const before = await this.target(tx, by, id);
-      if (id === by.employeeId)
-        throw forbidden("You can't change your own employment status. Ask another super admin.");
-      if (before.status === status)
-        throw conflict('no_change', 'They already have this status. Nothing was changed.');
-      let ended = false;
-      if (hasLeft(status)) {
-        const member = before.userId
-          ? await tx.staffMember.findUnique({ where: { userId: before.userId } })
-          : null;
-        if (member?.active) {
-          if (member.role === 'super_admin')
-            throw conflict(
-              'is_super_admin',
-              'A super admin is removed with the staff tool on the server first.',
-            );
-          if (member.role && by.role !== 'super_admin')
-            throw forbidden('They work on the marketplace too. Only a super admin can do this.');
-          await tx.staffMember.update({ where: { id: member.id }, data: { active: false } });
-          await endSessionsTx(tx, member.id);
-          ended = true;
-        }
-        await tx.employeePermission.deleteMany({ where: { employeeId: id } });
-        await tx.department.updateMany({ where: { headId: id }, data: { headId: null } });
-      }
-      await tx.employee.update({ where: { id }, data: { status } });
-      await this.staff.audit(tx, {
-        adminId: by.userId,
-        action: 'employee.status',
-        targetType: 'employee',
-        targetId: id,
-        before: { status: before.status },
-        after: { status, signInEnded: ended },
-        reason,
+  setStatus(by: Person, id: string, status: EmployeeStatus, reason: string) {
+    return this.prisma.$transaction((tx) => this.setStatusTx(tx, by, id, status, reason));
+  }
+
+  async setStatusTx(tx: Tx, by: Person, id: string, status: EmployeeStatus, reason: string) {
+    const before = await this.target(tx, by, id);
+    if (id === by.employeeId)
+      throw forbidden("You can't change your own employment status. Ask another super admin.");
+    if (before.status === status)
+      throw conflict('no_change', 'They already have this status. Nothing was changed.');
+    let ended = false;
+    if (hasLeft(status)) {
+      // Also a staff account with their number that was never linked to this record.
+      const member = await tx.staffMember.findFirst({
+        where: before.userId ? { userId: before.userId } : { user: { phone: before.phone ?? '' } },
       });
-      return { id, status, signInEnded: ended };
+      if (member?.active) {
+        if (member.role === 'super_admin')
+          throw conflict(
+            'is_super_admin',
+            'A super admin is removed with the staff tool on the server first.',
+          );
+        if (member.role && by.role !== 'super_admin')
+          throw forbidden('They work on the marketplace too. Only a super admin can do this.');
+        await tx.staffMember.update({ where: { id: member.id }, data: { active: false } });
+        await endSessionsTx(tx, member.id);
+        ended = true;
+      }
+      await tx.taskRepeat.updateMany({ where: { assigneeId: id }, data: { active: false } });
+      await tx.employeePermission.deleteMany({ where: { employeeId: id } });
+      await tx.department.updateMany({ where: { headId: id }, data: { headId: null } });
+    }
+    await tx.employee.update({
+      where: { id },
+      data: { status, leftOn: hasLeft(status) ? (before.leftOn ?? dayDate(todayIst())) : null },
     });
+    await this.staff.audit(tx, {
+      adminId: by.userId,
+      action: 'employee.status',
+      targetType: 'employee',
+      targetId: id,
+      before: { status: before.status },
+      after: { status, signInEnded: ended },
+      reason,
+    });
+    return { id, status, signInEnded: ended };
   }
 
   async setManager(by: Person, id: string, managerId: string | null, reason: string) {
     return this.prisma.$transaction(async (tx) => {
       const before = await this.target(tx, by, id);
+      // Leading someone opens their leave and tasks: nobody gives that to themselves.
+      if (managerId && managerId === by.employeeId && by.role !== 'super_admin')
+        throw forbidden('Ask a super admin to let people report to you.');
       // Up from the new manager: meeting this person means a circle.
       for (let up = managerId; up;) {
         if (up === id)
@@ -481,12 +507,22 @@ export class PeopleService {
    * they never used the app); they then sign in with a phone code and set up an authenticator.
    * This never gives or takes a marketplace role: that stays with the staff tool on the server.
    */
-  async setAccess(by: Person, id: string, enabled: boolean, reason: string) {
+  async setAccess(
+    by: Person,
+    id: string,
+    { enabled, phone, reason }: z.output<typeof employeeAccessInputSchema>,
+  ) {
     return this.prisma.$transaction(async (tx) => {
       const e = await this.target(tx, by, id);
+      let userId = e.userId;
       if (enabled) {
         if (hasLeft(e.status)) throw conflict('has_left', 'They no longer work here.');
         if (!e.phone) throw conflict('no_phone', 'Add their phone number first.');
+        if (e.phone !== phone)
+          throw conflict(
+            'phone_changed',
+            'Their number was changed meanwhile. Open the page again.',
+          );
         const user =
           (await tx.user.findUnique({ where: { phone: e.phone } })) ??
           (await tx.user.create({ data: { phone: e.phone, name: e.name } }));
@@ -503,7 +539,8 @@ export class PeopleService {
             where: { id: member.id },
             data: { active: true, role: null, grantedById: by.userId },
           });
-        await tx.employee.update({ where: { id }, data: { userId: user.id } });
+        userId = user.id;
+        await tx.employee.update({ where: { id }, data: { userId } });
       } else {
         if (id === by.employeeId) throw forbidden("You can't turn off your own sign-in.");
         const member = e.userId
@@ -524,7 +561,7 @@ export class PeopleService {
         targetType: 'employee',
         targetId: id,
         before: null,
-        after: { signIn: enabled },
+        after: { signIn: enabled, userId, phone: masked(e.phone) },
         reason,
       });
       return { id, enabled };

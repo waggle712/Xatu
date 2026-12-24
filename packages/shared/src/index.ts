@@ -30,3 +30,4 @@ export * from './shopchat.ts';
 export * from './reels.ts';
 export * from './names.ts';
 export * from './people.ts';
+export * from './people-work.ts';

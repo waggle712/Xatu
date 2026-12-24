@@ -26,4 +26,5 @@ export const QUEUES = {
   reelCounters: 'reel-counters',
   reelJobs: 'reel-jobs',
   otpJobs: 'otp-jobs',
+  people: 'people',
 } as const;

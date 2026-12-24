@@ -30,6 +30,60 @@ export const PERMISSIONS = {
     scoped: false,
     inUse: true,
   },
+  'people.policies.manage': {
+    label: 'Set people policies',
+    about: 'Points for each difficulty, achievements, leave types, holidays, hours, surveys',
+    scoped: false,
+    inUse: true,
+  },
+  'people.time.manage': {
+    label: 'Decide on leave and attendance',
+    about: 'Leave requests, attendance and corrections',
+    scoped: true,
+    inUse: true,
+  },
+  'people.announce': {
+    label: 'Publish announcements',
+    about: 'To the company or one department',
+    scoped: true,
+    inUse: true,
+  },
+  'people.cases.manage': {
+    label: 'Answer feedback and HR requests',
+    about: 'Includes confidential ones',
+    scoped: false,
+    inUse: true,
+  },
+  'people.hiring.manage': {
+    label: 'Handle joining and leaving',
+    about: 'Openings, candidates, onboarding, resignations and offboarding',
+    scoped: false,
+    inUse: true,
+  },
+  'people.reviews.manage': {
+    label: 'Run performance reviews',
+    about: 'Start and close review rounds, and read every review',
+    scoped: false,
+    inUse: true,
+  },
+  'people.reports.view': {
+    label: 'See and download reports',
+    about: 'Team numbers, tasks, points, leave and attendance',
+    scoped: true,
+    inUse: true,
+  },
+  'tasks.manage': {
+    label: 'Give and review tasks',
+    about: 'Create, change, review and approve tasks',
+    scoped: true,
+    inUse: true,
+  },
+  'points.manage': {
+    label: 'Correct points',
+    about: 'Add, take back or reverse points, and give achievements',
+    scoped: false,
+    inUse: true,
+  },
   'finance.settlements.view': {
     label: 'See settlements',
     about: 'What each maker earned and what was paid',
@@ -86,6 +140,15 @@ export interface Grant {
   departmentId: string | null;
 }
 
+/** What heading a department gives, for the people and tasks of that department. */
+export const HEAD_PERMISSIONS = [
+  'people.records.view',
+  'people.time.manage',
+  'people.announce',
+  'people.reports.view',
+  'tasks.manage',
+] as const satisfies readonly Permission[];
+
 /** Marketplace pages (read only) that a permission opens for someone without the staff role. */
 export const PERMISSION_OPENS: Partial<Record<AdminRoute, Permission>> = {
   'GET /admin/settlements': 'finance.settlements.view',
@@ -96,9 +159,14 @@ export const PERMISSION_OPENS: Partial<Record<AdminRoute, Permission>> = {
 };
 
 /**
- * Who may call each people route: any signed-in member of the team, the holders of a permission,
- * or only a super admin. The API's route test fails when one is missing here.
+ * Who may call each people route:
+ * - `team`: anyone in the team who can sign in (the service limits it to what is theirs)
+ * - a permission: its holders
+ * - `lead or <permission>`: also someone other people report to, for those people
+ * - `super_admin`
+ * The API's route test fails when a route is missing here.
  */
+type Rule = 'team' | 'super_admin' | Permission | `lead or ${Permission}`;
 export const PEOPLE_ROUTES = {
   'GET /admin/people/overview': 'people.records.view',
   'GET /admin/people/employees': 'team',
@@ -115,7 +183,99 @@ export const PEOPLE_ROUTES = {
   'POST /admin/people/designations': 'people.org.manage',
   'POST /admin/people/designations/:id': 'people.org.manage',
   'POST /admin/people/levels/:level': 'people.org.manage',
-} as const satisfies Record<string, Permission | 'team' | 'super_admin'>;
+
+  'GET /admin/people/home': 'team',
+  'POST /admin/people/me/photo': 'team',
+  'POST /admin/people/me/birthday': 'team',
+  'POST /admin/people/files': 'team',
+  'GET /admin/people/files/:id': 'team',
+  'GET /admin/people/stream': 'team',
+  'GET /admin/people/notices': 'team',
+  'POST /admin/people/notices/read': 'team',
+  'POST /admin/people/notices/prefs': 'team',
+  'GET /admin/people/settings': 'team',
+  'POST /admin/people/settings': 'people.policies.manage',
+
+  'GET /admin/people/tasks': 'team',
+  'GET /admin/people/tasks/:id': 'team',
+  'POST /admin/people/tasks': 'lead or tasks.manage',
+  'POST /admin/people/tasks/:id': 'lead or tasks.manage',
+  'POST /admin/people/tasks/:id/move': 'team',
+  'POST /admin/people/tasks/:id/progress': 'team',
+  'POST /admin/people/tasks/:id/comments': 'team',
+  'GET /admin/people/repeats': 'lead or tasks.manage',
+  'POST /admin/people/repeats': 'lead or tasks.manage',
+  'POST /admin/people/repeats/:id/stop': 'lead or tasks.manage',
+  'GET /admin/people/departments/:id': 'team',
+
+  'GET /admin/people/points': 'team',
+  'POST /admin/people/points/adjust': 'points.manage',
+  'POST /admin/people/points/:id/reverse': 'points.manage',
+  'GET /admin/people/leaderboard': 'team',
+  'GET /admin/people/achievements': 'team',
+  'POST /admin/people/achievements': 'people.policies.manage',
+  'POST /admin/people/achievements/:id': 'people.policies.manage',
+  'POST /admin/people/achievements/:id/give': 'points.manage',
+
+  'GET /admin/people/attendance': 'team',
+  'POST /admin/people/attendance/check': 'team',
+  'GET /admin/people/attendance/today': 'lead or people.time.manage',
+  'GET /admin/people/attendance/fixes': 'team',
+  'POST /admin/people/attendance/fixes': 'team',
+  'POST /admin/people/attendance/fixes/:id': 'lead or people.time.manage',
+  'GET /admin/people/leave': 'team',
+  'POST /admin/people/leave': 'team',
+  'GET /admin/people/leave/team': 'lead or people.time.manage',
+  'POST /admin/people/leave/:id/cancel': 'team',
+  'POST /admin/people/leave/:id/decide': 'lead or people.time.manage',
+  'POST /admin/people/leave-types': 'people.policies.manage',
+  'POST /admin/people/leave-types/:id': 'people.policies.manage',
+  'POST /admin/people/holidays': 'people.policies.manage',
+  'POST /admin/people/holidays/:id/remove': 'people.policies.manage',
+
+  'GET /admin/people/announcements': 'team',
+  'POST /admin/people/announcements': 'people.announce',
+  'POST /admin/people/announcements/:id/seen': 'team',
+  'POST /admin/people/announcements/:id/archive': 'people.announce',
+  'GET /admin/people/cases': 'team',
+  'GET /admin/people/cases/:id': 'team',
+  'POST /admin/people/cases': 'team',
+  'POST /admin/people/cases/:id/reply': 'team',
+  'POST /admin/people/cases/:id/status': 'people.cases.manage',
+  'GET /admin/people/welfare': 'team',
+  'POST /admin/people/recognitions': 'team',
+  'POST /admin/people/recognitions/:id/hide': 'people.cases.manage',
+  'POST /admin/people/surveys': 'people.policies.manage',
+  'POST /admin/people/surveys/:id/answer': 'team',
+  'GET /admin/people/surveys/:id/results': 'people.policies.manage',
+  'POST /admin/people/surveys/:id/close': 'people.policies.manage',
+
+  'GET /admin/people/hiring': 'people.hiring.manage',
+  'POST /admin/people/openings': 'people.hiring.manage',
+  'POST /admin/people/openings/:id': 'people.hiring.manage',
+  'POST /admin/people/candidates': 'people.hiring.manage',
+  'POST /admin/people/candidates/:id': 'people.hiring.manage',
+  'POST /admin/people/candidates/:id/erase': 'people.hiring.manage',
+  'POST /admin/people/checklists': 'people.hiring.manage',
+  'POST /admin/people/checklists/:id/steps/:stepId': 'people.hiring.manage',
+  'POST /admin/people/checklists/:id/finish': 'people.hiring.manage',
+  'GET /admin/people/resignations': 'team',
+  'POST /admin/people/resignations': 'team',
+  'POST /admin/people/resignations/:id/withdraw': 'team',
+  'POST /admin/people/resignations/:id/decide': 'people.hiring.manage',
+
+  'GET /admin/people/reviews': 'team',
+  'POST /admin/people/review-rounds': 'people.reviews.manage',
+  'POST /admin/people/review-rounds/:id/close': 'people.reviews.manage',
+  'POST /admin/people/reviews/:id/self': 'team',
+  'POST /admin/people/reviews/:id/manager': 'team',
+  'POST /admin/people/reviews/:id/acknowledge': 'team',
+  'GET /admin/people/leadership': 'team',
+  'POST /admin/people/milestones': 'people.org.manage',
+  'POST /admin/people/milestones/:id': 'people.org.manage',
+  'GET /admin/people/reports/:kind': 'people.reports.view',
+  'GET /admin/people/reports/:kind/csv': 'people.reports.view',
+} as const satisfies Record<string, Rule>;
 export type PeopleRoute = keyof typeof PEOPLE_ROUTES;
 
 /** The signed-in person, as both the API and the console's menus see them. */
@@ -123,6 +283,8 @@ export interface Access {
   /** The marketplace role; null for an employee without one. */
   role: StaffRole | null;
   employeeId: string | null;
+  /** Other employees report to them. */
+  leads: boolean;
   grants: Grant[];
 }
 
@@ -135,7 +297,9 @@ export function mayPeople(a: Access, route: PeopleRoute): boolean {
   if (a.role === 'super_admin') return true;
   if (need === 'super_admin') return false;
   if (need === 'team') return a.employeeId !== null;
-  return holds(a, need);
+  if (need.startsWith('lead or '))
+    return a.leads || holds(a, need.slice('lead or '.length) as Permission);
+  return holds(a, need as Permission);
 }
 
 export function mayAdmin(a: Access, route: AdminRoute): boolean {
@@ -218,10 +382,14 @@ export const employeeManagerInputSchema = z.object({
   managerId: uuid.nullable(),
   reason: staffReasonSchema,
 });
-export const employeeAccessInputSchema = z.object({
-  enabled: z.boolean(),
-  reason: staffReasonSchema,
-});
+export const employeeAccessInputSchema = z
+  .object({
+    enabled: z.boolean(),
+    /** The number on the super admin's screen, so a number changed meanwhile is not let in. */
+    phone: z.string().nullable().default(null),
+    reason: staffReasonSchema,
+  })
+  .refine((v) => !v.enabled || v.phone, { path: ['phone'], message: 'Add their number first' });
 export const employeePermissionsInputSchema = z.object({
   grants: z
     .array(z.object({ permission: permissionSchema, departmentId: uuid.nullable() }))
@@ -236,6 +404,10 @@ export const departmentInputSchema = z.object({
   about: text(300),
   headId: uuid.nullable(),
   active: z.boolean(),
+  /** Its own steps for work in progress, in order. */
+  stages: z.array(z.string().trim().min(2).max(40)).max(8).default([]),
+  /** Its tasks go only to people who belong to it (Finance, for example). */
+  membersOnly: z.boolean().default(false),
   reason: staffReasonSchema,
 });
 export const designationInputSchema = z.object({
@@ -276,6 +448,7 @@ export interface EmployeeCard {
   managerId: string | null;
   managerName: string | null;
   workLocation: string | null;
+  photoUrl: string | null;
 }
 /** Only for the person, their department head, and holders of the records permission. */
 export interface EmployeePrivate {
@@ -308,6 +481,8 @@ export interface OrgView {
   departments: (NamedRef & {
     about: string | null;
     active: boolean;
+    stages: string[];
+    membersOnly: boolean;
     headId: string | null;
     headName: string | null;
     people: number;

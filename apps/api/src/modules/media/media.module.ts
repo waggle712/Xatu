@@ -26,6 +26,6 @@ const local = env.MEDIA_STORAGE === 'local';
       useFactory: () => (local ? new LocalImageVariants() : new CloudflareImageVariants()),
     },
   ],
-  exports: [MediaService],
+  exports: [MediaService, MEDIA_STORAGE],
 })
 export class MediaModule {}

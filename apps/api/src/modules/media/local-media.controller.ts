@@ -95,5 +95,6 @@ const PUBLIC_VIDEO_KEY = /^media\/(?:[0-9a-f-]{36}|reels\/[0-9a-f-]{36}-[A-Za-z0
 function typeOf(key: string): string {
   if (key.endsWith('.m4a')) return 'audio/mp4';
   if (key.endsWith('.mp4')) return 'video/mp4';
+  if (key.endsWith('.pdf')) return 'application/pdf';
   return key.endsWith('.png') ? 'image/png' : 'image/jpeg';
 }

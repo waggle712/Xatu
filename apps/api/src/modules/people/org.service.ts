@@ -5,7 +5,8 @@ import { AppError } from '../../common/errors.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type { Person } from '../admin/staff.guard.js';
 import { forbidden, StaffService } from '../admin/staff.service.js';
-import { card, cardInclude, conflict, CURRENT, lockOrg, missing, unique } from './shared.js';
+import { FilesService } from './files.service.js';
+import { cardInclude, conflict, CURRENT, lockOrg, missing, unique } from './shared.js';
 
 /** Departments, designations and the levels of the hierarchy: all of it data, none in code. */
 @Injectable()
@@ -13,6 +14,7 @@ export class OrgService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly staff: StaffService,
+    private readonly files: FilesService,
   ) {}
 
   /** What every colleague may see: the structure, and who does what. No contact details. */
@@ -32,7 +34,7 @@ export class OrgService {
         orderBy: { code: 'asc' },
       }),
     ]);
-    const cards = people.map(card);
+    const cards = await this.files.cards(people);
     const inDepartment = (id: string) =>
       cards.filter((c) => c.department?.id === id || c.extraDepartments.some((d) => d.id === id));
     const withDesignation = (id: string) =>
@@ -44,6 +46,8 @@ export class OrgService {
         name: d.name,
         about: d.about,
         active: d.active,
+        stages: d.stages,
+        membersOnly: d.membersOnly,
         headId: d.headId,
         headName: d.head?.name ?? null,
         people: inDepartment(d.id).length,
@@ -70,11 +74,12 @@ export class OrgService {
         await lockOrg(tx);
         const before = id ? await tx.department.findUnique({ where: { id } }) : null;
         if (id && !before) throw missing('department');
-        if (data.headId && data.headId !== before?.headId) {
-          // Heading a department opens its people's records: nobody gives that to themselves.
-          if (data.headId === by.employeeId && by.role !== 'super_admin')
-            throw forbidden('Ask a super admin to make you the head of a department.');
-          const head = await tx.employee.findFirst({ where: { id: data.headId, ...CURRENT } });
+        const newHead = data.headId !== null && data.headId !== before?.headId;
+        // Heading a department opens its people's records and tasks, so it is a permission.
+        if (data.headId && (newHead || !before?.active) && by.role !== 'super_admin')
+          throw forbidden('Only a super admin can choose the head of a department.');
+        if (newHead) {
+          const head = await tx.employee.findFirst({ where: { id: data.headId!, ...CURRENT } });
           if (!head) throw missing('employee');
         }
         if (id && !data.active) {

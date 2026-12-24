@@ -1,17 +1,6 @@
+import { Param, ParseIntPipe, ParseUUIDPipe, Sse } from '@nestjs/common';
 import {
-  Body,
-  Controller,
-  Get,
-  Param,
-  ParseIntPipe,
-  ParseUUIDPipe,
-  Post,
-  Query,
-  UseGuards,
-  UseInterceptors,
-} from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import {
+  birthdayInputSchema,
   departmentInputSchema,
   designationInputSchema,
   employeeAccessInputSchema,
@@ -20,179 +9,259 @@ import {
   employeePermissionsInputSchema,
   employeeSearchSchema,
   employeeStatusInputSchema,
+  fileInputSchema,
   levelInputSchema,
+  noticePrefsSchema,
+  noticesQuerySchema,
+  noticesReadSchema,
+  photoInputSchema,
+  settingsInputSchema,
 } from '@xatu/shared';
 import type { z } from 'zod';
-import { Idempotent, IdempotencyInterceptor } from '../../common/idempotency.js';
-import { RateLimit, RateLimitGuard } from '../../common/rate-limit.js';
-import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
-import { CurrentPerson, People, PeopleGuard, type Person } from '../admin/staff.guard.js';
-import { OrgService } from './org.service.js';
+import { CurrentPerson, People, type Person } from '../admin/staff.guard.js';
+import { Input, PeopleRoutes, Read, Search, Write } from './http.js';
 import { PeopleService } from './people.service.js';
+import { OrgService } from './org.service.js';
+import { HomeService } from './home.service.js';
+import { FilesService } from './files.service.js';
+import { NoticesService } from './notices.service.js';
+import { SettingsService } from './settings.service.js';
+import { CommsService } from './comms.service.js';
+import { TasksService } from './tasks.service.js';
+import { TimeService } from './time.service.js';
+import { LiveService } from './live.service.js';
+import { RateLimit } from '../../common/rate-limit.js';
+import { missing } from './shared.js';
 
-/** The People pages of the console. Who may call what: PEOPLE_ROUTES in packages/shared. */
-@ApiTags('admin: people')
-@ApiBearerAuth()
-@Controller('admin/people')
-@UseGuards(PeopleGuard, RateLimitGuard)
-@UseInterceptors(IdempotencyInterceptor)
-@RateLimit({ name: 'admin:people', limit: 300, windowSeconds: 60, perUser: true })
+/** The team, the organisation, and each person's own page. Who may call what: PEOPLE_ROUTES in packages/shared. */
+@PeopleRoutes('people')
 export class PeopleController {
   constructor(
     private readonly people: PeopleService,
     private readonly org: OrgService,
+    private readonly homes: HomeService,
+    private readonly files: FilesService,
+    private readonly notices: NoticesService,
+    private readonly settings: SettingsService,
+    private readonly comms: CommsService,
+    private readonly tasks: TasksService,
+    private readonly time: TimeService,
+    private readonly live: LiveService,
   ) {}
 
-  @Get('overview')
-  @People('GET /admin/people/overview')
+  @Read('overview')
   overview(@CurrentPerson() by: Person) {
     return this.people.overview(by);
   }
 
-  @Get('employees')
-  @People('GET /admin/people/employees')
+  @Read('employees')
   list(
     @CurrentPerson() by: Person,
-    @Query(new ZodValidationPipe(employeeSearchSchema)) q: z.output<typeof employeeSearchSchema>,
+    @Search(employeeSearchSchema) q: z.output<typeof employeeSearchSchema>,
   ) {
     return this.people.list(by, q);
   }
 
-  @Get('employees/:id')
-  @People('GET /admin/people/employees/:id')
+  @Read('employees/:id')
   one(@CurrentPerson() by: Person, @Param('id', ParseUUIDPipe) id: string) {
     return this.people.one(by, id);
   }
 
-  @Get('org')
-  @People('GET /admin/people/org')
+  @Read('org')
   chart() {
     return this.org.view();
   }
 
-  @Post('employees')
-  @People('POST /admin/people/employees')
-  @Idempotent('admin:people:create')
+  @Write('employees')
   create(
     @CurrentPerson() by: Person,
-    @Body(new ZodValidationPipe(employeeInputSchema)) body: z.output<typeof employeeInputSchema>,
+    @Input(employeeInputSchema) body: z.output<typeof employeeInputSchema>,
   ) {
     return this.people.create(by, body);
   }
 
-  @Post('employees/:id')
-  @People('POST /admin/people/employees/:id')
-  @Idempotent('admin:people:update')
+  @Write('employees/:id')
   update(
     @CurrentPerson() by: Person,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body(new ZodValidationPipe(employeeInputSchema)) body: z.output<typeof employeeInputSchema>,
+    @Input(employeeInputSchema) body: z.output<typeof employeeInputSchema>,
   ) {
     return this.people.update(by, id, body);
   }
 
-  @Post('employees/:id/status')
-  @People('POST /admin/people/employees/:id/status')
-  @Idempotent('admin:people:status')
+  @Write('employees/:id/status')
   status(
     @CurrentPerson() by: Person,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body(new ZodValidationPipe(employeeStatusInputSchema))
-    body: z.output<typeof employeeStatusInputSchema>,
+    @Input(employeeStatusInputSchema) body: z.output<typeof employeeStatusInputSchema>,
   ) {
     return this.people.setStatus(by, id, body.status, body.reason);
   }
 
-  @Post('employees/:id/manager')
-  @People('POST /admin/people/employees/:id/manager')
-  @Idempotent('admin:people:manager')
+  @Write('employees/:id/manager')
   manager(
     @CurrentPerson() by: Person,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body(new ZodValidationPipe(employeeManagerInputSchema))
-    body: z.output<typeof employeeManagerInputSchema>,
+    @Input(employeeManagerInputSchema) body: z.output<typeof employeeManagerInputSchema>,
   ) {
     return this.people.setManager(by, id, body.managerId, body.reason);
   }
 
-  @Post('employees/:id/access')
-  @People('POST /admin/people/employees/:id/access')
-  @Idempotent('admin:people:access')
+  @Write('employees/:id/access')
   access(
     @CurrentPerson() by: Person,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body(new ZodValidationPipe(employeeAccessInputSchema))
-    body: z.output<typeof employeeAccessInputSchema>,
+    @Input(employeeAccessInputSchema) body: z.output<typeof employeeAccessInputSchema>,
   ) {
-    return this.people.setAccess(by, id, body.enabled, body.reason);
+    return this.people.setAccess(by, id, body);
   }
 
-  @Post('employees/:id/permissions')
-  @People('POST /admin/people/employees/:id/permissions')
-  @Idempotent('admin:people:permissions')
+  @Write('employees/:id/permissions')
   permissions(
     @CurrentPerson() by: Person,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body(new ZodValidationPipe(employeePermissionsInputSchema))
-    body: z.output<typeof employeePermissionsInputSchema>,
+    @Input(employeePermissionsInputSchema) body: z.output<typeof employeePermissionsInputSchema>,
   ) {
     return this.people.setPermissions(by, id, body.grants, body.reason);
   }
 
-  @Post('departments')
-  @People('POST /admin/people/departments')
-  @Idempotent('admin:people:department-create')
+  @Write('departments')
   addDepartment(
     @CurrentPerson() by: Person,
-    @Body(new ZodValidationPipe(departmentInputSchema))
-    body: z.output<typeof departmentInputSchema>,
+    @Input(departmentInputSchema) body: z.output<typeof departmentInputSchema>,
   ) {
     return this.org.saveDepartment(by, null, body);
   }
 
-  @Post('departments/:id')
-  @People('POST /admin/people/departments/:id')
-  @Idempotent('admin:people:department-update')
+  @Write('departments/:id')
   changeDepartment(
     @CurrentPerson() by: Person,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body(new ZodValidationPipe(departmentInputSchema))
-    body: z.output<typeof departmentInputSchema>,
+    @Input(departmentInputSchema) body: z.output<typeof departmentInputSchema>,
   ) {
     return this.org.saveDepartment(by, id, body);
   }
 
-  @Post('designations')
-  @People('POST /admin/people/designations')
-  @Idempotent('admin:people:designation-create')
+  @Read('departments/:id')
+  workspace(@CurrentPerson() by: Person, @Param('id', ParseUUIDPipe) id: string) {
+    return this.homes.workspace(by, id);
+  }
+
+  @Write('designations')
   addDesignation(
     @CurrentPerson() by: Person,
-    @Body(new ZodValidationPipe(designationInputSchema))
-    body: z.output<typeof designationInputSchema>,
+    @Input(designationInputSchema) body: z.output<typeof designationInputSchema>,
   ) {
     return this.org.saveDesignation(by, null, body);
   }
 
-  @Post('designations/:id')
-  @People('POST /admin/people/designations/:id')
-  @Idempotent('admin:people:designation-update')
+  @Write('designations/:id')
   changeDesignation(
     @CurrentPerson() by: Person,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body(new ZodValidationPipe(designationInputSchema))
-    body: z.output<typeof designationInputSchema>,
+    @Input(designationInputSchema) body: z.output<typeof designationInputSchema>,
   ) {
     return this.org.saveDesignation(by, id, body);
   }
 
-  @Post('levels/:level')
-  @People('POST /admin/people/levels/:level')
-  @Idempotent('admin:people:level')
+  @Write('levels/:level')
   level(
     @CurrentPerson() by: Person,
     @Param('level', ParseIntPipe) level: number,
-    @Body(new ZodValidationPipe(levelInputSchema)) body: z.output<typeof levelInputSchema>,
+    @Input(levelInputSchema) body: z.output<typeof levelInputSchema>,
   ) {
     return this.org.saveLevel(by, level, body.name, body.reason);
+  }
+
+  @Read('home')
+  home(@CurrentPerson() by: Person) {
+    return this.homes.home(by);
+  }
+
+  @Write('me/photo')
+  photo(
+    @CurrentPerson() by: Person,
+    @Input(photoInputSchema) body: z.output<typeof photoInputSchema>,
+  ) {
+    return this.comms.setPhoto(by, body.fileId);
+  }
+
+  @Write('me/birthday')
+  birthday(
+    @CurrentPerson() by: Person,
+    @Input(birthdayInputSchema) body: z.output<typeof birthdayInputSchema>,
+  ) {
+    return this.comms.setBirthday(by, body.birthday, body.show);
+  }
+
+  @RateLimit({ name: 'admin:people:files', limit: 40, windowSeconds: 3600, perUser: true })
+  @Write('files')
+  upload(
+    @CurrentPerson() by: Person,
+    @Input(fileInputSchema) body: z.output<typeof fileInputSchema>,
+  ) {
+    return this.files.upload(by.userId, body);
+  }
+
+  @Read('files/:id')
+  file(@CurrentPerson() by: Person, @Param('id', ParseUUIDPipe) id: string) {
+    return this.open(by, id);
+  }
+
+  @Sse('stream')
+  @People('GET /admin/people/stream')
+  stream(@CurrentPerson() by: Person) {
+    return this.live.stream(by.userId);
+  }
+
+  @Read('notices')
+  noticeList(
+    @CurrentPerson() by: Person,
+    @Search(noticesQuerySchema) q: z.output<typeof noticesQuerySchema>,
+  ) {
+    return this.notices.list(by.userId, q.cursor);
+  }
+
+  @Write('notices/read')
+  noticesRead(
+    @CurrentPerson() by: Person,
+    @Input(noticesReadSchema) body: z.output<typeof noticesReadSchema>,
+  ) {
+    return this.notices.read(by.userId, body.ids);
+  }
+
+  @Write('notices/prefs')
+  noticePrefs(
+    @CurrentPerson() by: Person,
+    @Input(noticePrefsSchema) body: z.output<typeof noticePrefsSchema>,
+  ) {
+    return this.notices.setMuted(by.userId, body.muted);
+  }
+
+  @Read('settings')
+  settingsView() {
+    return this.settings.view();
+  }
+
+  @Write('settings')
+  settingsSave(
+    @CurrentPerson() by: Person,
+    @Input(settingsInputSchema) body: z.output<typeof settingsInputSchema>,
+  ) {
+    return this.settings.save(by, body);
+  }
+
+  /** A link to a file, for whoever may see what it belongs to; otherwise it isn't there. */
+  private async open(by: Person, id: string): Promise<{ url: string; name: string }> {
+    const f = await this.files.find(id);
+    const may = f.photoOf
+      ? true
+      : f.taskId
+        ? await this.tasks.visible(by, f.taskId)
+        : f.leaveId
+          ? await this.time.mayOpen(by, f.leaveId)
+          : f.uploadedById === by.userId;
+    if (!may) throw missing('file');
+    return { url: await this.files.url(f.key), name: f.name };
   }
 }
