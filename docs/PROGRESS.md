@@ -78,7 +78,7 @@ Not built: exchanging points, payroll, and pages for five finance permissions (f
 
 Checked in a browser on a local server with made-up people: every page as founder, and the main steps as department head, employee, HR and finance; light and dark; phone width. Not checked: on the test server, and sign-in of an employee with a real SMS code.
 
-Rollback: release the earlier commit. The new tables can stay; nothing else reads them.
+Rollback: release the earlier commit; the new tables can stay. One thing first: the earlier version expects a role in every `staff_members` row. If an employee without a marketplace role was allowed to sign in, its Staff page fails until those rows (with their authenticator and session rows) are removed. Customers and makers are not affected.
 
 ## Gaps against the permanent rules in CLAUDE.md
 
