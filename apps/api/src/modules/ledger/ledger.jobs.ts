@@ -3,7 +3,7 @@ import * as Sentry from '@sentry/nestjs';
 import { Queue, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { env } from '../../config/env.js';
-import { bullConnection, QUEUES } from '../../queue/queue.js';
+import { bullConnection, FINISHED_JOBS, QUEUES } from '../../queue/queue.js';
 import { LedgerService } from './ledger.service.js';
 import { ReconciliationService } from './reconciliation.service.js';
 import { SettlementsService } from './settlements.service.js';
@@ -31,7 +31,10 @@ export class LedgerJobs implements OnModuleInit, OnModuleDestroy {
   async onModuleInit(): Promise<void> {
     if (!env.RUN_WORKERS) return;
     this.connection = bullConnection();
-    this.queue = new Queue(QUEUES.ledgerNightly, { connection: this.connection });
+    this.queue = new Queue(QUEUES.ledgerNightly, {
+      connection: this.connection,
+      defaultJobOptions: FINISHED_JOBS,
+    });
     await this.queue.upsertJobScheduler(
       'settlements',
       { pattern: '0 1 * * *', tz: 'Asia/Kolkata' },

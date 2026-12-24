@@ -3,7 +3,7 @@ import * as Sentry from '@sentry/nestjs';
 import { Queue, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { env } from '../../config/env.js';
-import { bullConnection, QUEUES } from '../../queue/queue.js';
+import { bullConnection, FINISHED_JOBS, QUEUES } from '../../queue/queue.js';
 import { FilesService } from './files.service.js';
 import { TasksService } from './tasks.service.js';
 
@@ -28,7 +28,10 @@ export class PeopleJobs implements OnModuleInit, OnModuleDestroy {
   async onModuleInit(): Promise<void> {
     if (!env.RUN_WORKERS) return;
     this.connection = bullConnection();
-    this.queue = new Queue(QUEUES.people, { connection: this.connection });
+    this.queue = new Queue(QUEUES.people, {
+      connection: this.connection,
+      defaultJobOptions: FINISHED_JOBS,
+    });
     for (const s of SCHEDULES)
       await this.queue.upsertJobScheduler(
         s.name,

@@ -80,7 +80,7 @@ services:
         '--appendonly',
         'yes',
         '--maxmemory',
-        '128mb',
+        '192mb',
         '--maxmemory-policy',
         'noeviction',
       ]

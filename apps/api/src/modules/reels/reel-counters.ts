@@ -10,7 +10,7 @@ import { Queue, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { env } from '../../config/env.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { bullConnection, QUEUES } from '../../queue/queue.js';
+import { bullConnection, FINISHED_JOBS, QUEUES } from '../../queue/queue.js';
 import { REDIS } from '../../redis/redis.module.js';
 
 /** Pending increments, one hash field per reel and counter: `v:<reelId>` views, `t:<reelId>` taps. */
@@ -42,7 +42,10 @@ export class ReelCounters implements OnModuleInit, OnModuleDestroy {
   async onModuleInit(): Promise<void> {
     if (!env.RUN_WORKERS) return;
     this.connection = bullConnection();
-    this.queue = new Queue(QUEUES.reelCounters, { connection: this.connection });
+    this.queue = new Queue(QUEUES.reelCounters, {
+      connection: this.connection,
+      defaultJobOptions: FINISHED_JOBS,
+    });
     await this.queue.upsertJobScheduler(
       'reel-counters',
       { every: FLUSH_EVERY_MS },

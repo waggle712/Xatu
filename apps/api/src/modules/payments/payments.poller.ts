@@ -5,7 +5,7 @@ import type { Redis } from 'ioredis';
 import { env } from '../../config/env.js';
 import type { Payment } from '../../generated/prisma/client.js';
 import { OutboxRelay } from '../../outbox/outbox.relay.js';
-import { bullConnection, QUEUES } from '../../queue/queue.js';
+import { bullConnection, FINISHED_JOBS, QUEUES } from '../../queue/queue.js';
 import { OrdersService } from '../orders/orders.service.js';
 import { PaymentsService } from './payments.service.js';
 import { RefundsService } from './refunds.service.js';
@@ -38,7 +38,10 @@ export class PaymentsPoller implements OnModuleInit, OnModuleDestroy {
   async onModuleInit(): Promise<void> {
     if (!env.RUN_WORKERS) return;
     this.connection = bullConnection();
-    this.queue = new Queue(QUEUES.paymentsPoller, { connection: this.connection });
+    this.queue = new Queue(QUEUES.paymentsPoller, {
+      connection: this.connection,
+      defaultJobOptions: FINISHED_JOBS,
+    });
     await this.queue.upsertJobScheduler('poll-payments', { every: 60_000 }, { name: 'poll' });
     this.worker = new Worker(QUEUES.paymentsPoller, () => this.pollOnce(), {
       connection: bullConnection(),
