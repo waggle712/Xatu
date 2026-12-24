@@ -10,7 +10,7 @@ import { type ReactNode, useEffect, useId, useRef } from 'react';
 export function Modal(props: {
   title: ReactNode;
   lead?: ReactNode;
-  wide?: boolean;
+  wide?: boolean | undefined;
   onClose: () => void;
   children: ReactNode;
 }) {

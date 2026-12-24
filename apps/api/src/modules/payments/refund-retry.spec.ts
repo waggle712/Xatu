@@ -53,3 +53,14 @@ describe('Razorpay errors', () => {
     await expect(refund()).rejects.toMatchObject({ status: 502, code: null });
   });
 });
+
+describe('Razorpay refund list', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('asks for all of a payment’s refunds: Razorpay sends only the last 10 unless told', async () => {
+    const fetched = vi.fn(async (_url: string) => Response.json({ items: [] }));
+    vi.stubGlobal('fetch', fetched);
+    await new HttpRazorpayClient().fetchPaymentRefunds('pay_x');
+    expect(fetched.mock.calls[0]![0]).toMatch(/\/v1\/payments\/pay_x\/refunds\?count=100$/);
+  });
+});

@@ -8,6 +8,12 @@ import { LedgerService } from './ledger.service.js';
 import { ReconciliationService } from './reconciliation.service.js';
 import { SettlementsService } from './settlements.service.js';
 
+/**
+ * Every job here is safe to repeat, so a failed one (Razorpay or the database down) is tried again
+ * after 5, 10, 20 … minutes, still the same night. Without this a day's Razorpay report was lost.
+ */
+const RETRY = { attempts: 6, backoff: { type: 'exponential', delay: 5 * 60_000 } } as const;
+
 /** Nightly money jobs, on India time (the database is UTC). */
 @Injectable()
 export class LedgerJobs implements OnModuleInit, OnModuleDestroy {
@@ -29,18 +35,18 @@ export class LedgerJobs implements OnModuleInit, OnModuleDestroy {
     await this.queue.upsertJobScheduler(
       'settlements',
       { pattern: '0 1 * * *', tz: 'Asia/Kolkata' },
-      { name: 'settlements' },
+      { name: 'settlements', opts: RETRY },
     );
     await this.queue.upsertJobScheduler(
       'reconciliation',
       { pattern: '0 2 * * *', tz: 'Asia/Kolkata' },
-      { name: 'reconciliation' },
+      { name: 'reconciliation', opts: RETRY },
     );
     // Runs even without Razorpay keys: every captured payment, placed order and refund is posted.
     await this.queue.upsertJobScheduler(
       'completeness',
       { pattern: '30 2 * * *', tz: 'Asia/Kolkata' },
-      { name: 'completeness' },
+      { name: 'completeness', opts: RETRY },
     );
     this.worker = new Worker(
       QUEUES.ledgerNightly,

@@ -1,18 +1,21 @@
 'use client';
 
 import { APP_NAME } from '@xatu/config/brand';
-import { staffMay, type StaffRole } from '@xatu/shared';
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { ChevronDown, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import emblem from '@/assets/emblem-dark.png';
 import wordmark from '@/assets/wordmark-dark.png';
+import { homeOf } from '@/lib/client/access';
+import type { Me } from '../staff-context';
 import { useCounts } from './counts';
-import { NAV, pageOf } from './nav';
+import { NAV, opens, pageOf } from './nav';
+
+const CLOSED_GROUPS = 'varor-console-groups';
 
 export function Sidebar(props: {
-  role: StaffRole;
+  me: Me;
   collapsed: boolean;
   onCollapse: () => void;
   onNavigate: () => void;
@@ -27,10 +30,18 @@ export function Sidebar(props: {
     setTip({ text, top: r.top + r.height / 2, left: r.right + 10 });
   };
   const hide = () => setTip(null);
+  // Groups someone folded away, remembered on this computer. The one with this page stays open.
+  const [folded, setFolded] = useState<string[]>([]);
+  useEffect(() => setFolded(JSON.parse(localStorage.getItem(CLOSED_GROUPS) ?? '[]')), []);
+  const fold = (title: string) => {
+    const next = folded.includes(title) ? folded.filter((t) => t !== title) : [...folded, title];
+    localStorage.setItem(CLOSED_GROUPS, JSON.stringify(next));
+    setFolded(next);
+  };
   return (
     <div className="sidebar" id="menu">
       <Link
-        href="/"
+        href={homeOf(props.me)}
         className="brand"
         onClick={props.onNavigate}
         aria-label={`${APP_NAME} dashboard`}
@@ -40,13 +51,25 @@ export function Sidebar(props: {
       </Link>
       <nav className="side-scroll" aria-label="Main menu">
         {NAV.map((group) => {
-          const items = group.items.filter((i) => staffMay(props.role, i.route));
+          const items = group.items.filter((i) => opens(props.me, i));
           if (items.length === 0) return null;
+          const open =
+            props.collapsed || !folded.includes(group.title) || items.some((i) => i.href === here);
           return (
             <div className="side-group" key={group.title} role="group" aria-label={group.title}>
               {/* A heading over a single item says nothing the item doesn't. */}
-              {group.title !== 'Main' && <div className="side-title">{group.title}</div>}
-              <ul>
+              {group.title !== 'Main' && (
+                <button
+                  type="button"
+                  className="side-title"
+                  aria-expanded={open}
+                  onClick={() => fold(group.title)}
+                >
+                  {group.title}
+                  <ChevronDown size={15} aria-hidden />
+                </button>
+              )}
+              <ul hidden={!open}>
                 {items.map((i) => {
                   const n = counts && i.waiting ? i.waiting(counts) : 0;
                   return (

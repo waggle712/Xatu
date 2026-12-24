@@ -8,7 +8,7 @@ import { SearchField, SelectField, useFilters, withQuery } from '@/components/ui
 import { Avatar, Badge, PageHeader, Status, Tabs, Who } from '@/components/ui/primitives';
 import { useList } from '@/components/use-list';
 import { count, day, money } from '@/lib/client/format';
-import { ROLE_NAMES } from '@/lib/client/labels';
+import { staffLabel } from '@/lib/client/labels';
 
 const SHOW = [
   { value: '', label: 'Everyone' },
@@ -78,7 +78,7 @@ export default function Customers() {
             wide: true,
             cell: (u) =>
               u.staffMember?.active ? (
-                <Badge tone="info">Staff, {ROLE_NAMES[u.staffMember.role as 'ops']}</Badge>
+                <Badge tone="info">{staffLabel(u.staffMember.role)}</Badge>
               ) : u.shop ? (
                 <Badge tone="good">Maker</Badge>
               ) : (

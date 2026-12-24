@@ -41,7 +41,8 @@ const hashToken = (token: string) => createHash('sha256').update(token).digest('
 
 export interface AdminPrincipal {
   user: AuthUser;
-  staff: { userId: string; staffId: string; role: StaffRole };
+  /** `role` is null for an employee without marketplace access. */
+  staff: { userId: string; staffId: string; role: StaffRole | null };
   sessionId: string;
 }
 

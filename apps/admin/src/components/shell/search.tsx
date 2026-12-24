@@ -1,6 +1,6 @@
 'use client';
 
-import { type AdminSearchResults, staffMay } from '@xatu/shared';
+import type { AdminSearchResults, EmployeeRow } from '@xatu/shared';
 import {
   Boxes,
   type LucideIcon,
@@ -17,7 +17,8 @@ import { apiGet } from '@/lib/client/api';
 import { money } from '@/lib/client/format';
 import { useMe } from '../staff-context';
 import { Avatar, Empty, Status, Thumb } from '../ui/primitives';
-import { PAGES } from './nav';
+import { mayOpen } from '@/lib/client/access';
+import { opens, PAGES } from './nav';
 
 interface Hit {
   key: string;
@@ -30,7 +31,25 @@ interface Hit {
 
 const icon = (I: LucideIcon) => <Thumb src={null} icon={I} />;
 
-function groups(r: AdminSearchResults): { title: string; hits: Hit[] }[] {
+function groups(
+  r: AdminSearchResults | null,
+  team: EmployeeRow[],
+): { title: string; hits: Hit[] }[] {
+  return [
+    ...(r ? marketplace(r) : []),
+    {
+      title: 'Colleagues',
+      hits: team.slice(0, 6).map((e) => ({
+        key: e.id,
+        href: `/people/employees/${e.id}`,
+        photo: <Avatar name={e.name} src={e.photoUrl} />,
+        title: e.name,
+        sub: e.designation?.name ?? e.code,
+      })),
+    },
+  ].filter((g) => g.hits.length > 0);
+}
+function marketplace(r: AdminSearchResults): { title: string; hits: Hit[] }[] {
   return [
     {
       title: 'Orders',
@@ -55,7 +74,7 @@ function groups(r: AdminSearchResults): { title: string; hits: Hit[] }[] {
       })),
     },
     {
-      title: 'People',
+      title: 'Customers',
       hits: (r.users ?? []).map((u) => ({
         key: u.id,
         href: `/users/${u.id}`,
@@ -84,7 +103,7 @@ function groups(r: AdminSearchResults): { title: string; hits: Hit[] }[] {
         end: <Status kind="grievance" value={g.status} />,
       })),
     },
-  ].filter((g) => g.hits.length > 0);
+  ];
 }
 
 /** Searches the whole marketplace on the server (not only what is on screen), by role. */
@@ -94,7 +113,11 @@ export function SearchPalette({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const me = useMe();
   const [q, setQ] = useState('');
-  const [found, setFound] = useState<{ q: string; r: AdminSearchResults } | null>(null);
+  const [found, setFound] = useState<{
+    q: string;
+    r: AdminSearchResults | null;
+    team: EmployeeRow[];
+  } | null>(null);
   const [error, setError] = useState('');
   const [active, setActive] = useState(0);
   const text = q.trim();
@@ -110,8 +133,14 @@ export function SearchPalette({ onClose }: { onClose: () => void }) {
     if (text.length < 2) return;
     let old = false;
     const t = setTimeout(() => {
-      apiGet<AdminSearchResults>(`search?q=${encodeURIComponent(text)}`)
-        .then((r) => !old && setFound({ q: text, r }))
+      const q = encodeURIComponent(text);
+      const market = me && mayOpen(me, 'GET /admin/search');
+      const team = me && mayOpen(me, 'GET /admin/people/employees');
+      Promise.all([
+        market ? apiGet<AdminSearchResults>(`search?q=${q}`) : null,
+        team ? apiGet<{ items: EmployeeRow[] }>(`people/employees?q=${q}`) : null,
+      ])
+        .then(([r, t]) => !old && setFound({ q: text, r, team: t?.items ?? [] }))
         .catch(
           (e: unknown) => !old && setError(e instanceof Error ? e.message : 'Could not search.'),
         );
@@ -120,17 +149,15 @@ export function SearchPalette({ onClose }: { onClose: () => void }) {
       old = true;
       clearTimeout(t);
     };
-  }, [text]);
+  }, [text, me]);
 
   const shown = useMemo(() => {
     const pages = PAGES.filter(
       (p) =>
-        me &&
-        staffMay(me.role, p.route) &&
-        (text === '' || p.label.toLowerCase().includes(text.toLowerCase())),
+        me && opens(me, p) && (text === '' || p.label.toLowerCase().includes(text.toLowerCase())),
     ).map((p) => ({ key: p.href, href: p.href, photo: icon(p.icon), title: p.label }));
     return [
-      ...(found && text.length >= 2 ? groups(found.r) : []),
+      ...(found && text.length >= 2 ? groups(found.r, found.team) : []),
       ...(pages.length ? [{ title: text ? 'Pages' : 'Go to a page', hits: pages as Hit[] }] : []),
     ];
   }, [found, text, me]);
@@ -175,8 +202,12 @@ export function SearchPalette({ onClose }: { onClose: () => void }) {
           value={q}
           maxLength={80}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Order code, shop, name, phone, product or ticket"
-          aria-label="Search orders, makers, customers, products and grievances"
+          placeholder={
+            me && mayOpen(me, 'GET /admin/search')
+              ? 'Order code, shop, name, phone, product or ticket'
+              : 'Name of a colleague, or a page'
+          }
+          aria-label="Search"
           role="combobox"
           aria-expanded
           aria-controls="search-results"
@@ -193,7 +224,7 @@ export function SearchPalette({ onClose }: { onClose: () => void }) {
         {error && <p className="error menu-head">{error}</p>}
         {flat.length === 0 && !error && !waiting && (
           <Empty icon={SearchX} title={`Nothing found for “${text}”`} small>
-            Try the order code, a phone number, or part of a name.
+            Try part of a name, or a number like an order code.
           </Empty>
         )}
         {waiting && flat.length === 0 && <p className="muted menu-head">Searching…</p>}

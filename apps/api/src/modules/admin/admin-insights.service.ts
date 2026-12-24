@@ -517,6 +517,8 @@ export class AdminInsightsService {
 
   async staff(): Promise<{ items: AdminStaffRow[] }> {
     const rows = await this.prisma.staffMember.findMany({
+      // Employees without a marketplace role are on the People pages.
+      where: { role: { not: null } },
       orderBy: [{ active: 'desc' }, { createdAt: 'asc' }],
       include: {
         user: { select: { name: true, phone: true } },
@@ -531,7 +533,7 @@ export class AdminInsightsService {
         userId: r.userId,
         name: r.user.name,
         phone: r.user.phone,
-        role: r.role,
+        role: r.role!,
         active: r.active,
         authenticator: !!r.mfa?.confirmedAt,
         createdAt: r.createdAt.toISOString(),

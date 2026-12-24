@@ -7,7 +7,7 @@ import { type Theme, useTheme } from '@/components/shell/theme';
 import { useMe } from '@/components/staff-context';
 import { Card, Facts, PageHeader } from '@/components/ui/primitives';
 import { money } from '@/lib/client/format';
-import { ROLE_NAMES } from '@/lib/client/labels';
+import { roleName } from '@/lib/client/access';
 
 const THEMES: { value: Theme; label: string; about: string; icon: typeof Sun }[] = [
   { value: 'light', label: 'Light', about: 'Cream background', icon: Sun },
@@ -19,7 +19,7 @@ export default function SettingsPage() {
   const me = useMe();
   const [theme, setTheme] = useTheme();
   if (!me) return null;
-  const limit = REFUND_LIMIT_PAISE[me.role];
+  const limit = me.role && REFUND_LIMIT_PAISE[me.role];
   return (
     <>
       <PageHeader
@@ -33,8 +33,8 @@ export default function SettingsPage() {
               items={[
                 ['Name', me.name],
                 ['Phone', me.phone],
-                ['Role', ROLE_NAMES[me.role]],
-                [
+                ['Role', roleName(me)],
+                !!me.role && [
                   'Refunds you can make yourself',
                   limit === null ? 'No limit' : `Up to ${money(Number(limit))} on one order`,
                 ],
@@ -71,9 +71,11 @@ export default function SettingsPage() {
             ))}
           </fieldset>
         </Card>
-        <Card title="What each role may do" note="Your role decides which pages you see." flush>
-          <RoleTable />
-        </Card>
+        {me.role && (
+          <Card title="What each role may do" note="Your role decides which pages you see." flush>
+            <RoleTable />
+          </Card>
+        )}
       </div>
     </>
   );

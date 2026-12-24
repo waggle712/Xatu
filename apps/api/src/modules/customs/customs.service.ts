@@ -160,6 +160,12 @@ export class CustomsService {
    * what was there) and the app goes to checkout. The other quotes are declined.
    */
   async accept(buyerId: string, requestId: string, quoteId: string): Promise<AcceptQuoteResult> {
+    // Read before the transaction: inside it only `tx` may be used (see CustomisationsService).
+    const asked = await this.prisma.quote.findFirst({
+      where: { id: quoteId, requestId, request: { buyerId } },
+      select: { sellerId: true },
+    });
+    const shop = asked ? await this.profiles.shopForOrder(asked.sellerId) : null;
     const { variantId, sellerUserId, pricePaise, quoteCount } = await this.prisma.$transaction(
       async (tx) => {
         const r = await this.lockRequest(tx, requestId);
@@ -173,7 +179,6 @@ export class CustomsService {
             HttpStatus.NOT_FOUND,
           );
         }
-        const shop = await this.profiles.shopForOrder(quote.sellerId);
         if (!shop?.acceptingOrders || shop.offeredModes.length === 0) {
           throw new AppError(
             'shop_not_accepting',

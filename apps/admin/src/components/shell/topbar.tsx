@@ -17,8 +17,9 @@ import {
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { createContext, type ReactNode, useContext, useEffect } from 'react';
-import { ROLE_NAMES } from '@/lib/client/labels';
-import type { Me } from '../staff-context';
+import { homeOf, roleName } from '@/lib/client/access';
+import { type Me, useMay } from '../staff-context';
+import { MyNotices, useNotices } from '../people/notices';
 import { Menu } from '../ui/menu';
 import { Avatar } from '../ui/primitives';
 import { useCounts } from './counts';
@@ -57,7 +58,13 @@ export function Topbar(props: {
   const detail = page && path !== page.href;
   const { counts } = useCounts();
   const todo = counts ? attention(counts) : [];
-  const total = todo.reduce((a, t) => a + t.n, 0);
+  const waiting = todo.reduce((a, t) => a + t.n, 0);
+  const may = useMay();
+  const market = may('GET /admin/counts');
+  const { notices, read } = useNotices();
+  const unread = notices?.unread ?? 0;
+  const total = waiting + unread;
+  const home = homeOf(me);
   const [theme, setTheme] = useTheme();
   const name = me.name ?? me.phone;
   return (
@@ -73,9 +80,9 @@ export function Topbar(props: {
       </button>
       <nav className="crumbs" aria-label="Breadcrumbs">
         <ol>
-          {path !== '/' && (
+          {path !== home && (
             <li>
-              <Link href="/">Dashboard</Link>
+              <Link href={home}>Dashboard</Link>
               <ChevronRight size={15} aria-hidden />
             </li>
           )}
@@ -100,13 +107,15 @@ export function Topbar(props: {
       </button>
 
       <Menu
-        label="Waiting for staff"
+        label="Notices"
         trigger={({ open, toggle }) => (
           <button
             type="button"
             className="icon-btn"
             aria-expanded={open}
-            aria-label={total ? `Waiting for staff: ${total}` : 'Nothing is waiting'}
+            aria-label={
+              total ? `Notices: ${unread} new, ${waiting} waiting for staff` : 'No new notices'
+            }
             onClick={toggle}
           >
             <Bell size={20} aria-hidden />
@@ -116,14 +125,17 @@ export function Topbar(props: {
       >
         {(close) => (
           <>
-            <div className="menu-head">
-              <h3>Waiting for staff</h3>
-              {todo.length === 0 && (
-                <p className="muted small">
-                  {counts ? 'Nothing needs you right now.' : 'The counts could not be loaded.'}
-                </p>
-              )}
-            </div>
+            {notices && <MyNotices notices={notices} read={read} close={close} />}
+            {market && (
+              <div className="menu-head">
+                <h3>Waiting for staff</h3>
+                {todo.length === 0 && (
+                  <p className="muted small">
+                    {counts ? 'Nothing needs you right now.' : 'The counts could not be loaded.'}
+                  </p>
+                )}
+              </div>
+            )}
             {todo.map((t) => {
               const Icon = PAGES.find((p) => p.href === t.href)?.icon ?? BellRing;
               return (
@@ -151,7 +163,7 @@ export function Topbar(props: {
             <span className="who">
               <span className="strong">{name}</span>
               <br />
-              <span className="muted small">{ROLE_NAMES[me.role]}</span>
+              <span className="muted small">{roleName(me)}</span>
             </span>
             <ChevronDown size={16} aria-hidden />
           </button>
@@ -163,7 +175,7 @@ export function Topbar(props: {
               <div className="strong">{name}</div>
               <div className="muted small">
                 {me.name ? `${me.phone}, ` : ''}
-                {ROLE_NAMES[me.role]}
+                {roleName(me)}
               </div>
             </div>
             <hr />

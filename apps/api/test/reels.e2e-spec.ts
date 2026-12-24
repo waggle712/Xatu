@@ -14,7 +14,7 @@ import {
   MEDIA_STORAGE,
   type MediaStorage,
 } from '../src/modules/media/storage.js';
-import { OutboxRelay } from '../src/outbox/outbox.relay.js';
+import { OUTBOX_LOCK_KEY, OutboxRelay } from '../src/outbox/outbox.relay.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { clearRateLimits, createTestApp, signInNewUser, staffSession } from './support/app.js';
 import { readyPhoto, readyReelVideo } from './support/media.js';
@@ -828,6 +828,20 @@ describe('Seller reels (e2e)', () => {
             : { purpose, contentType: 'image/jpeg', byteSize: 10_000 },
         );
     /**
+     * Runs `fn` while the background relay, which drains every 2 s, is kept out, so what is
+     * checked in between can't change under the test.
+     */
+    async function relayPaused(fn: () => Promise<void>) {
+      const redis = app.get<Redis>(REDIS);
+      while ((await redis.set(OUTBOX_LOCK_KEY, 'reels test', 'PX', 60_000, 'NX')) !== 'OK')
+        await new Promise((r) => setTimeout(r, 20));
+      try {
+        await fn();
+      } finally {
+        await redis.del(OUTBOX_LOCK_KEY);
+      }
+    }
+    /**
      * Both files of a reel: the key the row names, whether any public copy exists (a public key is
      * media/reels/<id>-<suffix>.<ext>) and whether the private copy exists.
      */
@@ -911,26 +925,27 @@ describe('Seller reels (e2e)', () => {
     it('a storage failure while posting leaves the reel hidden until the relay finishes it', async () => {
       const s = await shop();
       await app.get(OutboxRelay).drain();
-      const spy = vi
-        .spyOn(app.get(MediaService), 'setReelFilesPublic')
-        .mockRejectedValueOnce(new Error('r2 down'));
-      let created;
-      try {
-        created = (await post(s.token, await body(s)).expect(201)).body;
-      } finally {
-        spy.mockRestore();
-      }
-      expect(created.status).toBe('processing');
-      expect((await reelRow(created.id)).moderationStatus).toBe('pending');
-      await http().get(`/reels/${created.id}`).expect(404);
-      expect((await files(created.id)).map((f) => f.key.split('/')[0])).toEqual([
-        'private',
-        'private',
-      ]);
+      let id = '';
+      await relayPaused(async () => {
+        const spy = vi
+          .spyOn(app.get(MediaService), 'setReelFilesPublic')
+          .mockRejectedValueOnce(new Error('r2 down'));
+        let created;
+        try {
+          created = (await post(s.token, await body(s)).expect(201)).body;
+        } finally {
+          spy.mockRestore();
+        }
+        id = created.id;
+        expect(created.status).toBe('processing');
+        expect((await reelRow(id)).moderationStatus).toBe('pending');
+        await http().get(`/reels/${id}`).expect(404);
+        expect((await files(id)).map((f) => f.key.split('/')[0])).toEqual(['private', 'private']);
+      });
       await app.get(OutboxRelay).drain();
-      expect((await reelRow(created.id)).moderationStatus).toBe('live');
-      expect((await files(created.id)).map((f) => f.key.split('/')[0])).toEqual(['media', 'media']);
-      await http().get(`/reels/${created.id}`).expect(200);
+      expect((await reelRow(id)).moderationStatus).toBe('live');
+      expect((await files(id)).map((f) => f.key.split('/')[0])).toEqual(['media', 'media']);
+      await http().get(`/reels/${id}`).expect(200);
     });
 
     it('staff hold and removal move the files private (kept); restore makes them public again', async () => {
@@ -1112,16 +1127,19 @@ describe('Seller reels (e2e)', () => {
       const ops = await staff('ops');
       await modPost(ops.token, id, { status: 'held', reason: 'Claims need checking' }).expect(201);
       await app.get(OutboxRelay).drain();
-      await modPost(ops.token, id, { status: 'live', reason: 'Checked, all fine' }).expect(201);
-      const event = await prisma.outboxEvent.findFirstOrThrow({
-        where: { topic: 'reel.files_sync', aggregateId: id, publishedAt: null },
+      let suffix = '';
+      await relayPaused(async () => {
+        await modPost(ops.token, id, { status: 'live', reason: 'Checked, all fine' }).expect(201);
+        const event = await prisma.outboxEvent.findFirstOrThrow({
+          where: { topic: 'reel.files_sync', aggregateId: id, publishedAt: null },
+        });
+        suffix = (event.payload as { suffix: string }).suffix;
+        expect(suffix).toMatch(/^[A-Za-z0-9_-]{8,}$/);
+        // A like (which changes updatedAt) before the relay runs does not change the key.
+        const buyer = await signInNewUser(app);
+        await prisma.reelLike.create({ data: { userId: buyer.userId, reelId: id } });
+        await prisma.reel.update({ where: { id }, data: { likeCount: { increment: 1 } } });
       });
-      const suffix = (event.payload as { suffix: string }).suffix;
-      expect(suffix).toMatch(/^[A-Za-z0-9_-]{8,}$/);
-      // A like (which changes updatedAt) before the relay runs does not change the key.
-      const buyer = await signInNewUser(app);
-      await prisma.reelLike.create({ data: { userId: buyer.userId, reelId: id } });
-      await prisma.reel.update({ where: { id }, data: { likeCount: { increment: 1 } } });
       await app.get(OutboxRelay).drain();
       for (const f of await keysExist(id)) {
         expect(f.key).toContain(`-${suffix}.`);

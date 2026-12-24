@@ -135,9 +135,10 @@ export class HttpRazorpayClient implements RazorpayClient {
   }
 
   async fetchPaymentRefunds(paymentId: string) {
+    // Without `count` Razorpay sends only the last 10; 100 is its most.
     const res = await this.call<{ items: RazorpayRefund[] }>(
       'GET',
-      `/v1/payments/${encodeURIComponent(paymentId)}/refunds`,
+      `/v1/payments/${encodeURIComponent(paymentId)}/refunds?count=100`,
     );
     return res.items;
   }

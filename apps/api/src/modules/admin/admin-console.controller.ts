@@ -24,7 +24,7 @@ import { RateLimit, RateLimitGuard } from '../../common/rate-limit.js';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
 import { AdminConsoleService } from './admin-console.service.js';
 import { AdminInsightsService } from './admin-insights.service.js';
-import { CurrentStaff, StaffGuard, StaffRoles, type StaffUser } from './staff.guard.js';
+import { AlsoWith, CurrentStaff, StaffGuard, StaffRoles, type StaffUser } from './staff.guard.js';
 
 const q = z.string().trim().max(80).optional();
 const cursor = z.string().uuid().optional();
@@ -190,6 +190,7 @@ export class AdminConsoleController {
 
   @Get('settlements')
   @StaffRoles(...R['GET /admin/settlements'])
+  @AlsoWith('finance.settlements.view')
   settlements(
     @Query(new ZodValidationPipe(settlementsQuery)) q: z.output<typeof settlementsQuery>,
   ) {
@@ -198,6 +199,7 @@ export class AdminConsoleController {
 
   @Get('settlements/:id')
   @StaffRoles(...R['GET /admin/settlements/:id'])
+  @AlsoWith('finance.settlements.view')
   settlement(@Param('id', ParseUUIDPipe) id: string) {
     return this.console.settlement(id);
   }
@@ -210,12 +212,14 @@ export class AdminConsoleController {
 
   @Get('reconciliation/summary')
   @StaffRoles(...R['GET /admin/reconciliation/summary'])
+  @AlsoWith('finance.reconciliation.view')
   reconciliationSummary() {
     return this.insights.reconciliationSummary();
   }
 
   @Get('reconciliation/items')
   @StaffRoles(...R['GET /admin/reconciliation/items'])
+  @AlsoWith('finance.reconciliation.view')
   reconciliationItems(
     @Query(new ZodValidationPipe(reconciliationItemsQuery))
     q: z.output<typeof reconciliationItemsQuery>,
@@ -225,6 +229,7 @@ export class AdminConsoleController {
 
   @Get('reconciliation')
   @StaffRoles(...R['GET /admin/reconciliation'])
+  @AlsoWith('finance.reconciliation.view')
   reconciliation(
     @Query(new ZodValidationPipe(reconciliationQuery)) q: z.output<typeof reconciliationQuery>,
   ) {

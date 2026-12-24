@@ -16,6 +16,7 @@ import { MessagingModule } from './messaging/messaging.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { OrdersModule } from './orders/orders.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
+import { PeopleModule } from './people/people.module.js';
 import { PrivacyModule } from './privacy/privacy.module.js';
 import { ReelsModule } from './reels/reels.module.js';
 import { ProfilesModule } from './profiles/profiles.module.js';
@@ -38,6 +39,7 @@ export const domainModules = [
   MessagingModule,
   NotificationsModule,
   AdminModule,
+  PeopleModule,
   SearchModule,
   PrivacyModule,
   FreshModule,

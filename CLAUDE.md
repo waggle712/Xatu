@@ -11,7 +11,7 @@ Screen designs: https://claude.ai/artifact/Y7L5zjTS2xeLx6sVuj5cmx
 ## Team
 
 - Shivani: founder, product, Figma
-- Mithun: backend, database, payments, infra
+- Allwin works on the code alone with Claude Code (owner, 24 Dec 2026): Claude also does the backend, payments and infra, and reviews the money code. Don't wait for, or hand work to, anyone else.
 - Allwin: mobile app screens, Tamil + English, testing
 
 ## Stack (decided — do not swap without asking)

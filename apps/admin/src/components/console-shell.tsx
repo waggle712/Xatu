@@ -1,7 +1,7 @@
 'use client';
 
 import { LockKeyhole } from 'lucide-react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { apiGet } from '@/lib/client/api';
 import { CountsProvider } from './shell/counts';
@@ -10,7 +10,8 @@ import { SearchPalette } from './shell/search';
 import { Sidebar } from './shell/sidebar';
 import { CrumbProvider, Topbar } from './shell/topbar';
 import { type Me, StaffContext } from './staff-context';
-import { ROLE_NAMES } from '@/lib/client/labels';
+import { homeOf, mayOpen, roleName } from '@/lib/client/access';
+import { startLive } from '@/lib/client/live';
 import { Empty, ErrorState, LinkButton, Loading } from './ui/primitives';
 import { ToastProvider } from './ui/toast';
 
@@ -24,6 +25,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
   const [searching, setSearching] = useState(false);
   const [crumb, setCrumb] = useState<string | null>(null);
   const path = usePathname();
+  const router = useRouter();
 
   const load = useCallback(() => {
     setError('');
@@ -35,6 +37,13 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
     load();
     setCollapsed(localStorage.getItem(COLLAPSED) === 'narrow');
   }, [load]);
+  const live = !!me && mayOpen(me, 'GET /admin/people/stream');
+  useEffect(() => (live ? startLive() : undefined), [live]);
+  // Someone without a marketplace role starts with their own day.
+  const elsewhere = !!me && path === '/' && homeOf(me) !== '/';
+  useEffect(() => {
+    if (elsewhere) router.replace('/people');
+  }, [elsewhere, router]);
   // The phone menu closes when a page opens.
   useEffect(() => setDrawer(false), [path]);
   useEffect(() => {
@@ -68,14 +77,14 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
       </main>
     );
   }
-  if (!me) {
+  if (!me || elsewhere) {
     return (
       <main className="page">
         <Loading rows={5} tall />
       </main>
     );
   }
-  const closed = closedPage(path, me.role);
+  const closed = closedPage(path, me);
   return (
     <StaffContext.Provider value={me}>
       <CountsProvider>
@@ -89,7 +98,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
             data-drawer={drawer ? 'open' : 'closed'}
           >
             <Sidebar
-              role={me.role}
+              me={me}
               collapsed={collapsed && !drawer}
               onCollapse={toggleMenu}
               onNavigate={() => setDrawer(false)}
@@ -115,11 +124,11 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
                   <div className="card">
                     <Empty
                       icon={LockKeyhole}
-                      title={`${closed.label} is not open to your role`}
-                      action={<LinkButton href="/">Open the dashboard</LinkButton>}
+                      title={`${closed.label} is not open to you`}
+                      action={<LinkButton href={homeOf(me)}>Open the dashboard</LinkButton>}
                     >
-                      You are signed in as {ROLE_NAMES[me.role]}. Settings lists what each role may
-                      do.
+                      You are signed in as {roleName(me)}. A super admin can change what is open to
+                      you.
                     </Empty>
                   </div>
                 ) : (
