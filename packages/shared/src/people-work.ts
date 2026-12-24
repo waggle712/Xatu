@@ -642,7 +642,8 @@ export interface ResignationView {
   reason: string;
   askedLastDay: string;
   lastDay: string | null;
-  status: 'submitted' | 'accepted' | 'declined' | 'withdrawn';
+  /** `ended`: they left, or their notice period was called off. */
+  status: 'submitted' | 'accepted' | 'declined' | 'withdrawn' | 'ended';
   note: string | null;
   createdAt: string;
   mine: boolean;

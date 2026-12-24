@@ -434,6 +434,36 @@ describe('Time and HR (e2e)', () => {
       await c.post(`checklists/${id}/finish`, hiring.token).expect(403);
       const e = await c.prisma.employee.findUniqueOrThrow({ where: { id: colleague.id } });
       expect(e.status).toBe('active');
+
+      // Only the notice period of the resignation that was accepted, and not before its last day.
+      const e2 = await c.employee({ departmentId: ops });
+      const resign = async () =>
+        (
+          await c
+            .post('resignations', e2.token, { reason: 'Moving to Madurai', lastDay: monday })
+            .expect(201)
+        ).body.id as string;
+      const accept = (r: string) =>
+        c
+          .post(`resignations/${r}/decide`, hr.token, { accept: true, lastDay: monday, note: null })
+          .expect(201);
+      const status = (s: string) =>
+        c.post(`employees/${e2.id}/status`, hr.token, { status: s }).expect(201);
+      const begin = (lastDay: string) =>
+        c.post('checklists', hiring.token, { employeeId: e2.id, kind: 'offboarding', lastDay });
+      await accept(await resign());
+      await c.prisma.checklist.updateMany({
+        where: { employeeId: e2.id },
+        data: { finishedAt: new Date() },
+      });
+      await begin(today).expect(409);
+      await status('active');
+      await status('notice_period');
+      await begin(monday).expect(403);
+      // They can resign again later.
+      await status('active');
+      await accept(await resign());
+
       // Onboarding ends nothing, so it stays open to them.
       await c
         .post('checklists', hiring.token, { employeeId: worker.id, kind: 'onboarding' })

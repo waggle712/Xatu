@@ -2366,6 +2366,7 @@ enum ResignationStatus {
   accepted
   declined
   withdrawn
+  ended
 }
 
 enum ReviewKind {

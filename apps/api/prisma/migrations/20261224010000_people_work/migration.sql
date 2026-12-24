@@ -38,7 +38,7 @@ CREATE TYPE "OpeningStatus" AS ENUM ('open', 'paused', 'closed');
 CREATE TYPE "CandidateStage" AS ENUM ('applied', 'screening', 'interview', 'offer', 'hired', 'not_selected');
 
 -- CreateEnum
-CREATE TYPE "ResignationStatus" AS ENUM ('submitted', 'accepted', 'declined', 'withdrawn');
+CREATE TYPE "ResignationStatus" AS ENUM ('submitted', 'accepted', 'declined', 'withdrawn', 'ended');
 
 -- CreateEnum
 CREATE TYPE "ReviewKind" AS ENUM ('monthly', 'quarterly', 'half_yearly', 'annual');
