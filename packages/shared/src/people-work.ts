@@ -554,6 +554,8 @@ export interface SurveyView {
 export interface SurveyResults {
   title: string;
   answers: number;
+  /** Results are shown only after it closed. */
+  closed: boolean;
   enough: boolean;
   questions: { text: string; average: number | null; counts: number[] | null; texts: string[] }[];
 }

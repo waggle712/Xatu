@@ -470,24 +470,36 @@ export class PeopleService {
     return { id, status, signInEnded: ended };
   }
 
+  /** Someone and everyone above them, up to the top. */
+  private async above(tx: Tx, id: string | null): Promise<string[]> {
+    if (!id) return [];
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+      WITH RECURSIVE up AS (
+        SELECT id, manager_id FROM employees WHERE id = ${id}::uuid
+        UNION SELECT e.id, e.manager_id FROM employees e JOIN up u ON e.id = u.manager_id)
+      SELECT id::text FROM up`;
+    return rows.map((r) => r.id);
+  }
+
   async setManager(by: Person, id: string, managerId: string | null, reason: string) {
     return this.prisma.$transaction(async (tx) => {
       const before = await this.target(tx, by, id);
-      // Leading someone opens their leave and tasks: nobody gives that to themselves.
-      if (managerId && managerId === by.employeeId && by.role !== 'super_admin')
-        throw forbidden('Ask a super admin to let people report to you.');
-      // Up from the new manager: meeting this person means a circle.
-      for (let up = managerId; up;) {
-        if (up === id)
-          throw conflict('circle', 'That would be a circle: this person is above the one chosen.');
-        const m: { status: EmployeeStatus; managerId: string | null } | null =
-          await tx.employee.findUnique({
-            where: { id: up },
-            select: { status: true, managerId: true },
-          });
-        if (!m || (up === managerId && hasLeft(m.status))) throw missing('employee');
-        up = m.managerId;
+      const above = await this.above(tx, managerId);
+      if (above.includes(id))
+        throw conflict('circle', 'That would be a circle: this person is above the one chosen.');
+      if (managerId) {
+        const m = await tx.employee.findUnique({ where: { id: managerId } });
+        if (!m || hasLeft(m.status)) throw missing('employee');
       }
+      // Leading someone, also through others, opens their leave and tasks: nobody gives that to
+      // themselves. Moving people who are already below them is fine.
+      if (
+        by.role !== 'super_admin' &&
+        by.employeeId &&
+        above.includes(by.employeeId) &&
+        !(await this.above(tx, before.managerId)).includes(by.employeeId)
+      )
+        throw forbidden('Ask a super admin to let people report to you.');
       await tx.employee.update({ where: { id }, data: { managerId } });
       await this.staff.audit(tx, {
         adminId: by.userId,

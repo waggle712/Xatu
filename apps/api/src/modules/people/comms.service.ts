@@ -570,11 +570,14 @@ export class CommsService {
   async results(id: string): Promise<SurveyResults> {
     const s = await this.prisma.survey.findUnique({ where: { id }, include: { answers: true } });
     if (!s) throw missing('survey');
-    const enough = s.answers.length >= SURVEY_MIN;
+    // While it is open, comparing the result before and after one answer would show that answer.
+    const closed = s.closedAt !== null || isoDay(s.closesOn) < todayIst();
+    const enough = closed && s.answers.length >= SURVEY_MIN;
     const all = enough ? s.answers.map((a) => a.answers as (number | string)[]) : [];
     return {
       title: s.title,
       answers: s.answers.length,
+      closed,
       enough,
       questions: (s.questions as SurveyQuestion[]).map((q, i) => {
         const given = all.map((a) => a[i]);

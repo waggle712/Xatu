@@ -371,12 +371,16 @@ describe('Time and HR (e2e)', () => {
       expect(r).toMatchObject({ answers: 2, enough: false });
       expect(JSON.stringify(r)).not.toContain('More light');
       await answer(head, [3, 'Less noise']).expect(201);
+      // Still open: comparing before and after one answer would give that person away.
+      r = (await c.get(`surveys/${id}/results`, hr.token).expect(200)).body;
+      expect(r).toMatchObject({ answers: 3, closed: false, enough: false });
+      expect(JSON.stringify(r)).not.toContain('More light');
+      await c.post(`surveys/${id}/close`, hr.token).expect(201);
       r = (await c.get(`surveys/${id}/results`, hr.token).expect(200)).body;
       expect(r.questions[0]).toMatchObject({ average: 4, counts: [0, 0, 1, 1, 1] });
       expect(r.questions[1].texts).toEqual(['Less noise', 'More light']);
       const row = await c.prisma.surveyAnswer.findFirstOrThrow({ where: { surveyId: id } });
       expect(Object.keys(row)).not.toContain('employeeId');
-      await c.post(`surveys/${id}/close`, hr.token).expect(201);
     });
   });
 
@@ -412,6 +416,28 @@ describe('Time and HR (e2e)', () => {
       expect((await e()).leftOn).toBeTruthy();
       await c.get('home', leaver.token).expect(401);
       await c.get(`employees/${leaver.id}`, hr.token).expect(200);
+    });
+
+    it('ends nobody without an accepted resignation or the right to change employees', async () => {
+      const hiring = await c.employee({
+        grants: [{ permission: 'people.hiring.manage', departmentId: null }],
+      });
+      const start = (token: string, lastDay: string | null = today) =>
+        c.post('checklists', token, { employeeId: colleague.id, kind: 'offboarding', lastDay });
+      await start(hiring.token).expect(403);
+      await start(hr.token, null).expect(409);
+      const { id } = (await start(hr.token).expect(201)).body;
+      await c.prisma.checklistStep.updateMany({
+        where: { checklistId: id },
+        data: { doneAt: new Date() },
+      });
+      await c.post(`checklists/${id}/finish`, hiring.token).expect(403);
+      const e = await c.prisma.employee.findUniqueOrThrow({ where: { id: colleague.id } });
+      expect(e.status).toBe('active');
+      // Onboarding ends nothing, so it stays open to them.
+      await c
+        .post('checklists', hiring.token, { employeeId: worker.id, kind: 'onboarding' })
+        .expect(201);
     });
 
     it('nobody accepts their own resignation, and a withdrawn one is closed', async () => {

@@ -149,6 +149,9 @@ describe('Employees and the organisation (e2e)', () => {
       })
       .expect(403);
     await c.post(`employees/${friend.id}/manager`, hr.token, { managerId: hr.id }).expect(403);
+    // Nor through someone who already reports to them.
+    const between = await c.employee({ managerId: hr.id });
+    await c.post(`employees/${friend.id}/manager`, hr.token, { managerId: between.id }).expect(403);
     // Someone's number is their sign-in, so what they may do can't be moved to another one.
     await c.prisma.staffMember.update({
       where: { userId: friend.userId },

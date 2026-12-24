@@ -169,9 +169,27 @@ export class HiringService {
 
   // ───────────────────────────── Checklists ─────────────────────────────
 
+  /**
+   * Offboarding ends someone's sign-in, so this permission alone is not enough: they resigned
+   * and it was accepted, or whoever does it may change employment status anyway.
+   */
+  private async mayEnd(tx: Tx, by: Person, employeeId: string): Promise<void> {
+    if (holds(by, 'people.records.manage')) return;
+    const accepted = await tx.resignation.findFirst({
+      where: { employeeId, status: 'accepted', employee: { status: 'notice_period' } },
+    });
+    if (!accepted)
+      throw forbidden('They have no accepted resignation. Ask someone who may change employees.');
+  }
+
   private async startTx(tx: Tx, by: Person, input: z.output<typeof checklistInputSchema>) {
     const e = await tx.employee.findUnique({ where: { id: input.employeeId } });
     if (!e || hasLeft(e.status)) throw missing('employee');
+    if (input.kind === 'offboarding') {
+      if (e.id === by.employeeId) throw forbidden('Someone else has to do your own offboarding.');
+      if (!input.lastDay) throw conflict('no_last_day', 'Choose their last day.');
+      await this.mayEnd(tx, by, e.id);
+    }
     const s = await tx.peopleSettings.findUniqueOrThrow({ where: { id: 1 } });
     const titles = s[input.kind];
     if (titles.length === 0) throw conflict('no_steps', 'Add the steps in HR settings first.');
@@ -228,6 +246,7 @@ export class HiringService {
       if (!c || c.finishedAt) throw missing('open list');
       if (c.steps.some((s) => !s.doneAt)) throw conflict('open_steps', 'Finish every step first.');
       if (c.kind === 'offboarding') {
+        await this.mayEnd(tx, by, c.employeeId);
         if (c.lastDay && isoDay(c.lastDay) > todayIst())
           throw conflict(
             'still_here',
