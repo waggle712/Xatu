@@ -454,10 +454,14 @@ export class PeopleService {
       await tx.employeePermission.deleteMany({ where: { employeeId: id } });
       await tx.department.updateMany({ where: { headId: id }, data: { headId: null } });
     }
-    // The notice period is over, whichever way: a later one needs its own resignation.
-    if (before.status === 'notice_period')
+    // The notice period is over, whichever way: a later one needs its own resignation. Leaving
+    // also closes one nobody has answered yet.
+    if (before.status === 'notice_period' || hasLeft(status))
       await tx.resignation.updateMany({
-        where: { employeeId: id, status: 'accepted' },
+        where: {
+          employeeId: id,
+          status: { in: hasLeft(status) ? ['submitted', 'accepted'] : ['accepted'] },
+        },
         data: { status: 'ended' },
       });
     await tx.employee.update({

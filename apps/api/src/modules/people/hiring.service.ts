@@ -28,6 +28,7 @@ import {
   selfId,
   type Tx,
   unique,
+  lockOrg,
 } from './shared.js';
 
 /** Joining and leaving: openings, candidates, checklists and resignations. */
@@ -186,6 +187,7 @@ export class HiringService {
   }
 
   private async startTx(tx: Tx, by: Person, input: z.output<typeof checklistInputSchema>) {
+    await lockOrg(tx);
     const e = await tx.employee.findUnique({ where: { id: input.employeeId } });
     if (!e || hasLeft(e.status)) throw missing('employee');
     if (input.kind === 'offboarding') {
@@ -242,6 +244,8 @@ export class HiringService {
   /** Finishing offboarding also ends their sign-in and permissions; the record stays. */
   finish(by: Person, id: string, reason: string) {
     return this.prisma.$transaction(async (tx) => {
+      // Nobody changes a status between the check below and the end of their sign-in.
+      await lockOrg(tx);
       const c = await tx.checklist.findUnique({
         where: { id },
         include: { steps: true, employee: true },
@@ -343,10 +347,16 @@ export class HiringService {
     if (input.accept && input.lastDay < todayIst())
       throw conflict('past', 'The last day is in the past.');
     return this.notices.change(by.userId, async (tx, tell) => {
+      await lockOrg(tx);
       const r = await tx.resignation.findUnique({ where: { id }, include: { employee: true } });
       if (!r) throw missing('resignation');
+      if (hasLeft(r.employee.status)) throw conflict('has_left', 'They no longer work here.');
       if (r.employeeId === by.employeeId)
         throw forbidden("You can't decide on your own resignation.");
+      // Ending it sooner than they asked is a decision about their employment, not a yes to it.
+      const asked = isoDay(r.askedLastDay);
+      if (input.accept && input.lastDay < asked && !holds(by, 'people.records.manage'))
+        throw forbidden(`They asked to stay until ${asked}. You can't choose an earlier day.`);
       const { count } = await tx.resignation.updateMany({
         where: { id, status: 'submitted' },
         data: {

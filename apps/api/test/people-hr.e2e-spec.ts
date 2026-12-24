@@ -457,12 +457,37 @@ describe('Time and HR (e2e)', () => {
         data: { finishedAt: new Date() },
       });
       await begin(today).expect(409);
+      // The holder of the joining and leaving permission can't pick an earlier end either.
       await status('active');
+      const early = await resign();
+      await c
+        .post(`resignations/${early}/decide`, hiring.token, {
+          accept: true,
+          lastDay: today,
+          note: null,
+        })
+        .expect(403);
+      await c.post(`resignations/${early}/withdraw`, e2.token).expect(201);
       await status('notice_period');
       await begin(monday).expect(403);
       // They can resign again later.
       await status('active');
-      await accept(await resign());
+      const again = await resign();
+      await accept(again);
+
+      // Leaving closes a waiting one, so nobody can accept it afterwards.
+      await c.prisma.resignation.updateMany({
+        where: { id: again },
+        data: { status: 'submitted' },
+      });
+      await status('inactive');
+      await c
+        .post(`resignations/${again}/decide`, hr.token, {
+          accept: true,
+          lastDay: monday,
+          note: null,
+        })
+        .expect(409);
 
       // Onboarding ends nothing, so it stays open to them.
       await c
