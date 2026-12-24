@@ -3,7 +3,7 @@ import * as Sentry from '@sentry/nestjs';
 import { Queue, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { env } from '../../config/env.js';
-import { bullConnection, QUEUES } from '../../queue/queue.js';
+import { bullConnection, FINISHED_JOBS, QUEUES } from '../../queue/queue.js';
 import { CustomisationsService } from './customisations.service.js';
 import { CustomsService } from './customs.service.js';
 
@@ -25,7 +25,10 @@ export class CustomsJobs implements OnModuleInit, OnModuleDestroy {
   async onModuleInit(): Promise<void> {
     if (!env.RUN_WORKERS) return;
     this.connection = bullConnection();
-    this.queue = new Queue(QUEUES.customs, { connection: this.connection });
+    this.queue = new Queue(QUEUES.customs, {
+      connection: this.connection,
+      defaultJobOptions: FINISHED_JOBS,
+    });
     for (const s of SCHEDULES) {
       await this.queue.upsertJobScheduler(
         s.name,

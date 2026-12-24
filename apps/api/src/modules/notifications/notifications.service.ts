@@ -24,7 +24,7 @@ import { env } from '../../config/env.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { OutboxMessage } from '../../outbox/outbox.relay.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { bullConnection, QUEUES } from '../../queue/queue.js';
+import { bullConnection, FINISHED_JOBS, QUEUES } from '../../queue/queue.js';
 import { FlagsService } from '../flags/flags.service.js';
 import { IdentityService } from '../identity/identity.service.js';
 import { allows } from '../privacy/consents.js';
@@ -86,7 +86,10 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   async onModuleInit(): Promise<void> {
     if (!env.RUN_WORKERS) return;
     this.connection = bullConnection();
-    this.queue = new Queue(QUEUES.notifications, { connection: this.connection });
+    this.queue = new Queue(QUEUES.notifications, {
+      connection: this.connection,
+      defaultJobOptions: FINISHED_JOBS,
+    });
     // Picks up deliveries whose job was lost (Redis restart): the claim makes repeats harmless.
     await this.queue.upsertJobScheduler('sweep', { every: 60_000 }, { name: 'sweep' });
     this.worker = new Worker(

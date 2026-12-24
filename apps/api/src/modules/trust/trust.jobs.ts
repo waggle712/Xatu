@@ -3,7 +3,7 @@ import * as Sentry from '@sentry/nestjs';
 import { Queue, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { env } from '../../config/env.js';
-import { bullConnection, QUEUES } from '../../queue/queue.js';
+import { bullConnection, FINISHED_JOBS, QUEUES } from '../../queue/queue.js';
 import { KycService } from '../profiles/kyc.service.js';
 import { DisputesService } from './disputes.service.js';
 import { GrievancesService } from './grievances.service.js';
@@ -29,7 +29,10 @@ export class TrustJobs implements OnModuleInit, OnModuleDestroy {
   async onModuleInit(): Promise<void> {
     if (!env.RUN_WORKERS) return;
     this.connection = bullConnection();
-    this.queue = new Queue(QUEUES.trust, { connection: this.connection });
+    this.queue = new Queue(QUEUES.trust, {
+      connection: this.connection,
+      defaultJobOptions: FINISHED_JOBS,
+    });
     await this.queue.upsertJobScheduler(
       'dispute-deadlines',
       { every: 10 * 60_000 },

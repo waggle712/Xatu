@@ -6,7 +6,7 @@ import type { Redis } from 'ioredis';
 import { env } from '../../config/env.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { bullConnection, QUEUES } from '../../queue/queue.js';
+import { bullConnection, FINISHED_JOBS, QUEUES } from '../../queue/queue.js';
 import { PaymentsService } from './payments.service.js';
 import type { RazorpayPayment, RazorpayRefund } from './razorpay.client.js';
 import { RefundsService } from './refunds.service.js';
@@ -44,7 +44,10 @@ export class WebhookProcessor implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit(): void {
     this.connection = bullConnection();
-    this.queue = new Queue(QUEUES.razorpayWebhooks, { connection: this.connection });
+    this.queue = new Queue(QUEUES.razorpayWebhooks, {
+      connection: this.connection,
+      defaultJobOptions: FINISHED_JOBS,
+    });
     if (!env.RUN_WORKERS) return;
     this.worker = new Worker(
       QUEUES.razorpayWebhooks,

@@ -17,7 +17,7 @@ import { type Job, Queue, UnrecoverableError, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { env } from '../../config/env.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { bullConnection, QUEUES } from '../../queue/queue.js';
+import { bullConnection, FINISHED_JOBS, QUEUES } from '../../queue/queue.js';
 import { processAudio } from './audio-processor.js';
 import { processImage } from './image-processor.js';
 import { processVideo } from './video-processor.js';
@@ -45,7 +45,10 @@ export class MediaWorker implements OnModuleInit, OnModuleDestroy {
   onModuleInit(): void {
     if (!env.RUN_WORKERS) return;
     this.connection = bullConnection();
-    this.deadLetter = new Queue(QUEUES.mediaDeadLetter, { connection: this.connection });
+    this.deadLetter = new Queue(QUEUES.mediaDeadLetter, {
+      connection: this.connection,
+      defaultJobOptions: FINISHED_JOBS,
+    });
     this.worker = new Worker<MediaJob>(QUEUES.media, (job) => this.process(job), {
       connection: bullConnection(),
       concurrency: 4,

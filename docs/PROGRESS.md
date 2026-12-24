@@ -91,6 +91,8 @@ All the code that moves or counts money was read again. Prices, commission, tax,
 - **A refund made on the Razorpay site, or a second payment for one order, was not noticed** (until the settlement report). Staff now see both on the Reconciliation page at once.
 - Smaller: all of a payment's refunds are fetched (Razorpay sends 10 by default), slow refunds no longer hide newer ones, and accepting a customised product or a quote uses one database connection, not two.
 
+- **Found when nobody could sign in on the test server (24 Dec, evening):** finished background jobs were kept in Redis for ever (the outbox relay alone makes 43,200 a day). A full Redis refuses writes, and every sign-in counts its rate limit there. Every queue now keeps only its last 100 finished and 1,000 failed jobs, and a test fails if a new repeating job forgets this.
+
 Known and left as is: a refund Razorpay itself fails has no "try again" button (Razorpay does this only for payments older than 6 months; ours are refunded within days); staff can see reconciliation problems but not mark them solved; the nightly completeness check reads every payment ever made, which is fine for the pilot and needs a date limit later. A commission change needs two different admins.
 
 ## Gaps against the permanent rules in CLAUDE.md

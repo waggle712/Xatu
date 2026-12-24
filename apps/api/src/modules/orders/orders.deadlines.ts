@@ -3,7 +3,7 @@ import * as Sentry from '@sentry/nestjs';
 import { Queue, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { env } from '../../config/env.js';
-import { bullConnection, QUEUES } from '../../queue/queue.js';
+import { bullConnection, FINISHED_JOBS, QUEUES } from '../../queue/queue.js';
 import { OrdersService } from './orders.service.js';
 
 /**
@@ -22,7 +22,10 @@ export class OrderDeadlines implements OnModuleInit, OnModuleDestroy {
   async onModuleInit(): Promise<void> {
     if (!env.RUN_WORKERS) return;
     this.connection = bullConnection();
-    this.queue = new Queue(QUEUES.orderDeadlines, { connection: this.connection });
+    this.queue = new Queue(QUEUES.orderDeadlines, {
+      connection: this.connection,
+      defaultJobOptions: FINISHED_JOBS,
+    });
     await this.queue.upsertJobScheduler('order-deadlines', { every: 60_000 }, { name: 'run' });
     this.worker = new Worker(QUEUES.orderDeadlines, () => this.runOnce(), {
       connection: bullConnection(),
