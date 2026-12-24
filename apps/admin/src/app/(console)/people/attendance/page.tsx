@@ -141,20 +141,22 @@ export default function Attendance() {
                     {me?.employeeId ? 'Back to mine' : 'Close'}
                   </Button>
                 )}
-                <Button
-                  size="sm"
-                  icon={ChevronLeft}
-                  aria-label="Month before"
-                  onClick={() => set({ month: shift(month, -1) })}
-                />
-                <span className="strong">{monthName(month)}</span>
-                <Button
-                  size="sm"
-                  icon={ChevronRight}
-                  aria-label="Next month"
-                  disabled={month >= todayIst().slice(0, 7)}
-                  onClick={() => set({ month: shift(month, 1) })}
-                />
+                <span className="month-nav">
+                  <Button
+                    size="sm"
+                    icon={ChevronLeft}
+                    aria-label="Month before"
+                    onClick={() => set({ month: shift(month, -1) })}
+                  />
+                  <span className="strong">{monthName(month)}</span>
+                  <Button
+                    size="sm"
+                    icon={ChevronRight}
+                    aria-label="Next month"
+                    disabled={month >= todayIst().slice(0, 7)}
+                    onClick={() => set({ month: shift(month, 1) })}
+                  />
+                </span>
               </div>
             }
           >

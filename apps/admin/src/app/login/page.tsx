@@ -119,8 +119,8 @@ export default function LoginPage() {
           <h2>{HEADING[step]}</h2>
           {expired && step === 'phone' && (
             <Notice>
-              You were signed out (30 minutes without activity, or 12 hours in total). Sign in
-              again.
+              You were signed out. That happens after 30 minutes without activity, after 12 hours,
+              or when your access changes. Sign in again.
             </Notice>
           )}
           {!configured && (

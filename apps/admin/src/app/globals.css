@@ -278,6 +278,12 @@ button {
 .row.tight {
   gap: 0.5rem;
 }
+.month-nav {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+}
 .between {
   display: flex;
   align-items: center;
@@ -1051,7 +1057,7 @@ select.input {
   padding: 1rem 1.25rem 0;
 }
 @media (max-width: 480px) {
-  .card-head:has(.who-cell) {
+  .card-head:has(.who-cell, .month-nav) {
     flex-wrap: wrap;
   }
 }

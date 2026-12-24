@@ -112,7 +112,12 @@ export class ReviewsService {
         take: 20,
       }),
       this.prisma.performanceReview.findMany({
-        where: { employeeId: { not: me }, ...(runs ? {} : { reviewerId: me }) },
+        where: {
+          employeeId: { not: me },
+          ...(runs ? {} : { reviewerId: me }),
+          // Nobody has to write one for someone who has left; a shared one stays.
+          OR: [{ sharedAt: { not: null } }, { employee: CURRENT }],
+        },
         include,
         orderBy: [{ roundId: 'desc' }, { id: 'asc' }],
         take: 100,

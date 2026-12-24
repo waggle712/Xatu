@@ -2,7 +2,7 @@
 
 Updated after every prompt or feature. Prompts 1–7 come from the Xatu kit's `START-HERE.md`; prompts 8–30 from "Xatu Claude Code prompts 8–30" (10 Nov 2026).
 
-_Last updated: 14 Dec 2026 (prompt 22: the 13 pre-launch tests, branch `feat/prelaunch`)_
+_Last updated: 24 Dec 2026 (People and culture, branch `feat/people`)_
 
 ## Prompts
 
@@ -60,6 +60,25 @@ Checked in a browser on a local server with made-up data: all pages at three wid
 The console says so where the server has nothing to show: KYC documents, the order chat in a dispute, a refund after the order is in a payout. Settlement approval and staff accounts stay command-line tools.
 
 Rollback: release the earlier commit; nothing in the database changes.
+
+## People and culture (24 Dec 2026, outside the numbered prompts)
+
+The company's own team inside the staff console: employee records, organisation, tasks and points, leaderboard, achievements, attendance, leave, welfare, announcements, feedback and HR requests, recruitment and onboarding, resignation and offboarding, performance reviews, leadership page, HR reports and HR settings. Branch `feat/people`, stacked on `feat/staging-server`.
+
+- **Who sees what is decided by the API**, in one table with a rule for every route (`PEOPLE_ROUTES` in `packages/shared/src/people.ts`; `people-access.e2e-spec.ts` fails when a route has no rule). An employee is not a marketplace role: they see no customer, order or maker. A super admin gives each permission one by one, for the company or one department; nobody can change their own.
+- **Tasks and points:** points are given once, when someone other than the worker approves the task. The points table takes new rows only; a correction is a new row with a reason. A head can't change a task they were given, nor choose what their own work is worth.
+- **Live:** an open console refreshes itself when something changes (server-sent events that carry no content).
+- **Attendance** is a check-in and a check-out. There is no location, screen or keyboard tracking.
+- **No names in the code.** Departments, levels, designations and rules are starting data in the migration; people are added in the console by a super admin. Nothing is sent to an employee when they are added.
+- **Database:** two migrations that only add tables, types, constraints and triggers.
+
+Decided for now: approved points can't be exchanged for anything; a review or the leaderboard changes no salary, title or job by itself; survey answers show from three answers on.
+
+Not built: exchanging points, payroll, and pages for five finance permissions (financial reports, expenses, transactions, invoices, approving financial actions). Those five can be given and are audited, and the console marks them "No page yet". Notices appear in the console only, not by SMS, email or push.
+
+Checked in a browser on a local server with made-up people: every page as founder, and the main steps as department head, employee, HR and finance; light and dark; phone width. Not checked: on the test server, and sign-in of an employee with a real SMS code.
+
+Rollback: release the earlier commit. The new tables can stay; nothing else reads them.
 
 ## Gaps against the permanent rules in CLAUDE.md
 

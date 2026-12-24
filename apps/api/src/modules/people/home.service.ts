@@ -139,7 +139,12 @@ export class HomeService {
         : 0,
       by.employeeId
         ? this.prisma.performanceReview.count({
-            where: { reviewerId: by.employeeId, sharedAt: null, round: { closedAt: null } },
+            where: {
+              reviewerId: by.employeeId,
+              sharedAt: null,
+              round: { closedAt: null },
+              employee: CURRENT,
+            },
           })
         : 0,
     ]);
