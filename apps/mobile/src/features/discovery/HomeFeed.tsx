@@ -13,12 +13,17 @@ import { errorMessage } from '../../lib/errors';
 import { useFeatureFlag } from '../../lib/analytics';
 import { useRefreshByUser } from '../../lib/useRefreshByUser';
 import { useSession } from '../../store/session';
+import { useCollections } from '../collections/api';
+import { CollectionShelf } from '../collections/CollectionShelf';
 import { useFestivals } from '../festivals/api';
 import { useServerFlag } from '../flags/api';
 import { FreshRail } from '../fresh/FreshRail';
 import { useNotifications } from '../notifications/api';
 import { useBagCount, useCheckoutEnabled } from '../orders/api';
 import { OrderAgainRow } from '../orders/OrderAgainRow';
+import { reelsFromPages, useReelsFeed } from '../reels/api';
+import { useDeviceId } from '../reels/deviceId';
+import { ReelRail } from '../reels/ReelRail';
 import { useCategories, useMyShop } from '../shop/api';
 import { useSocialEnabled } from '../social/api';
 import { useFeed, useHome } from './api';
@@ -58,6 +63,14 @@ export function HomeFeed() {
   const festivals = useFestivals(festivalsOn && signedIn);
   const festival = festivals.data?.find((f) => f.openWindows > 0);
   const viewed = useRecentlyViewed();
+  const collections = useCollections();
+  const reelsOn = useServerFlag('reels');
+  const reels = useReelsFeed(location.point, useDeviceId(), reelsOn);
+  // Only reels with something to buy in them.
+  const shoppable = useMemo(
+    () => reelsFromPages(reels.data?.pages ?? []).filter((r) => r.products.length > 0),
+    [reels.data],
+  );
 
   const items = useMemo(() => feed.data?.pages.flatMap((p) => p.items) ?? [], [feed.data]);
   const makers = feed.data?.pages[0]?.makers ?? [];
@@ -155,7 +168,17 @@ export function HomeFeed() {
                 items={section('new')}
                 onAll={() => router.navigate('/discover?sort=newest' as never)}
               />
+              <ReelRail
+                title={t('reels.homeRow')}
+                reels={shoppable.slice(0, 10)}
+                onAll={() => router.navigate('/reels' as never)}
+              />
               <Popular items={section('popular')} />
+              <CollectionShelf
+                title={t('collections.home')}
+                collections={collections.data?.slice(0, 2)}
+                width={pageWidth}
+              />
 
               {makers.length > 0 ? (
                 <Shelf
@@ -308,7 +331,7 @@ function HomeTop({ located }: { located: boolean }) {
       />
       {checkout ? (
         <TopIcon
-          label={bag > 0 ? t('bag.openWithCount', { count: bag }) : t('bag.open')}
+          label={t('bag.open')}
           badge={bag}
           icon={<ShoppingBag size={23} strokeWidth={1.9} color={fg} />}
           onPress={() => router.push('/bag')}

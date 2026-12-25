@@ -509,7 +509,6 @@
     "startNew": "Start new bag",
     "addFailed": "Couldn't add to bag",
     "open": "Open bag",
-    "openWithCount": "Open bag, {{count}} items",
     "quantityOf": "{{title}}, quantity {{count}}",
     "less": "One less",
     "more": "One more",
@@ -524,7 +523,9 @@
     "problemUnavailable": "No longer available. Remove it to check out.",
     "problemStock": "Only {{count}} left. Lower the quantity to check out.",
     "remove": "Remove {{title}}",
-    "removeShort": "Remove"
+    "removeShort": "Remove",
+    "openWithCount_one": "Open bag, {{count}} item",
+    "openWithCount_other": "Open bag, {{count}} items"
   },
   "checkout": {
     "title": "Check out",
@@ -786,9 +787,13 @@
       "position": "{{n}} of {{count}}"
     },
     "search": {
-      "placeholder": "Search products or makers",
+      "placeholder": "Search products, makers, reels",
       "for": "Search for \"{{q}}\"",
-      "inCategory": "Category"
+      "inCategory": "Category",
+      "popular": "Popular this week",
+      "reels": "Reels",
+      "makers": "Makers",
+      "products": "Products"
     },
     "filter": {
       "title": "Filters",
@@ -797,22 +802,44 @@
       "verified": "Verified makers",
       "priceTitle": "Price",
       "price": {
-        "any": "Any price",
-        "under300": "Under ₹300",
-        "mid": "₹300 to ₹999",
-        "high": "₹1,000 and up"
+        "any": "Any price"
       },
       "clear": "Clear filters",
-      "show": "Show products"
+      "show": "Show products",
+      "category": "Category",
+      "allCategories": "All categories",
+      "from": "From",
+      "to": "To",
+      "priceBetween": "{{from}} to {{to}}",
+      "priceUpTo": "Up to {{price}}",
+      "priceFrom": "{{price}} and up",
+      "distance": "Distance from you",
+      "within": "Within {{km}} km",
+      "making": {
+        "title": "When it is made",
+        "ready": "Ready made",
+        "to_order": "Made to order"
+      },
+      "personalised": {
+        "title": "Your own touch",
+        "yes": "Can be personalised",
+        "no": "As shown"
+      },
+      "rating": "Buyers' rating",
+      "stars_one": "{{count}} star and up",
+      "stars_other": "{{count}} stars and up",
+      "reset": "Reset all",
+      "takeOff": "Remove filter: {{name}}"
     },
     "sort": {
       "title": "Sort by",
       "nearest": "Nearest first",
-      "best": "Best match",
+      "best": "Recommended",
       "newest": "Newest first",
       "rating": "Highest rated",
       "price_low": "Price: low to high",
-      "price_high": "Price: high to low"
+      "price_high": "Price: high to low",
+      "popular": "Most ordered"
     },
     "product": {
       "visitStore": "Visit store",
@@ -1335,7 +1362,8 @@
       "makersBody": "See who makes what around you",
       "makersOf": "Makers of {{name}}",
       "noneFiltered": "Nothing fits these filters",
-      "noneFilteredBody": "Take a filter off to see more."
+      "noneFilteredBody": "Take a filter off to see more.",
+      "featuredMakers": "Makers to look at"
     },
     "languageStep": {
       "title": "Choose your language",
@@ -1811,11 +1839,14 @@
         "chats": "Chats"
       },
       "stat": {
-        "views": "{{count}} views",
-        "likes": "{{count}} likes",
         "productTaps": "{{count}} product taps",
         "follows": "{{count}} new follows",
-        "chats": "{{count}} chats"
+        "views_one": "{{count}} view",
+        "views_other": "{{count}} views",
+        "likes_one": "{{count}} like",
+        "likes_other": "{{count}} likes",
+        "chats_one": "{{count}} chat",
+        "chats_other": "{{count}} chats"
       },
       "moreFailedRetry": "Couldn't load more reels. Try again."
     },
@@ -1846,7 +1877,9 @@
       "yours": "Your comment"
     },
     "openReel": "Play the reel with {{name}}, by {{shop}}",
-    "seenIn": "See it in a reel"
+    "seenIn": "See it in a reel",
+    "homeRow": "Shop from reels",
+    "shopRow": "Watch their work"
   },
   "login": {
     "phone": {
@@ -1933,7 +1966,6 @@
     "estimate": "Estimated price",
     "fee": "Customising",
     "each": "One piece",
-    "times": "{{count}} pieces",
     "estimateNote": "The maker may change the price or the time. You decide before you pay.",
     "review": "Check your request",
     "send": "Send to the maker",
@@ -2087,6 +2119,17 @@
       }
     },
     "requestTitle": "Custom request",
-    "notNow": "Not open right now"
+    "notNow": "Not open right now",
+    "times_one": "{{count}} piece",
+    "times_other": "{{count}} pieces"
+  },
+  "collections": {
+    "see": "See {{name}}, {{price}}",
+    "inPhoto": "In this photo",
+    "gone": "This photo is not here any more",
+    "goneBody": "Its products may be sold out, or the maker took it down.",
+    "home": "Seen together",
+    "category": "Ideas from {{name}}",
+    "shop": "Seen together"
   }
 }

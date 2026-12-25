@@ -1,7 +1,7 @@
 import { normaliseQuery } from '@xatu/shared';
 import { Chip, fontFor, Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
-import { ArrowUpLeft, History, X } from 'lucide-react-native';
+import { ArrowUpLeft, History, TrendingUp, X } from 'lucide-react-native';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
@@ -10,8 +10,10 @@ import { OfflineBanner } from '../../components/States';
 import { BackIcon, Divider, IconButton } from '../../components/varor';
 import { track } from '../../lib/analytics';
 import { useSession } from '../../store/session';
+import { ReelRail } from '../reels/ReelRail';
+import { useReelsOf } from '../reels/api';
 import { useCategories } from '../shop/api';
-import { useFeed, useSearch } from './api';
+import { useMakers, usePopularSearches, useSearch } from './api';
 import { itemTitle } from './FeedParts';
 import { ProductBrowser } from './ProductBrowser';
 import { addRecent, clearRecent, readRecent } from './recentSearches';
@@ -45,17 +47,15 @@ export function SearchScreen() {
   }, [text]);
 
   const found = useSearch(typed.length >= 2 ? typed : '', location.point);
-  const nearby = useFeed(location.point, null);
+  const named = useMakers(location.point, { q: typed }, typed.length >= 2);
+  const popular = usePopularSearches();
   const products = found.data?.pages[0]?.items ?? [];
   const has = (name: string) => normaliseQuery(name).includes(typed);
   const inCategories =
     typed.length < 2
       ? []
       : (categories.data ?? []).filter((c) => has(c.nameEn) || has(c.nameTa)).slice(0, 2);
-  const makers =
-    typed.length < 2
-      ? []
-      : (nearby.data?.pages[0]?.makers ?? []).filter((m) => has(m.businessName)).slice(0, 3);
+  const makers = typed.length < 2 ? [] : (named.data ?? []).slice(0, 3);
   // Names of products that match, once each.
   const titles = useMemo(
     () => [...new Set(products.map((p) => itemTitle(p, language)))].slice(0, 6),
@@ -182,6 +182,23 @@ export function SearchScreen() {
                   ))}
                 </View>
               ) : null}
+              {popular.data?.length ? (
+                <View style={{ gap: theme.space[3] }}>
+                  <Text variant="heading" accessibilityRole="header">
+                    {t('v.search.popular')}
+                  </Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
+                    {popular.data.map((term) => (
+                      <Chip
+                        key={term}
+                        label={term}
+                        icon={(color) => <TrendingUp size={16} strokeWidth={2} color={color} />}
+                        onPress={() => run(term)}
+                      />
+                    ))}
+                  </View>
+                </View>
+              ) : null}
               <View style={{ gap: theme.space[3] }}>
                 <Text variant="heading" accessibilityRole="header">
                   {t('v.explore.categories')}
@@ -243,13 +260,13 @@ function Results({ q, onFound }: { q: string; onFound: () => void }) {
   const { t } = useTranslation();
   const theme = useTheme();
   const location = useBuyerLocation();
-  const search = useSearch(q, location.point);
-  const nearby = useFeed(location.point, null);
+  // The same request as the list below makes, so it is sent once.
+  const search = useSearch(q, location.point, null, {}, true);
+  const named = useMakers(location.point, { q });
+  const reels = useReelsOf({ q });
   const first = search.data?.pages[0];
   const others = (first?.terms ?? []).filter((term) => term !== q);
-  const makers = (nearby.data?.pages[0]?.makers ?? [])
-    .filter((m) => normaliseQuery(m.businessName).includes(q))
-    .slice(0, 3);
+  const makers = (named.data ?? []).slice(0, 5);
 
   // One event per finished search (never the words, only their length).
   const reported = useRef(false);
@@ -268,17 +285,40 @@ function Results({ q, onFound }: { q: string; onFound: () => void }) {
     <ProductBrowser
       q={q}
       header={
-        makers.length > 0 || others.length > 0 ? (
-          <View style={{ paddingHorizontal: theme.space[4] }}>
-            {makers.map((m) => (
-              <MakerRow key={m.handle} maker={m} />
-            ))}
+        makers.length > 0 || others.length > 0 || reels.data?.length ? (
+          <View style={{ gap: theme.space[4] }}>
+            {makers.length > 0 ? (
+              <View style={{ paddingHorizontal: theme.space[4] }}>
+                <Text variant="title" accessibilityRole="header">
+                  {t('v.search.makers')}
+                </Text>
+                {makers.map((m) => (
+                  <MakerRow key={m.handle} maker={m} />
+                ))}
+              </View>
+            ) : null}
+            <ReelRail title={t('v.search.reels')} reels={reels.data ?? []} />
             {others.length > 0 ? (
-              <Text variant="caption" color="inkMuted">
+              <Text
+                variant="caption"
+                color="inkMuted"
+                style={{ paddingHorizontal: theme.space[4] }}
+              >
                 {t('discover.alsoSearched', { terms: others.join(', ') })}
               </Text>
             ) : null}
           </View>
+        ) : null
+      }
+      title={
+        makers.length > 0 || reels.data?.length ? (
+          <Text
+            variant="title"
+            accessibilityRole="header"
+            style={{ paddingHorizontal: theme.space[4] }}
+          >
+            {t('v.search.products')}
+          </Text>
         ) : null
       }
     />

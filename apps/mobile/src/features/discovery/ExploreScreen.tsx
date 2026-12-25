@@ -10,10 +10,10 @@ import { OfflineBanner } from '../../components/States';
 import { Press } from '../../components/varor';
 import { useSession } from '../../store/session';
 import { useCategories } from '../shop/api';
-import { type Refine, useHome } from './api';
+import { type Refine, useHome, useMakers } from './api';
 import { ProductBrowser } from './ProductBrowser';
 import { useBuyerLocation } from './useBuyerLocation';
-import { CategoryTile } from './visuals';
+import { CategoryTile, MakerCard, Rail } from './visuals';
 
 /** Explore: the search box, every category, the makers, then everything on sale nearby. */
 export function ExploreScreen() {
@@ -30,39 +30,39 @@ export function ExploreScreen() {
   const fromRow = !!(params.sort || params.maxPaise);
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.surface }}>
-      <View
-        style={{
-          paddingHorizontal: theme.space[4],
-          paddingVertical: theme.space[2],
-          gap: theme.space[2],
-        }}
-      >
-        <Pressable
-          accessibilityRole="search"
-          accessibilityLabel={t('v.search.placeholder')}
-          onPress={() => router.push('/search' as never)}
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: theme.space[3],
-            minHeight: 50,
-            paddingHorizontal: theme.space[4],
-            borderRadius: theme.radius.md,
-            borderWidth: 1.5,
-            borderColor: theme.colors.brand,
-            backgroundColor: theme.colors.surfaceRaised,
-          }}
-        >
-          <Search size={20} strokeWidth={2.2} color={theme.colors.brand} />
-          <Text color="inkMuted" numberOfLines={1} style={{ flex: 1 }}>
-            {t('v.search.placeholder')}
-          </Text>
-        </Pressable>
-        <OfflineBanner />
-      </View>
       <ProductBrowser
         key={`${params.sort ?? ''}:${params.maxPaise ?? ''}`}
         initial={initial}
+        top={(filterButton) => (
+          <View style={{ paddingHorizontal: theme.space[4], paddingVertical: theme.space[2] }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginRight: -12 }}>
+              <Pressable
+                accessibilityRole="search"
+                accessibilityLabel={t('v.search.placeholder')}
+                onPress={() => router.push('/search' as never)}
+                style={{
+                  flex: 1,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: theme.space[3],
+                  minHeight: 50,
+                  paddingHorizontal: theme.space[4],
+                  borderRadius: theme.radius.md,
+                  borderWidth: 1.5,
+                  borderColor: theme.colors.brand,
+                  backgroundColor: theme.colors.surfaceRaised,
+                }}
+              >
+                <Search size={20} strokeWidth={2.2} color={theme.colors.brand} />
+                <Text color="inkMuted" numberOfLines={1} style={{ flex: 1 }}>
+                  {t('v.search.placeholder')}
+                </Text>
+              </Pressable>
+              {filterButton}
+            </View>
+            <OfflineBanner />
+          </View>
+        )}
         header={fromRow ? null : <Categories />}
         title={
           <View style={{ paddingHorizontal: theme.space[4] }}>
@@ -85,6 +85,7 @@ function Categories() {
   const location = useBuyerLocation();
   const categories = useCategories();
   const home = useHome(location.point);
+  const featured = useMakers(location.point, { sort: 'featured' }).data ?? [];
   const live = new Map((home.data?.categories ?? []).map((c) => [c.slug, c]));
   const contentWidth = Math.min(width, 720) - theme.space[4] * 2;
   const tile = Math.floor((contentWidth - 12 * 2) / 3);
@@ -127,6 +128,22 @@ function Categories() {
           })}
         </View>
       </View>
+      {featured.length > 2 ? (
+        <View style={{ gap: theme.space[3] }}>
+          <Text
+            variant="title"
+            accessibilityRole="header"
+            style={{ paddingHorizontal: theme.space[4] }}
+          >
+            {t('v.explore.featuredMakers')}
+          </Text>
+          <Rail>
+            {featured.slice(0, 10).map((m) => (
+              <MakerCard key={m.handle} maker={m} width={200} />
+            ))}
+          </Rail>
+        </View>
+      ) : null}
       <Press
         accessibilityRole="link"
         onPress={() => router.push('/makers' as never)}

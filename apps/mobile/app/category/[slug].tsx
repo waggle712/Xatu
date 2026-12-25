@@ -7,14 +7,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { OfflineBanner } from '../../src/components/States';
 import { BrandHeader, IconButton } from '../../src/components/varor';
 import { XImage } from '../../src/components/XImage';
-import { useFeed, useHome } from '../../src/features/discovery/api';
+import { useCollections } from '../../src/features/collections/api';
+import { CollectionShelf } from '../../src/features/collections/CollectionShelf';
+import { useHome, useMakers } from '../../src/features/discovery/api';
 import { ProductBrowser } from '../../src/features/discovery/ProductBrowser';
 import { useBuyerLocation } from '../../src/features/discovery/useBuyerLocation';
 import { categoryLook, MakerCard, Rail } from '../../src/features/discovery/visuals';
 import { useCategories } from '../../src/features/shop/api';
 import { useSession } from '../../src/store/session';
 
-/** One category: a photo from it, how much there is, its makers, and everything in it. */
+/** One category: a photo from it, what it is, its makers, photos to shop from, everything in it. */
 export default function CategoryScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const { t } = useTranslation();
@@ -24,31 +26,37 @@ export default function CategoryScreen() {
   const location = useBuyerLocation();
   const categories = useCategories();
   const home = useHome(location.point);
-  const feed = useFeed(location.point, slug);
   const category = categories.data?.find((c) => c.slug === slug);
   const name = category ? (language === 'ta' ? category.nameTa : category.nameEn) : '';
   const here = home.data?.categories.find((c) => c.slug === slug);
-  const makers = feed.data?.pages[0]?.makers ?? [];
+  const about = category ? (language === 'ta' && category.aboutTa) || category.aboutEn : null;
+  const makers = useMakers(location.point, { category: slug, sort: 'featured' }).data ?? [];
+  const collections = useCollections({ category: slug });
   const [Icon, bg, fg] = categoryLook(slug);
   const heroHeight = Math.round(Math.min(width, 720) * 0.52);
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.surface }}>
-      <View style={{ paddingHorizontal: theme.space[4] }}>
-        <BrandHeader
-          title={name}
-          right={
-            <IconButton
-              label={t('v.search.placeholder')}
-              icon={<Search size={24} strokeWidth={2} color={theme.colors.ink} />}
-              onPress={() => router.push('/search' as never)}
-            />
-          }
-        />
-        <OfflineBanner />
-      </View>
       <ProductBrowser
         category={slug}
+        top={(filterButton) => (
+          <View style={{ paddingHorizontal: theme.space[4] }}>
+            <BrandHeader
+              title={name}
+              right={
+                <View style={{ flexDirection: 'row' }}>
+                  <IconButton
+                    label={t('v.search.placeholder')}
+                    icon={<Search size={24} strokeWidth={2} color={theme.colors.ink} />}
+                    onPress={() => router.push('/search' as never)}
+                  />
+                  {filterButton}
+                </View>
+              }
+            />
+            <OfflineBanner />
+          </View>
+        )}
         header={
           <View style={{ gap: theme.space[5] }}>
             {here?.photo ? (
@@ -70,6 +78,7 @@ export default function CategoryScreen() {
                 <Icon size={72} strokeWidth={1.3} color={theme.colors[fg]} />
               </View>
             )}
+            {about ? <Text style={{ paddingHorizontal: theme.space[4] }}>{about}</Text> : null}
             {makers.length > 1 ? (
               <View style={{ gap: theme.space[3] }}>
                 <Text
@@ -86,6 +95,11 @@ export default function CategoryScreen() {
                 </Rail>
               </View>
             ) : null}
+            <CollectionShelf
+              title={t('collections.category', { name })}
+              collections={collections.data}
+              width={Math.min(width, 720)}
+            />
           </View>
         }
         title={

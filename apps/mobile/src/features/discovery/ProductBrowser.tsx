@@ -1,5 +1,6 @@
+import type { FeedItem } from '@xatu/shared';
 import { Button, useTheme } from '@xatu/ui';
-import { type ReactElement, type ReactNode, useMemo, useState } from 'react';
+import { type ReactElement, type ReactNode, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
@@ -13,12 +14,13 @@ import { errorMessage } from '../../lib/errors';
 import { useRefreshByUser } from '../../lib/useRefreshByUser';
 import { type Refine, useFeed, useSearch } from './api';
 import { gridSize, ProductTile, TileSkeletons } from './ProductTile';
-import { RefineBar } from './RefineBar';
+import { FilterButton, RefineBar } from './RefineBar';
 import { useBuyerLocation } from './useBuyerLocation';
 
 /**
  * Products with sort, filters and endless scrolling: everything nearby, one category, or the
- * results of a search. `header` scrolls away with the list.
+ * results of a search. `header` scrolls away with the list; `top` stays, and gets a button that
+ * opens the filters from anywhere in the list.
  */
 export function ProductBrowser({
   category = null,
@@ -26,6 +28,7 @@ export function ProductBrowser({
   initial = {},
   header,
   title,
+  top,
 }: {
   category?: string | null;
   q?: string;
@@ -33,6 +36,7 @@ export function ProductBrowser({
   header?: ReactElement | null;
   /** Between the header and the sort and filter row. */
   title?: ReactNode;
+  top?: (filterButton: ReactNode) => ReactNode;
 }) {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -40,9 +44,23 @@ export function ProductBrowser({
   const contentWidth = Math.min(width, 720) - theme.space[4] * 2;
   const { columns, tile, gap } = gridSize(contentWidth);
   const location = useBuyerLocation();
-  const [refine, setRefine] = useState<Refine>(initial);
-  const feed = useFeed(location.point, category, refine);
-  const search = useSearch(q, location.point, category, refine);
+  const [refine, setRefineState] = useState<Refine>(initial);
+  const [open, setOpen] = useState<'sort' | 'filter' | null>(null);
+  const listRef = useRef<FlatList<FeedItem>>(null);
+  const scrolled = useRef(0);
+  const barAt = useRef(0);
+  /** The filters were opened from the top of the page: show what they found, not the header. */
+  const jump = useRef(false);
+  // New results start at the top, not somewhere down the old list.
+  const setRefine = (next: Refine) => {
+    setRefineState(next);
+    if (jump.current || scrolled.current > barAt.current) {
+      listRef.current?.scrollToOffset({ offset: barAt.current, animated: false });
+    }
+  };
+  const within = category ?? refine.category ?? null;
+  const feed = useFeed(location.point, within, refine, !q);
+  const search = useSearch(q, location.point, within, refine, true);
   const list = q ? search : feed;
   const pull = useRefreshByUser(list.refetch);
   const items = useMemo(() => {
@@ -52,10 +70,20 @@ export function ProductBrowser({
       .flatMap((p) => p.items)
       .filter((i) => !seen.has(i.id) && seen.add(i.id));
   }, [list.data]);
-  const narrowed = Object.entries(refine).some(([k, v]) => k !== 'sort' && v !== undefined);
+  const { sort: _sort, minPaise, maxPaise, ...others } = refine;
+  // A price from and to is one filter.
+  const used =
+    Object.values(others).filter((v) => v !== undefined).length +
+    (minPaise !== undefined || maxPaise !== undefined ? 1 : 0);
+  const narrowed = used > 0;
 
-  return (
+  const products = (
     <FlatList
+      ref={listRef}
+      onScroll={(e) => {
+        scrolled.current = e.nativeEvent.contentOffset.y;
+      }}
+      scrollEventThrottle={64}
       key={columns}
       data={items}
       numColumns={columns}
@@ -77,7 +105,22 @@ export function ProductBrowser({
         <View style={{ gap: theme.space[4], paddingTop: header ? 0 : theme.space[3] }}>
           {header}
           {title}
-          <RefineBar value={refine} onChange={setRefine} />
+          <View
+            onLayout={(e) => {
+              barAt.current = e.nativeEvent.layout.y;
+            }}
+          >
+            <RefineBar
+              value={refine}
+              onChange={setRefine}
+              open={open}
+              setOpen={(next) => {
+                jump.current = false;
+                setOpen(next);
+              }}
+              fixedCategory={category !== null}
+            />
+          </View>
         </View>
       }
       ListEmptyComponent={
@@ -114,5 +157,19 @@ export function ProductBrowser({
         ) : undefined
       }
     />
+  );
+  return (
+    <View style={{ flex: 1 }}>
+      {top?.(
+        <FilterButton
+          count={used}
+          onPress={() => {
+            jump.current = true;
+            setOpen('filter');
+          }}
+        />,
+      )}
+      {products}
+    </View>
   );
 }

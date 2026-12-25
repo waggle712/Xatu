@@ -17,6 +17,10 @@ import { Tabs } from '../../src/components/Tabs';
 import { BackIcon, Card, Skeleton } from '../../src/components/varor';
 import { XImage } from '../../src/components/XImage';
 import { useShopProducts } from '../../src/features/catalog/api';
+import { useCollections } from '../../src/features/collections/api';
+import { CollectionShelf } from '../../src/features/collections/CollectionShelf';
+import { useReelsOf } from '../../src/features/reels/api';
+import { ReelRail } from '../../src/features/reels/ReelRail';
 import { TileGrid, TileSkeletons } from '../../src/features/discovery/ProductTile';
 import { useBagCount, useCheckoutEnabled } from '../../src/features/orders/api';
 import { useMyShop, usePublicShop } from '../../src/features/shop/api';
@@ -95,6 +99,8 @@ function ShopProfile({
   const checkout = useCheckoutEnabled();
   const bag = useBagCount();
   const [tab, setTab] = useState<Tab>('products');
+  const reels = useReelsOf({ shop: shop.handle });
+  const collections = useCollections({ shop: shop.handle });
   const reviews = useShopReviews(shop.handle);
   const rating = reviews.data?.summary;
   const story =
@@ -251,6 +257,16 @@ function ShopProfile({
         />
       </View>
 
+      {tab === 'products' ? (
+        <View style={{ paddingBottom: theme.space[4] }}>
+          <ReelRail title={t('reels.shopRow')} reels={reels.data ?? []} />
+          <CollectionShelf
+            title={t('collections.shop')}
+            collections={collections.data}
+            width={Math.min(width, 720)}
+          />
+        </View>
+      ) : null}
       <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[5] }}>
         {tab === 'products' ? (
           <Products shop={shop} width={Math.min(width, 720) - theme.space[4] * 2} />

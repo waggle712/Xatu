@@ -1,74 +1,89 @@
 import type { DiscoverySort } from '@xatu/shared';
-import { Button, Chip, Text, useTheme } from '@xatu/ui';
-import { ArrowUpDown, SlidersHorizontal } from 'lucide-react-native';
-import { useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { Chip, useTheme } from '@xatu/ui';
+import { ArrowUpDown, SlidersHorizontal, X } from 'lucide-react-native';
 import { View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { ChoiceSheet } from '../../components/ChoiceSheet';
-import { ToggleRow } from '../../components/Rows';
-import { Sheet } from '../../components/Sheet';
+import { IconButton } from '../../components/varor';
+import { useSession } from '../../store/session';
+import { useCategories } from '../shop/api';
 import type { Refine } from './api';
+import { FilterSheet } from './FilterSheet';
+import { activeFilters } from './filters';
 import { Rail } from './visuals';
 
 const SORTS: (DiscoverySort | undefined)[] = [
   undefined,
-  'nearest',
+  'popular',
   'newest',
+  'nearest',
   'rating',
   'price_low',
   'price_high',
 ];
 
-/** Price ranges in paise. */
-const PRICES: { key: string; minPaise?: number; maxPaise?: number }[] = [
-  { key: 'any' },
-  { key: 'under300', maxPaise: 29_900 },
-  { key: 'mid', minPaise: 30_000, maxPaise: 99_900 },
-  { key: 'high', minPaise: 100_000 },
-];
-
-const count = (r: Refine) =>
-  [r.minPaise !== undefined || r.maxPaise !== undefined, r.inStock, r.verified].filter(Boolean)
-    .length;
-
-/** Sort, filters, and the filters in use (each can be taken off with one tap). */
-export function RefineBar({ value, onChange }: { value: Refine; onChange: (r: Refine) => void }) {
+/** Sort, filters, and the filters in use (each comes off with one tap). */
+export function RefineBar({
+  value,
+  onChange,
+  open,
+  setOpen,
+  fixedCategory = false,
+}: {
+  value: Refine;
+  onChange: (r: Refine) => void;
+  /** Which sheet is up. The page keeps it, so a button outside this row can open the filters. */
+  open: 'sort' | 'filter' | null;
+  setOpen: (open: 'sort' | 'filter' | null) => void;
+  fixedCategory?: boolean;
+}) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState<'sort' | 'filter' | null>(null);
-  const price = PRICES.find((p) => p.minPaise === value.minPaise && p.maxPaise === value.maxPaise);
-  const used = count(value);
+  const language = useSession((s) => s.language);
+  const categories = useCategories();
+  const active = activeFilters(value, t, (slug) => {
+    const c = categories.data?.find((x) => x.slug === slug);
+    return c ? (language === 'ta' ? c.nameTa : c.nameEn) : slug;
+  });
+  const sort = t(`v.sort.${value.sort ?? 'best'}`);
   return (
     <>
       <Rail gap={8}>
         <Chip
-          label={t(`v.sort.${value.sort ?? 'best'}`)}
-          accessibilityLabel={`${t('v.sort.title')}, ${t(`v.sort.${value.sort ?? 'best'}`)}`}
+          label={sort}
+          accessibilityLabel={`${t('v.sort.title')}, ${sort}`}
           icon={(c) => <ArrowUpDown size={16} color={c} />}
           onPress={() => setOpen('sort')}
         />
         <Chip
-          label={used ? t('v.filter.titleCount', { count: used }) : t('v.filter.title')}
-          selected={used > 0}
+          label={
+            active.length ? t('v.filter.titleCount', { count: active.length }) : t('v.filter.title')
+          }
           icon={(c) => <SlidersHorizontal size={16} color={c} />}
           onPress={() => setOpen('filter')}
         />
-        <Chip
-          label={t('v.filter.inStock')}
-          selected={!!value.inStock}
-          onPress={() => onChange({ ...value, inStock: value.inStock ? undefined : true })}
-        />
-        <Chip
-          label={t('v.filter.verified')}
-          selected={!!value.verified}
-          onPress={() => onChange({ ...value, verified: value.verified ? undefined : true })}
-        />
-        {price && price.key !== 'any' ? (
+        {active.map((f) => (
           <Chip
-            label={t(`v.filter.price.${price.key}`)}
+            key={f.key}
             selected
-            onPress={() => onChange({ ...value, minPaise: undefined, maxPaise: undefined })}
+            label={f.label}
+            accessibilityLabel={t('v.filter.takeOff', { name: f.label })}
+            icon={(c) => <X size={16} strokeWidth={2.4} color={c} />}
+            onPress={() => onChange(f.without)}
           />
-        ) : null}
+        ))}
+        {/* The two most used ones, until they are on. */}
+        {value.inStock ? null : (
+          <Chip
+            label={t('v.filter.inStock')}
+            onPress={() => onChange({ ...value, inStock: true })}
+          />
+        )}
+        {value.verified ? null : (
+          <Chip
+            label={t('v.filter.verified')}
+            onPress={() => onChange({ ...value, verified: true })}
+          />
+        )}
       </Rail>
       {open === 'sort' ? (
         <ChoiceSheet
@@ -83,73 +98,44 @@ export function RefineBar({ value, onChange }: { value: Refine; onChange: (r: Re
         />
       ) : null}
       {open === 'filter' ? (
-        <FilterSheet value={value} onChange={onChange} onClose={() => setOpen(null)} />
+        <FilterSheet
+          value={value}
+          onChange={onChange}
+          onClose={() => setOpen(null)}
+          fixedCategory={fixedCategory}
+        />
       ) : null}
     </>
   );
 }
 
-function FilterSheet({
-  value,
-  onChange,
-  onClose,
-}: {
-  value: Refine;
-  onChange: (r: Refine) => void;
-  onClose: () => void;
-}) {
+/** Opens the filters from the top of the page, however far the list was scrolled. */
+export function FilterButton({ count, onPress }: { count: number; onPress: () => void }) {
   const { t } = useTranslation();
   const theme = useTheme();
-  const [draft, setDraft] = useState(value);
   return (
-    <Sheet
-      title={t('v.filter.title')}
-      onClose={onClose}
-      footer={
-        <View style={{ flexDirection: 'row', gap: theme.space[3] }}>
-          <Button
-            style={{ flex: 1 }}
-            variant="secondary"
-            label={t('v.filter.clear')}
-            onPress={() => {
-              onChange({ sort: value.sort });
-              onClose();
-            }}
-          />
-          <Button
-            style={{ flex: 1 }}
-            label={t('v.filter.show')}
-            onPress={() => {
-              onChange(draft);
-              onClose();
-            }}
-          />
-        </View>
-      }
-    >
-      <Text variant="heading">{t('v.filter.priceTitle')}</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
-        {PRICES.map((p) => (
-          <Chip
-            key={p.key}
-            label={t(`v.filter.price.${p.key}`)}
-            selected={draft.minPaise === p.minPaise && draft.maxPaise === p.maxPaise}
-            onPress={() => setDraft({ ...draft, minPaise: p.minPaise, maxPaise: p.maxPaise })}
-          />
-        ))}
-      </View>
-      <View>
-        <ToggleRow
-          label={t('v.filter.inStock')}
-          value={!!draft.inStock}
-          onChange={(on) => setDraft({ ...draft, inStock: on || undefined })}
+    <View>
+      <IconButton
+        label={count ? t('v.filter.titleCount', { count }) : t('v.filter.title')}
+        icon={<SlidersHorizontal size={24} strokeWidth={2} color={theme.colors.ink} />}
+        onPress={onPress}
+      />
+      {count ? (
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: 9,
+            right: 8,
+            width: 11,
+            height: 11,
+            borderRadius: 6,
+            borderWidth: 2,
+            borderColor: theme.colors.surface,
+            backgroundColor: theme.colors.coral,
+          }}
         />
-        <ToggleRow
-          label={t('v.filter.verified')}
-          value={!!draft.verified}
-          onChange={(on) => setDraft({ ...draft, verified: on || undefined })}
-        />
-      </View>
-    </Sheet>
+      ) : null}
+    </View>
   );
 }

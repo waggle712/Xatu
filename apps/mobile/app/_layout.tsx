@@ -146,6 +146,7 @@ function RootStack({ signedIn, consentRequired }: { signedIn: boolean; consentRe
           <Stack.Screen name="p/[id]" />
           <Stack.Screen name="search" options={{ animation: 'fade' }} />
           <Stack.Screen name="category/[slug]" />
+          <Stack.Screen name="collection/[id]" />
           <Stack.Screen name="makers" />
           <Stack.Screen name="saved" />
           <Stack.Screen name="following" />
