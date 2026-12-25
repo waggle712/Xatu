@@ -141,6 +141,7 @@ export function PhotoPill({
   accessibilityLabel,
   icon,
   on = false,
+  solid = on,
   busy = false,
   onPress,
 }: {
@@ -148,6 +149,8 @@ export function PhotoPill({
   accessibilityLabel?: string;
   icon?: ReactNode;
   on?: boolean;
+  /** Filled white: the one main button on a photo. */
+  solid?: boolean;
   busy?: boolean;
   onPress: () => void;
 }) {
@@ -171,7 +174,7 @@ export function PhotoPill({
           borderRadius: 18,
           borderWidth: 1.25,
           borderColor: theme.colors.onPhoto,
-          backgroundColor: on ? theme.colors.onPhoto : theme.colors.scrim,
+          backgroundColor: solid ? theme.colors.onPhoto : theme.colors.scrim,
         }}
       >
         {icon}
@@ -179,7 +182,7 @@ export function PhotoPill({
           variant="caption"
           weight={700}
           maxFontSizeMultiplier={1.6}
-          style={{ color: on ? theme.colors.photoBlack : theme.colors.onPhoto }}
+          style={{ color: solid ? theme.colors.photoBlack : theme.colors.onPhoto }}
         >
           {label}
         </Text>

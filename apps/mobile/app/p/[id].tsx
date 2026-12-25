@@ -10,23 +10,11 @@ import {
   Palette,
   Shapes,
   Store,
-  X,
 } from 'lucide-react-native';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Modal,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from 'react-native';
-import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Pressable, useWindowDimensions, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { BottomBar } from '../../src/components/BottomBar';
 import { MakerAvatar } from '../../src/components/MakerAvatar';
 import { PhotoPage } from '../../src/components/PhotoPage';
@@ -36,14 +24,13 @@ import { toast } from '../../src/components/Toast';
 import {
   BackIcon,
   Band,
-  IconButton,
   Press,
   RatingPill,
   SectionTitle,
   Skeleton,
 } from '../../src/components/varor';
-import { XImage } from '../../src/components/XImage';
 import { usePublicProduct, useShopProducts } from '../../src/features/catalog/api';
+import { Gallery, photoHeightFor } from '../../src/features/catalog/Gallery';
 import { VariantPicker } from '../../src/features/catalog/VariantPicker';
 import { useFeed } from '../../src/features/discovery/api';
 import { ProductTile, type TileProduct } from '../../src/features/discovery/ProductTile';
@@ -52,6 +39,8 @@ import { useBuyerLocation } from '../../src/features/discovery/useBuyerLocation'
 import { Rail } from '../../src/features/discovery/visuals';
 import { BagButton, QuantityStepper } from '../../src/features/orders/parts';
 import { useBuy } from '../../src/features/orders/useBuy';
+import { useReelsOf } from '../../src/features/reels/api';
+import { ReelRail } from '../../src/features/reels/ReelRail';
 import { AskSellerButton } from '../../src/features/shopchat/AskSellerButton';
 import { ReportLink, SaveButton, ShareButton } from '../../src/features/social/SocialButtons';
 import { track, useFeatureFlag } from '../../src/lib/analytics';
@@ -62,8 +51,6 @@ import { useRefreshByUser } from '../../src/lib/useRefreshByUser';
 import { useSession } from '../../src/store/session';
 import { useProductReviews } from '../../src/features/trust/api';
 import { ReviewList } from '../../src/features/trust/parts';
-
-const photoHeightFor = (width: number) => Math.min(Math.round(width * 1.08), 520);
 
 /**
  * Product page: the photos first, then name, price and choices, the maker, the real details,
@@ -158,6 +145,7 @@ function ProductDetails({
       : (product.description ?? product.descriptionTa);
   const reviews = useProductReviews(product.id);
   const rating = reviews.data?.summary;
+  const reels = useReelsOf({ productId: product.id });
   const viewed = useRef(false);
   useEffect(() => {
     if (viewed.current) return;
@@ -207,7 +195,7 @@ function ProductDetails({
       title={title}
       pull={pull}
       photoHeight={photoHeightFor(width)}
-      photo={<Gallery product={product} title={title} width={width} />}
+      photo={<Gallery product={product} title={title} width={width} buy={buy} />}
       actions={
         <>
           <ShareButton
@@ -365,6 +353,8 @@ function ProductDetails({
         <ReviewList page={reviews.data} limit={3} />
       </Band>
 
+      <ReelRail title={t('reels.seenIn')} reels={reels.data ?? []} />
+
       <More product={product} />
 
       <View style={{ paddingHorizontal: theme.space[4], paddingTop: theme.space[4] }}>
@@ -493,207 +483,5 @@ function More({ product }: { product: PublicProduct }) {
         router.push(`/category/${product.category!.slug}` as never),
       )}
     </>
-  );
-}
-
-/** Swipeable photos with a counter and small photos to jump to; a tap opens pinch-to-zoom. */
-function Gallery({
-  product,
-  title,
-  width,
-}: {
-  product: PublicProduct;
-  title: string;
-  width: number;
-}) {
-  const { t } = useTranslation();
-  const theme = useTheme();
-  const pager = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const [index, setIndex] = useState(0);
-  const [zoom, setZoom] = useState<number | null>(null);
-  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) =>
-    setIndex(Math.round(e.nativeEvent.contentOffset.x / width));
-  const height = photoHeightFor(width);
-  const count = product.photos.length;
-  if (count === 0) {
-    return (
-      <XImage
-        image={null}
-        aspectRatio={width / height}
-        accessibilityLabel={title}
-        borderRadius={0}
-      />
-    );
-  }
-  return (
-    <View style={{ backgroundColor: theme.colors.surfaceRaised }}>
-      <View>
-        <ScrollView
-          ref={pager}
-          horizontal
-          pagingEnabled
-          showsHorizontalScrollIndicator={false}
-          onMomentumScrollEnd={onScroll}
-        >
-          {product.photos.map((photo, i) => (
-            <Pressable
-              key={photo.id}
-              accessibilityRole="imagebutton"
-              accessibilityLabel={`${title}, ${t('catalog.photos.photo', { n: i + 1, count })}. ${t('v.product.zoom')}`}
-              onPress={() => setZoom(i)}
-              style={{ width, height }}
-            >
-              <XImage
-                image={photo}
-                aspectRatio={width / height}
-                borderRadius={0}
-                accessibilityLabel=""
-              />
-            </Pressable>
-          ))}
-        </ScrollView>
-        {count > 1 ? (
-          <View
-            pointerEvents="none"
-            style={{
-              position: 'absolute',
-              right: theme.space[4],
-              bottom: theme.space[4],
-              paddingHorizontal: 10,
-              paddingVertical: 4,
-              borderRadius: 6,
-              backgroundColor: theme.colors.scrim,
-            }}
-          >
-            <Text variant="caption" weight={600} color="onPhoto" maxFontSizeMultiplier={1.4}>
-              {index + 1} / {count}
-            </Text>
-          </View>
-        ) : null}
-      </View>
-      {count > 1 ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{
-            gap: theme.space[2],
-            paddingHorizontal: theme.space[4],
-            paddingTop: theme.space[3],
-          }}
-          // The big photos already read out one by one.
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          {product.photos.map((photo, i) => (
-            <Pressable
-              key={photo.id}
-              onPress={() => {
-                setIndex(i);
-                pager.current?.scrollTo({ x: i * width, animated: true });
-              }}
-              style={{
-                width: 58,
-                padding: 2,
-                borderRadius: 10,
-                borderWidth: 2,
-                borderColor: i === index ? theme.colors.brand : 'transparent',
-              }}
-            >
-              <XImage image={photo} aspectRatio={1} borderRadius={6} accessibilityLabel="" />
-            </Pressable>
-          ))}
-        </ScrollView>
-      ) : null}
-      <ZoomModal
-        photo={zoom !== null ? product.photos[zoom]! : null}
-        title={title}
-        onClose={() => setZoom(null)}
-      />
-    </View>
-  );
-}
-
-function ZoomModal({
-  photo,
-  title,
-  onClose,
-}: {
-  photo: PublicProduct['photos'][number] | null;
-  title: string;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-  const theme = useTheme();
-  const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  const scale = useSharedValue(1);
-  const saved = useSharedValue(1);
-  const tx = useSharedValue(0);
-  const ty = useSharedValue(0);
-  const pinch = Gesture.Pinch()
-    .onUpdate((e) => {
-      scale.value = Math.max(1, Math.min(4, saved.value * e.scale));
-    })
-    .onEnd(() => {
-      saved.value = scale.value;
-    });
-  const pan = Gesture.Pan()
-    .averageTouches(true)
-    .onUpdate((e) => {
-      if (scale.value > 1) {
-        tx.value = e.translationX;
-        ty.value = e.translationY;
-      }
-    })
-    .onEnd(() => {
-      tx.value = withSpring(0);
-      ty.value = withSpring(0);
-    });
-  const doubleTap = Gesture.Tap()
-    .numberOfTaps(2)
-    .onEnd(() => {
-      const next = scale.value > 1 ? 1 : 2.5;
-      scale.value = withSpring(next);
-      saved.value = next;
-    });
-  const style = useAnimatedStyle(() => ({
-    transform: [{ translateX: tx.value }, { translateY: ty.value }, { scale: scale.value }],
-  }));
-  if (!photo) return null;
-  return (
-    <Modal visible animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.colors.photoBlack }}>
-        <GestureDetector gesture={Gesture.Simultaneous(pinch, pan, doubleTap)}>
-          <Animated.View style={[StyleSheet.absoluteFill, { justifyContent: 'center' }, style]}>
-            <XImage
-              image={photo}
-              aspectRatio={photo.width / photo.height}
-              borderRadius={0}
-              accessibilityLabel={title}
-            />
-          </Animated.View>
-        </GestureDetector>
-        <View style={{ position: 'absolute', top: insets.top + 8, right: 12 }}>
-          <IconButton
-            overlay
-            label={t('v.close')}
-            icon={<X size={22} strokeWidth={2} color={theme.colors.ink} />}
-            onPress={onClose}
-          />
-        </View>
-        <Text
-          variant="caption"
-          color="onPhoto"
-          style={{
-            position: 'absolute',
-            bottom: insets.bottom + 16,
-            width,
-            textAlign: 'center',
-          }}
-        >
-          {t('v.product.zoomHint')}
-        </Text>
-      </GestureHandlerRootView>
-    </Modal>
   );
 }

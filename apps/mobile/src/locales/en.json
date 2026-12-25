@@ -1844,7 +1844,9 @@
       "reportOf": "Report the comment by {{name}}",
       "heading": "Comments",
       "yours": "Your comment"
-    }
+    },
+    "openReel": "Play the reel with {{name}}, by {{shop}}",
+    "seenIn": "See it in a reel"
   },
   "login": {
     "phone": {

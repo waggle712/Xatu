@@ -25,6 +25,7 @@ import { ApiRequestError, apiRequest, NetworkError } from '../../lib/api';
 import { uuidv4 } from '../../lib/uuid';
 import { useSession } from '../../store/session';
 import type { Point } from '../discovery/api';
+import { useServerFlag } from '../flags/api';
 
 /**
  * Not under the persisted 'feed' root: the reels feed is personal (followed shops first), so it
@@ -38,6 +39,7 @@ export const reelKeys = {
     ['reels', 'feed', point?.lat ?? null, point?.lng ?? null, signedIn] as const,
   one: (id: string) => ['reels', 'one', id] as const,
   comments: (id: string) => ['reels', 'comments', id] as const,
+  find: (by: string) => ['reels', 'find', by] as const,
 };
 
 /** A 4xx is a final answer (feature off, removed reel): don't ask again. */
@@ -121,6 +123,19 @@ export function useReelsFeed(point: Point, deviceId: string | undefined, enabled
     queryFn: ({ pageParam }) => fetchFeedPage(point, pageParam, deviceId),
     getNextPageParam: (last) => last.next,
     staleTime: 5 * 60_000,
+    retry: retryUnless4xx,
+  });
+}
+
+/** Reels that show one product, come from one shop, or match a search. None while reels are off. */
+export function useReelsOf(by: { productId: string } | { shop: string } | { q: string }) {
+  const enabled = useServerFlag('reels');
+  const query = new URLSearchParams(by).toString();
+  return useQuery({
+    queryKey: reelKeys.find(query),
+    enabled: enabled && Object.values(by).every((v) => v.trim() !== ''),
+    queryFn: async () => (await apiRequest<{ items: ReelView[] }>(`/reels/find?${query}`)).items,
+    staleTime: 60_000,
     retry: retryUnless4xx,
   });
 }

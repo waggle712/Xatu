@@ -3,11 +3,13 @@ import { Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
 import type { TFunction } from 'i18next';
 import { Minus, Plus, ShoppingBag } from 'lucide-react-native';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Pressable, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { toast } from '../../components/Toast';
-import { IconButton } from '../../components/varor';
+import { IconButton, usePop } from '../../components/varor';
 import { track } from '../../lib/analytics';
 import { errorMessage } from '../../lib/errors';
 import { otherSellerOf, useBagCount, useCart, useCheckoutEnabled, useSetCartItem } from './api';
@@ -18,13 +20,24 @@ export function BagButton({ overlay }: { overlay?: boolean } = {}) {
   const theme = useTheme();
   const enabled = useCheckoutEnabled();
   const count = useBagCount();
+  const bag = usePop();
+  // Something went in: the bag gives a small jump, so it is clear where it went.
+  const before = useRef(count);
+  useEffect(() => {
+    if (count > before.current) bag.pop();
+    before.current = count;
+  }, [count, bag]);
   if (!enabled) return null;
   return (
     <IconButton
       overlay={overlay}
       badge={count}
       label={count > 0 ? t('bag.openWithCount', { count }) : t('bag.open')}
-      icon={<ShoppingBag size={overlay ? 21 : 24} strokeWidth={1.9} color={theme.colors.ink} />}
+      icon={
+        <Animated.View style={bag.style}>
+          <ShoppingBag size={overlay ? 21 : 24} strokeWidth={1.9} color={theme.colors.ink} />
+        </Animated.View>
+      }
       onPress={() => router.push('/bag')}
     />
   );
