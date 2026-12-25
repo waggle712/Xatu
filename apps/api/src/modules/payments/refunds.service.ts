@@ -96,7 +96,10 @@ export class RefundsService {
       // Sent in place of one that failed: if that one went through since, this one isn't sent.
       const [through] = wentThrough(earlier, atRazorpay);
       if (!existing && through) {
-        if (await this.standDown(refund, through)) await this.onProviderRefund(through.found);
+        if (await this.standDown(refund, through)) {
+          await this.onProviderRefund(through.found);
+          await this.flagIfRefundedTwice(through.row.id, atRazorpay);
+        }
         return;
       }
       const made =
@@ -221,6 +224,7 @@ export class RefundsService {
       data: { status: 'processing', providerRefundId: found.id, failureReason: null },
     });
     await this.onProviderRefund(found);
+    await this.flagIfRefundedTwice(refund.id, atRazorpay);
     return true;
   }
 
@@ -246,7 +250,10 @@ export class RefundsService {
     }
   }
 
-  /** An unsent replacement gives way to the earlier refund that went through after all. */
+  /**
+   * An unsent replacement gives way to the earlier refund that went through after all. That one
+   * becomes the last of its tries, so the others stay linked to it and are still checked against it.
+   */
   private async standDown(
     refund: RefundRequest,
     { row, found }: { row: RefundRequest; found: RazorpayRefund },
@@ -258,8 +265,11 @@ export class RefundsService {
         data: { status: 'rejected', failureReason: 'earlier_refund_went_through' },
       });
       if (count !== 1) return false;
-      await tx.refundRequest.update({
-        where: { id: row.id },
+      // Each link is unique, so one is freed before the next is made: a→row→b→this one becomes
+      // a→b→this one→row.
+      const { replacedById: next } = row;
+      const revived = await tx.refundRequest.updateMany({
+        where: { id: row.id, status: 'failed', replacedById: next },
         data: {
           status: 'processing',
           replacedById: null,
@@ -267,21 +277,31 @@ export class RefundsService {
           failureReason: null,
         },
       });
+      if (revived.count !== 1) throw new Error(`Refund ${row.id} changed meanwhile`);
+      await tx.refundRequest.updateMany({
+        where: { replacedById: row.id },
+        data: { replacedById: next },
+      });
+      await tx.refundRequest.update({
+        where: { id: refund.id },
+        data: { replacedById: row.id },
+      });
       this.logger.warn(`Refund ${row.id} went through after all: ${refund.id} is not sent`);
       return true;
     });
   }
 
   /**
-   * A refund that failed went through after another was sent in its place: the buyer has the money
-   * twice. The books keep one (the maker doesn't pay for it), and staff see it (Reconciliation).
+   * More than one of a refund's tries went through: the buyer has the money twice. The books keep
+   * the last try (the maker doesn't pay for the rest), and staff see the others (Reconciliation).
    */
-  private async flagIfRefundedTwice(refundId: string): Promise<void> {
+  private async flagIfRefundedTwice(refundId: string, asked?: RazorpayRefund[]): Promise<void> {
     const refund = await this.prisma.refundRequest.findUniqueOrThrow({
       where: { id: refundId },
       include: { payment: { select: { providerPaymentId: true } } },
     });
-    const atRazorpay = await this.razorpay.fetchPaymentRefunds(refund.payment.providerPaymentId!);
+    const atRazorpay =
+      asked ?? (await this.razorpay.fetchPaymentRefunds(refund.payment.providerPaymentId!));
     const sent = atRazorpay.find((r) => r.receipt === refund.id);
     if (!sent || sent.status === 'failed') return;
     for (const { row, found } of wentThrough(await this.earlierTries(refundId), atRazorpay)) {

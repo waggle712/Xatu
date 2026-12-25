@@ -439,6 +439,23 @@ describe('Refunds and cancellations (e2e)', () => {
     expect(row.status).toBe('failed');
     return { row, atRazorpay };
   }
+  /** Razorpay says a refund it had failed went through after all. */
+  async function lateSuccess(o: Paid, f: Awaited<ReturnType<typeof razorpayFails>>) {
+    f.atRazorpay.status = 'processed';
+    await webhook('refund.processed', {
+      orderId: o.providerOrderId,
+      paymentId: o.providerPaymentId,
+      amount: f.atRazorpay.amount,
+      xatuOrderId: o.orderId,
+      refundId: f.atRazorpay.id,
+      receipt: f.row.id,
+    });
+    await settle();
+  }
+  const refundedTwice = (paymentId: string) =>
+    prisma.reconciliationIssue.findMany({
+      where: { kind: 'refunded_twice', details: { path: ['paymentId'], equals: paymentId } },
+    });
   /** The poller's next pass, once the new refund's first wait is over. */
   async function nextPass(id: string) {
     await prisma.$executeRaw`UPDATE refund_requests SET updated_at = now() - interval '2 minutes' WHERE id = ${id}::uuid`;
@@ -479,7 +496,11 @@ describe('Refunds and cancellations (e2e)', () => {
     await app.get(SettlementsService).createBatches(new Date(Date.now() + 86_400_000));
     const line = await prisma.settlementLine.findUniqueOrThrow({ where: { orderId: o.orderId } });
     expect(line.grossPaise).toBe(BigInt(o.total - 20_000));
-    expect(await prisma.adminAuditLog.findMany({ where: { targetId: row.id } })).toMatchObject([
+    const audit = await prisma.adminAuditLog.findMany({
+      where: { targetId: row.id },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(audit).toMatchObject([
       { action: 'refund.create_approved' },
       { action: 'refund.retry', adminId: fin.userId, reason: 'Razorpay balance topped up' },
     ]);
@@ -554,12 +575,66 @@ describe('Refunds and cancellations (e2e)', () => {
     expect(rows).toMatchObject([
       { id: first.row.id, status: 'completed', replacedById: null },
       { id: second.id, status: 'failed', replacedById: third.id },
-      { id: third.id, status: 'rejected', failureReason: 'earlier_refund_went_through' },
+      {
+        id: third.id,
+        status: 'rejected',
+        replacedById: first.row.id,
+        failureReason: 'earlier_refund_went_through',
+      },
     ]);
     await app.get(SettlementsService).createBatches(new Date(Date.now() + 86_400_000));
     const line = await prisma.settlementLine.findUniqueOrThrow({ where: { orderId: o.orderId } });
     expect(line.grossPaise).toBe(BigInt(o.total - 20_000));
-    expect(await prisma.reconciliationIssue.count({ where: { kind: 'refunded_twice' } })).toBe(0);
+    expect(await refundedTwice(o.paymentId)).toHaveLength(0);
+
+    // The second one goes through as well, long after: staff see that one.
+    await lateSuccess(o, failedToo);
+    expect(await refundedTwice(o.paymentId)).toMatchObject([
+      { entityId: failedToo.atRazorpay.id, details: { otherRefundId: first.atRazorpay.id } },
+    ]);
+  });
+
+  it('two failed refunds both go through: one is recorded, the other is shown to staff', async () => {
+    const fin = await staff('finance');
+    const failTwice = async () => {
+      const o = await paidOrder();
+      await handOver(o, 50);
+      await refund(fin.token, o, 20_000).expect(201);
+      const first = await razorpayFails(o);
+      const second = (await retry(fin.token, first.row.id).expect(200)).body;
+      await nextPass(second.id);
+      return { o, first, second: await razorpayFails(o) };
+    };
+    const statuses = async (o: Paid) =>
+      (
+        await prisma.refundRequest.findMany({
+          where: { paymentId: o.paymentId },
+          orderBy: { createdAt: 'asc' },
+        })
+      ).map((r) => r.status);
+
+    // Both before the third one is sent.
+    const a = await failTwice();
+    const third = (await retry(fin.token, a.second.row.id).expect(200)).body;
+    await lateSuccess(a.o, a.first);
+    await lateSuccess(a.o, a.second);
+    await nextPass(third.id);
+    await settle();
+    expect(razorpay.refunds.get(a.o.providerPaymentId)).toHaveLength(2);
+    expect(await statuses(a.o)).toEqual(['failed', 'completed', 'rejected']);
+    expect(await refundedTwice(a.o.paymentId)).toMatchObject([
+      { entityId: a.first.atRazorpay.id, details: { otherRefundId: a.second.atRazorpay.id } },
+    ]);
+
+    // Both before staff press Try again: nothing new is made.
+    const b = await failTwice();
+    await lateSuccess(b.o, b.first);
+    await lateSuccess(b.o, b.second);
+    await retry(fin.token, b.second.row.id).expect(200);
+    await settle();
+    expect(razorpay.refunds.get(b.o.providerPaymentId)).toHaveLength(2);
+    expect(await statuses(b.o)).toEqual(['failed', 'completed']);
+    expect(await refundedTwice(b.o.paymentId)).toMatchObject([{ entityId: b.first.atRazorpay.id }]);
   });
 
   it('the failed refund goes through after its replacement was sent: staff see it, once', async () => {
@@ -578,18 +653,7 @@ describe('Refunds and cancellations (e2e)', () => {
     await nextPass(made.id);
     await razorpayProcesses(o);
     expect(await issues(first.atRazorpay.id)).toHaveLength(0);
-    first.atRazorpay.status = 'processed';
-    for (let i = 0; i < 2; i++) {
-      await webhook('refund.processed', {
-        orderId: o.providerOrderId,
-        paymentId: o.providerPaymentId,
-        amount: 20_000,
-        xatuOrderId: o.orderId,
-        refundId: first.atRazorpay.id,
-        receipt: first.row.id,
-      });
-      await settle();
-    }
+    for (let i = 0; i < 2; i++) await lateSuccess(o, first);
     expect(await issues(first.atRazorpay.id)).toMatchObject([
       {
         kind: 'refunded_twice',
