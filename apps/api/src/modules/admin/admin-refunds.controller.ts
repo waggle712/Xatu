@@ -84,6 +84,21 @@ export class AdminRefundsController {
     return this.refunds.approve(staff, id, body.reason);
   }
 
+  @Post('refunds/:id/retry')
+  @HttpCode(200)
+  @StaffRoles(...REFUND_APPROVERS)
+  @Idempotent('admin:refunds:retry')
+  @RateLimit({ name: 'admin:refunds', limit: 60, windowSeconds: 60, perUser: true })
+  @ApiHeader(idempotencyHeader)
+  @ApiOperation({ summary: 'Try a refund again that Razorpay refused or failed' })
+  retry(
+    @CurrentStaff() staff: StaffUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(decideRefundSchema)) body: z.output<typeof decideRefundSchema>,
+  ): Promise<RefundView> {
+    return this.refunds.retry(staff, id, body.reason);
+  }
+
   @Post('refunds/:id/reject')
   @HttpCode(200)
   @StaffRoles(...REFUND_APPROVERS)

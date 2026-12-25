@@ -82,15 +82,26 @@ export class RefundsService {
     const payment = await this.prisma.payment.findUniqueOrThrow({
       where: { id: refund.paymentId },
     });
-    await this.prisma.refundRequest.update({
-      where: { id: refund.id },
+    // Only one sender per try: whoever counts it first. The other one leaves it.
+    const { count } = await this.prisma.refundRequest.updateMany({
+      where: { id: refund.id, status: refund.status, attempts: refund.attempts },
       data: { attempts: { increment: 1 } },
     });
+    if (count === 0) return;
     try {
+      const atRazorpay = await this.razorpay.fetchPaymentRefunds(payment.providerPaymentId!);
       // Already made at Razorpay (an earlier call timed out after creating it)? Adopt it.
-      const existing = (await this.razorpay.fetchPaymentRefunds(payment.providerPaymentId!)).find(
-        (r) => r.receipt === refund.id,
-      );
+      const existing = atRazorpay.find((r) => r.receipt === refund.id);
+      const earlier = await this.earlierTries(refund.id);
+      // Sent in place of one that failed: if that one went through since, this one isn't sent.
+      const [through] = wentThrough(earlier, atRazorpay);
+      if (!existing && through) {
+        if (await this.standDown(refund, through)) {
+          await this.onProviderRefund(through.found);
+          await this.flagIfRefundedTwice(through.row.id, atRazorpay);
+        }
+        return;
+      }
       const made =
         existing ??
         (await this.razorpay.createRefund({
@@ -104,6 +115,9 @@ export class RefundsService {
         data: { status: 'processing', providerRefundId: made.id, failureReason: null },
       });
       if (made.status === 'processed') await this.onProviderRefund(made);
+      // The failed one may have gone through while this one was on its way.
+      if (earlier.length > 0)
+        await this.flagIfRefundedTwice(refund.id).catch((err) => Sentry.captureException(err));
     } catch (err) {
       this.logger.error(`Refund ${refund.id} failed to send: ${String(err)}`);
       await this.prisma.refundRequest.update({
@@ -151,6 +165,11 @@ export class RefundsService {
       );
       return 'amount_mismatch';
     }
+    if (refund.status === 'failed' && refund.replacedById) {
+      // Staff sent another in its place. Not sent yet: send() sees this one went through first.
+      await this.flagIfRefundedTwice(await this.lastTry(refund.replacedById));
+      return 'already_replaced';
+    }
     return this.prisma.$transaction(async (tx) => {
       const { count } = await tx.refundRequest.updateMany({
         where: { id: refund.id, status: { in: ['requested', 'approved', 'processing'] } },
@@ -190,6 +209,121 @@ export class RefundsService {
   }
 
   /**
+   * A refund Razorpay failed, asked about once more before another is sent in its place. True when
+   * the money went (or is going) back after all: ours follows, and nothing new may be sent.
+   */
+  async wentThroughAfterAll(refund: RefundRequest): Promise<boolean> {
+    const payment = await this.prisma.payment.findUniqueOrThrow({
+      where: { id: refund.paymentId },
+    });
+    const atRazorpay = await this.razorpay.fetchPaymentRefunds(payment.providerPaymentId!);
+    const found = wentThrough([refund], atRazorpay)[0]?.found;
+    if (!found) return false;
+    await this.prisma.refundRequest.updateMany({
+      where: { id: refund.id, status: 'failed', replacedById: null },
+      data: { status: 'processing', providerRefundId: found.id, failureReason: null },
+    });
+    await this.onProviderRefund(found);
+    await this.flagIfRefundedTwice(refund.id, atRazorpay);
+    return true;
+  }
+
+  /** The failed refunds this one was sent in place of, latest first. */
+  private async earlierTries(refundId: string): Promise<RefundRequest[]> {
+    const out: RefundRequest[] = [];
+    let id = refundId;
+    for (;;) {
+      const one = await this.prisma.refundRequest.findUnique({ where: { replacedById: id } });
+      if (!one) return out;
+      out.push(one);
+      id = one.id;
+    }
+  }
+
+  /** The newest refund sent in place of a failed one. */
+  private async lastTry(refundId: string): Promise<string> {
+    let id = refundId;
+    for (;;) {
+      const one = await this.prisma.refundRequest.findUniqueOrThrow({ where: { id } });
+      if (!one.replacedById) return id;
+      id = one.replacedById;
+    }
+  }
+
+  /**
+   * An unsent replacement gives way to the earlier refund that went through after all. That one
+   * becomes the last of its tries, so the others stay linked to it and are still checked against it.
+   */
+  private async standDown(
+    refund: RefundRequest,
+    { row, found }: { row: RefundRequest; found: RazorpayRefund },
+  ): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      // This one first: a payment has at most one open refund.
+      const { count } = await tx.refundRequest.updateMany({
+        where: { id: refund.id, status: { in: ['requested', 'approved'] } },
+        data: { status: 'rejected', failureReason: 'earlier_refund_went_through' },
+      });
+      if (count !== 1) return false;
+      // Each link is unique, so one is freed before the next is made: a→row→b→this one becomes
+      // a→b→this one→row.
+      const { replacedById: next } = row;
+      const revived = await tx.refundRequest.updateMany({
+        where: { id: row.id, status: 'failed', replacedById: next },
+        data: {
+          status: 'processing',
+          replacedById: null,
+          providerRefundId: found.id,
+          failureReason: null,
+        },
+      });
+      if (revived.count !== 1) throw new Error(`Refund ${row.id} changed meanwhile`);
+      await tx.refundRequest.updateMany({
+        where: { replacedById: row.id },
+        data: { replacedById: next },
+      });
+      await tx.refundRequest.update({
+        where: { id: refund.id },
+        data: { replacedById: row.id },
+      });
+      this.logger.warn(`Refund ${row.id} went through after all: ${refund.id} is not sent`);
+      return true;
+    });
+  }
+
+  /**
+   * More than one of a refund's tries went through: the buyer has the money twice. The books keep
+   * the last try (the maker doesn't pay for the rest), and staff see the others (Reconciliation).
+   */
+  private async flagIfRefundedTwice(refundId: string, asked?: RazorpayRefund[]): Promise<void> {
+    const refund = await this.prisma.refundRequest.findUniqueOrThrow({
+      where: { id: refundId },
+      include: { payment: { select: { providerPaymentId: true } } },
+    });
+    const atRazorpay =
+      asked ?? (await this.razorpay.fetchPaymentRefunds(refund.payment.providerPaymentId!));
+    const sent = atRazorpay.find((r) => r.receipt === refund.id);
+    if (!sent || sent.status === 'failed') return;
+    for (const { row, found } of wentThrough(await this.earlierTries(refundId), atRazorpay)) {
+      const { count } = await this.prisma.reconciliationIssue.createMany({
+        data: {
+          kind: 'refunded_twice',
+          entityId: found.id,
+          details: {
+            orderId: row.orderId,
+            paymentId: row.paymentId,
+            amountPaise: paiseToNumber(row.amountPaise),
+            otherRefundId: sent.id,
+          },
+        },
+        skipDuplicates: true,
+      });
+      if (count > 0)
+        Sentry.captureMessage(`Refunds ${found.id} and ${sent.id} both went through`, 'error');
+    }
+  }
+
+  /**
    * Someone sent a buyer's money back on the Razorpay site instead of in the console. The order
    * and the maker's payout don't know, so staff see it (Reconciliation) before the maker is paid.
    */
@@ -213,7 +347,10 @@ export class RefundsService {
   /** For staff: refunds whose money hasn't gone back yet and that Razorpay refused, oldest first. */
   async waiting(): Promise<WaitingRefund[]> {
     const rows = await this.prisma.refundRequest.findMany({
-      where: { failureReason: { not: null }, OR: [...UNSENT, { status: 'failed' }] },
+      where: {
+        failureReason: { not: null },
+        OR: [...UNSENT, { status: 'failed', replacedById: null }],
+      },
       orderBy: { createdAt: 'asc' },
       take: 200,
       include: { order: { select: { code: true } } },
@@ -227,11 +364,13 @@ export class RefundsService {
       status: r.status,
       attempts: r.attempts,
       failureReason: r.failureReason,
-      // Razorpay took this one and then failed it: a person has to look, nothing retries it.
+      // Razorpay took this one and then failed it: only a person tries it again.
       nextTryAt:
         r.status === 'failed'
           ? null
-          : new Date(r.updatedAt.getTime() + refundRetryDelayMs(r.attempts)).toISOString(),
+          : new Date(
+              Math.max(Date.now(), r.updatedAt.getTime() + refundRetryDelayMs(r.attempts)),
+            ).toISOString(),
       createdAt: r.createdAt.toISOString(),
     }));
   }
@@ -274,7 +413,22 @@ export class RefundsService {
 
   private openRefund(paymentId: string) {
     return this.prisma.refundRequest.findFirst({
-      where: { paymentId, status: { in: ['requested', 'approved', 'processing'] } },
+      where: {
+        paymentId,
+        // A failed one too: only a person sends that again (never this job, on its own).
+        OR: [
+          { status: { in: ['requested', 'approved', 'processing'] } },
+          { status: 'failed', replacedById: null },
+        ],
+      },
     });
   }
+}
+
+/** Failed refunds that Razorpay now says went (or are going) back after all. */
+function wentThrough(failed: RefundRequest[], atRazorpay: RazorpayRefund[]) {
+  return failed.flatMap((row) => {
+    const found = atRazorpay.find((r) => r.id === row.providerRefundId || r.receipt === row.id);
+    return found && found.status !== 'failed' ? [{ row, found }] : [];
+  });
 }

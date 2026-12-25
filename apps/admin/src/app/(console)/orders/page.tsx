@@ -5,13 +5,16 @@ import {
   type AdminSellerDetail,
   ORDER_STATUSES,
   PAYMENT_STATUSES,
+  type RefundView,
   type WaitingRefund,
 } from '@xatu/shared';
 import { Package, ShoppingBag, X } from 'lucide-react';
 import Link from 'next/link';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { ListView } from '@/components/list-view';
 import { useCounts } from '@/components/shell/counts';
+import { useMay } from '@/components/staff-context';
+import { ConfirmAction } from '@/components/ui/confirm';
 import {
   DateField,
   SearchField,
@@ -40,7 +43,9 @@ const sum = (n: Record<string, number>, keys: string[]) =>
 
 export default function Orders() {
   const { values: f, set, any } = useFilters(KEYS);
-  const { counts } = useCounts();
+  const { counts, refresh } = useCounts();
+  const mayRetry = useMay()('POST /admin/refunds/:id/retry');
+  const [again, setAgain] = useState<WaitingRefund | null>(null);
   const { shop, ...rest } = f;
   const list = useList<AdminOrderRow>(withQuery('orders', { ...rest, sellerId: shop }));
   const waiting = useList<WaitingRefund>('refunds/waiting');
@@ -89,7 +94,7 @@ export default function Orders() {
         {(waiting.state === 'error' || waiting.items.length > 0) && (
           <Card
             title="Refunds not sent yet"
-            note="Razorpay refused these, so the buyer does not have the money back. They are tried again by themselves. The usual cause is a low Razorpay balance: add funds there."
+            note="The buyer does not have this money back yet. Refunds Razorpay refused are tried again by themselves; the usual cause is a low Razorpay balance, so add funds there. A failed one needs a person, and the maker’s payout for that order waits."
             flush
           >
             <ListView
@@ -114,6 +119,19 @@ export default function Orders() {
                   cell: (r) => (r.nextTryAt ? when(r.nextTryAt) : 'Needs a person'),
                 },
                 { label: 'Amount', end: true, cell: (r) => money(r.amountPaise) },
+                ...(mayRetry
+                  ? [
+                      {
+                        label: '',
+                        end: true,
+                        cell: (r: WaitingRefund) => (
+                          <Button size="sm" onClick={() => setAgain(r)}>
+                            Try again<span className="sr-only"> for {r.orderCode}</span>
+                          </Button>
+                        ),
+                      },
+                    ]
+                  : []),
               ]}
             />
           </Card>
@@ -245,6 +263,30 @@ export default function Orders() {
           )}
         </div>
       </div>
+      {again && (
+        <ConfirmAction
+          title={`Try the refund for ${again.orderCode} again`}
+          lead={
+            again.status === 'failed'
+              ? `Razorpay is asked first whether ${money(again.amountPaise)} went back after all. If not, a new refund for the same amount is sent.`
+              : `${money(again.amountPaise)} is sent to Razorpay again within a minute or two. If the balance there is low, add funds first.`
+          }
+          label="Try again"
+          path={`refunds/${again.id}/retry`}
+          body={(reason) => ({ reason })}
+          reasonHint="What changed since the last try? Kept in the audit log."
+          done={(r: RefundView) =>
+            r.id === again.id && again.status === 'failed'
+              ? 'Razorpay already has this refund. Nothing new was sent.'
+              : 'The refund will be sent again in a minute or two'
+          }
+          onClose={() => setAgain(null)}
+          onDone={() => {
+            waiting.reload();
+            refresh();
+          }}
+        />
+      )}
     </>
   );
 }

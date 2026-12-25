@@ -304,6 +304,8 @@ const ACTIONS: Record<string, string> = {
   'refund.request': 'Asked for a refund',
   'refund.approve': 'Approved a refund',
   'refund.reject': 'Turned down a refund',
+  'refund.retry': 'Tried a refund again',
+  'reconciliation.resolve': 'Solved a mismatch with Razorpay',
   'dispute.decide_refund': 'Decided a dispute with a refund',
   'dispute.decide_no_refund': 'Closed a dispute without a refund',
   'report.actioned': 'Acted on a report',
@@ -448,6 +450,10 @@ export const RECON_KIND: Record<string, { name: string; todo: string }> = {
   refund_outside_app: {
     name: 'Refunded on the Razorpay site',
     todo: 'The order doesn’t know about this refund. Put the maker’s payouts on hold until it is sorted out.',
+  },
+  refunded_twice: {
+    name: 'Refunded twice',
+    todo: 'A refund that had failed went through after another was sent. The maker doesn’t pay for it. Ask the buyer for the extra one back.',
   },
   second_payment: {
     name: 'Paid twice',

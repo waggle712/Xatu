@@ -1,0 +1,63 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Varor staging - emails the owner when the test server needs a look. Its own stack, so changing it can never touch the server or the database.
+
+Parameters:
+  AlertEmail:
+    Type: String
+    Description: Gets the emails, after pressing "Confirm subscription" in the first one.
+  ServerId:
+    Type: AWS::EC2::Instance::Id
+  ServerRoleName:
+    Type: String
+  DatabaseId:
+    Type: String
+    Default: xatu-staging
+
+Resources:
+  Topic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: varor-staging-alerts
+      Subscription: [{ Protocol: email, Endpoint: !Ref AlertEmail }]
+  # server/watch.sh sends from the server; it may do nothing else with the topic.
+  ServerMaySend:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: staging-alerts
+      Roles: [!Ref ServerRoleName]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{ Effect: Allow, Action: sns:Publish, Resource: !Ref Topic }]
+
+  # What the server cannot tell us itself: it is gone, or the database's own disk is filling up.
+  ServerGone:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: varor-staging-server-down
+      AlarmDescription: The test server stopped or does not respond. Ask Claude to check it.
+      Namespace: AWS/EC2
+      MetricName: StatusCheckFailed
+      Dimensions: [{ Name: InstanceId, Value: !Ref ServerId }]
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!Ref Topic]
+      OKActions: [!Ref Topic]
+  DatabaseFilling:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: varor-staging-database-disk
+      AlarmDescription: Less than 4 GB of the test database's 20 GB is free. Ask Claude to check it.
+      Namespace: AWS/RDS
+      MetricName: FreeStorageSpace
+      Dimensions: [{ Name: DBInstanceIdentifier, Value: !Ref DatabaseId }]
+      Statistic: Minimum
+      Period: 300
+      EvaluationPeriods: 3
+      Threshold: 4294967296
+      ComparisonOperator: LessThanThreshold
+      AlarmActions: [!Ref Topic]
+      OKActions: [!Ref Topic]

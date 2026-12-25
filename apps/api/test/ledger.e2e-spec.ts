@@ -8,6 +8,7 @@ import { ReconciliationService } from '../src/modules/ledger/reconciliation.serv
 import { SettlementsService } from '../src/modules/ledger/settlements.service.js';
 import { OrdersService } from '../src/modules/orders/orders.service.js';
 import { PaymentsPoller } from '../src/modules/payments/payments.poller.js';
+import { PaymentsService } from '../src/modules/payments/payments.service.js';
 import { WebhookProcessor } from '../src/modules/payments/webhook.processor.js';
 import { OutboxRelay } from '../src/outbox/outbox.relay.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -813,6 +814,35 @@ describe('Ledger, refunds, settlements and reconciliation (e2e)', () => {
     // The next try picks up the one that failed.
     await app.get(SettlementsService).createBatches(new Date());
     expect(await settled(stuck.orderId)).toBe(1);
+  });
+
+  it('an order that still cannot be settled comes back to staff after someone marked it solved', async () => {
+    const o = await paidOrder();
+    await complete(o.orderId, 50);
+    const payments = app.get(PaymentsService);
+    const totals = payments.refundTotals.bind(payments);
+    // More refunded than was paid: a payout below zero, which is never settled.
+    const spy = vi.spyOn(payments, 'refundTotals').mockImplementation(async (ids, tx) => {
+      const out = await totals(ids, tx);
+      if (ids.includes(o.orderId)) out.set(o.orderId, { completedPaise: 9_999_999n, open: false });
+      return out;
+    });
+    const issue = () =>
+      prisma.reconciliationIssue.findUniqueOrThrow({
+        where: { kind_entityId: { kind: 'settlement_blocked', entityId: o.orderId } },
+      });
+    try {
+      await app.get(SettlementsService).createBatches(new Date());
+      const { id } = await issue();
+      await prisma.reconciliationIssue.update({
+        where: { id },
+        data: { resolvedAt: new Date(), resolution: 'Looks fine' },
+      });
+      await app.get(SettlementsService).createBatches(new Date());
+      expect(await issue()).toMatchObject({ id, resolvedAt: null, resolution: null });
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('a batch approved while the job is adding to it keeps the amount that was approved', async () => {

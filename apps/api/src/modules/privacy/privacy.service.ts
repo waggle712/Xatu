@@ -494,7 +494,14 @@ export class PrivacyService implements OnModuleInit {
         : 0,
       db.dispute.count({ where: { ...mine, status: { in: [...OPEN_DISPUTE_STATUSES] } } }),
       db.refundRequest.count({
-        where: { status: { in: [...OPEN_REFUND_STATUSES] }, order: mine },
+        where: {
+          order: mine,
+          // A failed refund still has to reach the buyer, until another took its place.
+          OR: [
+            { status: { in: [...OPEN_REFUND_STATUSES] } },
+            { status: 'failed', replacedById: null },
+          ],
+        },
       }),
       db.staffMember.count({ where: { userId, active: true } }),
     ]);

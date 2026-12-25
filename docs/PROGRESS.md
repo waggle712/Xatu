@@ -93,7 +93,17 @@ All the code that moves or counts money was read again. Prices, commission, tax,
 
 - **Found when nobody could sign in on the test server (24 Dec, evening):** finished background jobs were kept in Redis for ever (the outbox relay alone makes 43,200 a day). A full Redis refuses writes, and every sign-in counts its rate limit there. Every queue now keeps only its last 100 finished and 1,000 failed jobs, and a test fails if a new repeating job forgets this.
 
-Known and left as is: a refund Razorpay itself fails has no "try again" button (Razorpay does this only for payments older than 6 months; ours are refunded within days); staff can see reconciliation problems but not mark them solved; the nightly completeness check reads every payment ever made, which is fine for the pilot and needs a date limit later. A commission change needs two different admins.
+Known and left as is: the nightly completeness check reads every payment ever made, which is fine for the pilot and needs a date limit later. A commission change needs two different admins.
+
+## Before-launch safety fixes (25 Dec 2026, outside the numbered prompts)
+
+- **Try again for refunds** (Orders and refunds, finance and admins, with a reason in the audit log). One Razorpay refused goes out again within a minute or two instead of after its gap of up to six hours. One Razorpay took and then failed gets a new refund of the same amount in its place, once; Razorpay is asked first, and once more just before the new one is sent, so one that did go through isn't sent twice. If it goes through only after the new one was sent, Reconciliation shows "Refunded twice" and the maker's payout takes the refund off once.
+- **Found on the way: a failed refund let the maker be paid in full.** Settlement skipped orders with an open refund but not with a failed one, so the maker would have been paid the part the buyer is still owed. Such an order now waits, staff can't refund it a second way by hand, and neither side can delete their account until it is sorted out.
+- **Mark solved on Reconciliation** (finance and admins), with how it was solved. It moves no money. An order whose payout still can't be worked out comes back on the list the next night.
+- **Emails when the test server needs a look** (`infra/staging/server/watch.sh`, every 5 minutes, outside the app): Redis 75% full, disk 80% full, API, console or worker down. AWS watches the server itself and the database's disk (`infra/staging/alerts.yml`, its own stack, so it can't touch the server). Set up once: see `infra/staging/README.md`.
+- The staff console now tells browsers to use HTTPS only (HSTS), like the API.
+
+**Rollback:** redeploy the version before. The migration only adds two empty columns, which that version ignores; but it would list a failed refund again that was already tried again, so don't act on that list until this version is back.
 
 ## Gaps against the permanent rules in CLAUDE.md
 

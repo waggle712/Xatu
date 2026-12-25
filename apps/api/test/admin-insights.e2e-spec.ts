@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { clearRateLimits, createTestApp } from './support/app.js';
 import { flows } from './support/flows.js';
@@ -352,6 +353,29 @@ describe('Admin console: dashboard, search and detail pages (e2e)', () => {
     expect(matched).toMatchObject({ [ok]: true, [bad]: false });
     const summary = await get('/admin/reconciliation/summary', 'finance');
     expect(summary.openByKind.map((k: { kind: string }) => k.kind)).toContain('missing_payment');
+
+    // Solved, with how: it leaves the open list, once, and the reason stays with it.
+    const { id } = await prisma.reconciliationIssue.findFirstOrThrow({ where: { entityId: bad } });
+    const solve = (role: keyof typeof staff, reason: string) =>
+      f
+        .http()
+        .post(`/admin/reconciliation/${id}/resolve`)
+        .set(f.auth(staff[role].token))
+        .set('Idempotency-Key', randomUUID())
+        .send({ reason });
+    await solve('ops', 'Found it in the next report').expect(403);
+    await solve('finance', 'ok').expect(400);
+    await solve('finance', 'Found it in the next report').expect(200);
+    await solve('finance', 'Found it in the next report').expect(409);
+    const ids = async (state: string) =>
+      (await get(`/admin/reconciliation?state=${state}`, 'finance')).items;
+    expect((await ids('open')).map((i: { id: string }) => i.id)).not.toContain(id);
+    expect(await ids('resolved')).toContainEqual(
+      expect.objectContaining({ id, resolution: 'Found it in the next report' }),
+    );
+    expect(await prisma.adminAuditLog.findMany({ where: { targetId: id } })).toMatchObject([
+      { action: 'reconciliation.resolve', adminId: staff.finance.userId },
+    ]);
 
     const makers = await get('/admin/commission/makers?days=30', 'finance');
     expect(makers.items.length).toBeGreaterThan(0);

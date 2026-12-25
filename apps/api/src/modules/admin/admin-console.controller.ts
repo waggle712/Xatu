@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Post,
@@ -16,6 +17,7 @@ import {
   orderStatusSchema,
   PAYMENT_STATUSES,
   productModerationSchema,
+  resolveReconciliationSchema,
   sellerStatusSchema,
 } from '@xatu/shared';
 import { z } from 'zod';
@@ -234,6 +236,20 @@ export class AdminConsoleController {
     @Query(new ZodValidationPipe(reconciliationQuery)) q: z.output<typeof reconciliationQuery>,
   ) {
     return this.console.reconciliation(q.cursor, q.state === 'resolved');
+  }
+
+  @Post('reconciliation/:id/resolve')
+  @HttpCode(200)
+  @StaffRoles(...R['POST /admin/reconciliation/:id/resolve'])
+  @Idempotent('admin:reconciliation:resolve')
+  @ApiHeader({ name: 'Idempotency-Key', required: true })
+  resolveReconciliation(
+    @CurrentStaff() staff: StaffUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(resolveReconciliationSchema))
+    body: z.output<typeof resolveReconciliationSchema>,
+  ) {
+    return this.console.resolveReconciliation(staff, id, body.reason);
   }
 
   @Get('audit')

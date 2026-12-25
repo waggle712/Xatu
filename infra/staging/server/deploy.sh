@@ -40,6 +40,32 @@ healthy() {
   return 1
 }
 
+# The 5-minute check that emails the owner (watch.sh). Kept apart from the app's version: it stays
+# even when a release goes back.
+install_watch() {
+  install -m 755 server/watch.sh /usr/local/bin/varor-watch
+  cat >/etc/systemd/system/varor-watch.service <<EOF
+[Unit]
+Description=Varor: email the owner when the server needs a look
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/varor/server.env
+Environment=API_DOMAIN=$API_DOMAIN ADMIN_DOMAIN=$ADMIN_DOMAIN STATE_DIR=$STATE
+ExecStart=/usr/local/bin/varor-watch
+TimeoutStartSec=600
+EOF
+  cat >/etc/systemd/system/varor-watch.timer <<EOF
+[Unit]
+Description=Varor: check the server every 5 minutes
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=5min
+[Install]
+WantedBy=timers.target
+EOF
+  systemctl daemon-reload && systemctl enable --now varor-watch.timer && systemctl start --no-block varor-watch.service
+}
+
 echo "Starting $TAG"
 if compose "$TAG" up -d --quiet-pull && healthy "$TAG"; then
   previous=$(cat "$STATE/current" 2>/dev/null || true)
@@ -50,6 +76,10 @@ if compose "$TAG" up -d --quiet-pull && healthy "$TAG"; then
       grep -vxF -e "$ECR_REPO:$TAG" -e "$ECR_REPO:migrate-$TAG" -e "$ECR_REPO:admin-$TAG" \
         -e "$ECR_REPO:${previous:-$TAG}" -e "$ECR_REPO:admin-${previous:-$TAG}" |
       xargs -r docker rmi >/dev/null 2>&1 || true
+  fi
+  # Not on a laptop rehearsal. A check that can't be installed never fails a good release.
+  if [ -d /run/systemd/system ] && [ -z "${SKIP_FETCH:-}" ]; then
+    install_watch || echo "The 5-minute check was not installed" >&2
   fi
   echo "Live: $TAG"
 else

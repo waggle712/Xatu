@@ -66,6 +66,9 @@ export type ProposeCommissionRequest = z.input<typeof proposeCommissionSchema>;
 
 export const decideCommissionSchema = z.object({ reason: staffReasonSchema });
 
+/** How a mismatch with Razorpay was dealt with. */
+export const resolveReconciliationSchema = z.strictObject({ reason: staffReasonSchema });
+
 // ───────────────────────────── Role matrix ─────────────────────────────
 
 const ALL = STAFF_ROLES;
@@ -99,6 +102,7 @@ export const ADMIN_ROUTE_ROLES = {
   'GET /admin/reconciliation': MONEY,
   'GET /admin/reconciliation/summary': MONEY,
   'GET /admin/reconciliation/items': MONEY,
+  'POST /admin/reconciliation/:id/resolve': MONEY,
   'GET /admin/staff': ADMINS,
   'GET /admin/audit': ADMINS,
   // Sellers
@@ -131,6 +135,7 @@ export const ADMIN_ROUTE_ROLES = {
   'GET /admin/refunds/waiting': ALL,
   'POST /admin/refunds/:id/approve': MONEY,
   'POST /admin/refunds/:id/reject': MONEY,
+  'POST /admin/refunds/:id/retry': MONEY,
   // Commission
   'GET /admin/commission': MONEY,
   'GET /admin/commission/makers': MONEY,

@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import {
   REFUND_APPROVERS,
   type RefundView,
@@ -12,6 +12,8 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { LedgerService } from '../ledger/ledger.service.js';
 import { OrdersService } from '../orders/orders.service.js';
 import { PaymentsService } from '../payments/payments.service.js';
+import { JUST_TRIED_MS, longAgo } from '../payments/refund-retry.js';
+import { RefundsService } from '../payments/refunds.service.js';
 import type { StaffUser } from './staff.guard.js';
 import { forbidden, StaffService } from './staff.service.js';
 
@@ -19,6 +21,8 @@ type Tx = Prisma.TransactionClient;
 const TX = { maxWait: 15_000, timeout: 20_000 } as const;
 /** A captured payment staff may refund from. */
 const REFUNDABLE_PAYMENT = ['verified', 'settlement_eligible', 'partially_refunded'];
+const isUnique = (err: unknown) =>
+  err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
 
 /**
  * Staff refunds (prompt 18): full or partial, after handover, before settlement. Each one is
@@ -32,12 +36,15 @@ const REFUNDABLE_PAYMENT = ['verified', 'settlement_eligible', 'partially_refund
  */
 @Injectable()
 export class AdminRefundsService {
+  private readonly logger = new Logger(AdminRefundsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly orders: OrdersService,
     private readonly payments: PaymentsService,
     private readonly ledger: LedgerService,
     private readonly staffService: StaffService,
+    private readonly sender: RefundsService,
   ) {}
 
   async list(orderId: string): Promise<{ items: RefundView[] }> {
@@ -76,13 +83,7 @@ export class AdminRefundsService {
   ): Promise<RefundRequest> {
     const amount = BigInt(amountPaise);
     const { order, pay } = await this.lockRefundable(tx, orderId);
-    if (pay.open) {
-      throw new AppError(
-        'refund_in_progress',
-        'Another refund for this order is still open.',
-        HttpStatus.CONFLICT,
-      );
-    }
+    if (pay.open) throw inProgress();
     const remaining = pay.amountPaise - pay.committedPaise;
     if (amount > remaining) {
       throw new AppError(
@@ -116,13 +117,7 @@ export class AdminRefundsService {
       });
     } catch (err) {
       // One open refund per payment (partial unique index): a parallel request won.
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-        throw new AppError(
-          'refund_in_progress',
-          'Another refund for this order is still open.',
-          HttpStatus.CONFLICT,
-        );
-      }
+      if (isUnique(err)) throw inProgress();
       throw err;
     }
     if (within) {
@@ -221,6 +216,139 @@ export class AdminRefundsService {
     return toView(row);
   }
 
+  /**
+   * Try again (staff refunds and automatic ones), for money that hasn't reached the buyer:
+   * - Razorpay refused it (e.g. a low balance): the same refund goes out on the next pass, within
+   *   a minute or so, instead of after its usual gap of up to six hours.
+   * - Razorpay took it and then failed it: a new refund for the same amount takes its place, once.
+   *   Razorpay is asked first, so one that did go through is never sent twice.
+   * It was approved before, so it needs no second approval; only finance and admins may do this.
+   */
+  async retry(staff: StaffUser, refundId: string, reason: string): Promise<RefundView> {
+    if (!REFUND_APPROVERS.includes(staff.role)) throw forbidden();
+    const refund = await this.prisma.refundRequest.findUnique({ where: { id: refundId } });
+    if (!refund) {
+      throw new AppError('refund_not_found', 'This refund is not available.', HttpStatus.NOT_FOUND);
+    }
+    if (refund.status === 'failed') return this.replaceFailed(staff, refund, reason);
+    // Not at Razorpay yet, and past any approval it needed.
+    const unsent = refund.kind === 'staff' ? 'approved' : 'requested';
+    if (refund.status !== unsent || !refund.failureReason) throw nothingToRetry();
+    const row = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.refundRequest.updateMany({
+        where: {
+          id: refundId,
+          status: unsent,
+          failureReason: { not: null },
+          updatedAt: { lte: new Date(Date.now() - JUST_TRIED_MS) },
+        },
+        data: { updatedAt: longAgo() },
+      });
+      if (count !== 1) {
+        throw new AppError(
+          'refund_just_tried',
+          'This refund was tried a moment ago. Wait a minute, then try again.',
+          HttpStatus.CONFLICT,
+        );
+      }
+      const after = await tx.refundRequest.findUniqueOrThrow({ where: { id: refundId } });
+      await this.auditRetry(tx, staff, refund, after, reason);
+      return after;
+    }, TX);
+    return toView(row);
+  }
+
+  private async replaceFailed(
+    staff: StaffUser,
+    failed: RefundRequest,
+    reason: string,
+  ): Promise<RefundView> {
+    if (failed.replacedById) throw nothingToRetry();
+    let wentThrough: boolean;
+    try {
+      wentThrough = await this.sender.wentThroughAfterAll(failed);
+    } catch (err) {
+      if (isUnique(err)) throw inProgress();
+      this.logger.warn(`Asking Razorpay about refund ${failed.id} failed: ${String(err)}`);
+      throw new AppError(
+        'razorpay_unavailable',
+        'Razorpay did not answer, so nothing was sent. Try again in a few minutes.',
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+    if (wentThrough) {
+      return toView(
+        await this.prisma.refundRequest.findUniqueOrThrow({ where: { id: failed.id } }),
+      );
+    }
+    const row = await this.prisma.$transaction(async (tx) => {
+      // The order lock settlement takes too: a maker paid out meanwhile means no refund here.
+      const order = await this.orders.lockForMoney(tx, failed.orderId);
+      if (!order || (await this.ledger.isSettled(tx, failed.orderId))) {
+        throw new AppError(
+          'order_settled',
+          'This order was already paid out to the maker. Clawback from a payout is not supported yet.',
+          HttpStatus.CONFLICT,
+        );
+      }
+      const pay = await this.payments.lockForRefund(tx, failed.paymentId);
+      const payable = failed.kind === 'staff' ? REFUNDABLE_PAYMENT : ['refund_pending'];
+      if (!pay || !payable.includes(pay.status)) throw nothingToRetry();
+      // `committed` already counts this failed refund.
+      if (pay.committedPaise > pay.amountPaise) {
+        throw new AppError(
+          'refund_exceeds_remaining',
+          'That is more than is left to refund on this order.',
+          HttpStatus.UNPROCESSABLE_ENTITY,
+        );
+      }
+      let made: RefundRequest;
+      try {
+        made = await tx.refundRequest.create({
+          data: {
+            orderId: failed.orderId,
+            paymentId: failed.paymentId,
+            amountPaise: failed.amountPaise,
+            reason: failed.reason,
+            kind: failed.kind,
+            status: failed.kind === 'staff' ? 'approved' : 'requested',
+            requestedById: failed.requestedById,
+            approvedById: failed.approvedById,
+          },
+        });
+      } catch (err) {
+        if (isUnique(err)) throw inProgress();
+        throw err;
+      }
+      const { count } = await tx.refundRequest.updateMany({
+        where: { id: failed.id, status: 'failed', replacedById: null },
+        data: { replacedById: made.id },
+      });
+      if (count !== 1) throw nothingToRetry();
+      await this.auditRetry(tx, staff, failed, made, reason);
+      return made;
+    }, TX);
+    return toView(row);
+  }
+
+  private auditRetry(
+    tx: Tx,
+    staff: StaffUser,
+    before: RefundRequest,
+    after: RefundRequest,
+    reason: string,
+  ) {
+    return this.staffService.audit(tx, {
+      adminId: staff.userId,
+      action: 'refund.retry',
+      targetType: 'refund_request',
+      targetId: before.id,
+      before,
+      after,
+      reason,
+    });
+  }
+
   /** Order and payment locked; the order is one staff may refund, and not settled yet. */
   private async lockRefundable(tx: Tx, orderId: string) {
     const order = await this.orders.lockForMoney(tx, orderId);
@@ -292,6 +420,19 @@ export class AdminRefundsService {
     return r;
   }
 }
+
+const inProgress = () =>
+  new AppError(
+    'refund_in_progress',
+    'Another refund for this order is still open. If Razorpay refused it, use Try again in Orders.',
+    HttpStatus.CONFLICT,
+  );
+const nothingToRetry = () =>
+  new AppError(
+    'refund_not_failed',
+    'There is nothing to try again on this refund.',
+    HttpStatus.CONFLICT,
+  );
 
 function notWaiting(): AppError {
   return new AppError(
