@@ -371,7 +371,7 @@ function Count({ value, label }: { value: number; label: string }) {
 }
 
 /** Dark at the bottom and clear at the top, so words can be read and the video still shows. */
-function Fade({ height }: { height: number }) {
+export function Fade({ height }: { height: number }) {
   const theme = useTheme();
   const dark = theme.colors.photoBlack;
   return (
@@ -396,7 +396,7 @@ function Fade({ height }: { height: number }) {
 }
 
 /** A round 48dp button over the video. */
-function OverlayButton({
+export function OverlayButton({
   label,
   selected,
   onPress,
@@ -438,7 +438,7 @@ const setMuted = (player: VideoPlayer, muted: boolean) => {
  * player never fires playToEnd, so the time is watched too). A load or playback error is passed
  * up so the feed can move on.
  */
-function ReelVideo({
+export function ReelVideo({
   url,
   playing,
   muted,

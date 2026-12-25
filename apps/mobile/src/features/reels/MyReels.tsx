@@ -255,7 +255,11 @@ function EditForm({
   const save = useUpdateReel();
   const [caption, setCaption] = useState(reel.caption);
   const [chosen, setChosen] = useState(reel.products.map((p) => p.id));
-  const keep = reel.products.map((p) => ({ id: p.id, title: p.title }));
+  const keep = reel.products.map((p) => ({
+    id: p.id,
+    title: p.title,
+    imageUrl: p.imageUrl,
+  }));
   return (
     <SimplePage title={t('reels.mine.editTitle')}>
       {reel.status === 'held' ? <Text color="inkMuted">{t('reels.mine.editHeldNote')}</Text> : null}

@@ -168,6 +168,8 @@ function RootStack({ signedIn, consentRequired }: { signedIn: boolean; consentRe
           <Stack.Screen name="delete-account" />
           <Stack.Screen name="reel-new" />
           <Stack.Screen name="my-reels" />
+          <Stack.Screen name="my-collections/index" />
+          <Stack.Screen name="my-collections/[id]" />
           <Stack.Screen name="reel/[id]" />
           <Stack.Screen name="r/[id]" />
         </Stack.Protected>

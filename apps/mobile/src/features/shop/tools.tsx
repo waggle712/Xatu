@@ -6,6 +6,7 @@ import {
   Clapperboard,
   Flame,
   Hammer,
+  ImagePlus,
   MessageCircle,
   PackagePlus,
   Palette,
@@ -71,6 +72,7 @@ export function SellMore({ shop }: { shop: MyShop }) {
   const catalog = useFeatureFlag('catalog');
   const freshToday = useServerFlag('fresh_today');
   const reels = useServerFlag('reels');
+  const collections = useServerFlag('collections');
   const festivals = useServerFlag('festival_preorders');
   const active = shop.status === 'active';
   return (
@@ -105,6 +107,14 @@ export function SellMore({ shop }: { shop: MyShop }) {
           label={t('reels.mine.entry')}
           body={t('reels.mine.entryBody')}
           onPress={() => router.push('/my-reels' as never)}
+        />
+      ) : null}
+      {collections && active ? (
+        <MenuRow
+          icon={ImagePlus}
+          label={t('collections.mine.entry')}
+          body={t('collections.mine.entryBody')}
+          onPress={() => router.push('/my-collections' as never)}
         />
       ) : null}
       {festivals && active ? (

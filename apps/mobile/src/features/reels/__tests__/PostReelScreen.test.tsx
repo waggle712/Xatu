@@ -5,6 +5,13 @@ import i18n from '../../../lib/i18n';
 import { PostReelScreen } from '../PostReelScreen';
 
 jest.mock('lucide-react-native', () => new Proxy({}, { get: () => () => null }));
+jest.mock('react-native-safe-area-context', () => {
+  const { View } = jest.requireActual('react-native');
+  return {
+    SafeAreaView: View,
+    useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+  };
+});
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), canGoBack: () => true, replace: jest.fn() },
 }));

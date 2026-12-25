@@ -417,7 +417,15 @@ function ProductPicker(props: {
                   <span className="muted small"> from {p.shop.businessName}</span>
                 </span>
               </span>
-              <Button size="sm" icon={Plus} onClick={() => props.onPick(p)}>
+              <Button
+                size="sm"
+                icon={Plus}
+                onClick={() => {
+                  props.onPick(p);
+                  // The next product has another name.
+                  setQ('');
+                }}
+              >
                 Add
               </Button>
             </li>

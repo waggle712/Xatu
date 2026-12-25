@@ -102,7 +102,7 @@
       "chat_not_started": "You can reply once the buyer has written.",
       "reel_daily_limit": "You have posted enough reels for today. Try again tomorrow.",
       "invalid_media": "This video can't be used. Choose the video again and post.",
-      "invalid_products": "Tag only your own products that are live.",
+      "invalid_products": "One of the products can't be used now. Check them and try again.",
       "feature_off": "This isn't available yet.",
       "idempotency_key_reused": "Something changed while posting. Please try again.",
       "otp_unavailable": "WhatsApp isn't available right now. Get the code by SMS.",
@@ -120,7 +120,10 @@
       "offer_changed": "The maker changed the offer. Check the new one.",
       "request_not_open": "This request has moved on. Pull down to see where it is now.",
       "payment_in_progress": "A payment for this is in progress. Try again in a few minutes.",
-      "temporarily_unavailable": "This is paused for a short while. Please try again later."
+      "temporarily_unavailable": "This is paused for a short while. Please try again later.",
+      "collection_not_found": "This photo isn't available any more.",
+      "collection_limit": "You have the most photos a shop can have. Delete one first.",
+      "collection_removed": "Our team removed this photo, so it can't be changed."
     }
   },
   "tabs": {
@@ -1773,7 +1776,12 @@
       "postedSoon": "We're getting it ready. Buyers will see it in a few minutes.",
       "done": "Done",
       "another": "Post another reel",
-      "postedReview": "Our team checks each reel first. We'll tell you when buyers can see it."
+      "postedReview": "Our team checks each reel first. We'll tell you when buyers can see it.",
+      "preview": "Preview",
+      "previewHint": "See the reel as buyers will",
+      "previewClose": "Close the preview",
+      "previewTagged": "Buyers tap a product to see it and buy.",
+      "previewPlain": "Tag products so buyers can buy from this reel."
     },
     "off": "Reels aren't open yet",
     "offBody": "Short videos from makers near you will show here soon.",
@@ -2130,6 +2138,59 @@
     "goneBody": "Its products may be sold out, or the maker took it down.",
     "home": "Seen together",
     "category": "Ideas from {{name}}",
-    "shop": "Seen together"
+    "shop": "Seen together",
+    "mine": {
+      "entry": "Mark products in a photo",
+      "entryBody": "One photo, and buyers tap each product in it",
+      "title": "Photos with products",
+      "new": "Add a photo",
+      "empty": "No photos yet",
+      "emptyBody": "Take one photo with two or more of your products. Mark each one, and buyers can tap it to see the price.",
+      "unavailable": "This isn't open for your shop yet.",
+      "shopNotActive": "Your shop must be approved before you can add photos.",
+      "full": "You have {{count}} photos, the most a shop can have. Delete one to add another.",
+      "status": {
+        "pending": "Being checked",
+        "live": "Live",
+        "held": "Held",
+        "removed": "Removed"
+      },
+      "hidden_one": "{{count}} product is hidden from buyers now",
+      "hidden_other": "{{count}} products are hidden from buyers now",
+      "edit": "Edit",
+      "delete": "Delete",
+      "keep": "Keep photo",
+      "deleteTitle": "Delete this photo?",
+      "deleteBody": "Buyers won't see it any more. Your products stay as they are. This can't be undone.",
+      "deleteFailed": "Couldn't delete the photo"
+    },
+    "edit": {
+      "newTitle": "Add a photo",
+      "title": "Edit photo",
+      "photo": "Your photo",
+      "photoHint": "A photo with two or more of your products in it",
+      "otherPhoto": "Choose another",
+      "choose": "Choose the products in this photo below",
+      "pressDot": "Press a dot to move it",
+      "tap": "Tap the photo where {{name}} is",
+      "move": "Tap the photo to move {{name}}",
+      "dot": "Dot {{n}}, {{name}}",
+      "takeOut": "Take out",
+      "products": "Products in this photo",
+      "undotted_one": "{{count}} has no dot, so buyers see it only in the list",
+      "undotted_other": "{{count}} have no dot, so buyers see them only in the list",
+      "fewProducts": "You need at least two live products for this.",
+      "name": "Name of the photo",
+      "nameHint": "For example: Gifts for a new home",
+      "nameTa": "Name in Tamil (optional)",
+      "line": "A line about it (optional)",
+      "lineTa": "The line in Tamil (optional)",
+      "needPhoto": "Add a photo first.",
+      "needProducts": "Choose at least two products.",
+      "needTitle": "Give the photo a name of 3 letters or more.",
+      "checked": "Our team checks it before buyers see it.",
+      "send": "Send for checking",
+      "save": "Save changes"
+    }
   }
 }

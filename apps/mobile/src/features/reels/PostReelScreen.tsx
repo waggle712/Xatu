@@ -1,8 +1,8 @@
-import type { ReelsConfig } from '@xatu/shared';
+import type { MyShop, ReelsConfig } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { Camera, CheckCircle2, Images, RefreshCw } from 'lucide-react-native';
+import { Camera, CheckCircle2, Eye, Images, RefreshCw } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, View } from 'react-native';
@@ -12,10 +12,12 @@ import { Card } from '../../components/varor';
 import { ApiRequestError } from '../../lib/api';
 import { errorMessage } from '../../lib/errors';
 import { useIsOnline } from '../../lib/network';
+import { useMyProducts } from '../catalog/api';
 import { useServerFlag } from '../flags/api';
 import { useMyShop } from '../shop/api';
 import { useCreateReel, useReelsConfig } from './api';
 import { CaptionField, ProductPicker } from './ReelFields';
+import { ReelPreview } from './ReelPreview';
 import { useVideoUpload } from './useVideoUpload';
 
 /** "Post a reel": a short video, a cover frame, a caption and up to five tagged products. */
@@ -45,13 +47,13 @@ export function PostReelScreen() {
       <ErrorState message={errorMessage(config.error, t)} onRetry={() => void config.refetch()} />
     );
   } else {
-    return <PostReelForm config={config.data} />;
+    return <PostReelForm config={config.data} shop={shop.data} />;
   }
 
   return <SimplePage title={t('reels.post.title')}>{body}</SimplePage>;
 }
 
-function PostReelForm({ config }: { config: ReelsConfig }) {
+function PostReelForm({ config, shop }: { config: ReelsConfig; shop: MyShop }) {
   const { t } = useTranslation();
   const theme = useTheme();
   const online = useIsOnline();
@@ -59,6 +61,9 @@ function PostReelForm({ config }: { config: ReelsConfig }) {
   const post = useCreateReel();
   const [caption, setCaption] = useState('');
   const [chosen, setChosen] = useState<string[]>([]);
+  const [preview, setPreview] = useState(false);
+  const mine = useMyProducts();
+  const tagged = chosen.flatMap((id) => mine.data?.find((p) => p.id === id) ?? []);
 
   const ready = upload.state === 'ready' && !!upload.videoId && !!upload.coverId;
   const canPost = ready && online && !post.isPending && caption.trim().length <= config.captionMax;
@@ -121,6 +126,34 @@ function PostReelForm({ config }: { config: ReelsConfig }) {
     <SimplePage
       title={t('reels.post.title')}
       subtitle={t('reels.post.subtitle', { perDay: config.perDay })}
+      footer={
+        <View style={{ gap: theme.space[2] }}>
+          <View style={{ flexDirection: 'row', gap: theme.space[3] }}>
+            <Button
+              variant="secondary"
+              label={t('reels.post.preview')}
+              accessibilityLabel={t('reels.post.previewHint')}
+              icon={<Eye size={20} color={theme.colors.brand} />}
+              disabled={!upload.fileUri}
+              onPress={() => setPreview(true)}
+              style={{ flex: 1 }}
+            />
+            <Button
+              label={t('reels.post.submit')}
+              accessibilityLabel={t('reels.post.submit')}
+              loading={post.isPending}
+              disabled={!canPost}
+              onPress={submit}
+              style={{ flex: 1 }}
+            />
+          </View>
+          {!ready ? (
+            <Text variant="caption" color="inkMuted" style={{ textAlign: 'center' }}>
+              {t('reels.post.needVideo')}
+            </Text>
+          ) : null}
+        </View>
+      }
     >
       <OfflineBanner />
 
@@ -141,17 +174,15 @@ function PostReelForm({ config }: { config: ReelsConfig }) {
           {errorMessage(post.error, t)}
         </Text>
       ) : null}
-      <Button
-        label={t('reels.post.submit')}
-        accessibilityLabel={t('reels.post.submit')}
-        loading={post.isPending}
-        disabled={!canPost}
-        onPress={submit}
-      />
-      {!ready ? (
-        <Text variant="caption" color="inkMuted" style={{ textAlign: 'center' }}>
-          {t('reels.post.needVideo')}
-        </Text>
+      {preview && upload.fileUri ? (
+        <ReelPreview
+          videoUri={upload.fileUri}
+          coverUri={upload.covers[upload.coverIndex] ?? null}
+          shop={{ name: shop.businessName, verified: shop.verified }}
+          caption={caption.trim()}
+          products={tagged}
+          onClose={() => setPreview(false)}
+        />
       ) : null}
     </SimplePage>
   );

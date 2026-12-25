@@ -27,7 +27,8 @@ export function ProductStrip({
   reelId: string;
   products: Product[];
   deviceId: string | undefined;
-  onOpen: (product: Product) => void;
+  /** Left out in the maker's preview: the cards only show. */
+  onOpen?: (product: Product) => void;
 }) {
   const theme = useTheme();
   const { t } = useTranslation();
@@ -35,6 +36,7 @@ export function ProductStrip({
   if (products.length === 0) return null;
 
   const open = (product: Product) => {
+    if (!onOpen) return;
     void postProductTap(reelId, product.id, deviceId);
     onOpen(product);
   };
@@ -60,6 +62,7 @@ export function ProductStrip({
               price,
               rating: rating ?? '',
             }).trim()}
+            disabled={!onOpen}
             onPress={() => open(p)}
             style={({ pressed }) => ({
               flexDirection: 'row',
