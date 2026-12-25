@@ -5,11 +5,10 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Image, View } from 'react-native';
 import { ChoiceSheet } from '../../../src/components/ChoiceSheet';
-import { BackButton } from '../../../src/components/BackButton';
-import { Screen } from '../../../src/components/Screen';
+import { SimplePage } from '../../../src/components/SimplePage';
 import { ErrorState, LoadingState } from '../../../src/components/States';
 import { TextField } from '../../../src/components/TextField';
-import { Card, PageTitle, Tag } from '../../../src/components/varor';
+import { Card, Tag } from '../../../src/components/varor';
 import {
   dayFromToday,
   newKey,
@@ -40,21 +39,19 @@ export default function MakerRequest() {
 
   if (request.isPending) {
     return (
-      <Screen>
-        <BackButton />
+      <SimplePage title={t('custom.maker.one')}>
         <LoadingState />
-      </Screen>
+      </SimplePage>
     );
   }
   if (request.isError) {
     return (
-      <Screen>
-        <BackButton />
+      <SimplePage title={t('custom.maker.one')}>
         <ErrorState
           message={errorMessage(request.error, t)}
           onRetry={() => void request.refetch()}
         />
-      </Screen>
+      </SimplePage>
     );
   }
   const r = request.data;
@@ -62,12 +59,10 @@ export default function MakerRequest() {
   const full = r.quoteCount >= CUSTOM_MAX_QUOTES;
 
   return (
-    <Screen>
-      <BackButton />
-      <PageTitle
-        title={t('custom.maker.one')}
-        trailing={<Tag label={t('custom.maker.km', { count: r.distanceKm })} tone="brand" />}
-      />
+    <SimplePage
+      title={t('custom.maker.one')}
+      right={<Tag label={t('custom.maker.km', { count: r.distanceKm })} tone="brand" />}
+    >
       <Card style={{ gap: theme.space[3] }}>
         {r.voiceNoteUrl ? <VoiceNotePlayer uri={r.voiceNoteUrl} /> : null}
         <Text>{r.text || t('custom.voiceOnly')}</Text>
@@ -157,6 +152,6 @@ export default function MakerRequest() {
           onClose={() => setReporting(false)}
         />
       ) : null}
-    </Screen>
+    </SimplePage>
   );
 }

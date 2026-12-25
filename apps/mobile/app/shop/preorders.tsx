@@ -3,11 +3,10 @@ import { Button, Text, useTheme } from '@xatu/ui';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, View } from 'react-native';
-import { BackButton } from '../../src/components/BackButton';
-import { Screen } from '../../src/components/Screen';
+import { SimplePage } from '../../src/components/SimplePage';
 import { ErrorState, LoadingState } from '../../src/components/States';
 import { TextField } from '../../src/components/TextField';
-import { Card, PageTitle, Press, SectionTitle, Tag } from '../../src/components/varor';
+import { Card, Press, SectionTitle, Tag } from '../../src/components/varor';
 import { useMyProducts, useSellerProduct } from '../../src/features/catalog/api';
 import { dayFromToday, newKey } from '../../src/features/customs/api';
 import {
@@ -101,17 +100,13 @@ export default function MyPreorders() {
 
   if (!on) {
     return (
-      <Screen>
-        <BackButton />
+      <SimplePage title={t('festival.maker.title')}>
         <Text color="inkMuted">{t('festival.unavailable')}</Text>
-      </Screen>
+      </SimplePage>
     );
   }
   return (
-    <Screen>
-      <BackButton />
-      <PageTitle title={t('festival.maker.title')} subtitle={t('festival.maker.subtitle')} />
-
+    <SimplePage title={t('festival.maker.title')} subtitle={t('festival.maker.subtitle')}>
       <SectionTitle title={t('festival.maker.mine')} />
       {mine.isPending ? (
         <LoadingState />
@@ -125,11 +120,11 @@ export default function MyPreorders() {
             <Text variant="heading">{language === 'ta' ? w.titleTa || w.title : w.title}</Text>
             <Text color="inkMuted">
               {(language === 'ta' ? w.campaign.nameTa : w.campaign.nameEn) +
-                ' · ' +
+                ', ' +
                 t('festival.pickupOn', { date: shortDate(w.fulfilmentDate, language) })}
             </Text>
             <Text>
-              {t('festival.maker.sold', { sold: w.sold, cap: w.slotCap })} ·{' '}
+              {t('festival.maker.sold', { sold: w.sold, cap: w.slotCap })},{' '}
               {formatPaise(w.pricePaise)}
             </Text>
             {w.status === 'open' ? (
@@ -189,7 +184,7 @@ export default function MyPreorders() {
           <Chips
             options={variants.map((v) => ({
               value: v.id,
-              label: `${v.label ?? t('festival.maker.standard')} · ${formatPaise(v.pricePaise)}`,
+              label: `${v.label ?? t('festival.maker.standard')}, ${formatPaise(v.pricePaise)}`,
             }))}
             value={variantId}
             onChange={setVariantId}
@@ -212,6 +207,6 @@ export default function MyPreorders() {
         </Text>
         <Button label={t('festival.maker.open')} disabled={open.isPending} onPress={submit} />
       </Card>
-    </Screen>
+    </SimplePage>
   );
 }

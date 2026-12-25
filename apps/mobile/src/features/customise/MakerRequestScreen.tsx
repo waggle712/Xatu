@@ -4,8 +4,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RefreshControl, View } from 'react-native';
-import { BackButton } from '../../components/BackButton';
-import { Screen } from '../../components/Screen';
+import { SimplePage } from '../../components/SimplePage';
 import { ErrorState, LoadingState } from '../../components/States';
 import { TextField } from '../../components/TextField';
 import { Card, PageTitle } from '../../components/varor';
@@ -32,8 +31,7 @@ export function MakerRequestScreen({ id }: { id: string }) {
   const request = useCustomisation('maker', id);
   const pull = useRefreshByUser(request.refetch);
   return (
-    <Screen edges={['top', 'bottom']} refreshControl={<RefreshControl {...pull} />}>
-      <BackButton />
+    <SimplePage title={t('customise.requestTitle')} refreshControl={<RefreshControl {...pull} />}>
       {request.isPending ? (
         <LoadingState />
       ) : request.isError && !request.data ? (
@@ -44,7 +42,7 @@ export function MakerRequestScreen({ id }: { id: string }) {
       ) : (
         <Request r={request.data} />
       )}
-    </Screen>
+    </SimplePage>
   );
 }
 

@@ -36,15 +36,37 @@ export function CoverPhotoEditor({ shop }: { shop: MyShop }) {
           : null;
 
   return (
-    <View style={{ gap: theme.space[2] }}>
-      <Text variant="label" color="inkMuted">
+    <View style={{ gap: theme.space[3] }}>
+      <Text variant="title" accessibilityRole="header">
         {t('media.cover')}
       </Text>
-      <XImage image={shop.cover} aspectRatio={16 / 9} accessibilityLabel={t('media.cover')} />
-      {shop.cover ? null : (
-        <Text variant="caption" color="inkMuted">
-          {t('media.coverHint')}
-        </Text>
+      {shop.cover ? (
+        <XImage
+          image={shop.cover}
+          aspectRatio={16 / 9}
+          borderRadius={theme.radius.sm}
+          accessibilityLabel={t('media.cover')}
+        />
+      ) : (
+        <View
+          style={{
+            minHeight: 132,
+            padding: theme.space[5],
+            gap: theme.space[2],
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderRadius: theme.radius.sm,
+            borderWidth: 1.5,
+            borderStyle: 'dashed',
+            borderColor: theme.colors.taupe,
+            backgroundColor: theme.colors.surface,
+          }}
+        >
+          <ImagePlus size={28} strokeWidth={1.75} color={theme.colors.brand} />
+          <Text variant="label" weight={400} style={{ textAlign: 'center' }}>
+            {t('media.coverHint')}
+          </Text>
+        </View>
       )}
 
       {status ? (

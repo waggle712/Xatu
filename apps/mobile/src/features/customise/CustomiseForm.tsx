@@ -15,7 +15,7 @@ import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { TextField } from '../../components/TextField';
-import { Card, Divider, PageTitle } from '../../components/varor';
+import { Card, Divider, SectionTitle } from '../../components/varor';
 import { XImage } from '../../components/XImage';
 import { ApiRequestError } from '../../lib/api';
 import { errorMessage } from '../../lib/errors';
@@ -138,7 +138,7 @@ export function CustomiseForm({
   if (reviewing) {
     return (
       <>
-        <PageTitle title={t('customise.review')} subtitle={titleOf(product)} />
+        <SectionTitle title={t('customise.review')} subtitle={titleOf(product)} />
         <Card style={{ gap: theme.space[2] }}>
           <AskedLines
             lines={lines}
@@ -174,15 +174,13 @@ export function CustomiseForm({
           <XImage
             image={product.photos[0] ?? null}
             aspectRatio={1}
-            borderRadius={theme.radius.md}
+            borderRadius={theme.radius.sm}
             accessibilityLabel=""
           />
         </View>
         <View style={{ flex: 1 }}>
-          <PageTitle title={t('customise.title')} />
-          <Text color="inkMuted">
-            {titleOf(product)} · {product.maker.businessName}
-          </Text>
+          <Text variant="heading">{titleOf(product)}</Text>
+          <Text color="inkMuted">{product.maker.businessName}</Text>
         </View>
       </View>
       {priceMoved ? (
@@ -203,7 +201,7 @@ export function CustomiseForm({
           {product.variants.map((v) => (
             <Chip
               key={v.id}
-              label={`${(language === 'ta' ? v.labelTa || v.label : v.label || v.labelTa) ?? ''} · ${formatPaise(v.pricePaise)}`}
+              label={`${(language === 'ta' ? v.labelTa || v.label : v.label || v.labelTa) ?? ''}, ${formatPaise(v.pricePaise)}`}
               selected={v.id === variant.id}
               onPress={() => setVariantId(v.id)}
             />
@@ -220,7 +218,7 @@ export function CustomiseForm({
                 key={c.id}
                 label={
                   c.extraPaise > 0
-                    ? `${c.label} · ${t('customise.extra', { price: formatPaise(c.extraPaise) })}`
+                    ? `${c.label}, ${t('customise.extra', { price: formatPaise(c.extraPaise) })}`
                     : c.label
                 }
                 selected={selected}
@@ -243,7 +241,7 @@ export function CustomiseForm({
                 settings.text.required,
               ) +
               (settings.text.extraPaise > 0
-                ? ` · ${t('customise.extra', { price: formatPaise(settings.text.extraPaise) })}`
+                ? `, ${t('customise.extra', { price: formatPaise(settings.text.extraPaise) })}`
                 : '')
             }
             placeholder={t('customise.textHint')}

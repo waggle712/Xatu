@@ -1,0 +1,15 @@
+import { Tabs } from 'expo-router';
+import { MakerTabBar } from '../../../src/features/shop/MakerTabBar';
+
+/** The maker's side has its own navigation: buying and selling are two different jobs. */
+export default function MakerTabsLayout() {
+  return (
+    <Tabs screenOptions={{ headerShown: false }} tabBar={(props) => <MakerTabBar {...props} />}>
+      <Tabs.Screen name="index" />
+      <Tabs.Screen name="orders" />
+      <Tabs.Screen name="products" />
+      <Tabs.Screen name="earnings" />
+      <Tabs.Screen name="manage" />
+    </Tabs>
+  );
+}

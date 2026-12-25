@@ -4,11 +4,10 @@ import { router } from 'expo-router';
 import { Camera, Minus, Plus } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, View } from 'react-native';
-import { BackButton } from '../src/components/BackButton';
-import { Screen } from '../src/components/Screen';
+import { Pressable, View } from 'react-native';
+import { SimplePage } from '../src/components/SimplePage';
 import { ErrorState, LoadingState } from '../src/components/States';
-import { Card, PageTitle, Tag } from '../src/components/varor';
+import { Card, Tag } from '../src/components/varor';
 import { XImage } from '../src/components/XImage';
 import { useMyProducts, useSellerProduct } from '../src/features/catalog/api';
 import { useServerFlag } from '../src/features/flags/api';
@@ -53,11 +52,9 @@ export default function PostBatchScreen() {
 
   if (!on) {
     return (
-      <Screen>
-        <BackButton />
-        <PageTitle title={t('fresh.post.title')} />
+      <SimplePage title={t('fresh.post.title')}>
         <Text color="inkMuted">{t('fresh.post.unavailable')}</Text>
-      </Screen>
+      </SimplePage>
     );
   }
 
@@ -84,166 +81,164 @@ export default function PostBatchScreen() {
   };
 
   return (
-    <Screen>
-      <ScrollView contentContainerStyle={{ padding: theme.space[4], gap: theme.space[6] }}>
-        <BackButton />
-        <PageTitle title={t('fresh.post.title')} />
-
-        {products.isPending ? (
-          <LoadingState lines={3} />
-        ) : products.isError ? (
-          <ErrorState
-            message={errorMessage(products.error, t)}
-            onRetry={() => void products.refetch()}
+    <SimplePage title={t('fresh.post.title')}>
+      {products.isPending ? (
+        <LoadingState lines={3} />
+      ) : products.isError ? (
+        <ErrorState
+          message={errorMessage(products.error, t)}
+          onRetry={() => void products.refetch()}
+        />
+      ) : live.length === 0 ? (
+        <Card tone="warm" style={{ gap: theme.space[3] }}>
+          <Text>{t('fresh.post.noLiveProducts')}</Text>
+          <Button
+            label={t('catalog.addProduct')}
+            onPress={() => router.replace('/shop/products' as never)}
           />
-        ) : live.length === 0 ? (
-          <Card tone="warm" style={{ gap: theme.space[3] }}>
-            <Text>{t('fresh.post.noLiveProducts')}</Text>
-            <Button label={t('catalog.addProduct')} onPress={() => router.replace('/create')} />
-          </Card>
-        ) : (
-          <>
-            {live.length > 1 ? (
-              <View style={{ gap: theme.space[2] }}>
-                <Text variant="label">{t('fresh.post.what')}</Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
-                  {live.map((p) => (
-                    <Chip
-                      key={p.id}
-                      label={p.title ?? ''}
-                      selected={p.id === chosen}
-                      onPress={() => {
-                        setProductId(p.id);
-                        setVariantId(null);
-                      }}
-                    />
-                  ))}
-                </View>
-              </View>
-            ) : null}
-            {variants.length > 1 ? (
+        </Card>
+      ) : (
+        <>
+          {live.length > 1 ? (
+            <View style={{ gap: theme.space[2] }}>
+              <Text variant="label">{t('fresh.post.what')}</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
-                {variants.map((v) => (
+                {live.map((p) => (
                   <Chip
-                    key={v.id}
-                    label={v.label ?? ''}
-                    selected={v.id === variant}
-                    onPress={() => setVariantId(v.id)}
+                    key={p.id}
+                    label={p.title ?? ''}
+                    selected={p.id === chosen}
+                    onPress={() => {
+                      setProductId(p.id);
+                      setVariantId(null);
+                    }}
                   />
                 ))}
               </View>
-            ) : null}
-
-            {/* 1. Photo */}
-            <View style={{ gap: theme.space[2] }}>
-              <Text variant="label">{t('fresh.post.photo')}</Text>
-              {photo ? (
-                <XImage
-                  image={photo.image ?? null}
-                  aspectRatio={4 / 3}
-                  accessibilityLabel={t('fresh.post.photo')}
-                />
-              ) : (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t('fresh.post.takePhoto')}
-                  disabled={uploading}
-                  onPress={() => void upload.pick('camera')}
-                  style={{
-                    minHeight: 140,
-                    borderRadius: theme.radius.lg,
-                    borderWidth: 1,
-                    borderStyle: 'dashed',
-                    borderColor: theme.colors.line,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: theme.space[2],
-                  }}
-                >
-                  <Camera size={28} color={theme.colors.brand} />
-                  <Text color="inkMuted">
-                    {uploading ? t('fresh.post.uploading') : t('fresh.post.takePhoto')}
-                  </Text>
-                </Pressable>
-              )}
-              {upload.state.step === 'failed' ? (
-                <Text color="critical">{t('fresh.post.photoFailed')}</Text>
-              ) : null}
             </View>
-
-            {/* 2. How many */}
-            <View style={{ gap: theme.space[2] }}>
-              <Text variant="label">{t('fresh.post.howMany')}</Text>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
-                <Stepper
-                  label={t('fresh.post.less')}
-                  icon={<Minus size={22} color={theme.colors.ink} />}
-                  onPress={() => setQuantity((q) => Math.max(1, q - 1))}
+          ) : null}
+          {variants.length > 1 ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
+              {variants.map((v) => (
+                <Chip
+                  key={v.id}
+                  label={v.label ?? ''}
+                  selected={v.id === variant}
+                  onPress={() => setVariantId(v.id)}
                 />
-                <Text variant="heading" accessibilityLiveRegion="polite">
-                  {quantity}
+              ))}
+            </View>
+          ) : null}
+
+          {/* 1. Photo */}
+          <Card>
+            <Text variant="heading">{t('fresh.post.photo')}</Text>
+            {photo ? (
+              <XImage
+                image={photo.image ?? null}
+                aspectRatio={4 / 3}
+                accessibilityLabel={t('fresh.post.photo')}
+              />
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('fresh.post.takePhoto')}
+                disabled={uploading}
+                onPress={() => void upload.pick('camera')}
+                style={{
+                  minHeight: 140,
+                  borderRadius: theme.radius.md,
+                  borderWidth: 1.5,
+                  borderStyle: 'dashed',
+                  borderColor: theme.colors.line,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: theme.space[2],
+                }}
+              >
+                <Camera size={28} color={theme.colors.brand} />
+                <Text color="inkMuted">
+                  {uploading ? t('fresh.post.uploading') : t('fresh.post.takePhoto')}
                 </Text>
-                <Stepper
-                  label={t('fresh.post.more')}
-                  icon={<Plus size={22} color={theme.colors.ink} />}
-                  onPress={() => setQuantity((q) => Math.min(BATCH_MAX_QUANTITY, q + 1))}
+              </Pressable>
+            )}
+            {upload.state.step === 'failed' ? (
+              <Text color="critical">{t('fresh.post.photoFailed')}</Text>
+            ) : null}
+          </Card>
+
+          {/* 2. How many */}
+          <Card>
+            <Text variant="heading">{t('fresh.post.howMany')}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
+              <Stepper
+                label={t('fresh.post.less')}
+                icon={<Minus size={22} color={theme.colors.ink} />}
+                onPress={() => setQuantity((q) => Math.max(1, q - 1))}
+              />
+              <Text variant="heading" accessibilityLiveRegion="polite">
+                {quantity}
+              </Text>
+              <Stepper
+                label={t('fresh.post.more')}
+                icon={<Plus size={22} color={theme.colors.ink} />}
+                onPress={() => setQuantity((q) => Math.min(BATCH_MAX_QUANTITY, q + 1))}
+              />
+            </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
+              {QUICK_QUANTITIES.map((q) => (
+                <Chip
+                  key={q}
+                  label={String(q)}
+                  selected={q === quantity}
+                  onPress={() => setQuantity(q)}
                 />
-              </View>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
-                {QUICK_QUANTITIES.map((q) => (
-                  <Chip
-                    key={q}
-                    label={String(q)}
-                    selected={q === quantity}
-                    onPress={() => setQuantity(q)}
-                  />
-                ))}
-              </View>
+              ))}
             </View>
+          </Card>
 
-            {/* 3. Ready when */}
-            <View style={{ gap: theme.space[2] }}>
-              <Text variant="label">{t('fresh.post.readyWhen')}</Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
-                {readyChoices.map((h) => (
-                  <Chip
-                    key={h}
-                    label={h === 0 ? t('fresh.post.now') : t('fresh.post.inHours', { count: h })}
-                    selected={h === readyIn}
-                    onPress={() => setReadyIn(h)}
-                  />
-                ))}
-              </View>
+          {/* 3. Ready when */}
+          <Card>
+            <Text variant="heading">{t('fresh.post.readyWhen')}</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
+              {readyChoices.map((h) => (
+                <Chip
+                  key={h}
+                  label={h === 0 ? t('fresh.post.now') : t('fresh.post.inHours', { count: h })}
+                  selected={h === readyIn}
+                  onPress={() => setReadyIn(h)}
+                />
+              ))}
             </View>
+          </Card>
 
-            {post.isError ? (
-              <Text color="critical" accessibilityRole="alert">
-                {errorMessage(post.error, t)}
-              </Text>
-            ) : null}
-            {post.isSuccess ? (
-              <Text color="sage" accessibilityRole="alert">
-                {t('fresh.post.posted')}
-              </Text>
-            ) : null}
-            <Button
-              label={t('fresh.post.submit', { count: quantity })}
-              disabled={!chosen || !variant || !photo || post.isPending}
-              onPress={submit}
-            />
-          </>
-        )}
+          {post.isError ? (
+            <Text color="critical" accessibilityRole="alert">
+              {errorMessage(post.error, t)}
+            </Text>
+          ) : null}
+          {post.isSuccess ? (
+            <Text color="sage" accessibilityRole="alert">
+              {t('fresh.post.posted')}
+            </Text>
+          ) : null}
+          <Button
+            label={t('fresh.post.submit', { count: quantity })}
+            disabled={!chosen || !variant || !photo || post.isPending}
+            onPress={submit}
+          />
+        </>
+      )}
 
-        {(mine.data ?? []).length > 0 ? (
-          <View style={{ gap: theme.space[3] }}>
-            <Text variant="heading">{t('fresh.post.today')}</Text>
-            {mine.data!.map((b) => (
-              <MyBatchRow key={b.id} batch={b} onClose={() => close.mutate(b.id)} />
-            ))}
-          </View>
-        ) : null}
-      </ScrollView>
-    </Screen>
+      {(mine.data ?? []).length > 0 ? (
+        <View style={{ gap: theme.space[3] }}>
+          <Text variant="heading">{t('fresh.post.today')}</Text>
+          {mine.data!.map((b) => (
+            <MyBatchRow key={b.id} batch={b} onClose={() => close.mutate(b.id)} />
+          ))}
+        </View>
+      ) : null}
+    </SimplePage>
   );
 }
 
@@ -265,8 +260,8 @@ function Stepper({
       style={{
         width: 48,
         height: 48,
-        borderRadius: 24,
-        borderWidth: 1,
+        borderRadius: theme.radius.md,
+        borderWidth: 1.5,
         borderColor: theme.colors.line,
         alignItems: 'center',
         justifyContent: 'center',

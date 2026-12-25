@@ -6,10 +6,9 @@ import { Camera, CheckCircle2, Images, RefreshCw } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, View } from 'react-native';
-import { BackButton } from '../../components/BackButton';
-import { Screen } from '../../components/Screen';
+import { SimplePage } from '../../components/SimplePage';
 import { ErrorState, LoadingState, OfflineBanner } from '../../components/States';
-import { Card, PageTitle } from '../../components/varor';
+import { Card } from '../../components/varor';
 import { ApiRequestError } from '../../lib/api';
 import { errorMessage } from '../../lib/errors';
 import { useIsOnline } from '../../lib/network';
@@ -49,13 +48,7 @@ export function PostReelScreen() {
     return <PostReelForm config={config.data} />;
   }
 
-  return (
-    <Screen>
-      <BackButton />
-      <PageTitle title={t('reels.post.title')} />
-      {body}
-    </Screen>
-  );
+  return <SimplePage title={t('reels.post.title')}>{body}</SimplePage>;
 }
 
 function PostReelForm({ config }: { config: ReelsConfig }) {
@@ -93,9 +86,7 @@ function PostReelForm({ config }: { config: ReelsConfig }) {
 
   if (post.isSuccess) {
     return (
-      <Screen>
-        <BackButton />
-        <PageTitle title={t('reels.post.title')} />
+      <SimplePage title={t('reels.post.title')}>
         <Card tone="sage" style={{ gap: theme.space[3] }}>
           <CheckCircle2 size={28} color={theme.colors.brand} />
           <Text variant="heading" accessibilityRole="alert">
@@ -108,7 +99,7 @@ function PostReelForm({ config }: { config: ReelsConfig }) {
         <Button
           label={t('reels.post.done')}
           accessibilityLabel={t('reels.post.done')}
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/create' as never))}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/shop' as never))}
         />
         <Button
           variant="secondary"
@@ -116,17 +107,15 @@ function PostReelForm({ config }: { config: ReelsConfig }) {
           accessibilityLabel={t('reels.post.another')}
           onPress={startAgain}
         />
-      </Screen>
+      </SimplePage>
     );
   }
 
   return (
-    <Screen>
-      <BackButton />
-      <PageTitle
-        title={t('reels.post.title')}
-        subtitle={t('reels.post.subtitle', { perDay: config.perDay })}
-      />
+    <SimplePage
+      title={t('reels.post.title')}
+      subtitle={t('reels.post.subtitle', { perDay: config.perDay })}
+    >
       <OfflineBanner />
 
       {/* 1. Video */}
@@ -158,7 +147,7 @@ function PostReelForm({ config }: { config: ReelsConfig }) {
           {t('reels.post.needVideo')}
         </Text>
       ) : null}
-    </Screen>
+    </SimplePage>
   );
 }
 

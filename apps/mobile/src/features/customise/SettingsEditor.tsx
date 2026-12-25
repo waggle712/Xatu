@@ -19,7 +19,7 @@ import { View } from 'react-native';
 import { ToggleRow } from '../../components/Rows';
 import { TextField } from '../../components/TextField';
 import { toast } from '../../components/Toast';
-import { Card, IconButton, PageTitle } from '../../components/varor';
+import { Card, IconButton } from '../../components/varor';
 import { errorMessage } from '../../lib/errors';
 import { Stepper } from '../catalog/parts';
 import { paiseToRupeesInput, rupeesToPaise } from '../catalog/price';
@@ -150,7 +150,6 @@ export function SettingsEditor({ product }: { product: SellerProduct }) {
 
   return (
     <>
-      <PageTitle title={t('customise.set.title')} subtitle={t('customise.set.subtitle')} />
       <Text variant="heading">
         {titleOf({ title: product.title ?? t('catalog.untitled'), titleTa: product.titleTa })}
       </Text>

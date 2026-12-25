@@ -1,7 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { BackButton } from '../../../src/components/BackButton';
-import { Screen } from '../../../src/components/Screen';
+import { SimplePage } from '../../../src/components/SimplePage';
 import { ErrorState, LoadingState, OfflineBanner } from '../../../src/components/States';
 import { useSellerProduct } from '../../../src/features/catalog/api';
 import { SettingsEditor } from '../../../src/features/customise/SettingsEditor';
@@ -13,8 +12,7 @@ export default function CustomiseSettingsScreen() {
   const { t } = useTranslation();
   const product = useSellerProduct(id, false);
   return (
-    <Screen edges={['top', 'bottom']}>
-      <BackButton />
+    <SimplePage title={t('customise.set.title')} subtitle={t('customise.set.subtitle')}>
       <OfflineBanner />
       {product.isPending ? (
         <LoadingState />
@@ -26,6 +24,6 @@ export default function CustomiseSettingsScreen() {
       ) : (
         <SettingsEditor product={product.data} />
       )}
-    </Screen>
+    </SimplePage>
   );
 }

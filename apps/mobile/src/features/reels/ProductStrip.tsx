@@ -9,10 +9,10 @@ import { postProductTap } from './api';
 
 type Product = ReelView['products'][number];
 
-/** "★ 4.6 · 38", or nothing before the first rating. */
+/** "★ 4.6 (38)", or nothing before the first rating. */
 export function ratingText(rating: Product['rating']): string | null {
   if (rating.average === null || rating.count === 0) return null;
-  return `★ ${rating.average.toFixed(1)} · ${rating.count}`;
+  return `★ ${rating.average.toFixed(1)} (${rating.count})`;
 }
 
 /**

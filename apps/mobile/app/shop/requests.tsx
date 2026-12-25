@@ -3,10 +3,9 @@ import { Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
-import { BackButton } from '../../src/components/BackButton';
-import { Screen } from '../../src/components/Screen';
+import { SimplePage } from '../../src/components/SimplePage';
 import { EmptyState, ErrorState, LoadingState } from '../../src/components/States';
-import { Card, PageTitle, Press, Tag } from '../../src/components/varor';
+import { Card, Press, Tag } from '../../src/components/varor';
 import { useNearbyRequests } from '../../src/features/customs/api';
 import { useServerFlag } from '../../src/features/flags/api';
 import { shortDate } from '../../src/lib/dates';
@@ -19,9 +18,7 @@ export default function NearbyRequests() {
   const on = useServerFlag('custom_requests');
   const list = useNearbyRequests(on);
   return (
-    <Screen>
-      <BackButton />
-      <PageTitle title={t('custom.maker.title')} subtitle={t('custom.maker.subtitle')} />
+    <SimplePage title={t('custom.maker.title')} subtitle={t('custom.maker.subtitle')}>
       {!on ? (
         <Text color="inkMuted">{t('custom.unavailable')}</Text>
       ) : list.isPending ? (
@@ -58,6 +55,6 @@ export default function NearbyRequests() {
           </Press>
         ))
       )}
-    </Screen>
+    </SimplePage>
   );
 }
