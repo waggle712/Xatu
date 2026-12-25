@@ -117,6 +117,10 @@ export const analyticsEvents = {
   order_delivered: z.strictObject({ order_id: id, seller_id: id, fulfilment_mode: fulfilmentMode }),
   /** A buyer opened a product page. */
   product_viewed: z.strictObject({ product_id: id, shop_handle: z.string().max(30) }),
+  /** The product panel opened over a reel or a photo with product dots. */
+  quick_view_opened: z.strictObject({ product_id: id, source: z.enum(['reel', 'collection']) }),
+  /** Someone commented on a reel. The words themselves are never sent. */
+  reel_commented: z.strictObject({ reel_id: id }),
   /** A seller started a new listing (the draft was created). */
   product_draft_started: z.strictObject({ product_id: id, seller_id: id }),
   /** A buyer searched. The words themselves are never sent (they can contain names). */

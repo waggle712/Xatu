@@ -122,6 +122,6 @@ export class CollectionsAdminController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(collectionModerationSchema)) body: CollectionModeration,
   ) {
-    return this.collections.moderate(staff, id, body.status, body.reason);
+    return this.collections.moderate(staff, id, body);
   }
 }

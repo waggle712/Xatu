@@ -114,7 +114,8 @@ export type CollectionSellerView = Omit<CollectionView, 'products' | 'photo'> & 
   }[];
   createdAt: string;
 };
-export type AdminCollectionView = CollectionSellerView & { position: number };
+/** `updatedAt` names the version staff looked at; a decision sends it back as `seen`. */
+export type AdminCollectionView = CollectionSellerView & { position: number; updatedAt: string };
 export type AdminCollectionPage = { items: AdminCollectionView[]; nextCursor: string | null };
 
 export const adminCollectionsQuerySchema = z.strictObject({
@@ -126,6 +127,7 @@ export type AdminCollectionsQuery = z.infer<typeof adminCollectionsQuerySchema>;
 export const collectionModerationSchema = z.strictObject({
   status: z.enum(['live', 'held', 'removed']),
   reason: z.string().trim().min(5).max(500),
+  seen: z.iso.datetime(),
 });
 export type CollectionModeration = z.infer<typeof collectionModerationSchema>;
 

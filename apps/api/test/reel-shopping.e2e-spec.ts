@@ -291,15 +291,18 @@ describe('Reel shopping (e2e)', () => {
       await f.http().get(`/collections/${id}`).expect(404);
 
       const ops = await f.staff('ops');
-      const decide = (status: string) =>
+      const open = async () =>
+        (await f.http().get(`/admin/collections/${id}`).set(f.auth(ops.token)).expect(200)).body
+          .updatedAt as string;
+      const decide = async (status: string, seen?: string) =>
         f
           .http()
           .post(`/admin/collections/${id}/moderation`)
           .set(f.auth(ops.token))
           .set(f.key())
-          .send({ status, reason: 'Looked at the photo' })
-          .expect(201);
-      await decide('live');
+          .send({ status, reason: 'Looked at the photo', seen: seen ?? (await open()) });
+      const first = await open();
+      expect((await decide('live', first)).status).toBe(201);
       const seen = await f.http().get(`/collections/${id}`).expect(200);
       expect(seen.body).toMatchObject({
         titleEn: 'A quiet kitchen shelf',
@@ -320,7 +323,9 @@ describe('Reel shopping (e2e)', () => {
         .send({ titleEn: 'New words', products: body(photoId, [b.id, a.id]).products })
         .expect(200);
       await f.http().get(`/collections/${id}`).expect(404);
-      await decide('live');
+      // Staff who still have the old version open can't approve the new one by accident.
+      expect((await decide('live', first)).status).toBe(409);
+      expect((await decide('live')).status).toBe(201);
 
       // With only one product left to buy it is no longer a collection.
       await prisma.product.update({ where: { id: a.id }, data: { status: 'paused' } });
@@ -328,6 +333,10 @@ describe('Reel shopping (e2e)', () => {
       await prisma.product.update({ where: { id: a.id }, data: { status: 'active' } });
       await f.http().delete(`/seller/collections/${id}`).set(f.auth(s.token)).expect(204);
       await f.http().get(`/collections/${id}`).expect(404);
+      // Its photo's files are deleted with it.
+      await f.settle();
+      const asset = await prisma.mediaAsset.findUniqueOrThrow({ where: { id: photoId } });
+      expect(existsSync(localPath(asset.storageKey!))).toBe(false);
     });
 
     it('staff send a photo through the console and mark any live products', async () => {
@@ -360,6 +369,7 @@ describe('Reel shopping (e2e)', () => {
       await call(`/${made.body.id}/moderation`, {
         status: 'live',
         reason: 'Ready to show',
+        seen: made.body.updatedAt,
       }).expect(201);
       const listed = await f.http().get('/collections?category=terracotta').expect(200);
       expect(listed.body.items.map((c: { id: string }) => c.id)).toContain(made.body.id);

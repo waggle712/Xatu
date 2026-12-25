@@ -7,6 +7,7 @@ import {
   type AdminUpdateCollection,
   type Category,
   COLLECTION_MIN_PRODUCTS,
+  type CollectionModeration,
   COLLECTIONS_PAGE_SIZE,
   COLLECTIONS_PER_SHOP,
   type CollectionSellerView,
@@ -22,7 +23,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import type { StaffUser } from '../admin/staff.guard.js';
 import { StaffService } from '../admin/staff.service.js';
 import { CatalogService } from '../catalog/catalog.service.js';
-import { MediaService } from '../media/media.service.js';
+import { MEDIA_FILES_DELETE, MediaService } from '../media/media.service.js';
 import { ProfilesService } from '../profiles/profiles.service.js';
 
 const include = {
@@ -164,14 +165,10 @@ export class CollectionsService {
     const own = await this.own(userId, id);
     await this.requireProducts(input.products, own.sellerId!);
     await this.requireCategory(input.categoryId);
-    if (own.moderationStatus === 'removed') {
-      throw new AppError(
-        'collection_removed',
-        'Staff removed this photo, so it can’t be changed.',
-        HttpStatus.CONFLICT,
-      );
-    }
     const row = await this.prisma.$transaction(async (tx) => {
+      // Read again under the lock: staff may have removed it, or the maker deleted it, meanwhile.
+      const now = await this.lock(tx, id);
+      if (now.moderationStatus === 'removed') throw removed();
       await tx.collectionProduct.deleteMany({ where: { collectionId: id } });
       return tx.collection.update({
         where: { id },
@@ -184,9 +181,10 @@ export class CollectionsService {
 
   async remove(userId: string, id: string): Promise<void> {
     await this.own(userId, id);
-    await this.prisma.collection.updateMany({
-      where: { id, deletedAt: null },
-      data: { deletedAt: new Date() },
+    await this.prisma.$transaction(async (tx) => {
+      await this.lock(tx, id);
+      const row = await tx.collection.update({ where: { id }, data: { deletedAt: new Date() } });
+      await this.dropPhoto(tx, row);
     });
   }
 
@@ -272,6 +270,8 @@ export class CollectionsService {
     await this.requireProducts(input.products, before.sellerId ?? undefined);
     await this.requireCategory(input.categoryId);
     const row = await this.prisma.$transaction(async (tx) => {
+      const now = await this.lock(tx, id);
+      if (now.moderationStatus === 'removed') throw removed();
       await tx.collectionProduct.deleteMany({ where: { collectionId: id } });
       const updated = await tx.collection.update({
         where: { id },
@@ -292,18 +292,25 @@ export class CollectionsService {
     return (await this.staffViews([row]))[0]!;
   }
 
+  /**
+   * `seen` is the version staff looked at (its updatedAt): if the maker changed it since, nothing
+   * is decided and staff look again. Removing is final and deletes the photo's files.
+   */
   async moderate(
     by: StaffUser,
     id: string,
-    to: 'live' | 'held' | 'removed',
-    reason: string,
+    { status: to, reason, seen }: CollectionModeration,
   ): Promise<AdminCollectionView> {
     const row = await this.prisma.$transaction(async (tx) => {
-      const before = await tx.collection.findFirst({
-        where: { id, deletedAt: null },
-        select: { moderationStatus: true, heldReason: true },
-      });
-      if (!before) throw notFound();
+      const { updatedAt, ...before } = await this.lock(tx, id);
+      if (before.moderationStatus === 'removed') throw removed();
+      if (updatedAt.toISOString() !== seen) {
+        throw new AppError(
+          'collection_changed',
+          'It was changed after you opened it. Look at it again, then decide.',
+          HttpStatus.CONFLICT,
+        );
+      }
       const heldReason = to === 'live' ? null : reason;
       const updated = await tx.collection.update({
         where: { id },
@@ -319,12 +326,47 @@ export class CollectionsService {
         after: { moderationStatus: to, heldReason },
         reason,
       });
+      if (to === 'removed') await this.dropPhoto(tx, updated);
       return updated;
     });
     return (await this.staffViews([row]))[0]!;
   }
 
   // ───────────────────────────── Internals ─────────────────────────────
+
+  /** Holds the row until the transaction ends, so an edit and a decision can't cross. */
+  private async lock(tx: Prisma.TransactionClient, id: string) {
+    await tx.$queryRaw`SELECT id FROM collections WHERE id = ${id}::uuid FOR UPDATE`;
+    const row = await tx.collection.findFirst({
+      where: { id, deletedAt: null },
+      select: { moderationStatus: true, heldReason: true, updatedAt: true },
+    });
+    if (!row) throw notFound();
+    return row;
+  }
+
+  /** Its photo's files go (through the outbox), unless another collection still shows them. */
+  private async dropPhoto(
+    tx: Prisma.TransactionClient,
+    c: { id: string; photoMediaId: string },
+  ): Promise<void> {
+    const shared = await tx.collection.count({
+      where: {
+        id: { not: c.id },
+        photoMediaId: c.photoMediaId,
+        deletedAt: null,
+        moderationStatus: { not: 'removed' },
+      },
+    });
+    if (shared > 0) return;
+    await tx.outboxEvent.create({
+      data: {
+        topic: MEDIA_FILES_DELETE,
+        aggregateId: c.id,
+        payload: { mediaIds: [c.photoMediaId] },
+      },
+    });
+  }
 
   private async own(userId: string, id: string): Promise<Row> {
     const sellerId = await this.profiles.ownedShopId(userId);
@@ -408,7 +450,11 @@ export class CollectionsService {
 
   private async staffViews(rows: Row[]): Promise<AdminCollectionView[]> {
     const views = await this.ownerViews(rows);
-    return views.map((v, i) => ({ ...v, position: rows[i]!.position }));
+    return views.map((v, i) => ({
+      ...v,
+      position: rows[i]!.position,
+      updatedAt: rows[i]!.updatedAt.toISOString(),
+    }));
   }
 }
 
@@ -445,6 +491,13 @@ const summary = (c: {
   position: c.position,
   products: c.products.map((p) => ({ productId: p.productId, x: p.x, y: p.y })),
 });
+
+const removed = () =>
+  new AppError(
+    'collection_removed',
+    'Staff removed this photo, so it can’t be changed.',
+    HttpStatus.CONFLICT,
+  );
 
 const notFound = () =>
   new AppError('collection_not_found', 'This photo is not available.', HttpStatus.NOT_FOUND);

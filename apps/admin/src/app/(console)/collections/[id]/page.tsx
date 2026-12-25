@@ -36,7 +36,7 @@ const ASK: Record<To, { title: string; lead: string; label: string; done: string
   },
   removed: {
     title: 'Remove this collection?',
-    lead: 'Buyers stop seeing it. A maker sees your reason.',
+    lead: 'Buyers stop seeing it and its photo is deleted. This can’t be undone. A maker sees your reason.',
     label: 'Remove',
     done: 'The collection is removed',
   },
@@ -72,7 +72,7 @@ export default function CollectionPage({ params }: { params: Promise<{ id: strin
             collection is hidden.
           </Notice>
         )}
-        {may('POST /admin/collections/:id/moderation') && (
+        {may('POST /admin/collections/:id/moderation') && c.status !== 'removed' && (
           <Card title="Decision">
             <div className="row">
               {c.status !== 'live' && (
@@ -85,16 +85,14 @@ export default function CollectionPage({ params }: { params: Promise<{ id: strin
                   Hold
                 </Button>
               )}
-              {c.status !== 'removed' && (
-                <Button variant="danger" icon={Ban} onClick={() => setTo('removed')}>
-                  Remove
-                </Button>
-              )}
+              <Button variant="danger" icon={Ban} onClick={() => setTo('removed')}>
+                Remove
+              </Button>
             </div>
           </Card>
         )}
-        {may('POST /admin/collections/:id') ? (
-          <CollectionEditor key={c.id} saved={c} onSaved={reload} />
+        {may('POST /admin/collections/:id') && c.status !== 'removed' ? (
+          <CollectionEditor key={c.updatedAt} saved={c} onSaved={reload} />
         ) : (
           <Card title="Photo">
             {c.photo && <DotPhoto src={c.photo.urls.full} dots={c.products} />}
@@ -109,7 +107,7 @@ export default function CollectionPage({ params }: { params: Promise<{ id: strin
           danger={to !== 'live'}
           minReason={5}
           path={`collections/${c.id}/moderation`}
-          body={(reason) => ({ status: to, reason })}
+          body={(reason) => ({ status: to, reason, seen: c.updatedAt })}
           done={ASK[to].done}
           onClose={() => setTo(null)}
           onDone={() => {
