@@ -40,7 +40,7 @@ export function BagArt({ kind, size = 132 }: { kind: BagArtKind; size?: number }
   const tipped = kind === 'error';
   const faded = kind === 'offline' || kind === 'bag';
   return (
-    <Svg width={size} height={size * 0.86} viewBox="0 0 140 120" accessible={false}>
+    <Svg width={size} height={size * 0.86} viewBox="0 0 140 120">
       <Path d="M14 109H126" stroke={c.line} strokeWidth={3} strokeLinecap="round" />
       <G transform={tipped ? 'rotate(-14 34 108)' : undefined}>
         <Path

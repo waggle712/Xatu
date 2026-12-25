@@ -3,7 +3,7 @@ import { Text, useTheme, VarorMark, VarorWord } from '@xatu/ui';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { ArrowLeft, Star } from 'lucide-react-native';
-import { type ReactNode, useEffect } from 'react';
+import { type ComponentProps, type ReactNode, useEffect, createContext, useContext } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   AccessibilityInfo,
@@ -296,7 +296,21 @@ export function Band({
   );
 }
 
-/** White panel for a group of related facts or controls. */
+/** A band with side margins: the usual container for text, rows and controls. */
+export function Block({ style, ...band }: ComponentProps<typeof Band>) {
+  const theme = useTheme();
+  return (
+    <Band {...band} style={[{ paddingHorizontal: theme.space[4], gap: theme.space[3] }, style]} />
+  );
+}
+
+/**
+ * The side margin of the page around it. A Card uses it to reach both edges of the screen, so
+ * every page is built from the same full-width bands instead of stacks of floating boxes.
+ */
+export const PageInset = createContext(0);
+
+/** Related facts or controls on one band. */
 export function Card({
   children,
   style,
@@ -319,9 +333,11 @@ export function Card({
     coral: c.coralSoft,
     midnight: c.midnightSoft,
   }[tone];
+  const inset = useContext(PageInset);
   const base: ViewStyle = {
     backgroundColor: bg,
-    borderRadius: theme.radius.lg,
+    marginHorizontal: -inset,
+    borderRadius: inset ? 0 : theme.radius.md,
     padding: theme.space[4],
     gap: theme.space[3],
   };

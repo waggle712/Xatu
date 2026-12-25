@@ -15,11 +15,10 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SimplePage } from '../src/components/SimplePage';
 import { EmptyState, ErrorState, OfflineBanner } from '../src/components/States';
-import { BrandHeader, IconBubble, IconButton, PageTitle, Skeleton } from '../src/components/varor';
+import { Block, Divider, IconButton, SectionTitle, Skeleton } from '../src/components/varor';
 import { dayOffset, timeOf } from '../src/features/fulfilment/format';
-import { NoteCard } from '../src/features/fulfilment/parts';
 import {
   notificationTarget,
   useMarkRead,
@@ -65,28 +64,27 @@ export default function NotificationsScreen() {
   }, [items]);
 
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.surface }}>
-      <View style={{ paddingHorizontal: theme.space[4] }}>
-        <BrandHeader
-          right={
-            <IconButton
-              label={t('v.settings.title')}
-              icon={<Settings size={22} color={theme.colors.ink} />}
-              onPress={() => router.push('/settings' as never)}
-            />
-          }
+    <SimplePage
+      title={t('notifications.title')}
+      flush
+      refreshControl={<RefreshControl {...pull} />}
+      right={
+        <IconButton
+          label={t('v.settings.title')}
+          icon={<Settings size={22} color={theme.colors.ink} />}
+          onPress={() => router.push('/settings' as never)}
         />
-      </View>
-      <ScrollView
-        contentContainerStyle={{ padding: theme.space[4], gap: theme.space[4] }}
-        refreshControl={<RefreshControl {...pull} />}
-      >
-        <PageTitle title={t('notifications.title')} subtitle={t('v.notifications.subtitle')} />
-        <OfflineBanner />
+      }
+      below={
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: theme.space[2] }}
+          style={{ marginHorizontal: -theme.space[4] }}
+          contentContainerStyle={{
+            gap: theme.space[2],
+            paddingHorizontal: theme.space[4],
+            paddingBottom: theme.space[3],
+          }}
         >
           {(['all', 'orders', 'makers', 'updates'] as Filter[]).map((f) => (
             <Chip
@@ -97,73 +95,72 @@ export default function NotificationsScreen() {
             />
           ))}
         </ScrollView>
-        {push === 'denied' ? (
-          <View style={{ gap: theme.space[2] }}>
-            <NoteCard title={t('notifications.offTitle')} body={t('notifications.offBody')} />
-            <Button
-              variant="secondary"
-              label={t('notifications.turnOn')}
-              onPress={() => void registerForPush(true).then(setPush)}
+      }
+    >
+      <OfflineBanner />
+      {push === 'denied' ? (
+        <Block>
+          <SectionTitle title={t('notifications.offTitle')} subtitle={t('notifications.offBody')} />
+          <Button
+            variant="secondary"
+            size="small"
+            label={t('notifications.turnOn')}
+            onPress={() => void registerForPush(true).then(setPush)}
+          />
+        </Block>
+      ) : null}
+      {inbox.isPending ? (
+        <Block>
+          <Skeleton height={64} radius={theme.radius.sm} />
+          <Skeleton height={64} radius={theme.radius.sm} />
+          <Skeleton height={64} radius={theme.radius.sm} />
+        </Block>
+      ) : inbox.isError ? (
+        <ErrorState message={errorMessage(inbox.error, t)} onRetry={() => void inbox.refetch()} />
+      ) : items.length === 0 ? (
+        <EmptyState
+          art="bell"
+          title={t('notifications.noneTitle')}
+          body={t('notifications.noneBody')}
+        />
+      ) : (
+        groups.map((g, gi) => (
+          <Block key={g.key}>
+            <SectionTitle
+              title={t(`v.notifications.${g.key}`)}
+              {...(gi === 0 && (inbox.data?.unread ?? 0) > 0
+                ? {
+                    action: t('v.notifications.markAll'),
+                    onAction: () => markRead.mutate('all'),
+                  }
+                : {})}
             />
-          </View>
-        ) : null}
-        {inbox.isPending ? (
-          <>
-            <Skeleton height={84} radius={20} />
-            <Skeleton height={84} radius={20} />
-            <Skeleton height={84} radius={20} />
-          </>
-        ) : inbox.isError ? (
-          <ErrorState message={errorMessage(inbox.error, t)} onRetry={() => void inbox.refetch()} />
-        ) : items.length === 0 ? (
-          <EmptyState title={t('notifications.noneTitle')} body={t('notifications.noneBody')} />
-        ) : (
-          groups.map((g, gi) => (
-            <View key={g.key} style={{ gap: theme.space[2] }}>
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                }}
-              >
-                <Text variant="title">{t(`v.notifications.${g.key}`)}</Text>
-                {gi === 0 && (inbox.data?.unread ?? 0) > 0 ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => markRead.mutate('all')}
-                    style={{ minHeight: 48, justifyContent: 'center' }}
-                  >
-                    <Text variant="label" color="brand">
-                      {t('v.notifications.markAll')}
-                    </Text>
-                  </Pressable>
-                ) : null}
-              </View>
+            <View>
               {g.items.map((n, i) => (
                 <View key={n.id}>
+                  {i > 0 ? <Divider /> : null}
                   <Row n={n} onOpen={() => !n.read && markRead.mutate(n.id)} />
                 </View>
               ))}
             </View>
-          ))
-        )}
-      </ScrollView>
-    </SafeAreaView>
+          </Block>
+        ))
+      )}
+    </SimplePage>
   );
 }
 
 function iconFor(n: NotificationView, color: string) {
   const s = n.template;
-  if (s.includes('delivery')) return <Bike size={22} color={color} />;
+  if (s.includes('delivery')) return <Bike size={24} color={color} />;
   if (s.includes('accepted') || s.includes('confirmed'))
-    return <BadgeCheck size={22} color={color} />;
+    return <BadgeCheck size={24} color={color} />;
   if (s.includes('ready') || s.includes('completed'))
-    return <PackageCheck size={22} color={color} />;
-  if (s.includes('refund')) return <Undo2 size={22} color={color} />;
-  if (s.includes('review')) return <Star size={22} color={color} />;
-  if (s.includes('maker')) return <Megaphone size={22} color={color} />;
-  return <Bell size={22} color={color} />;
+    return <PackageCheck size={24} color={color} />;
+  if (s.includes('refund')) return <Undo2 size={24} color={color} />;
+  if (s.includes('review')) return <Star size={24} color={color} />;
+  if (s.includes('maker')) return <Megaphone size={24} color={color} />;
+  return <Bell size={24} color={color} />;
 }
 
 function Row({ n, onOpen }: { n: NotificationView; onOpen: () => void }) {
@@ -175,11 +172,6 @@ function Row({ n, onOpen }: { n: NotificationView; onOpen: () => void }) {
   const when =
     mins < 60 ? t('v.notifications.minsAgo', { count: Math.max(1, mins) }) : timeOf(d, lang);
   const target = notificationTarget(n);
-  const tone = n.template.includes('review')
-    ? 'gold'
-    : n.template.includes('maker')
-      ? 'coral'
-      : 'sage';
   return (
     <Pressable
       accessibilityRole={target ? 'link' : 'text'}
@@ -191,46 +183,35 @@ function Row({ n, onOpen }: { n: NotificationView; onOpen: () => void }) {
       style={({ pressed }) => ({
         flexDirection: 'row',
         gap: theme.space[3],
-        padding: theme.space[3],
-        borderRadius: theme.radius.lg,
-        backgroundColor: n.read ? theme.colors.surfaceRaised : theme.colors.sageSoft,
-        borderWidth: 1,
-        borderColor: n.read ? theme.colors.line : 'transparent',
-        transform: [{ scale: pressed ? 0.98 : 1 }],
+        paddingVertical: theme.space[3],
+        opacity: pressed ? 0.7 : 1,
       })}
     >
-      <IconBubble tone={tone}>
-        {iconFor(
-          n,
-          tone === 'coral'
-            ? theme.colors.critical
-            : tone === 'gold'
-              ? theme.colors.goldText
-              : theme.colors.brand,
-        )}
-      </IconBubble>
+      <View style={{ width: 28, paddingTop: 1 }}>
+        {iconFor(n, n.read ? theme.colors.inkMuted : theme.colors.brand)}
+        {!n.read ? (
+          <View
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 17,
+              width: 9,
+              height: 9,
+              borderRadius: 5,
+              borderWidth: 1.5,
+              borderColor: theme.colors.surfaceRaised,
+              backgroundColor: theme.colors.coral,
+            }}
+          />
+        ) : null}
+      </View>
       <View style={{ flex: 1, gap: 2 }}>
-        <View style={{ flexDirection: 'row', gap: theme.space[2], alignItems: 'flex-start' }}>
-          <Text variant="label" style={{ flex: 1 }}>
-            {n.title}
-          </Text>
-          <Text variant="caption" color="inkMuted">
-            {when}
-          </Text>
-          {!n.read ? (
-            <View
-              style={{
-                width: 8,
-                height: 8,
-                borderRadius: 4,
-                marginTop: 6,
-                backgroundColor: theme.colors.coral,
-              }}
-            />
-          ) : null}
-        </View>
-        <Text variant="caption" color="inkMuted">
+        <Text weight={n.read ? 500 : 700}>{n.title}</Text>
+        <Text variant="label" weight={400} color="inkMuted">
           {n.body}
+        </Text>
+        <Text variant="caption" color="inkMuted">
+          {when}
         </Text>
       </View>
       {target ? (

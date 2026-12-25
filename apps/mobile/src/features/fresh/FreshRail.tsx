@@ -111,7 +111,7 @@ function BatchCard({ batch }: { batch: FreshBatch }) {
           {batch.title}
         </Text>
         <Text variant="caption" color="inkMuted" numberOfLines={1}>
-          {batch.shop.businessName} · {t('fresh.km', { km: batch.distanceKm })}
+          {`${batch.shop.businessName}, ${t('fresh.km', { km: batch.distanceKm })}`}
         </Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
           <Clock size={14} color={theme.colors.inkMuted} />

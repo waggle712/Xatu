@@ -1,10 +1,9 @@
 import { Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { BackButton } from '../../src/components/BackButton';
-import { Screen } from '../../src/components/Screen';
+import { SimplePage } from '../../src/components/SimplePage';
 import { EmptyState, ErrorState, LoadingState } from '../../src/components/States';
-import { Card, PageTitle, Press, Tag } from '../../src/components/varor';
+import { Card, Press, Tag } from '../../src/components/varor';
 import { useFestivals } from '../../src/features/festivals/api';
 import { shortDate } from '../../src/lib/dates';
 import { useServerFlag } from '../../src/features/flags/api';
@@ -19,9 +18,7 @@ export default function FestivalCalendar() {
   const on = useServerFlag('festival_preorders');
   const list = useFestivals(on);
   return (
-    <Screen>
-      <BackButton />
-      <PageTitle title={t('festival.title')} subtitle={t('festival.subtitle')} />
+    <SimplePage title={t('festival.title')} subtitle={t('festival.subtitle')}>
       {!on ? (
         <Text color="inkMuted">{t('festival.unavailable')}</Text>
       ) : list.isPending ? (
@@ -57,6 +54,6 @@ export default function FestivalCalendar() {
           </Press>
         ))
       )}
-    </Screen>
+    </SimplePage>
   );
 }

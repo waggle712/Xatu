@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
+import { MakerAvatar } from '../src/components/MakerAvatar';
 import { SimplePage } from '../src/components/SimplePage';
 import { TextField } from '../src/components/TextField';
 import { toast } from '../src/components/Toast';
@@ -53,22 +54,7 @@ export default function EditProfileScreen() {
         />
       }
     >
-      <View style={{ alignItems: 'center', paddingVertical: theme.space[2] }}>
-        <View
-          style={{
-            width: 96,
-            height: 96,
-            borderRadius: 48,
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: theme.colors.marigold,
-          }}
-        >
-          <Text variant="display" color="onMarigold">
-            {(trimmed[0] ?? '🙂').toUpperCase()}
-          </Text>
-        </View>
-      </View>
+      <MakerAvatar name={trimmed || '?'} size={80} />
       <TextField
         label={t('v.profile.name')}
         value={name}

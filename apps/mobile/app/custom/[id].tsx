@@ -4,10 +4,9 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Image, View } from 'react-native';
-import { BackButton } from '../../src/components/BackButton';
-import { Screen } from '../../src/components/Screen';
+import { SimplePage } from '../../src/components/SimplePage';
 import { ErrorState, LoadingState } from '../../src/components/States';
-import { Card, PageTitle, Tag } from '../../src/components/varor';
+import { Card, Tag } from '../../src/components/varor';
 import {
   newKey,
   useAcceptQuote,
@@ -29,21 +28,19 @@ export default function RequestScreen() {
 
   if (request.isPending) {
     return (
-      <Screen>
-        <BackButton />
+      <SimplePage title={t('custom.detail.title')}>
         <LoadingState />
-      </Screen>
+      </SimplePage>
     );
   }
   if (request.isError) {
     return (
-      <Screen>
-        <BackButton />
+      <SimplePage title={t('custom.detail.title')}>
         <ErrorState
           message={errorMessage(request.error, t)}
           onRetry={() => void request.refetch()}
         />
-      </Screen>
+      </SimplePage>
     );
   }
   const r = request.data;
@@ -70,12 +67,10 @@ export default function RequestScreen() {
     );
 
   return (
-    <Screen>
-      <BackButton />
-      <PageTitle
-        title={t('custom.detail.title')}
-        trailing={<Tag label={t(`custom.status.${r.status}`)} tone={open ? 'sage' : 'warm'} />}
-      />
+    <SimplePage
+      title={t('custom.detail.title')}
+      right={<Tag label={t(`custom.status.${r.status}`)} tone={open ? 'sage' : 'warm'} />}
+    >
       <Card style={{ gap: theme.space[2] }}>
         <Text>{r.text || t('custom.voiceOnly')}</Text>
         {r.photo ? (
@@ -165,6 +160,6 @@ export default function RequestScreen() {
           }
         />
       ) : null}
-    </Screen>
+    </SimplePage>
   );
 }

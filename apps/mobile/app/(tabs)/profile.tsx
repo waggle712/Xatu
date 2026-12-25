@@ -1,15 +1,15 @@
-import { Text, useTheme } from '@xatu/ui';
+import { Button, Text, useTheme } from '@xatu/ui';
+import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useServerFlag } from '../../src/features/flags/api';
 import { useShopChatUnread } from '../../src/features/shopchat/api';
 import {
   Bell,
   ChevronRight,
-  Globe,
+  Hammer,
   Headset,
   Heart,
   LogOut,
-  type LucideIcon,
   MapPin,
   MessageCircle,
   Package,
@@ -18,14 +18,16 @@ import {
   Settings,
   ShieldCheck,
   Store,
+  UserCog,
   Users,
-  Hammer,
 } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native';
+import { Alert, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Card, Divider, IconBubble, Press } from '../../src/components/varor';
+import { MakerAvatar } from '../../src/components/MakerAvatar';
+import { MenuGroup, MenuRow } from '../../src/components/Menu';
+import { IconButton, Press } from '../../src/components/varor';
 import { logout } from '../../src/features/auth/api';
 import { useFulfilmentEnabled } from '../../src/features/fulfilment/api';
 import { useNotifications } from '../../src/features/notifications/api';
@@ -56,351 +58,194 @@ export default function ProfileScreen() {
   const shopChat = useServerFlag('shop_chat');
   const chatUnread = useShopChatUnread('buyer');
   const name = user?.name ?? t('v.profile.guest');
-  const initials = name
-    .split(' ')
-    .map((w) => w[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
-  const stats = [
-    {
-      label: t('orders.title'),
-      value: countOf(orders.data?.length, orders.hasNextPage),
-      to: '/orders',
-    },
-    {
-      label: t('v.wishlist.title'),
-      value: countOf(
-        saved.data?.pages.reduce((n, p) => n + p.items.length, 0),
-        saved.hasNextPage,
-      ),
-      to: '/wishlist',
-    },
-    { label: t('notifications.title'), value: countOf(inbox.data?.unread), to: '/notifications' },
-  ];
+  const ordersCount = countOf(orders.data?.length, orders.hasNextPage);
+  const savedCount = countOf(
+    saved.data?.pages.reduce((n, p) => n + p.items.length, 0),
+    saved.hasNextPage,
+  );
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.surface }}>
-      <ScrollView contentContainerStyle={{ padding: theme.space[4], gap: theme.space[4] }}>
-        <Text variant="display" accessibilityRole="header">
-          {t('profile.title')}
-        </Text>
-        <View>
-          <Card tone="sage" style={{ gap: theme.space[4] }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
-              <View
-                style={{
-                  width: 64,
-                  height: 64,
-                  borderRadius: 32,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor: theme.colors.marigold,
-                }}
-              >
-                <Text variant="title" color="onMarigold">
-                  {initials || '🙂'}
-                </Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text variant="title" numberOfLines={1}>
-                  {name}
-                </Text>
-                <Text color="inkMuted">{user ? formatIndianPhone(user.phone) : ''}</Text>
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('v.profile.edit')}
-                onPress={() => router.push('/profile-edit' as never)}
-                style={{
-                  width: 48,
-                  height: 48,
-                  borderRadius: 24,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor: theme.colors.surfaceRaised,
-                }}
-              >
-                <Pencil size={20} color={theme.colors.brand} />
-              </Pressable>
-            </View>
-            <View style={{ flexDirection: 'row', gap: theme.space[2] }}>
-              {stats.map((s) => (
-                <Press
-                  key={s.label}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${s.value} ${s.label}`}
-                  onPress={() => router.push(s.to as never)}
-                  style={{
-                    flex: 1,
-                    alignItems: 'center',
-                    paddingVertical: theme.space[2],
-                    borderRadius: theme.radius.md,
-                    backgroundColor: theme.colors.surfaceRaised,
-                  }}
-                >
-                  <Text variant="title">{s.value}</Text>
-                  <Text variant="caption" color="inkMuted" numberOfLines={1}>
-                    {s.label}
-                  </Text>
-                </Press>
-              ))}
-            </View>
-          </Card>
+      <ScrollView contentContainerStyle={{ gap: theme.space[2], paddingBottom: theme.space[6] }}>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: theme.space[3],
+            paddingHorizontal: theme.space[4],
+            paddingVertical: theme.space[4],
+          }}
+        >
+          <MakerAvatar name={name} size={64} />
+          <View style={{ flex: 1 }}>
+            <Text variant="display" accessibilityRole="header" numberOfLines={2}>
+              {name}
+            </Text>
+            <Text color="inkMuted">{user ? formatIndianPhone(user.phone) : ''}</Text>
+          </View>
+          <IconButton
+            label={t('v.profile.edit')}
+            icon={<Pencil size={22} color={theme.colors.brand} />}
+            onPress={() => router.push('/profile-edit' as never)}
+          />
         </View>
 
         {myShop.data ? (
-          <Press
-            accessibilityRole="button"
+          <ShopBand
+            title={myShop.data.businessName}
+            body={t('v.profile.makerDashboard')}
             onPress={() => router.push('/shop')}
-            style={{
-              borderRadius: theme.radius.lg,
-              padding: theme.space[4],
-              backgroundColor: theme.colors.marigold,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: theme.space[3],
-            }}
-          >
-            <Store size={26} color={theme.colors.onMarigold} />
-            <View style={{ flex: 1 }}>
-              <Text variant="heading" color="onMarigold">
-                {t('v.profile.makerDashboard')}
-              </Text>
-              <Text variant="caption" color="onMarigold">
-                {myShop.data.businessName}
-              </Text>
-            </View>
-            <ChevronRight size={22} color={theme.colors.onMarigold} />
-          </Press>
+          />
         ) : sellerOnboarding && myShop.isSuccess ? (
-          <Press
-            accessibilityRole="button"
+          <ShopBand
+            title={t('welcome.maker')}
+            body={t('v.profile.makerPitch')}
             onPress={() => router.push('/shop/new')}
-            style={{
-              borderRadius: theme.radius.lg,
-              padding: theme.space[4],
-              backgroundColor: theme.colors.coralSoft,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: theme.space[3],
-            }}
-          >
-            <Store size={26} color={theme.colors.critical} />
-            <View style={{ flex: 1 }}>
-              <Text variant="heading">{t('welcome.maker')}</Text>
-              <Text variant="caption" color="inkMuted">
-                {t('v.profile.makerPitch')}
-              </Text>
-            </View>
-            <ChevronRight size={22} color={theme.colors.ink} />
-          </Press>
+          />
         ) : null}
 
-        <Group title={t('v.profile.shopping')}>
-          <Item
+        <MenuGroup title={t('v.profile.shopping')}>
+          <MenuRow
             icon={Package}
             label={t('orders.title')}
-            onPress={() => router.push('/orders' as never)}
+            value={ordersCount}
+            onPress={() => router.navigate('/orders' as never)}
           />
           {social ? (
-            <Item
+            <MenuRow
               icon={Heart}
               label={t('v.wishlist.title')}
+              value={savedCount}
               onPress={() => router.navigate('/wishlist' as never)}
             />
           ) : null}
           {social ? (
-            <Item
+            <MenuRow
               icon={Users}
               label={t('social.followingTitle')}
               onPress={() => router.push('/following')}
             />
           ) : null}
           {shopChat ? (
-            <Item
+            <MenuRow
               icon={MessageCircle}
-              label={
-                chatUnread > 0
-                  ? t('shopChat.rowWithUnread', { count: chatUnread })
-                  : t('shopChat.inboxTitle')
-              }
+              label={t('shopChat.inboxTitle')}
+              badge={chatUnread}
               onPress={() => router.push('/messages' as never)}
             />
           ) : null}
           {customProducts ? (
-            <Item
+            <MenuRow
               icon={Palette}
               label={t('customise.mine.title')}
               onPress={() => router.push('/customisations' as never)}
             />
           ) : null}
           {customRequests ? (
-            <Item
+            <MenuRow
               icon={Hammer}
               label={t('custom.mine.title')}
               onPress={() => router.push('/custom' as never)}
             />
           ) : null}
-          <Item
+          <MenuRow
             icon={MapPin}
             label={t('v.addresses.title')}
             onPress={() => router.push('/addresses' as never)}
           />
-        </Group>
+        </MenuGroup>
 
-        <Group title={t('v.profile.app')}>
+        <MenuGroup title={t('v.profile.app')}>
           {fulfilment ? (
-            <Item
+            <MenuRow
               icon={Bell}
               label={t('notifications.title')}
               badge={unread}
               onPress={() => router.push('/notifications' as never)}
             />
           ) : null}
-          <Item
-            icon={Globe}
-            label={t('profile.language')}
+          <MenuRow
+            icon={Settings}
+            label={t('v.settings.title')}
             value={t(`language.${language}`)}
             onPress={() => router.push('/settings' as never)}
           />
-          <Item
-            icon={Settings}
-            label={t('v.settings.title')}
-            onPress={() => router.push('/settings' as never)}
+          <MenuRow
+            icon={UserCog}
+            label={t('v.settings.privacyChoices')}
+            onPress={() => router.push('/privacy-choices' as never)}
           />
-        </Group>
+        </MenuGroup>
 
-        <Group title={t('v.profile.support')}>
-          <Item
+        <MenuGroup title={t('v.profile.support')}>
+          <MenuRow
             icon={Headset}
             label={t('v.help.title')}
             onPress={() => router.push('/help' as never)}
           />
-          <Item
+          <MenuRow
             icon={ShieldCheck}
             label={t('v.profile.safety')}
             onPress={() => router.push('/help?topic=safety' as never)}
           />
-        </Group>
+        </MenuGroup>
 
-        <Pressable
-          accessibilityRole="button"
-          disabled={signingOut}
-          onPress={() =>
-            Alert.alert(t('v.profile.signOutTitle'), t('v.profile.signOutBody'), [
-              { text: t('v.cancel'), style: 'cancel' },
-              {
-                text: t('profile.signOut'),
-                style: 'destructive',
-                onPress: () => {
-                  setSigningOut(true);
-                  void logout();
+        <View style={{ padding: theme.space[4], gap: theme.space[3] }}>
+          <Button
+            variant="secondary"
+            label={t('profile.signOut')}
+            icon={<LogOut size={20} color={theme.colors.brand} />}
+            loading={signingOut}
+            onPress={() =>
+              Alert.alert(t('v.profile.signOutTitle'), t('v.profile.signOutBody'), [
+                { text: t('v.cancel'), style: 'cancel' },
+                {
+                  text: t('profile.signOut'),
+                  style: 'destructive',
+                  onPress: () => {
+                    setSigningOut(true);
+                    void logout();
+                  },
                 },
-              },
-            ])
-          }
-          style={{
-            minHeight: 56,
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: theme.space[2],
-            borderRadius: 999,
-            borderWidth: 1.5,
-            borderColor: theme.colors.critical,
-          }}
-        >
-          {signingOut ? (
-            <ActivityIndicator color={theme.colors.critical} />
-          ) : (
-            <LogOut size={20} color={theme.colors.critical} />
-          )}
-          <Text variant="heading" color="critical">
-            {t('profile.signOut')}
+              ])
+            }
+          />
+          <Text variant="caption" color="inkMuted">
+            {t('v.profile.version', { version: Constants.expoConfig?.version ?? '' })}
           </Text>
-        </Pressable>
-        <Text variant="caption" color="inkMuted" style={{ textAlign: 'center' }}>
-          {t('v.profile.version', { version: '0.1.0' })}
-        </Text>
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-function Group({ title, children }: { title: string; children: React.ReactNode }) {
+/** The way into the maker's side, on the one dark band of this page. */
+function ShopBand({ title, body, onPress }: { title: string; body: string; onPress: () => void }) {
   const theme = useTheme();
-  const items = (Array.isArray(children) ? children : [children]).filter(Boolean);
+  const c = theme.colors;
   return (
-    <View style={{ gap: theme.space[2] }}>
-      <Text variant="label" color="inkMuted">
-        {title}
-      </Text>
-      <Card style={{ padding: 0, gap: 0, overflow: 'hidden' }}>
-        {items.map((c, i) => (
-          <View key={i}>
-            {i > 0 ? <Divider /> : null}
-            {c}
-          </View>
-        ))}
-      </Card>
-    </View>
-  );
-}
-
-function Item({
-  icon: Icon,
-  label,
-  value,
-  badge,
-  onPress,
-}: {
-  icon: LucideIcon;
-  label: string;
-  value?: string;
-  badge?: number;
-  onPress: () => void;
-}) {
-  const theme = useTheme();
-  return (
-    <Pressable
+    <Press
       accessibilityRole="button"
-      accessibilityLabel={[label, value, badge ? String(badge) : null].filter(Boolean).join(', ')}
+      accessibilityLabel={`${title}. ${body}`}
       onPress={onPress}
-      style={({ pressed }) => ({
-        minHeight: 60,
+      style={{
         flexDirection: 'row',
         alignItems: 'center',
         gap: theme.space[3],
-        paddingHorizontal: theme.space[4],
-        backgroundColor: pressed ? theme.colors.surfaceWarm : 'transparent',
-      })}
+        padding: theme.space[4],
+        backgroundColor: c.plum,
+      }}
     >
-      <IconBubble size={38}>
-        <Icon size={19} color={theme.colors.brand} />
-      </IconBubble>
-      <Text variant="label" style={{ flex: 1 }}>
-        {label}
-      </Text>
-      {value ? <Text color="inkMuted">{value}</Text> : null}
-      {badge ? (
-        <View
-          style={{
-            minWidth: 22,
-            height: 22,
-            borderRadius: 11,
-            paddingHorizontal: 6,
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: theme.colors.coral,
-          }}
-        >
-          <Text variant="caption" style={{ color: '#fff', fontSize: 11, lineHeight: 14 }}>
-            {String(badge)}
-          </Text>
-        </View>
-      ) : null}
-      <ChevronRight size={20} color={theme.colors.inkMuted} />
-    </Pressable>
+      <Store size={26} strokeWidth={1.9} color={c.onPlum} />
+      <View style={{ flex: 1 }}>
+        <Text variant="heading" color="onPlum">
+          {title}
+        </Text>
+        <Text variant="caption" color="onPlum">
+          {body}
+        </Text>
+      </View>
+      <ChevronRight size={22} color={c.onPlum} />
+    </Press>
   );
 }

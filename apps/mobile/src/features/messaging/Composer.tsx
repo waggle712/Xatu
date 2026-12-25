@@ -1,5 +1,5 @@
 import { MAX_CHAT_MESSAGE } from '@xatu/shared';
-import { Button, Text, useTheme } from '@xatu/ui';
+import { Button, fontFor, Text, useTheme } from '@xatu/ui';
 import { Send } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -73,8 +73,8 @@ export function Composer({
             borderColor: theme.colors.line,
             backgroundColor: theme.colors.surfaceRaised,
             color: theme.colors.ink,
-            fontFamily: 'HindMadurai_500Medium',
-            fontSize: 17,
+            fontFamily: fontFor(500, value || t('chat.placeholder')),
+            fontSize: 16,
           }}
         />
         <Button

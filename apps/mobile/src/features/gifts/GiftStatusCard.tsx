@@ -3,7 +3,7 @@ import { Button, Text, useTheme } from '@xatu/ui';
 import { Gift, Share2 } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { Share, View } from 'react-native';
-import { Card, Tag } from '../../components/varor';
+import { Block, Tag } from '../../components/varor';
 import { useSlotText } from '../fulfilment/parts';
 
 /** The sender's view of their gift (prompt 28): never the recipient's address. */
@@ -14,7 +14,7 @@ export function GiftStatusCard({ gift }: { gift: GiftView }) {
   const tone =
     gift.status === 'confirmed' ? 'sage' : gift.status === 'cancelled' ? 'warm' : 'coral';
   return (
-    <Card style={{ gap: theme.space[2] }}>
+    <Block style={{ gap: theme.space[2] }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
         <Gift size={20} color={theme.colors.brand} />
         <Text variant="heading" style={{ flex: 1 }}>
@@ -45,6 +45,6 @@ export function GiftStatusCard({ gift }: { gift: GiftView }) {
       <Text variant="caption" color="inkMuted">
         {t('gift.privacy')}
       </Text>
-    </Card>
+    </Block>
   );
 }

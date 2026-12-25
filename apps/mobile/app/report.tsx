@@ -11,8 +11,7 @@ import { CheckCircle2, Circle } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
-import { Screen } from '../src/components/Screen';
-import { ScreenHeader } from '../src/components/ScreenHeader';
+import { SimplePage } from '../src/components/SimplePage';
 import { EmptyState } from '../src/components/States';
 import { TextField } from '../src/components/TextField';
 import { useServerFlag } from '../src/features/flags/api';
@@ -65,13 +64,12 @@ export default function ReportScreen() {
 
   if (!enabled || !target) {
     return (
-      <Screen edges={['top', 'bottom']}>
-        <ScreenHeader title={t('social.reportTitle')} />
+      <SimplePage title={t('social.reportTitle')}>
         <EmptyState
           title={t('catalog.page.notAvailable')}
           body={t('catalog.page.notAvailableBody')}
         />
-      </Screen>
+      </SimplePage>
     );
   }
 
@@ -84,8 +82,7 @@ export default function ReportScreen() {
 
   if (sent) {
     return (
-      <Screen edges={['top', 'bottom']}>
-        <ScreenHeader title={t('social.reportTitle')} />
+      <SimplePage title={t('social.reportTitle')}>
         <View style={{ alignItems: 'center', gap: theme.space[4], paddingTop: theme.space[6] }}>
           <CheckCircle2 size={48} strokeWidth={1.5} color={theme.colors.sage} />
           <Text variant="title" accessibilityRole="header" style={{ textAlign: 'center' }}>
@@ -96,7 +93,7 @@ export default function ReportScreen() {
           </Text>
         </View>
         <Button label={t('social.done')} onPress={() => router.back()} />
-      </Screen>
+      </SimplePage>
     );
   }
 
@@ -114,19 +111,18 @@ export default function ReportScreen() {
   };
 
   return (
-    <Screen edges={['top', 'bottom']}>
-      <ScreenHeader
-        title={t(
-          target.type === 'product'
-            ? 'social.reportProduct'
-            : target.type === 'conversation'
-              ? 'shopChat.report'
-              : target.type === 'reel'
-                ? 'reels.report'
-                : 'social.reportShop',
-        )}
-        subtitle={t('social.reportIntro')}
-      />
+    <SimplePage
+      title={t(
+        target.type === 'product'
+          ? 'social.reportProduct'
+          : target.type === 'conversation'
+            ? 'shopChat.report'
+            : target.type === 'reel'
+              ? 'reels.report'
+              : 'social.reportShop',
+      )}
+      subtitle={t('social.reportIntro')}
+    >
       <View accessibilityRole="radiogroup" style={{ gap: theme.space[2] }}>
         {REPORT_REASONS.map((r) => {
           const selected = r === reason;
@@ -180,6 +176,6 @@ export default function ReportScreen() {
         loading={report.isPending}
         onPress={submit}
       />
-    </Screen>
+    </SimplePage>
   );
 }

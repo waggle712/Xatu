@@ -68,7 +68,7 @@ export default function PrivacyChoicesScreen() {
           ) : null}
           {accepted?.decidedAt ? (
             <Text variant="caption" color="inkMuted">
-              {t('v.privacy.consent.privacy')} ·{' '}
+              {t('v.privacy.consent.privacy')},{' '}
               {t('v.privacy.choices.acceptedOn', {
                 date: new Date(accepted.decidedAt).toLocaleDateString(
                   i18n.language === 'ta' ? 'ta-IN' : 'en-IN',

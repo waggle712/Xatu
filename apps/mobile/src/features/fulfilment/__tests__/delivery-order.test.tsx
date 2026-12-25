@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react-native';
 import { ThemeProvider } from '@xatu/ui';
 import type { ReactNode } from 'react';
-import SellerOrdersScreen from '../../../../app/shop/orders';
+import SellerOrdersScreen from '../../../../app/shop/(tabs)/orders';
 import i18n from '../../../lib/i18n';
 import { shopKeys } from '../../shop/api';
 import { useSellerAction } from '../api';

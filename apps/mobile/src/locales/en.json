@@ -151,8 +151,7 @@
   "create": {
     "title": "Create",
     "buyerTitle": "Open your shop",
-    "buyerBody": "Sell your cakes, crafts and plants to buyers nearby. Our team will help you set up.",
-    "sellerBody": "Add products with photos, prices and stock."
+    "buyerBody": "Sell your cakes, crafts and plants to buyers nearby. Our team will help you set up."
   },
   "orders": {
     "title": "Orders",
@@ -199,8 +198,7 @@
       "handleAvailable": "Available",
       "handleTaken": "Taken",
       "category": "What do you make?",
-      "create": "Create shop",
-      "step": "Step {{n}} of {{total}}"
+      "create": "Create shop"
     },
     "status": {
       "draft": "Draft: finish your shop and send it for review.",
@@ -331,7 +329,6 @@
     "newTitle": "New product",
     "editTitle": "Edit product",
     "close": "Close",
-    "stepOf": "Step {{step}} of 3 · {{name}}",
     "steps": {
       "photos": "Photos",
       "details": "Details",
@@ -388,7 +385,8 @@
         "flavour": "Flavour",
         "weight": "Weight"
       },
-      "optionNameMissing": "Name this option"
+      "optionNameMissing": "Name this option",
+      "priceStock": "Price and stock"
     },
     "review": {
       "title": "Check and publish",
@@ -649,7 +647,7 @@
   "chat": {
     "open": "Message {{name}}",
     "openBuyer": "Message the buyer",
-    "title": "Chat · {{code}}",
+    "title": "Chat, {{code}}",
     "titlePlain": "Chat",
     "emptyTitle": "No messages yet",
     "emptyBody": "Ask about sizes, colours or timing here.",
@@ -665,7 +663,6 @@
   },
   "notifications": {
     "title": "Notifications",
-    "rowWithUnread": "Notifications · {{count}} new",
     "offTitle": "Notifications are off",
     "offBody": "Turn them on to hear about new orders and updates straight away.",
     "turnOn": "Turn on notifications",
@@ -676,15 +673,12 @@
   },
   "sellerOrders": {
     "title": "Orders",
-    "rowWithNew_one": "Orders · {{count}} new",
-    "rowWithNew_other": "Orders · {{count}} new",
     "newArrived": "New order received",
     "tabs": {
       "new": "New",
       "active": "In progress",
       "done": "Done"
     },
-    "tabWithCount": "{{tab}} ({{count}})",
     "noneTitle": "No orders here",
     "none": {
       "new": "New paid orders show here. You'll get a notification too.",
@@ -694,7 +688,7 @@
     "replyBy": "Accept or reject by {{time}}"
   },
   "sellerOrderStatus": {
-    "placed": "New · paid",
+    "placed": "New, paid",
     "cancelled_by_buyer": "Cancelled by the buyer",
     "cancelled_by_seller": "Cancelled",
     "refunded": "Refunded",
@@ -731,7 +725,8 @@
       "damaged": "Item got damaged",
       "cannot_make_in_time": "Can't make it in time",
       "other": "Another reason"
-    }
+    },
+    "toMake": "To make"
   },
   "v": {
     "by": "by {{name}}",
@@ -856,11 +851,9 @@
     "bag": {
       "titleCount_one": "My bag ({{count}} item)",
       "titleCount_other": "My bag ({{count}} items)",
-      "subtitle": "Review your items before checkout",
-      "oneMaker": "A bag holds items from one maker, so your order stays fresh and simple.",
-      "delivers": "Delivers nearby",
-      "pickupOnly": "Pickup only",
-      "proceed": "Proceed to checkout"
+      "oneMaker": "A bag holds one maker's items at a time.",
+      "moveToWishlist": "Move to wishlist",
+      "moveToWishlistLabel": "Move {{title}} to wishlist"
     },
     "summary": {
       "title": "Order summary",
@@ -871,17 +864,13 @@
       "totalPaid": "Total paid"
     },
     "checkout": {
-      "secure": "Secure checkout",
-      "pickupShort": "Pickup",
-      "deliveryShort": "Delivery",
       "itemsFrom_one": "{{count}} item from {{name}}",
       "itemsFrom_other": "{{count}} items from {{name}}",
       "payment": "Payment",
-      "upiFirst": "UPI (recommended)",
-      "otherMethods": "Card and net banking are also available",
       "payPlace": "Pay {{amount}} & place order",
       "pickSlotFirst": "Pick a pickup time first",
-      "addAddressFirst": "Add a delivery address first"
+      "addAddressFirst": "Add a delivery address first",
+      "methods": "Pay by UPI, card or net banking. You choose on the next screen."
     },
     "steps": {
       "bag": "Bag",
@@ -903,11 +892,8 @@
       "simulateFail": "Simulate a failed payment"
     },
     "success": {
-      "title": "Order placed!",
-      "body": "Thank you for supporting a local maker.",
+      "title": "Order placed",
       "next": "{{name}} will confirm your order soon.",
-      "supportingTitle": "You're supporting a home business",
-      "supportingBody": "Your order goes straight to the maker who made it.",
       "track": "Track order",
       "continue": "Continue shopping",
       "share": "Share with friends",
@@ -915,8 +901,6 @@
     },
     "order": {
       "title": "Order details",
-      "subtitle": "Order {{code}}",
-      "items": "Items",
       "chat": "Chat with maker",
       "madeForYou": "Made for you",
       "qty": "Qty {{count}}",
@@ -927,37 +911,27 @@
       "payment": "Payment",
       "paid": "Paid",
       "unpaid": "Not paid",
-      "stepDone": "done",
-      "stepNow": "current step",
       "statusHint": {
         "cancelled": "This order was cancelled.",
-        "completed": "Delivered. We hope you love it.",
+        "completed": "You have your order. You can write a review now.",
         "active": "We'll tell you as soon as anything changes."
-      }
-    },
-    "track": {
-      "placed": "Placed",
-      "accepted": "Accepted",
-      "preparing": "Preparing",
-      "ready_for_pickup": "Ready for pickup",
-      "out_for_delivery": "Out for delivery",
-      "completed": "Completed",
-      "cancelled": "Cancelled",
-      "refunded": "Refunded",
-      "partially_refunded": "Partly refunded"
+      },
+      "how": "How you'll get it"
     },
     "orders": {
       "older": "Show older orders",
-      "subtitle": "Track and manage your orders",
       "all": "All",
       "ongoing": "Ongoing",
       "completed": "Completed",
       "cancelled": "Cancelled",
       "filter": "Show {{name}} orders",
-      "order": "Order {{code}}",
       "pay": "Pay now",
       "track": "Track",
-      "details": "Details"
+      "details": "Details",
+      "noneHere": "No orders in this list",
+      "andMore_one": "{{title}} and {{count}} more",
+      "andMore_other": "{{title}} and {{count}} more",
+      "noneHereBody": "Choose All to see your other orders."
     },
     "notifications": {
       "subtitle": "Updates on your orders and makers",
@@ -998,17 +972,16 @@
     "addresses": {
       "edit": "Change {{name}}",
       "title": "Saved addresses",
-      "subtitle": "Where makers deliver your orders",
       "none": "No saved addresses",
       "noneBody": "Add one to get local delivery at checkout.",
       "default": "Default",
       "remove": "Remove",
       "removeTitle": "Remove this address?",
-      "note": "Your address is shared only with the maker of each order."
+      "note": "Your address is shared only with the maker of each order.",
+      "change": "Change"
     },
     "settings": {
       "title": "Settings",
-      "subtitle": "Language, look and alerts",
       "appearance": "Appearance",
       "system": "System",
       "light": "Light",
@@ -1017,11 +990,11 @@
       "orderUpdatesBody": "Get a notification when your order changes.",
       "terms": "Terms of use",
       "privacy": "Privacy policy",
-      "privacyChoices": "Privacy choices"
+      "privacyChoices": "Privacy choices",
+      "legal": "Privacy and terms"
     },
     "help": {
       "title": "Help & support",
-      "subtitle": "Answers to common questions about {{app}}",
       "safetyTitle": "Stay safe",
       "safetyBody": "Pay only inside the app and keep chats here. We never ask for your OTP.",
       "write": "Write to support",
@@ -1040,7 +1013,9 @@
         "cancel": "Yes, until the maker accepts it. Paid orders are refunded to the original payment method.",
         "chat": "Yes. Numbers stay hidden on both sides. Keep all talk about an order in the app chat.",
         "maker": "Tap Sell in the menu bar, add your shop details and first products. We check every shop before it goes live."
-      }
+      },
+      "questions": "Common questions",
+      "contact": "Contact us"
     },
     "location": {
       "title": "Find makers near you",
@@ -1098,26 +1073,48 @@
     },
     "maker": {
       "title": "Maker dashboard",
-      "subtitle": "Your shop at a glance",
       "newOrders": "New orders",
       "inProgress": "In progress",
       "liveProducts": "Live products",
-      "quick": "Quick actions",
       "needsReply": "Needs your reply",
-      "payoutsBody": "See what you get for each payout, after deductions.",
       "status": {
         "draft": "Draft",
         "kyc_pending": "Under review",
         "active": "Live",
         "paused": "Paused",
         "suspended": "Suspended"
+      },
+      "tabs": {
+        "home": "Home",
+        "orders": "Orders",
+        "products": "Products",
+        "earnings": "Earnings",
+        "shop": "Shop"
+      },
+      "fromBuyers": "From buyers",
+      "sellMore": "Add and promote",
+      "allOrders": "All orders",
+      "setup": "Get your shop ready",
+      "setupDone": "{{done}} of {{total}} steps done",
+      "stepDone": "done",
+      "stepLeft": "still to do",
+      "shopPage": "Your shop page",
+      "toShopping": "Go back to shopping",
+      "pauseTitle": "Taking a break?",
+      "pauseBody": "While paused, buyers can see your shop but can't order.",
+      "pausedTitle": "Your shop is paused",
+      "pausedBody": "Buyers can see it but can't order. Open it again when you are ready.",
+      "products": {
+        "all": "All",
+        "add": "Add",
+        "none": "Nothing here",
+        "noneBody": "No product matches this filter."
       }
     },
     "sell": {
       "title": "Sell on {{app}}",
       "subtitle": "Turn what you make at home into a business",
       "addBody": "Add a new product with photos and price",
-      "ordersBody": "See and update orders from buyers",
       "b1": "No listing fees",
       "b1Body": "Add as many products as you like.",
       "b2": "Buyers near you",
@@ -1125,7 +1122,8 @@
       "b3": "Payments online",
       "b3Body": "Buyers pay by UPI; payouts go to your bank.",
       "b4": "Your hours, your way",
-      "b4Body": "Set pickup slots and pause any time."
+      "b4Body": "Set pickup slots and pause any time.",
+      "openShop": "Go to my shop"
     },
     "trust": {
       "photos": {
@@ -1405,7 +1403,7 @@
     "voiceOnly": "(Voice note)",
     "quotes_one": "{{count}} quote",
     "quotes_other": "{{count}} quotes",
-    "budgetLine": "{{min}}–{{max}} · needed by {{date}}",
+    "budgetLine": "{{min}}–{{max}}, needed by {{date}}",
     "readyBy": "Ready by {{date}}",
     "notNow": "Not now",
     "keep": "Keep it",
@@ -1601,13 +1599,13 @@
     "pickupLabel": "Pickup time for everyone",
     "start": "Start and share link",
     "startFailed": "Couldn't start the group",
-    "startedBy": "Started by {{name}} · {{shop}}",
+    "startedBy": "Started by {{name}}, {{shop}}",
     "status": {
       "open": "Open",
       "closed": "Sent to the maker",
       "cancelled": "Cancelled"
     },
-    "members": "{{count}} joined · {{paid}} paid",
+    "members": "{{count}} joined, {{paid}} paid",
     "pickup": "Pickup",
     "closesAt": "Closes {{time}}",
     "howItWorks": "You pay only for your own items. If you change your mind, cancel before the group closes for a full refund. If you haven't paid when it closes, you're left out and nothing is charged.",
@@ -1630,7 +1628,7 @@
     "checkoutNote": "This order joins the group. You can cancel for a full refund until the group closes.",
     "orderAlone": "Order on my own instead",
     "maker": {
-      "summary": "{{count}} orders · {{total}}",
+      "summary": "{{count}} orders, {{total}}",
       "codes": "Each person has their own 6-digit code at pickup.",
       "makeList": "To make",
       "orders": "Orders in this group",
@@ -1677,7 +1675,6 @@
     "aboutReel": "About a reel",
     "inboxTitle": "Messages",
     "shopInboxTitle": "Shop messages",
-    "rowWithUnread": "Messages · {{count}} new",
     "inboxEmptyTitle": "No chats yet",
     "inboxEmptyBuyer": "Tap Ask the seller on a shop or product to start one.",
     "inboxEmptySeller": "Buyers' questions will show here.",
@@ -1988,7 +1985,6 @@
       "title": "Custom requests",
       "subtitle": "Buyers who want your products made their way.",
       "entry": "Custom requests",
-      "entryCount": "Custom requests ({{count}})",
       "none": "No custom requests yet",
       "noneBody": "Open a product and turn on custom orders to get them.",
       "from": "From {{name}}",
@@ -2047,6 +2043,8 @@
         "option": "Give every list a name and every choice a word.",
         "money": "Check the prices."
       }
-    }
+    },
+    "requestTitle": "Custom request",
+    "notNow": "Not open right now"
   }
 }

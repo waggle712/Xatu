@@ -1,6 +1,7 @@
 import { formatPaise, type OrderStatus } from '@xatu/shared';
 import { Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
+import type { TFunction } from 'i18next';
 import { Minus, Plus, ShoppingBag } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { Alert, Pressable, View } from 'react-native';
@@ -97,6 +98,12 @@ export function QuantityStepper({
   );
 }
 
+/** The maker's words for where an order is: "New", "Cancelled by the buyer". */
+export const sellerStatusText = (status: OrderStatus, t: TFunction): string =>
+  ['placed', 'cancelled_by_buyer', 'cancelled_by_seller'].includes(status)
+    ? t(`sellerOrderStatus.${status}`)
+    : t(`orderStatus.${status}`);
+
 /**
  * Where an order is. Red only for the end states, moss for good news. `seller`: the maker's
  * wording ("Cancelled by the buyer", "New").
@@ -129,9 +136,7 @@ export function OrderStatusPill({ status, seller }: { status: OrderStatus; selle
       }}
     >
       <Text variant="caption" weight={600} color={tone.fg} numberOfLines={1}>
-        {seller && ['placed', 'cancelled_by_buyer', 'cancelled_by_seller'].includes(status)
-          ? t(`sellerOrderStatus.${status}`)
-          : t(`orderStatus.${status}`)}
+        {seller ? sellerStatusText(status, t) : t(`orderStatus.${status}`)}
       </Text>
     </View>
   );

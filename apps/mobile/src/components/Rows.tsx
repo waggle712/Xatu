@@ -26,12 +26,8 @@ export function SectionRow({
         alignItems: 'center',
         gap: theme.space[3],
         paddingHorizontal: theme.space[4],
-        paddingVertical: theme.space[3],
-        borderRadius: theme.radius.lg,
-        borderWidth: 1,
-        borderColor: c.line,
-        backgroundColor: c.surfaceRaised,
-        opacity: s.pressed ? 0.85 : 1,
+        paddingVertical: theme.space[2],
+        backgroundColor: s.pressed ? c.surface : c.surfaceRaised,
       })}
     >
       {done === undefined ? null : done ? (
@@ -39,7 +35,7 @@ export function SectionRow({
       ) : (
         <Circle size={22} strokeWidth={1.75} color={c.taupe} />
       )}
-      <Text variant="label" style={{ flex: 1 }}>
+      <Text weight={500} style={{ flex: 1 }}>
         {label}
       </Text>
       <ChevronRight size={22} strokeWidth={1.75} color={c.inkMuted} />

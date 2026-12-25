@@ -2,10 +2,9 @@ import { Button, Text, useTheme } from '@xatu/ui';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Alert, Share, View } from 'react-native';
-import { BackButton } from '../../src/components/BackButton';
-import { Screen } from '../../src/components/Screen';
+import { SimplePage } from '../../src/components/SimplePage';
 import { ErrorState, LoadingState } from '../../src/components/States';
-import { Card, PageTitle, Tag } from '../../src/components/varor';
+import { Card, Tag } from '../../src/components/varor';
 import { useSlotText } from '../../src/features/fulfilment/parts';
 import {
   useActiveGroup,
@@ -31,18 +30,16 @@ export default function GroupScreen() {
 
   if (group.isPending) {
     return (
-      <Screen>
-        <BackButton />
+      <SimplePage title={t('group.title')}>
         <LoadingState />
-      </Screen>
+      </SimplePage>
     );
   }
   if (group.isError) {
     return (
-      <Screen>
-        <BackButton />
+      <SimplePage title={t('group.title')}>
         <ErrorState message={errorMessage(group.error, t)} onRetry={() => void group.refetch()} />
-      </Screen>
+      </SimplePage>
     );
   }
   const g = group.data;
@@ -87,12 +84,10 @@ export default function GroupScreen() {
     ]);
 
   return (
-    <Screen>
-      <BackButton />
-      <PageTitle
-        title={g.title ?? t('group.title')}
-        subtitle={t('group.startedBy', { name: g.organiserName, shop: g.shop.businessName })}
-      />
+    <SimplePage
+      title={g.title ?? t('group.title')}
+      subtitle={t('group.startedBy', { name: g.organiserName, shop: g.shop.businessName })}
+    >
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
         <Tag
           label={
@@ -147,6 +142,6 @@ export default function GroupScreen() {
           onPress={confirmCancel}
         />
       ) : null}
-    </Screen>
+    </SimplePage>
   );
 }

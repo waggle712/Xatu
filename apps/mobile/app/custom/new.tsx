@@ -5,10 +5,9 @@ import { Camera, Mic, Square, Trash2 } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
-import { BackButton } from '../../src/components/BackButton';
-import { Screen } from '../../src/components/Screen';
+import { SimplePage } from '../../src/components/SimplePage';
 import { TextField } from '../../src/components/TextField';
-import { Card, PageTitle } from '../../src/components/varor';
+import { Card } from '../../src/components/varor';
 import { dayFromToday, newKey, useCreateRequest } from '../../src/features/customs/api';
 import { VoiceNotePlayer } from '../../src/features/customs/VoiceNotePlayer';
 import { useBuyerLocation } from '../../src/features/discovery/useBuyerLocation';
@@ -48,11 +47,9 @@ export default function NewCustomRequest() {
 
   if (!on) {
     return (
-      <Screen>
-        <BackButton />
-        <PageTitle title={t('custom.new.title')} />
+      <SimplePage title={t('custom.new.title')}>
         <Text color="inkMuted">{t('custom.unavailable')}</Text>
-      </Screen>
+      </SimplePage>
     );
   }
 
@@ -87,10 +84,7 @@ export default function NewCustomRequest() {
   };
 
   return (
-    <Screen>
-      <BackButton />
-      <PageTitle title={t('custom.new.title')} subtitle={t('custom.new.subtitle')} />
-
+    <SimplePage title={t('custom.new.title')} subtitle={t('custom.new.subtitle')}>
       <Text variant="label">{t('custom.new.category')}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
         {(categories.data ?? []).map((c) => (
@@ -220,6 +214,6 @@ export default function NewCustomRequest() {
       <Text variant="caption" color="inkMuted">
         {t('custom.new.privacy')}
       </Text>
-    </Screen>
+    </SimplePage>
   );
 }

@@ -82,12 +82,12 @@ export function DemoPaymentSheet() {
         if (!busy) finish('cancelled');
       }}
     >
-      <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(11,18,13,0.45)' }}>
+      <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: theme.colors.scrim }}>
         <View
           style={{
             backgroundColor: theme.colors.surface,
-            borderTopLeftRadius: 28,
-            borderTopRightRadius: 28,
+            borderTopLeftRadius: theme.radius.xl,
+            borderTopRightRadius: theme.radius.xl,
             padding: theme.space[4],
             paddingBottom: insets.bottom + theme.space[4],
             gap: theme.space[4],

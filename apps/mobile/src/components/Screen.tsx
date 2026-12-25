@@ -2,8 +2,9 @@ import { useTheme } from '@xatu/ui';
 import type { ReactElement, ReactNode } from 'react';
 import { type RefreshControlProps, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { PageInset } from './varor';
 
-/** Page shell: Ivory surface, safe area, 16px side margin, keyboard-aware scrolling. */
+/** Page shell: safe area, 16px side margin, keyboard-aware scrolling. */
 export function Screen({
   children,
   edges = ['top'],
@@ -25,7 +26,9 @@ export function Screen({
         keyboardDismissMode="on-drag"
         refreshControl={refreshControl}
       >
-        <View style={{ gap: theme.space[4], flexGrow: 1 }}>{children}</View>
+        <PageInset.Provider value={theme.space[4]}>
+          <View style={{ gap: theme.space[4], flexGrow: 1 }}>{children}</View>
+        </PageInset.Provider>
       </ScrollView>
     </SafeAreaView>
   );
