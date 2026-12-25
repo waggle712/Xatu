@@ -372,18 +372,9 @@ importers:
       '@expo-google-fonts/figtree':
         specifier: ^0.4.1
         version: 0.4.1
-      '@expo-google-fonts/fraunces':
-        specifier: ^0.4.1
-        version: 0.4.1
-      '@expo-google-fonts/hind-madurai':
-        specifier: ^0.4.1
-        version: 0.4.1
       '@expo-google-fonts/noto-sans-tamil':
         specifier: ^0.4.3
         version: 0.4.3
-      '@expo-google-fonts/noto-serif-tamil':
-        specifier: ^0.4.1
-        version: 0.4.1
       '@react-native-firebase/app':
         specifier: ^27.1.0
         version: 27.1.0(expo@58.0.23)(react-native@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
@@ -1509,17 +1500,8 @@ packages:
   '@expo-google-fonts/figtree@0.4.1':
     resolution: {integrity: sha512-6IQQddGeR3yZBSwiIjy2kd1gA+5s2esF8JAFw6M1qqU4RUlj4Zxkw9J+gixAtZFgd+QIS875EPHqeYlpaRcCRw==}
 
-  '@expo-google-fonts/fraunces@0.4.1':
-    resolution: {integrity: sha512-gYc9P92ObyWvz1rWPOeWSvVKyBFIuA8hgOdhvo4DSiPBaWLbFA6v8uLIEIBwW+0oWTlXbBzjeBReHQI2H7UNjQ==}
-
-  '@expo-google-fonts/hind-madurai@0.4.1':
-    resolution: {integrity: sha512-zD7BiLElz1MlqXeXGvYp6p3I63kvnIA6Toxz6OgxiYa8BSBGEJZls2oAyb9zkzDtkVs0YiJyRG/wxuJR2m+DTg==}
-
   '@expo-google-fonts/noto-sans-tamil@0.4.3':
     resolution: {integrity: sha512-1TBkwJ8gJPnt1UIC+um987hYb/QmRDATGKbtwDW6dajISxr8b7+EVjwMESMJaQxfNS8VWE4IBT2jYmpBGw4D+w==}
-
-  '@expo-google-fonts/noto-serif-tamil@0.4.1':
-    resolution: {integrity: sha512-Qks3OxcT4IoZQ3WTufbmi7PXJ0XJSvDRdye562XKRGAK/FJTqC1K0E46PutbTP8wv1lAA1crzZvlLnp6g8HihQ==}
 
   '@expo/cli@58.1.19':
     resolution: {integrity: sha512-zoLhSlFnln0xn1fiW0+kb1J0lNv06HAy+FQ27HHwEEWoAClCE13FnTQBOW5bOVYc3c7hsGM8ypKcZGS7RGqjQA==}
@@ -10617,13 +10599,7 @@ snapshots:
 
   '@expo-google-fonts/figtree@0.4.1': {}
 
-  '@expo-google-fonts/fraunces@0.4.1': {}
-
-  '@expo-google-fonts/hind-madurai@0.4.1': {}
-
   '@expo-google-fonts/noto-sans-tamil@0.4.3': {}
-
-  '@expo-google-fonts/noto-serif-tamil@0.4.1': {}
 
   '@expo/cli@58.1.19(@expo/dom-webview@58.0.2)(@expo/metro-runtime@58.0.17)(expo-constants@58.0.15)(expo-font@58.0.11(expo@58.0.23)(react-native@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))(expo-router@58.0.30)(expo@58.0.23)(react-dom@19.3.0(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)(typescript@6.0.3)':
     dependencies:

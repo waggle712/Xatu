@@ -126,7 +126,6 @@ function HoursForm({ shop }: { shop: MyShop }) {
                     flexDirection: 'row',
                     alignItems: 'center',
                     gap: theme.space[2],
-                    flexWrap: 'wrap',
                   }}
                 >
                   <TimeInput
@@ -215,7 +214,9 @@ function TimeInput({
       placeholder="09:00"
       placeholderTextColor={theme.colors.inkMuted}
       style={{
-        minWidth: 92,
+        flex: 1,
+        // Browsers give a text box a width of its own; this lets it share the row.
+        minWidth: 0,
         minHeight: 48,
         paddingHorizontal: theme.space[3],
         borderRadius: theme.radius.md,

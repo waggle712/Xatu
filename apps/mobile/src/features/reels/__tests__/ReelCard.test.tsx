@@ -23,7 +23,6 @@ jest.mock('react-native-reanimated', () => {
   const { View } = jest.requireActual('react-native');
   return { __esModule: true, default: { View } };
 });
-jest.mock('../../../components/varor', () => ({ usePop: () => ({ pop: jest.fn(), style: {} }) }));
 jest.mock('../../shopchat/AskSellerButton', () => ({ AskSellerButton: () => null }));
 const mockFollow = jest.fn();
 jest.mock('../../social/api', () => ({

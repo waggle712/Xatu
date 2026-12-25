@@ -11,20 +11,21 @@ jest.mock('expo-router', () => ({
 }));
 jest.mock('react-native-safe-area-context', () => {
   const { View } = jest.requireActual('react-native');
-  return { SafeAreaView: View };
-});
-jest.mock('../../../components/BackButton', () => ({ BackButton: () => null }));
-jest.mock('../../../components/varor', () => {
-  const { Text, View } = jest.requireActual('react-native');
   return {
-    Card: ({ children }: { children: React.ReactNode }) => <View>{children}</View>,
-    Divider: () => null,
-    PageTitle: ({ title }: { title: string }) => <Text>{title}</Text>,
-    Tag: ({ label }: { label: string }) => <Text>{label}</Text>,
+    SafeAreaView: View,
+    useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
   };
 });
 const mockEarnings = jest.fn();
-jest.mock('../api', () => ({ useSellerEarnings: () => mockEarnings() }));
+jest.mock('../api', () => ({
+  useSellerEarnings: () => mockEarnings(),
+  useMyShop: () => ({
+    data: { id: 's1', status: 'active', businessName: 'Meena Clay' },
+    isPending: false,
+    isError: false,
+    refetch: jest.fn(),
+  }),
+}));
 const mockKyc = jest.fn();
 jest.mock('../../trust/api', () => ({ useKyc: () => mockKyc() }));
 
@@ -86,10 +87,10 @@ describe('EarningsScreen', () => {
       ],
     });
     s.getByText('Paid');
-    s.getByText('Bank reference UTR777');
     expect(s.queryByLabelText('You get: ₹438')).toBeNull();
-    await fireEvent.press(s.getByText('Show details'));
+    await fireEvent.press(s.getByText('₹438'));
     s.getByLabelText('You get: ₹438');
+    s.getByText('Bank reference UTR777');
   });
 
   it('says when payouts are paused, orders are being checked, or the ID check is missing', async () => {

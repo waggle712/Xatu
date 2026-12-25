@@ -210,7 +210,7 @@ function Details({ order }: { order: SellerOrderView }) {
 
       <Block style={{ gap: theme.space[1] }}>
         <Text variant="title" accessibilityRole="header">
-          {t(`checkout.modes.${order.fulfilmentMode}`)}
+          {t(`sellerOrder.modes.${order.fulfilmentMode}`)}
         </Text>
         {order.fulfilmentMode === 'pickup' ? (
           order.pickupSlot ? (
@@ -299,11 +299,13 @@ function Details({ order }: { order: SellerOrderView }) {
         ) : null;
       })}
 
-      <OrderTimeline
-        order={order}
-        makerName={null}
-        slotLabel={order.pickupSlot ? slotText(order.pickupSlot) : null}
-      />
+      <Block>
+        <OrderTimeline
+          order={order}
+          makerName={null}
+          slotLabel={order.pickupSlot ? slotText(order.pickupSlot) : null}
+        />
+      </Block>
       {can('cancel') ? (
         <View style={{ padding: theme.space[4] }}>
           <Button

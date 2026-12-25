@@ -8,13 +8,6 @@ jest.mock('lucide-react-native', () => new Proxy({}, { get: () => () => null }))
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), canGoBack: () => true, replace: jest.fn() },
 }));
-jest.mock('../../../components/varor', () => {
-  const { Text, View } = jest.requireActual('react-native');
-  return {
-    Card: ({ children }: { children: React.ReactNode }) => <View>{children}</View>,
-    PageTitle: ({ title }: { title: string }) => <Text>{title}</Text>,
-  };
-});
 jest.mock('expo-image', () => {
   const { View } = jest.requireActual('react-native');
   return { Image: View };

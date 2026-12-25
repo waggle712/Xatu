@@ -16,24 +16,12 @@ jest.mock('expo-router', () => ({
 }));
 jest.mock('react-native-safe-area-context', () => {
   const { View } = jest.requireActual('react-native');
-  return { SafeAreaView: View };
-});
-jest.mock('../../../components/BackButton', () => ({ BackButton: () => null }));
-jest.mock('../../../components/XImage', () => ({ XImage: () => null }));
-jest.mock('../../../components/varor', () => {
-  const { Text, View } = jest.requireActual('react-native');
   return {
-    Card: ({ children }: { children: React.ReactNode }) => <View>{children}</View>,
-    Divider: () => null,
-    PageTitle: ({ title, trailing }: { title: string; trailing?: React.ReactNode }) => (
-      <View>
-        <Text>{title}</Text>
-        {trailing}
-      </View>
-    ),
-    Tag: ({ label }: { label: string }) => <Text>{label}</Text>,
+    SafeAreaView: View,
+    useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
   };
 });
+jest.mock('../../../components/XImage', () => ({ XImage: () => null }));
 let mockUpload: object = { step: 'idle' };
 jest.mock('../../media/useImageUpload', () => ({
   useImageUpload: () => ({ state: mockUpload, pick: jest.fn(), reset: jest.fn() }),
@@ -162,7 +150,7 @@ describe('customise this product', () => {
     s.getByText('No logos');
     s.getByText('Still needed: Colour, Name to engrave');
     s.getByLabelText('Estimated price: ₹160'); // 150 + 10 fee
-    await fireEvent.press(s.getByText('Gold · +₹50'));
+    await fireEvent.press(s.getByText('Gold, +₹50'));
     await fireEvent.changeText(s.getByLabelText(/Name to engrave/), 'Kavya');
     await fireEvent.press(s.getByText('How many 1'));
     s.getByLabelText('Estimated price: ₹460'); // (150 + 10 + 50 + 20) × 2
@@ -201,7 +189,7 @@ describe('customise this product', () => {
     expect(s.getByLabelText('A photo to copy from').props.source).toEqual({
       uri: 'file:///picked.jpg',
     });
-    await fireEvent.press(s.getByText('Gold · +₹50'));
+    await fireEvent.press(s.getByText('Gold, +₹50'));
     await fireEvent.changeText(s.getByLabelText(/Name to engrave/), 'Kavya');
     await fireEvent.press(s.getByText('30 days'));
     await fireEvent.press(s.getByText('Check your request'));

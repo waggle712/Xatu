@@ -22,14 +22,6 @@ jest.mock('react-native-safe-area-context', () => {
     useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
   };
 });
-jest.mock('../../../components/varor', () => {
-  const { Text, View } = jest.requireActual('react-native');
-  return {
-    Card: ({ children }: { children: React.ReactNode }) => <View>{children}</View>,
-    PageTitle: ({ title }: { title: string }) => <Text>{title}</Text>,
-    Tag: ({ label }: { label: string }) => <Text>{label}</Text>,
-  };
-});
 const mockFlag = jest.fn();
 jest.mock('../../flags/api', () => ({ useServerFlag: () => mockFlag() }));
 const mockShop = jest.fn();

@@ -5,7 +5,7 @@
 Varor is a mobile shopping app where small makers in India (home bakers, terracotta and jewellery makers, henna artists, plant nurseries) sell through photos and reels, and buyers purchase with trust. Pilot city: Trichy. Keep the app name in ONE config constant (`packages/config/brand.ts`, `APP_NAME = "Varor"`) and never hard-code it elsewhere.
 
 Full architecture doc: https://claude.ai/artifact/RR9rWqGLLYUdREk3BxXBSM
-Brand kit (colours, type, icons): https://claude.ai/artifact/4qirKb8CKu6aNu8vkMQeGH
+Brand and design rules: `docs/design/varor-design-language.md`, tokens in `docs/brand-kit/tokens.json`
 Screen designs: https://claude.ai/artifact/Y7L5zjTS2xeLx6sVuj5cmx
 
 ## Team
@@ -84,7 +84,7 @@ This is a startup product with real money and real users, not a demo. Production
 ### Screens
 
 - Every screen: Tamil + English, light + dark, loading / empty / error / offline states, 48dp touch targets, accessibility labels, works at 200% font size.
-- Brand colours come from `packages/ui` tokens; never paste hex values into screens. Text on marigold buttons is Plum Ink, never white. Body text ≥ 12px.
+- Brand colours come from `packages/ui` tokens; never paste hex values into screens. Text on a primary button is `onMarigold`. Body text ≥ 12px.
 
 ### Shipping features
 
@@ -93,14 +93,13 @@ This is a startup product with real money and real users, not a demo. Production
 - Before saying done: lint, typecheck, unit and integration tests are green. Then open a PR with a test summary and a rollback note.
 - After every prompt or feature, update `docs/PROGRESS.md`.
 
-## Brand tokens (light theme)
+## Brand (since Dec 2026)
 
-surface (Ivory) #FCF8F1 · surface-raised #FFFFFF · surface-warm (Champagne) #F4E6CF · ink (Plum Ink) #3A2230 · ink-muted #6E5A64 · line #E8DCD3 · taupe (Soft Taupe) #BFB3AA
-brand text (deep rose) #9A4E5E · brand-fill (Dusty Rose) #C98A96 · on-brand #3A2230 · blush #EBCFD0 · plum surface #3A2230 + on-plum #FCF8F1
-marigold (action) #E3A62F · on-marigold #3A2230 · sage (trust only) #4E6B4C · sage-soft #E2EADB · gold (Antique Gold) #C29A62 · gold-text #7A5826 · critical #B3261E
-Banned pairs (fail contrast): Ivory text on Dusty Rose, deep rose text on Blush, white text on Marigold.
-Fonts: Fraunces (display, prices; Tamil falls back to Noto Serif Tamil), Hind Madurai (body). Radius 8 / 14 / 22 / pill. Spacing 4-based.
-Full token list with dark theme: the brand kit at https://claude.ai/artifact/4qirKb8CKu6aNu8vkMQeGH (also `docs/brand-kit/tokens.json`).
+Dark green #0A3323 (`ink`, `brand`, primary button `marigold`, dark panels `plum`) · Glimmer #F6E9DA (`surface`) · White (`surfaceRaised`) · Moss #839958 (`brandFill`) · Rosy #D3968C (`coral`) · Midnight #105666 (`midnight`, checked facts only)
+The token names are older than the colours: they name the job, not the shade. Values for both themes: `docs/brand-kit/tokens.json`.
+Banned pairs (fail contrast): white text on Moss, any text in Rosy, Glimmer text on Rosy.
+Fonts: Figtree (English), Noto Sans Tamil (Tamil), chosen by script in `Text`. Radius 8 / 12 / 16 / 24. Spacing 4-based.
+How to build a screen (bands, maker's tag, motion, components): `docs/design/varor-design-language.md`.
 
 ## Working style
 

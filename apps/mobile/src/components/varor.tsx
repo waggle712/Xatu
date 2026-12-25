@@ -235,12 +235,12 @@ export function SectionTitle({
         columnGap: theme.space[2],
       }}
     >
-      <View style={{ flexShrink: 1 }}>
+      <View style={{ flexShrink: 1, gap: 2 }}>
         <Text variant="title" accessibilityRole="header">
           {title}
         </Text>
         {subtitle ? (
-          <Text variant="caption" color="inkMuted">
+          <Text variant="label" weight={400} color="inkMuted">
             {subtitle}
           </Text>
         ) : null}

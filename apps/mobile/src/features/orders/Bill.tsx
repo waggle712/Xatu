@@ -23,6 +23,7 @@ export function Bill({
           <Divider />
           <View
             accessible
+            accessibilityLabel={`${total.label}: ${total.value}`}
             style={{
               flexDirection: 'row',
               flexWrap: 'wrap',
@@ -51,6 +52,7 @@ function Line({ label, value }: { label: string; value: string }) {
   return (
     <View
       accessible
+      accessibilityLabel={`${label}: ${value}`}
       style={{ flexDirection: 'row', justifyContent: 'space-between', gap: theme.space[3] }}
     >
       <Text color="inkMuted" style={{ flexShrink: 1 }}>

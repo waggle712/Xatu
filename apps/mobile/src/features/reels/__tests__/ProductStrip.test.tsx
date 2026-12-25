@@ -42,7 +42,7 @@ describe('ProductStrip', () => {
   it('shows the title, price and rating', async () => {
     await wrap(<ProductStrip reelId={REEL} products={[product()]} deviceId="device-1234" />);
     expect(screen.getByText('Clay diya set')).toBeTruthy();
-    expect(screen.getByText('★ 4.6 · 38')).toBeTruthy();
+    expect(screen.getByText('★ 4.6 (38)')).toBeTruthy();
     expect(screen.getByText(/450/)).toBeTruthy();
   });
 

@@ -3,15 +3,6 @@ import { DEMO_IMAGES, type DemoImageKey } from './images';
 
 /** Image sizes of the bundled demo pictures (pixels). */
 const SIZES: Record<DemoImageKey, [number, number]> = {
-  'i-location': [745, 520],
-  'i-shop-stall': [155, 130],
-  'i-shopping-bags': [185, 130],
-  'i-skyline-green': [852, 170],
-  'i-skyline-line': [852, 221],
-  'i-still-life-1': [673, 450],
-  'i-still-life-2': [852, 606],
-  'i-still-life-3': [852, 546],
-  'i-support-makers': [220, 190],
   'm-kala-logo': [123, 121],
   'm-kala-portrait': [114, 112],
   'm-priya-cover': [852, 310],

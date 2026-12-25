@@ -4,7 +4,6 @@ import i18n from '../../../lib/i18n';
 import ReportScreen from '../../../../app/report';
 
 jest.mock('lucide-react-native', () => new Proxy({}, { get: () => () => null }));
-jest.mock('../../../components/varor', () => ({ BackIcon: () => null }));
 const mockParams = jest.fn();
 jest.mock('expo-router', () => ({
   router: { back: jest.fn() },

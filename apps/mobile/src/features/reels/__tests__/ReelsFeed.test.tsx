@@ -51,7 +51,6 @@ jest.mock('react-native-reanimated', () => {
   const { View } = jest.requireActual('react-native');
   return { __esModule: true, default: { View } };
 });
-jest.mock('../../../components/varor', () => ({ usePop: () => ({ pop: jest.fn(), style: {} }) }));
 
 const mockFeed = jest.fn();
 const mockOne = jest.fn();

@@ -19,9 +19,11 @@ jest.mock('expo-audio', () => ({
 }));
 jest.mock('react-native-safe-area-context', () => {
   const { View } = jest.requireActual('react-native');
-  return { SafeAreaView: View };
+  return {
+    SafeAreaView: View,
+    useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+  };
 });
-jest.mock('../../../components/BackButton', () => ({ BackButton: () => null }));
 jest.mock('../../../components/States', () => ({
   EmptyState: () => null,
   ErrorState: () => null,
@@ -63,6 +65,14 @@ beforeEach(async () => {
 afterEach(() => client.clear());
 
 describe("the maker's order tabs", () => {
+  beforeEach(() => {
+    const shop = { id: 's1', status: 'active', businessName: 'Meena Clay' };
+    client.setQueryData(shopKeys.mine, shop);
+    mockRequest.mockImplementation((path: string) =>
+      Promise.resolve(path === '/sellers/me' ? { shop } : { items: [] }),
+    );
+  });
+
   it('opens the tab it was asked for', async () => {
     mockParams = { tab: 'active' };
     await render(<SellerOrdersScreen />, { wrapper });
