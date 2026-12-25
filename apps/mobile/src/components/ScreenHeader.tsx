@@ -1,16 +1,21 @@
 import { Text } from '@xatu/ui';
+import type { ReactNode } from 'react';
 import { View } from 'react-native';
-import { BackIcon } from './varor';
+import { BrandHeader } from './varor';
 
-export function ScreenHeader({ title, subtitle }: { title: string; subtitle?: string }) {
+/** Back, the page's name and its actions, with an optional line under it. */
+export function ScreenHeader({
+  title,
+  subtitle,
+  right,
+}: {
+  title: string;
+  subtitle?: string;
+  right?: ReactNode;
+}) {
   return (
-    <View style={{ gap: 4 }}>
-      <View style={{ marginLeft: -8 }}>
-        <BackIcon />
-      </View>
-      <Text variant="display" accessibilityRole="header">
-        {title}
-      </Text>
+    <View>
+      <BrandHeader title={title} right={right} />
       {subtitle ? <Text color="inkMuted">{subtitle}</Text> : null}
     </View>
   );

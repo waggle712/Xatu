@@ -1,9 +1,8 @@
-import { Text, useTheme } from '@xatu/ui';
 import type { ReactNode } from 'react';
 import { Screen } from './Screen';
-import { Card, Rise } from './varor';
+import { EmptyState } from './States';
 
-/** Simple page: a large title and one card of text with optional actions. */
+/** Shown in place of a page that is switched off for this person. */
 export function Placeholder({
   title,
   body,
@@ -13,18 +12,9 @@ export function Placeholder({
   body: string;
   children?: ReactNode;
 }) {
-  const theme = useTheme();
   return (
     <Screen>
-      <Text variant="display" color="brand" accessibilityRole="header">
-        {title}
-      </Text>
-      <Rise index={0}>
-        <Card tone="sage" style={{ padding: theme.space[6], gap: theme.space[4] }}>
-          <Text color="inkMuted">{body}</Text>
-          {children}
-        </Card>
-      </Rise>
+      <EmptyState title={title} body={body} action={children} />
     </Screen>
   );
 }

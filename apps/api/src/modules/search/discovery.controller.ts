@@ -4,6 +4,9 @@ import {
   type FeedPage,
   type FeedQuery,
   feedQuerySchema,
+  type HomePage,
+  type HomeQuery,
+  homeQuerySchema,
   type SearchPage,
   type SearchQuery,
   searchQuerySchema,
@@ -27,6 +30,15 @@ export class DiscoveryController {
   })
   feed(@Query(new ZodValidationPipe(feedQuerySchema)) query: FeedQuery): Promise<FeedPage> {
     return this.discovery.feed(query);
+  }
+
+  @Get('home')
+  @RateLimit({ name: 'discovery:home', limit: 600, windowSeconds: 60 })
+  @ApiOperation({
+    summary: 'Home page rows near a point: categories with a photo, popular, new, loved, budget',
+  })
+  home(@Query(new ZodValidationPipe(homeQuerySchema)) query: HomeQuery): Promise<HomePage> {
+    return this.discovery.home(query);
   }
 
   @Get('search')

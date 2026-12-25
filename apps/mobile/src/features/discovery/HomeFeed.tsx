@@ -1,463 +1,540 @@
-import { type FeedItem, givenName } from '@xatu/shared';
+import type { FeedItem, HomeSectionKey } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
-import { Image } from 'expo-image';
-import { router } from 'expo-router';
-import { ArrowRight, Bell, ChevronDown, MapPin, Search, ShoppingBag } from 'lucide-react-native';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { router, useIsFocused } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { Bell, ChevronDown, Heart, MapPin, Search, ShoppingBag, Store } from 'lucide-react-native';
+import { type ReactNode, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { Pressable, RefreshControl, ScrollView, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ErrorState, OfflineBanner } from '../../components/States';
-import {
-  Card,
-  IconButton,
-  Press,
-  Rise,
-  SectionTitle,
-  Skeleton,
-  Skyline,
-  VarorLogo,
-} from '../../components/varor';
-import { productExtras } from '../../demo/extras';
-import { DEMO_IMAGES, type DemoImageKey } from '../../demo/images';
+import { Band, Press, SectionTitle, Skeleton } from '../../components/varor';
 import { errorMessage } from '../../lib/errors';
+import { useFeatureFlag } from '../../lib/analytics';
 import { useRefreshByUser } from '../../lib/useRefreshByUser';
 import { useSession } from '../../store/session';
 import { useFestivals } from '../festivals/api';
 import { useServerFlag } from '../flags/api';
 import { FreshRail } from '../fresh/FreshRail';
-import { OrderAgainRow } from '../orders/OrderAgainRow';
 import { useNotifications } from '../notifications/api';
 import { useBagCount, useCheckoutEnabled } from '../orders/api';
-import { useCategories } from '../shop/api';
-import { useFeed } from './api';
-import { ProductTile, TileGrid } from './ProductTile';
+import { OrderAgainRow } from '../orders/OrderAgainRow';
+import { useCategories, useMyShop } from '../shop/api';
+import { useSocialEnabled } from '../social/api';
+import { useFeed, useHome } from './api';
+import { Hero, useSlides } from './Hero';
+import { ProductRow, ProductTile, TileGrid, TileSkeletons, type TileProduct } from './ProductTile';
+import { useRecentlyViewed } from './recentlyViewed';
 import { useBuyerLocation } from './useBuyerLocation';
-import { CategoryTile, MakerCard } from './visuals';
+import { CategoryTile, MakerCard, Rail } from './visuals';
 
-const SLIDES: { key: string; image: DemoImageKey; to: string }[] = [
-  { key: 'handmade', image: 'i-still-life-1', to: '/discover' },
-  { key: 'fresh', image: 'i-still-life-2', to: '/discover?category=cakes' },
-  { key: 'sell', image: 'i-still-life-3', to: '/create' },
-];
+/** Products shown at the end of Home before "See everything nearby". */
+const NEARBY_SHOWN = 8;
 
-/** Home: greeting, search, hero, categories, makers near you, fresh today, trending. */
+/**
+ * Home. Every row comes from what is really on sale nearby; a row with nothing behind it is not
+ * there at all. If the rows cannot load, the plain list of nearby products still shows.
+ */
 export function HomeFeed() {
   const { t } = useTranslation();
   const theme = useTheme();
+  const focused = useIsFocused();
   const { width } = useWindowDimensions();
-  const contentWidth = Math.min(width, 600) - theme.space[4] * 2;
+  const pageWidth = Math.min(width, 720);
+  const contentWidth = pageWidth - theme.space[4] * 2;
   const location = useBuyerLocation();
-  const categories = useCategories();
+  const home = useHome(location.point);
   const feed = useFeed(location.point, null);
-  const pull = useRefreshByUser(feed.refetch);
-  const user = useSession((s) => s.user);
+  const categories = useCategories();
+  const pull = useRefreshByUser(async () => {
+    await Promise.all([home.refetch(), feed.refetch()]);
+  });
   const language = useSession((s) => s.language);
-  const inbox = useNotifications();
-  const bag = useBagCount();
+  const signedIn = useSession((s) => s.status === 'signedIn');
   const checkout = useCheckoutEnabled();
   const freshToday = useServerFlag('fresh_today');
-  const customRequests = useServerFlag('custom_requests');
   const festivalsOn = useServerFlag('festival_preorders');
-  const signedIn = useSession((s) => s.status === 'signedIn');
+  const customRequests = useServerFlag('custom_requests');
   const festivals = useFestivals(festivalsOn && signedIn);
-  const nextFestival = festivals.data?.find((f) => f.openWindows > 0);
+  const festival = festivals.data?.find((f) => f.openWindows > 0);
+  const viewed = useRecentlyViewed();
 
-  const pages = feed.data?.pages ?? [];
-  const items = useMemo(() => pages.flatMap((p) => p.items), [pages]);
-  const makers = pages[0]?.makers ?? [];
-  const fresh = pick(items, (x) => !!productExtras(x.id)?.freshToday, 0, 6);
-  const trending = pick(items, (x) => !!productExtras(x.id)?.trending, 6, 6);
-  const firstName = givenName(user?.name);
+  const items = useMemo(() => feed.data?.pages.flatMap((p) => p.items) ?? [], [feed.data]);
+  const makers = feed.data?.pages[0]?.makers ?? [];
+  const slides = useSlides(
+    home.data,
+    makers,
+    festival
+      ? {
+          slug: festival.slug,
+          name: language === 'ta' ? festival.nameTa : festival.nameEn,
+          makers: festival.openWindows,
+        }
+      : null,
+  );
+  const names = new Map(
+    (categories.data ?? []).map((c) => [c.slug, language === 'ta' ? c.nameTa : c.nameEn]),
+  );
+  const shelves = (home.data?.categories ?? []).filter((c) => names.has(c.slug));
+  const section = (key: HomeSectionKey) => home.data?.sections.find((s) => s.key === key)?.items;
+  const columns = shelves.length >= 7 || shelves.length === 4 ? 4 : 3;
+  const shelfWidth = Math.floor((contentWidth - 10 * (columns - 1)) / columns);
+  const loading = home.isPending && feed.isPending;
 
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.surface }}>
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.plum }}>
+      {focused ? <StatusBar style="light" /> : null}
       <ScrollView
-        contentContainerStyle={{
-          paddingTop: theme.space[2],
-          paddingBottom: theme.space[8],
-          gap: theme.space[6],
-        }}
+        stickyHeaderIndices={[1]}
+        style={{ backgroundColor: theme.colors.surface }}
         refreshControl={<RefreshControl {...pull} />}
       >
-        {/* Greeting and actions */}
-        <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
-            <VarorLogo layout="emblem" height={40} />
-            <View style={{ flex: 1 }}>
-              <Text variant="heading" numberOfLines={1} accessibilityRole="header">
-                {firstName ? t('v.home.hello', { name: firstName }) : t('v.home.helloThere')}
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('v.home.locationLabel')}
-                onPress={() => router.push('/location' as never)}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 28 }}
-              >
-                <MapPin size={14} color={theme.colors.coral} />
-                <Text variant="caption" color="inkMuted" numberOfLines={1}>
-                  {location.point ? t('v.home.nearYou') : t('v.home.trichy')}
-                </Text>
-                <ChevronDown size={14} color={theme.colors.inkMuted} />
-              </Pressable>
-            </View>
-            <IconButton
-              label={t('notifications.title')}
-              badge={inbox.data?.unread}
-              icon={<Bell size={22} strokeWidth={1.8} color={theme.colors.ink} />}
-              onPress={() => router.push('/notifications' as never)}
-            />
-            {checkout ? (
-              <IconButton
-                label={bag > 0 ? t('bag.openWithCount', { count: bag }) : t('bag.open')}
-                badge={bag}
-                icon={<ShoppingBag size={22} strokeWidth={1.8} color={theme.colors.ink} />}
-                onPress={() => router.push('/bag')}
-              />
-            ) : null}
-          </View>
-
-          <Pressable
-            accessibilityRole="search"
-            accessibilityLabel={t('v.search.placeholder')}
-            onPress={() => router.navigate('/discover?focus=1' as never)}
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: theme.space[3],
-              minHeight: 52,
-              paddingHorizontal: theme.space[4],
-              borderRadius: theme.radius.pill,
-              borderWidth: 1,
-              borderColor: theme.colors.line,
-              backgroundColor: theme.colors.surfaceRaised,
-            }}
-          >
-            <Search size={20} color={theme.colors.inkMuted} />
-            <Text color="inkMuted" numberOfLines={1} style={{ flex: 1 }}>
-              {t('v.search.placeholder')}
-            </Text>
-          </Pressable>
-          <OfflineBanner />
+        <HomeTop located={!!location.point} />
+        <View
+          style={{
+            backgroundColor: theme.colors.plum,
+            paddingHorizontal: theme.space[4],
+            paddingBottom: theme.space[3],
+          }}
+        >
+          <SearchButton />
         </View>
 
-        {freshToday ? <FreshRail point={location.point} /> : null}
-        {checkout ? <OrderAgainRow source="home" /> : null}
-        {festivalsOn && signedIn && nextFestival ? (
+        <View style={{ width: pageWidth, alignSelf: 'center' }}>
           <View style={{ paddingHorizontal: theme.space[4] }}>
-            <Press
-              accessibilityRole="link"
-              onPress={() => router.push(`/festivals/${nextFestival.slug}` as never)}
-            >
-              <Card tone="coral" style={{ gap: theme.space[1] }}>
-                <Text variant="heading">
-                  {t('festival.banner', {
-                    name: language === 'ta' ? nextFestival.nameTa : nextFestival.nameEn,
-                  })}
-                </Text>
-                <Text>{t('festival.makers', { count: nextFestival.openWindows })}</Text>
-              </Card>
-            </Press>
+            <OfflineBanner />
           </View>
-        ) : null}
-        {customRequests && signedIn ? (
-          <View style={{ paddingHorizontal: theme.space[4] }}>
-            <Card style={{ gap: theme.space[2] }}>
-              <Text variant="heading">{t('custom.home.title')}</Text>
-              <Text color="inkMuted">{t('custom.home.body')}</Text>
-              <Button
-                variant="tonal"
-                label={t('custom.home.cta')}
-                onPress={() => router.push('/custom/new' as never)}
-              />
-            </Card>
-          </View>
-        ) : null}
 
-        <Hero width={contentWidth} />
-
-        {/* Categories */}
-        <View style={{ gap: theme.space[3] }}>
-          <View style={{ paddingHorizontal: theme.space[4] }}>
-            <SectionTitle
-              title={t('v.home.categories')}
-              action={t('v.seeAll')}
-              onAction={() => router.navigate('/discover')}
+          {loading ? (
+            <HomeSkeleton width={contentWidth} />
+          ) : home.isError && feed.isError && !home.data && items.length === 0 ? (
+            <ErrorState
+              message={errorMessage(home.error, t)}
+              onRetry={() => {
+                void home.refetch();
+                void feed.refetch();
+              }}
             />
-          </View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: theme.space[2], paddingHorizontal: theme.space[4] }}
-          >
-            {(categories.data ?? []).map((c) => (
-              <CategoryTile
-                key={c.slug}
-                slug={c.slug}
-                label={language === 'ta' ? c.nameTa : c.nameEn}
-                selected={false}
-                onPress={() => router.navigate(`/discover?category=${c.slug}` as never)}
+          ) : (
+            <>
+              <Hero slides={slides} width={pageWidth} />
+
+              {shelves.length > 0 ? (
+                <Shelf
+                  title={t('v.home.categories')}
+                  onAll={() => router.navigate('/discover')}
+                  tone="plain"
+                >
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      flexWrap: 'wrap',
+                      columnGap: 10,
+                      rowGap: theme.space[3],
+                      paddingHorizontal: theme.space[4],
+                    }}
+                  >
+                    {shelves.slice(0, columns * 2).map((s) => (
+                      <CategoryTile
+                        key={s.slug}
+                        slug={s.slug}
+                        label={names.get(s.slug)!}
+                        photo={s.photo}
+                        width={shelfWidth}
+                      />
+                    ))}
+                  </View>
+                </Shelf>
+              ) : null}
+
+              {freshToday ? <FreshRail point={location.point} /> : null}
+              {checkout ? <OrderAgainRow source="home" /> : null}
+
+              <TileRail
+                section="new"
+                items={section('new')}
+                onAll={() => router.navigate('/discover?sort=newest' as never)}
               />
-            ))}
-          </ScrollView>
+              <Popular items={section('popular')} />
+
+              {makers.length > 0 ? (
+                <Shelf
+                  title={t('v.home.makersNear')}
+                  tone="plain"
+                  onAll={() => router.push('/makers' as never)}
+                >
+                  <Rail>
+                    {makers.slice(0, 10).map((m) => (
+                      <MakerCard key={m.handle} maker={m} />
+                    ))}
+                  </Rail>
+                </Shelf>
+              ) : null}
+
+              <TileRail section="personalised" tone="rosy" items={section('personalised')} />
+              <TileRail
+                section="loved"
+                items={section('loved')}
+                onAll={() => router.navigate('/discover?sort=rating' as never)}
+              />
+              <TileRail
+                section="budget"
+                tone="plain"
+                small
+                items={section('budget')}
+                onAll={() => router.navigate('/discover?maxPaise=29900&sort=price_low' as never)}
+              />
+
+              {viewed.length >= 2 ? (
+                <Shelf title={t('v.home.viewed')}>
+                  <Rail>
+                    {viewed.map((item, i) => (
+                      <ProductTile
+                        key={item.id}
+                        item={item}
+                        width={120}
+                        position={i}
+                        source="feed"
+                      />
+                    ))}
+                  </Rail>
+                </Shelf>
+              ) : null}
+
+              {customRequests && signedIn ? (
+                <Band tone="moss">
+                  <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[3] }}>
+                    <SectionTitle title={t('custom.home.title')} />
+                    <Text>{t('custom.home.body')}</Text>
+                    <Button
+                      label={t('custom.home.cta')}
+                      onPress={() => router.push('/custom/new' as never)}
+                    />
+                  </View>
+                </Band>
+              ) : null}
+
+              {items.length > 0 ? (
+                <Shelf title={t('v.home.nearby')} tone="plain">
+                  <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[5] }}>
+                    <TileGrid
+                      items={items.slice(0, NEARBY_SHOWN)}
+                      width={contentWidth}
+                      source="feed"
+                    />
+                    {items.length > NEARBY_SHOWN || feed.hasNextPage ? (
+                      <Button
+                        variant="secondary"
+                        label={t('v.home.allNearby')}
+                        onPress={() => router.navigate('/discover?sort=nearest' as never)}
+                      />
+                    ) : null}
+                  </View>
+                </Shelf>
+              ) : null}
+              <SellBand />
+            </>
+          )}
         </View>
-
-        {feed.isPending ? (
-          <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[3] }}>
-            <Skeleton height={24} width="50%" />
-            <View style={{ flexDirection: 'row', gap: theme.space[3] }}>
-              <Skeleton height={220} width="48%" radius={24} />
-              <Skeleton height={220} width="48%" radius={24} />
-            </View>
-          </View>
-        ) : feed.isError && items.length === 0 ? (
-          <View style={{ paddingHorizontal: theme.space[4] }}>
-            <ErrorState message={errorMessage(feed.error, t)} onRetry={() => void feed.refetch()} />
-          </View>
-        ) : (
-          <>
-            {makers.length > 0 ? (
-              <Rise index={1} style={{ gap: theme.space[3] }}>
-                <View style={{ paddingHorizontal: theme.space[4] }}>
-                  <SectionTitle title={t('v.home.makersNear')} />
-                </View>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={{ gap: theme.space[3], paddingHorizontal: theme.space[4] }}
-                >
-                  {makers.slice(0, 8).map((m) => (
-                    <MakerCard key={m.handle} maker={m} />
-                  ))}
-                </ScrollView>
-              </Rise>
-            ) : null}
-
-            {!freshToday && fresh.length > 0 ? (
-              <Rise index={2} style={{ gap: theme.space[3] }}>
-                <View style={{ paddingHorizontal: theme.space[4] }}>
-                  <SectionTitle
-                    title={t('v.home.fresh')}
-                    action={t('v.seeAll')}
-                    onAction={() => router.navigate('/discover')}
-                  />
-                </View>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={{ gap: theme.space[3], paddingHorizontal: theme.space[4] }}
-                >
-                  {fresh.map((item, i) => (
-                    <ProductTile key={item.id} item={item} width={168} position={i} source="feed" />
-                  ))}
-                </ScrollView>
-              </Rise>
-            ) : null}
-
-            <Rise index={3} style={{ paddingHorizontal: theme.space[4] }}>
-              <SupportBanner />
-            </Rise>
-
-            {trending.length > 0 ? (
-              <Rise index={4} style={{ gap: theme.space[3], paddingHorizontal: theme.space[4] }}>
-                <SectionTitle
-                  title={t('v.home.trending')}
-                  action={t('v.seeAll')}
-                  onAction={() => router.navigate('/discover')}
-                />
-                <TileGrid items={trending} width={contentWidth} source="feed" />
-              </Rise>
-            ) : null}
-          </>
-        )}
-        <Skyline height={86} variant="line" />
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-/** Items matching a flag first; falls back to a slice so real builds still fill the section. */
-function pick(
-  items: FeedItem[],
-  flag: (x: FeedItem) => boolean,
-  from: number,
-  n: number,
-): FeedItem[] {
-  const flagged = items.filter(flag);
-  if (flagged.length >= 2) return flagged.slice(0, n);
-  return items.slice(from, from + n);
-}
-
-/** Auto-advancing hero cards with dots. Pauses while touched. */
-function Hero({ width }: { width: number }) {
+/** The dark green top: where, then wishlist, notifications and bag. It scrolls away. */
+function HomeTop({ located }: { located: boolean }) {
   const { t } = useTranslation();
   const theme = useTheme();
-  const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const [index, setIndex] = useState(0);
-  const touching = useRef(false);
-  const step = width + theme.space[3];
-  useEffect(() => {
-    const id = setInterval(() => {
-      if (touching.current) return;
-      setIndex((i) => {
-        const next = (i + 1) % SLIDES.length;
-        ref.current?.scrollTo({ x: next * step, animated: true });
-        return next;
-      });
-    }, 5000);
-    return () => clearInterval(id);
-  }, [step]);
-  const onEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    touching.current = false;
-    setIndex(Math.round(e.nativeEvent.contentOffset.x / step));
-  };
+  const inbox = useNotifications();
+  const bag = useBagCount();
+  const checkout = useCheckoutEnabled();
+  const social = useSocialEnabled();
+  const reels = useServerFlag('reels');
+  const fg = theme.colors.onPlum;
+  const place = located ? t('v.home.nearYou') : t('v.home.trichy');
   return (
-    <View style={{ gap: theme.space[2] }}>
-      <ScrollView
-        ref={ref}
-        horizontal
-        decelerationRate="fast"
-        snapToInterval={step}
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: theme.space[3], paddingHorizontal: theme.space[4] }}
-        onScrollBeginDrag={() => (touching.current = true)}
-        onMomentumScrollEnd={onEnd}
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: theme.colors.plum,
+        paddingLeft: theme.space[4],
+        paddingRight: theme.space[1],
+        minHeight: 56,
+      }}
+    >
+      {/* Keeps the green when the page is pulled down past its top. */}
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          bottom: '100%',
+          height: 600,
+          backgroundColor: theme.colors.plum,
+        }}
+      />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${t('v.home.locationLabel')}, ${place}`}
+        onPress={() => router.push('/location' as never)}
+        style={{ flex: 1, minHeight: 48, justifyContent: 'center' }}
       >
-        {SLIDES.map((s, i) => (
-          <Press
-            key={s.key}
-            accessibilityRole="button"
-            accessibilityLabel={`${t(`v.hero.${s.key}.title`)}. ${t(`v.hero.${s.key}.cta`)}`}
-            onPress={() => router.navigate(s.to as never)}
-            style={{
-              width,
-              height: 176,
-              borderRadius: theme.radius.lg,
-              overflow: 'hidden',
-              backgroundColor: i === 2 ? theme.colors.marigold : theme.colors.sageSoft,
-            }}
-          >
-            <Image
-              source={DEMO_IMAGES[s.image]}
-              style={{ position: 'absolute', right: -20, top: 0, bottom: 0, width: width * 0.62 }}
-              contentFit="cover"
-              accessible={false}
-            />
-            <View
-              style={{
-                position: 'absolute',
-                left: 0,
-                top: 0,
-                bottom: 0,
-                width: width * 0.62,
-                backgroundColor: i === 2 ? theme.colors.marigold : theme.colors.sageSoft,
-                opacity: 0.94,
-                borderTopRightRadius: 120,
-                borderBottomRightRadius: 120,
-              }}
-            />
-            <View
-              style={{
-                position: 'absolute',
-                left: theme.space[4],
-                top: theme.space[4],
-                bottom: theme.space[4],
-                width: width * 0.52,
-                justifyContent: 'space-between',
-              }}
-            >
-              <View style={{ gap: 4 }}>
-                <Text
-                  variant="title"
-                  color={i === 2 ? 'onMarigold' : 'brand'}
-                  numberOfLines={3}
-                  maxFontSizeMultiplier={1.3}
-                >
-                  {t(`v.hero.${s.key}.title`)}
-                </Text>
-                <Text
-                  variant="caption"
-                  color={i === 2 ? 'onMarigold' : 'inkMuted'}
-                  numberOfLines={2}
-                  maxFontSizeMultiplier={1.3}
-                >
-                  {t(`v.hero.${s.key}.body`)}
-                </Text>
-              </View>
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 6,
-                  alignSelf: 'flex-start',
-                  paddingHorizontal: 14,
-                  paddingVertical: 8,
-                  borderRadius: 999,
-                  backgroundColor: i === 2 ? theme.colors.onMarigold : theme.colors.marigold,
-                }}
-              >
-                <Text
-                  variant="caption"
-                  style={{
-                    color: i === 2 ? theme.colors.marigold : theme.colors.onMarigold,
-                    fontFamily: 'HindMadurai_600SemiBold',
-                  }}
-                >
-                  {t(`v.hero.${s.key}.cta`)}
-                </Text>
-                <ArrowRight
-                  size={14}
-                  color={i === 2 ? theme.colors.marigold : theme.colors.onMarigold}
-                />
-              </View>
-            </View>
-          </Press>
-        ))}
-      </ScrollView>
-      <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 6 }} accessible={false}>
-        {SLIDES.map((s, i) => (
-          <View
-            key={s.key}
-            style={{
-              width: i === index ? 20 : 6,
-              height: 6,
-              borderRadius: 3,
-              backgroundColor: i === index ? theme.colors.brand : theme.colors.taupe,
-            }}
-          />
-        ))}
-      </View>
+        <Text variant="caption" color="onPlum" maxFontSizeMultiplier={1.4}>
+          {t('v.home.locationLabel')}
+        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <MapPin size={17} strokeWidth={2.2} color={theme.colors.coral} />
+          <Text variant="heading" color="onPlum" numberOfLines={1} maxFontSizeMultiplier={1.4}>
+            {place}
+          </Text>
+          <ChevronDown size={18} strokeWidth={2.2} color={fg} />
+        </View>
+      </Pressable>
+      {/* While reels have the wishlist's place in the bar below. */}
+      {reels && social ? (
+        <TopIcon
+          label={t('v.wishlist.title')}
+          icon={<Heart size={23} strokeWidth={1.9} color={fg} />}
+          onPress={() => router.navigate('/wishlist' as never)}
+        />
+      ) : null}
+      <TopIcon
+        label={t('notifications.title')}
+        badge={inbox.data?.unread}
+        icon={<Bell size={23} strokeWidth={1.9} color={fg} />}
+        onPress={() => router.push('/notifications' as never)}
+      />
+      {checkout ? (
+        <TopIcon
+          label={bag > 0 ? t('bag.openWithCount', { count: bag }) : t('bag.open')}
+          badge={bag}
+          icon={<ShoppingBag size={23} strokeWidth={1.9} color={fg} />}
+          onPress={() => router.push('/bag')}
+        />
+      ) : null}
     </View>
   );
 }
 
-function SupportBanner() {
+function TopIcon({
+  icon,
+  label,
+  badge,
+  onPress,
+}: {
+  icon: ReactNode;
+  label: string;
+  badge?: number;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={badge ? `${label}, ${badge}` : label}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        width: 48,
+        height: 48,
+        alignItems: 'center',
+        justifyContent: 'center',
+        opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      {icon}
+      {badge ? (
+        <View
+          style={{
+            position: 'absolute',
+            top: 4,
+            right: 3,
+            minWidth: 18,
+            height: 18,
+            paddingHorizontal: 4,
+            borderRadius: 9,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: theme.colors.coral,
+          }}
+        >
+          <Text
+            variant="caption"
+            weight={700}
+            color="onCoral"
+            maxFontSizeMultiplier={1.1}
+            style={{ lineHeight: 15 }}
+          >
+            {badge > 99 ? '99+' : String(badge)}
+          </Text>
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
+function SearchButton() {
   const { t } = useTranslation();
   const theme = useTheme();
   return (
-    <Card tone="sage" style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
-      <View style={{ flex: 1, gap: 4 }}>
-        <Text variant="title" color="brand">
-          {t('v.home.supportTitle')}
-        </Text>
-        <Text variant="caption" color="inkMuted">
-          {t('v.home.supportBody')}
-        </Text>
+    <Pressable
+      accessibilityRole="search"
+      accessibilityLabel={t('v.search.placeholder')}
+      onPress={() => router.push('/search' as never)}
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: theme.space[3],
+        minHeight: 48,
+        paddingHorizontal: theme.space[4],
+        borderRadius: theme.radius.md,
+        backgroundColor: theme.colors.surfaceRaised,
+      }}
+    >
+      <Search size={20} strokeWidth={2.2} color={theme.colors.brand} />
+      <Text color="inkMuted" numberOfLines={1} style={{ flex: 1 }}>
+        {t('v.search.placeholder')}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** One band of Home: a heading and what is on the shelf. */
+function Shelf({
+  title,
+  subtitle,
+  onAll,
+  tone,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  onAll?: () => void;
+  tone?: 'raised' | 'plain' | 'rosy';
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  return (
+    <Band tone={tone}>
+      <View style={{ paddingHorizontal: theme.space[4] }}>
+        <SectionTitle title={title} subtitle={subtitle} action={t('v.seeAll')} onAction={onAll} />
       </View>
-      <Image
-        source={DEMO_IMAGES['i-support-makers']}
-        style={{ width: 96, height: 84 }}
-        contentFit="contain"
-        accessible={false}
-      />
-    </Card>
+      {children}
+    </Band>
+  );
+}
+
+function TileRail({
+  section,
+  items,
+  onAll,
+  tone,
+  small,
+}: {
+  section: HomeSectionKey;
+  items: FeedItem[] | undefined;
+  onAll?: () => void;
+  tone?: 'raised' | 'plain' | 'rosy';
+  small?: boolean;
+}) {
+  const { t } = useTranslation();
+  if (!items) return null;
+  return (
+    <Shelf
+      title={t(`v.home.section.${section}.title`)}
+      subtitle={t(`v.home.section.${section}.body`)}
+      onAll={onAll}
+      tone={tone}
+    >
+      <Rail>
+        {items.map((item, i) => (
+          <ProductTile
+            key={item.id}
+            item={item}
+            width={small ? 124 : 158}
+            aspectRatio={small ? 1 : 0.86}
+            position={i}
+            source="feed"
+          />
+        ))}
+      </Rail>
+    </Shelf>
+  );
+}
+
+/** The most ordered product large, the next ones as lines beside it, three to a column. */
+function Popular({ items }: { items: TileProduct[] | undefined }) {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  if (!items) return null;
+  const [first, ...rest] = items;
+  const columns = [];
+  for (let i = 0; i < rest.length; i += 3) columns.push(rest.slice(i, i + 3));
+  return (
+    <Shelf title={t('v.home.section.popular.title')} subtitle={t('v.home.section.popular.body')}>
+      <Rail gap={theme.space[4]}>
+        <ProductTile item={first!} width={216} position={0} source="feed" />
+        {columns.map((column, i) => (
+          <View key={i} style={{ width: 252, gap: theme.space[3] }}>
+            {column.map((item, j) => (
+              <ProductRow key={item.id} item={item} position={1 + i * 3 + j} source="feed" />
+            ))}
+          </View>
+        ))}
+      </Rail>
+    </Shelf>
+  );
+}
+
+/** For people who make things themselves: their shop, or how to open one. */
+function SellBand() {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const sellerOnboarding = useFeatureFlag('seller_onboarding');
+  const shop = useMyShop();
+  if (!shop.isSuccess || (!shop.data && !sellerOnboarding)) return null;
+  const mine = shop.data;
+  return (
+    <Band tone="dark" style={{ paddingVertical: theme.space[6] }}>
+      <Press
+        accessibilityRole="link"
+        accessibilityLabel={mine ? t('v.maker.title') : t('v.home.sellTitle')}
+        onPress={() => router.push((mine ? '/shop' : '/create') as never)}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: theme.space[4],
+          paddingHorizontal: theme.space[4],
+        }}
+      >
+        <Store size={34} strokeWidth={1.6} color={theme.colors.coral} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text variant="title" color="onPlum">
+            {mine ? mine.businessName : t('v.home.sellTitle')}
+          </Text>
+          <Text color="onPlum">{mine ? t('v.maker.title') : t('v.home.sellBody')}</Text>
+        </View>
+      </Press>
+    </Band>
+  );
+}
+
+function HomeSkeleton({ width }: { width: number }) {
+  const theme = useTheme();
+  return (
+    <View style={{ gap: theme.space[5] }}>
+      <Skeleton height={280} radius={0} />
+      <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} height={(width - 30) / 4} width="23%" />
+          ))}
+        </View>
+        <Skeleton height={22} width="45%" />
+        <TileSkeletons width={width} />
+      </View>
+    </View>
   );
 }

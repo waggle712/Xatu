@@ -6,26 +6,24 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { EmptyState, ErrorState, OfflineBanner } from '../src/components/States';
+import { EmptyState, ErrorState, OfflineBanner } from '../../src/components/States';
 import {
   BrandHeader,
   Card,
   IconButton,
   PageTitle,
   Press,
-  Rise,
   Skeleton,
-  Skyline,
-} from '../src/components/varor';
-import { XImage } from '../src/components/XImage';
-import { useCheckoutEnabled, useOrders } from '../src/features/orders/api';
-import { OrderStatusPill } from '../src/features/orders/parts';
-import { OrderAgainRow } from '../src/features/orders/OrderAgainRow';
-import { useReorder } from '../src/features/orders/reorder';
-import { canReorder, pieceCount } from '../src/features/orders/pieces';
-import { errorMessage } from '../src/lib/errors';
-import { useRefreshByUser } from '../src/lib/useRefreshByUser';
-import { useSession } from '../src/store/session';
+} from '../../src/components/varor';
+import { XImage } from '../../src/components/XImage';
+import { useCheckoutEnabled, useOrders } from '../../src/features/orders/api';
+import { OrderStatusPill } from '../../src/features/orders/parts';
+import { OrderAgainRow } from '../../src/features/orders/OrderAgainRow';
+import { useReorder } from '../../src/features/orders/reorder';
+import { canReorder, pieceCount } from '../../src/features/orders/pieces';
+import { errorMessage } from '../../src/lib/errors';
+import { useRefreshByUser } from '../../src/lib/useRefreshByUser';
+import { useSession } from '../../src/store/session';
 
 type Filter = 'all' | 'ongoing' | 'completed' | 'cancelled';
 const ONGOING = [
@@ -108,9 +106,9 @@ export default function OrdersScreen() {
           />
         ) : (
           shown.map((o, i) => (
-            <Rise key={o.id} index={i}>
+            <View key={o.id}>
               <OrderCard order={o} />
-            </Rise>
+            </View>
           ))
         )}
         {orders.hasNextPage ? (
@@ -121,7 +119,6 @@ export default function OrdersScreen() {
             onPress={() => void orders.fetchNextPage()}
           />
         ) : null}
-        <Skyline height={70} variant="line" />
       </ScrollView>
     </SafeAreaView>
   );

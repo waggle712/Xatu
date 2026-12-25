@@ -5,7 +5,7 @@ import { Clock } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, View } from 'react-native';
-import { Card, Rise, SectionTitle, Skeleton, Tag } from '../../components/varor';
+import { Card, SectionTitle, Skeleton, Tag } from '../../components/varor';
 import { XImage } from '../../components/XImage';
 import { track } from '../../lib/analytics';
 import type { Point } from '../discovery/api';
@@ -37,7 +37,7 @@ export function FreshRail({ point }: { point: Point }) {
 
   if (!point) return null;
   return (
-    <Rise index={0} style={{ gap: theme.space[3] }}>
+    <View style={{ gap: theme.space[3] }}>
       <View style={{ paddingHorizontal: theme.space[4] }}>
         <SectionTitle title={t('fresh.title')} />
       </View>
@@ -55,7 +55,7 @@ export function FreshRail({ point }: { point: Point }) {
             <Button
               label={t('fresh.findMakers')}
               variant="secondary"
-              onPress={() => router.navigate('/discover?tab=makers' as never)}
+              onPress={() => router.navigate('/makers' as never)}
             />
           </Card>
         </View>
@@ -70,7 +70,7 @@ export function FreshRail({ point }: { point: Point }) {
           ))}
         </ScrollView>
       )}
-    </Rise>
+    </View>
   );
 }
 

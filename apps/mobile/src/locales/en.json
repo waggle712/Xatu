@@ -125,7 +125,7 @@
   },
   "tabs": {
     "home": "Home",
-    "discover": "Discover",
+    "discover": "Explore",
     "reels": "Reels",
     "create": "Sell on {{app}}",
     "orders": "Orders",
@@ -175,7 +175,9 @@
   },
   "a11y": {
     "back": "Go back",
-    "create": "Create a post or product"
+    "create": "Create a post or product",
+    "rating": "Rated {{rating}} out of 5 by {{count}} buyers",
+    "verified": "Verified maker"
   },
   "states": {
     "loading": "Loading",
@@ -419,8 +421,8 @@
     },
     "inStock": "{{count}} in stock",
     "soldOut": "Sold out",
-    "madeToOrderDays_one": "Made to order · ready in {{count}} day",
-    "madeToOrderDays_other": "Made to order · ready in {{count}} days",
+    "madeToOrderDays_one": "Made to order, ready in {{count}} day",
+    "madeToOrderDays_other": "Made to order, ready in {{count}} days",
     "from": "from {{price}}",
     "page": {
       "handmadeIn": "Handmade in {{city}}",
@@ -463,7 +465,6 @@
     "share": "Share",
     "shareProductText": "{{title}} by {{maker}}, on {{app}}",
     "shareShopText": "{{name}} on {{app}}",
-    "savedTitle": "Saved",
     "savedEmpty": "Nothing saved yet",
     "savedEmptyBody": "Tap the heart on anything you like to find it here later.",
     "followingTitle": "Following",
@@ -497,7 +498,6 @@
   "bag": {
     "title": "Your bag",
     "from": "From {{name}}",
-    "add": "Add to bag",
     "added": "Added to your bag",
     "keepShopping": "Keep looking",
     "view": "View bag",
@@ -735,111 +735,123 @@
   },
   "v": {
     "by": "by {{name}}",
-    "add": "Add",
     "addTitle": "Add {{title}} to bag",
-    "all": "All",
     "seeAll": "See all",
     "cancel": "Cancel",
     "close": "Close",
     "save": "Save",
     "tagline": "Made nearby. Bought with trust.",
     "home": {
-      "hello": "Hello, {{name}}",
-      "helloThere": "Hello there",
-      "locationLabel": "Delivering around",
+      "locationLabel": "Showing makers around",
       "nearYou": "Near you",
       "trichy": "Trichy",
       "categories": "Categories",
       "makersNear": "Makers near you",
-      "fresh": "Handmade picks",
-      "trending": "More to explore",
-      "supportTitle": "Support local makers",
-      "supportBody": "Every order helps a home business near you grow."
+      "nearby": "On sale near you",
+      "allNearby": "See everything nearby",
+      "viewed": "Recently viewed",
+      "makerProducts_one": "{{count}} product",
+      "makerProducts_other": "{{count}} products",
+      "section": {
+        "new": {
+          "title": "Just made",
+          "body": "Put on sale in the last 30 days"
+        },
+        "popular": {
+          "title": "Popular near you",
+          "body": "What people around here order most"
+        },
+        "loved": {
+          "title": "Buyers' favourites",
+          "body": "Highest rated after a completed order"
+        },
+        "personalised": {
+          "title": "Made with a name on it",
+          "body": "Makers who add your name, photo or message"
+        },
+        "budget": {
+          "title": "Under ₹299",
+          "body": "Small things, made by hand"
+        }
+      },
+      "sellTitle": "Do you make something?",
+      "sellBody": "Open your shop and sell to people nearby."
     },
     "hero": {
-      "handmade": {
-        "title": "Handmade with love",
-        "body": "Crafts, clothes and gifts from makers in your city.",
-        "cta": "Explore crafts"
-      },
-      "fresh": {
-        "title": "Fresh from home kitchens",
-        "body": "Snacks, sweets and pickles made this week.",
-        "cta": "Order fresh"
-      },
-      "sell": {
-        "title": "Make something? Sell it here",
-        "body": "Open your shop in minutes. No listing fees.",
-        "cta": "Start selling"
-      }
+      "maker": "Meet the maker",
+      "festival": "Festival orders open",
+      "position": "{{n}} of {{count}}"
     },
     "search": {
-      "placeholder": "Search products or makers"
-    },
-    "discover": {
-      "subtitle": "Find something made nearby",
-      "noMatch": "Nothing matches yet. Try another word or category.",
-      "found_one": "{{count}} product found",
-      "found_other": "{{count}} products found"
+      "placeholder": "Search products or makers",
+      "for": "Search for \"{{q}}\"",
+      "inCategory": "Category"
     },
     "filter": {
-      "near": "Near me",
-      "fast": "Ready fast",
-      "top": "Top rated"
+      "title": "Filters",
+      "titleCount": "Filters ({{count}})",
+      "inStock": "In stock",
+      "verified": "Verified makers",
+      "priceTitle": "Price",
+      "price": {
+        "any": "Any price",
+        "under300": "Under ₹300",
+        "mid": "₹300 to ₹999",
+        "high": "₹1,000 and up"
+      },
+      "clear": "Clear filters",
+      "show": "Show products"
     },
     "sort": {
       "title": "Sort by",
-      "popular": "Popular",
-      "nearest": "Nearest",
-      "priceLow": "Price: low to high",
-      "priceHigh": "Price: high to low"
+      "nearest": "Nearest first",
+      "best": "Best match",
+      "newest": "Newest first",
+      "rating": "Highest rated",
+      "price_low": "Price: low to high",
+      "price_high": "Price: high to low"
     },
     "product": {
-      "handmade": "Handmade",
-      "checked": "Maker checked",
-      "noPreservatives": "Made in small batches",
-      "delivery": "Local delivery",
-      "pickup": "Pickup from maker",
-      "topRated": "Top rated",
       "visitStore": "Visit store",
       "quantity": "Quantity",
       "addToBag": "Add to bag",
       "inBag": "{{count}} in bag",
-      "highlights": "Highlights",
       "moreFrom": "More from {{name}}",
-      "inWishlist": "In wishlist",
-      "addWishlist": "Wishlist",
       "buyNow": "Buy now",
       "unavailable": "Not available right now",
       "zoom": "Open photo full screen",
-      "zoomHint": "Pinch or double-tap to zoom"
+      "zoomHint": "Pinch or double-tap to zoom",
+      "browse": "See other products",
+      "madeBy": "Made by",
+      "more": "Read more",
+      "less": "Show less",
+      "similar": "Similar, from other makers",
+      "readyIn_one": "Ready in {{count}} day",
+      "readyIn_other": "Ready in {{count}} days",
+      "fact": {
+        "time": "Made after you order",
+        "madeIn": "Made in"
+      },
+      "mode": {
+        "pickup": "Pick up from the maker",
+        "local_delivery": "Delivered by the maker nearby",
+        "courier": "Courier"
+      }
     },
     "store": {
       "viewBag": "View bag ({{count}})",
-      "emptyBag": "Bag is empty",
       "reviews_one": "{{count}} review",
       "reviews_other": "{{count}} reviews",
-      "away": "away",
-      "years_one": "{{count}} year",
-      "years_other": "{{count}} years",
-      "onApp": "on {{app}}",
-      "homemade": "Homemade",
-      "checked": "Checked maker",
       "tab": {
         "products": "Products",
         "reviews": "Reviews",
         "about": "About"
       },
-      "tabReviewsCount": "Reviews ({{count}})",
-      "allProducts_one": "{{count}} product",
-      "allProducts_other": "All products ({{count}})",
-      "sample1": "Tasted just like home. Packed neatly and ready on time.",
-      "sample2": "Lovely work. The maker replied quickly in chat.",
-      "sample3": "Good quality for the price. Will order again.",
-      "sampleNote": "Sample reviews shown in demo mode.",
       "where": "Where to find us",
       "policies": "Shop policies",
-      "policiesBody": "Orders can be cancelled before the maker accepts them. Refunds follow the app's refund rules."
+      "policiesBody": "Orders can be cancelled before the maker accepts them. Refunds follow the app's refund rules.",
+      "openUntil": "Open now, until {{time}}",
+      "closedNow": "Closed right now. You can still order."
     },
     "bag": {
       "titleCount_one": "My bag ({{count}} item)",
@@ -963,9 +975,7 @@
     },
     "wishlist": {
       "title": "Wishlist",
-      "count_one": "{{count}} saved item",
-      "count_other": "{{count}} saved items",
-      "subtitle": "Things you love and makers you follow"
+      "makers": "Makers you follow"
     },
     "profile": {
       "guest": "Guest",
@@ -1042,31 +1052,38 @@
       "skip": "Skip",
       "next": "Next",
       "start": "Get started",
-      "one": {
-        "title": "Made nearby, with love",
-        "ta": "நம்ம ஊரு கைவண்ணம்",
-        "body": "Food, crafts and gifts from home makers in your city."
+      "previous": "Previous",
+      "makers": {
+        "title": "Discover local makers",
+        "body": "Cakes, crochet, terracotta, jewellery and more, made in homes near you."
       },
-      "two": {
-        "title": "Checked makers",
-        "ta": "நம்பிக்கையான விற்பனையாளர்கள்",
-        "body": "Every shop is reviewed before it goes live, and buyers rate every order."
+      "products": {
+        "title": "Explore unique products",
+        "body": "Made by hand, a few at a time. Many makers can add your name or change the design."
       },
-      "three": {
-        "title": "Pickup or local delivery",
-        "ta": "எளிதாக வாங்குங்கள்",
-        "body": "Pay with UPI, chat with the maker and track your order."
+      "local": {
+        "title": "Support local businesses",
+        "body": "Every order goes to a maker in your area. We check each shop before it opens."
+      },
+      "journey": {
+        "title": "Start your {{app}} journey",
+        "body": "Buy something made near you, or open a shop for what you make."
       }
     },
     "welcome": {
-      "body": "Discover food, crafts and gifts made by people near you.",
-      "trust1": "Checked makers",
-      "trust2": "Pay safely with UPI",
-      "trust3": "Real reviews"
+      "trust1": "Our team checks every shop before it opens",
+      "trust2": "Pay inside the app, by UPI or card",
+      "trust3": "Reviews only from people who bought",
+      "title": "Buy from the people who make it",
+      "maker": "Sell what you make"
     },
     "phone": {
       "title": "Enter your phone number",
-      "agree": "I agree to the Terms of use and Privacy policy"
+      "agree": "I agree to the Terms of use and Privacy policy",
+      "read": {
+        "terms": "Read the Terms",
+        "privacy": "Read the Privacy policy"
+      }
     },
     "verify": {
       "title": "Enter the code",
@@ -1305,6 +1322,20 @@
       "cancelled": "Welcome back. Your account deletion was cancelled.",
       "messageRemoved": "Message removed",
       "anonymousBuyer": "A {{app}} buyer"
+    },
+    "explore": {
+      "categories": "Browse by category",
+      "noneYet": "Not near you yet",
+      "makersBody": "See who makes what around you",
+      "makersOf": "Makers of {{name}}",
+      "noneFiltered": "Nothing fits these filters",
+      "noneFilteredBody": "Take a filter off to see more."
+    },
+    "languageStep": {
+      "title": "Choose your language",
+      "body": "You can change it later in Settings.",
+      "continue": "Continue",
+      "change": "Change language to Tamil"
     }
   },
   "fresh": {

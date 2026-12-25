@@ -8,6 +8,8 @@ import {
   type ChatMessage,
   type FeedItem,
   type FollowedShop,
+  type HomePage,
+  type HomeSectionKey,
   type Image,
   type Me,
   type MediaAsset,
@@ -153,7 +155,32 @@ function feedItem(p: DemoProduct): FeedItem {
     photo: demoImage(p.photo),
     maker: makerSummary(m),
     distanceKm: m.distanceKm,
+    rating: { average: p.rating, count: p.reviews },
+    ...(p.variants.length === 1 && !p.madeToOrder && p.variants[0]!.stock > 0
+      ? { quickAddVariantId: variantId(p.key, p.variants[0]!.key) }
+      : {}),
   };
+}
+
+/** The same sort and filters as the real feed and search. */
+function refineDemo(items: FeedItem[], q: URLSearchParams): FeedItem[] {
+  const min = Number(q.get('minPaise') ?? 0);
+  const max = Number(q.get('maxPaise') ?? Number.POSITIVE_INFINITY);
+  const list = items.filter(
+    (i) =>
+      i.fromPricePaise >= min &&
+      i.fromPricePaise <= max &&
+      (q.get('inStock') !== 'true' || i.inStock) &&
+      (q.get('verified') !== 'true' || i.maker.verified),
+  );
+  const by: Record<string, (a: FeedItem, b: FeedItem) => number> = {
+    price_low: (a, b) => a.fromPricePaise - b.fromPricePaise,
+    price_high: (a, b) => b.fromPricePaise - a.fromPricePaise,
+    rating: (a, b) => (b.rating?.average ?? 0) - (a.rating?.average ?? 0),
+    nearest: (a, b) => a.distanceKm - b.distanceKm,
+    newest: () => 0,
+  };
+  return list.sort(by[q.get('sort') ?? 'nearest']);
 }
 
 const makerSummary = (m: DemoMaker) => ({
@@ -896,22 +923,51 @@ export async function demoRequest(method: Method, rawPath: string, body: Body): 
 
   // ── Catalogue and discovery ──
   if (is('GET', '/categories')) return DEMO_CATEGORIES.map(({ icon: _i, ...c }) => c);
+  if (is('GET', '/home')) {
+    const items = DEMO_PRODUCTS.map(feedItem);
+    const pick = (test: (p: DemoProduct) => boolean) =>
+      DEMO_PRODUCTS.filter(test)
+        .slice(0, 10)
+        .map((p) => items.find((i) => i.id === productId(p.key))!);
+    const rows: [HomeSectionKey, FeedItem[]][] = [
+      ['popular', pick((p) => !!p.trending || !!p.bestseller)],
+      ['new', pick((p) => !!p.freshToday)],
+      ['loved', pick((p) => p.rating >= 4.8)],
+      ['budget', pick((p) => lowest(p) <= 29_900)],
+    ];
+    const home: HomePage = {
+      origin: { lat: 10.805, lng: 78.6856, approximate: !q.get('lat') },
+      categories: DEMO_CATEGORIES.flatMap((c) => {
+        const own = DEMO_PRODUCTS.filter((p) => p.category === c.slug);
+        return own[0]
+          ? [{ slug: c.slug, liveProducts: own.length, photo: demoImage(own[0].photo) }]
+          : [];
+      }),
+      sections: rows
+        .filter(([, list]) => list.length >= 3)
+        .map(([key, list]) => ({ key, items: list })),
+    };
+    return home;
+  }
   if (is('GET', '/feed')) {
     const category = q.get('category');
-    const items = DEMO_PRODUCTS.filter((p) => !category || p.category === category).map(feedItem);
+    const products = DEMO_PRODUCTS.filter((p) => !category || p.category === category);
+    const sellers = new Set(products.map((p) => p.maker));
     return {
-      items: items.sort((a, b) => a.distanceKm - b.distanceKm),
+      items: refineDemo(products.map(feedItem), q),
       nextCursor: null,
       origin: { lat: 10.805, lng: 78.6856, approximate: !q.get('lat') },
       makers: q.get('cursor')
         ? undefined
-        : DEMO_MAKERS.map((m) => ({
-            ...makerSummary(m),
-            location: m.location,
-            distanceKm: m.distanceKm,
-            liveProducts: DEMO_PRODUCTS.filter((p) => p.maker === m.handle).length,
-            cover: null, // the card draws the bundled demo picture
-          })).sort((a, b) => a.distanceKm - b.distanceKm),
+        : DEMO_MAKERS.filter((m) => sellers.has(m.handle))
+            .map((m) => ({
+              ...makerSummary(m),
+              location: m.location,
+              distanceKm: m.distanceKm,
+              liveProducts: DEMO_PRODUCTS.filter((p) => p.maker === m.handle).length,
+              cover: m.cover ? demoImage(m.cover) : null,
+            }))
+            .sort((a, b) => a.distanceKm - b.distanceKm),
     };
   }
   if (is('GET', '/search')) {
@@ -925,7 +981,7 @@ export async function demoRequest(method: Method, rawPath: string, body: Body): 
         .toLowerCase()
         .includes(term);
     }).map(feedItem);
-    return { items, nextCursor: null, terms: term ? [term] : [] };
+    return { items: refineDemo(items, q), nextCursor: null, terms: term ? [term] : [] };
   }
   if (is('GET', '/products/:id')) {
     const p = productById(seg[1]!);

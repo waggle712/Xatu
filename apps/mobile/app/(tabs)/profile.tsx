@@ -25,7 +25,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Card, Divider, IconBubble, Press, Rise, Skyline } from '../../src/components/varor';
+import { Card, Divider, IconBubble, Press } from '../../src/components/varor';
 import { logout } from '../../src/features/auth/api';
 import { useFulfilmentEnabled } from '../../src/features/fulfilment/api';
 import { useNotifications } from '../../src/features/notifications/api';
@@ -85,7 +85,7 @@ export default function ProfileScreen() {
         <Text variant="display" accessibilityRole="header">
           {t('profile.title')}
         </Text>
-        <Rise>
+        <View>
           <Card tone="sage" style={{ gap: theme.space[4] }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
               <View
@@ -147,7 +147,7 @@ export default function ProfileScreen() {
               ))}
             </View>
           </Card>
-        </Rise>
+        </View>
 
         {myShop.data ? (
           <Press
@@ -323,7 +323,6 @@ export default function ProfileScreen() {
         <Text variant="caption" color="inkMuted" style={{ textAlign: 'center' }}>
           {t('v.profile.version', { version: '0.1.0' })}
         </Text>
-        <Skyline height={70} variant="line" />
       </ScrollView>
     </SafeAreaView>
   );

@@ -17,15 +17,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { EmptyState, ErrorState, OfflineBanner } from '../src/components/States';
-import {
-  BrandHeader,
-  IconBubble,
-  IconButton,
-  PageTitle,
-  Rise,
-  Skeleton,
-  Skyline,
-} from '../src/components/varor';
+import { BrandHeader, IconBubble, IconButton, PageTitle, Skeleton } from '../src/components/varor';
 import { dayOffset, timeOf } from '../src/features/fulfilment/format';
 import { NoteCard } from '../src/features/fulfilment/parts';
 import {
@@ -149,14 +141,13 @@ export default function NotificationsScreen() {
                 ) : null}
               </View>
               {g.items.map((n, i) => (
-                <Rise key={n.id} index={i}>
+                <View key={n.id}>
                   <Row n={n} onOpen={() => !n.read && markRead.mutate(n.id)} />
-                </Rise>
+                </View>
               ))}
             </View>
           ))
         )}
-        <Skyline height={70} variant="line" />
       </ScrollView>
     </SafeAreaView>
   );

@@ -2,7 +2,7 @@ import { Button } from '@xatu/ui';
 import { router } from 'expo-router';
 import { MessageCircle } from 'lucide-react-native';
 import { useRef } from 'react';
-import { Alert } from 'react-native';
+import { Alert, type StyleProp, type ViewStyle } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { errorMessage } from '../../lib/errors';
 import { useSession } from '../../store/session';
@@ -18,9 +18,11 @@ import { useOpenConversation } from './api';
 export function AskSellerButton({
   shopHandle,
   context,
+  style,
 }: {
   shopHandle: string;
   context?: { type: 'product' | 'reel'; id: string };
+  style?: StyleProp<ViewStyle>;
 }) {
   const { t } = useTranslation();
   const enabled = useServerFlag('shop_chat');
@@ -49,6 +51,7 @@ export function AskSellerButton({
 
   return (
     <Button
+      style={style}
       variant="secondary"
       label={t('shopChat.ask')}
       accessibilityLabel={t('shopChat.ask')}

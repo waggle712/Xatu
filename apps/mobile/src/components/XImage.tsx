@@ -29,7 +29,7 @@ export function XImage({ image, aspectRatio, style, accessibilityLabel, borderRa
   const [width, setWidth] = useState(0);
   const [failed, setFailed] = useState(false);
   const ratio = aspectRatio ?? (image ? image.width / image.height : 1);
-  const radius = borderRadius ?? theme.radius.lg;
+  const radius = borderRadius ?? theme.radius.sm;
 
   const onLayout = (e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width));
   const variant = pickVariant(width, PixelRatio.get());

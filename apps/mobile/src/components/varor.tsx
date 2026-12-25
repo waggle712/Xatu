@@ -1,6 +1,6 @@
-import { Text, useTheme } from '@xatu/ui';
+import { APP_NAME } from '@xatu/config/brand';
+import { Text, useTheme, VarorMark, VarorWord } from '@xatu/ui';
 import * as Haptics from 'expo-haptics';
-import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { ArrowLeft, Star } from 'lucide-react-native';
 import { type ReactNode, useEffect } from 'react';
@@ -14,107 +14,57 @@ import {
   type ViewStyle,
 } from 'react-native';
 import Animated, {
-  FadeInDown,
+  cancelAnimation,
+  Easing,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
+  withRepeat,
   withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import emblem from '../../assets/brand/emblem.png';
-import emblemDark from '../../assets/brand/emblem-dark.png';
-import wordmark from '../../assets/brand/wordmark.png';
-import wordmarkDark from '../../assets/brand/wordmark-dark.png';
-import { DEMO_IMAGES } from '../demo/images';
 
 // ───────────────────────────── Brand ─────────────────────────────
 
-const EMBLEM_RATIO = 289 / 217;
-const WORDMARK_RATIO = 237 / 70;
-
-/** The Varor logo: emblem above the wordmark ("stacked") or beside it ("row"). */
+/** The Varor logo: crane above the name ("stacked"), beside it ("row"), or the crane alone. */
 export function VarorLogo({
   layout = 'stacked',
   height = 96,
+  onDark,
 }: {
   layout?: 'stacked' | 'row' | 'emblem';
   /** Total height of the logo. */
   height?: number;
+  /** On a dark green panel or a photograph. */
+  onDark?: boolean;
 }) {
-  const theme = useTheme();
-  const dark = theme.scheme === 'dark';
-  const e = dark ? emblemDark : emblem;
-  const w = dark ? wordmarkDark : wordmark;
-  if (layout === 'emblem') {
-    return (
-      <Image
-        source={e}
-        style={{ height, width: height * EMBLEM_RATIO }}
-        contentFit="contain"
-        accessibilityLabel="Varor"
-      />
-    );
-  }
-  if (layout === 'row') {
-    return (
-      <View
-        accessible
-        accessibilityRole="image"
-        accessibilityLabel="Varor"
-        style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
-      >
-        <Image source={e} style={{ height, width: height * EMBLEM_RATIO }} contentFit="contain" />
-        <Image
-          source={w}
-          style={{ height: height * 0.52, width: height * 0.52 * WORDMARK_RATIO }}
-          contentFit="contain"
-        />
-      </View>
-    );
-  }
-  const eh = height * 0.62;
-  const wh = height * 0.32;
+  const row = layout === 'row';
   return (
     <View
       accessible
       accessibilityRole="image"
-      accessibilityLabel="Varor"
-      style={{ alignItems: 'center' }}
+      accessibilityLabel={APP_NAME}
+      style={{
+        flexDirection: row ? 'row' : 'column',
+        alignItems: 'center',
+        gap: row ? height * 0.12 : height * 0.08,
+      }}
     >
-      <Image source={e} style={{ height: eh, width: eh * EMBLEM_RATIO }} contentFit="contain" />
-      <Image
-        source={w}
-        style={{ height: wh, width: wh * WORDMARK_RATIO, marginTop: height * 0.04 }}
-        contentFit="contain"
+      <VarorMark
+        height={layout === 'emblem' ? height : row ? height : height * 0.68}
+        onDark={onDark}
       />
+      {layout === 'emblem' ? null : (
+        <VarorWord height={row ? height * 0.42 : height * 0.24} onDark={onDark} />
+      )}
     </View>
-  );
-}
-
-/** Town skyline illustration that closes calm screens (auth, success, empty states). */
-export function Skyline({
-  height = 90,
-  variant = 'green',
-}: {
-  height?: number;
-  variant?: 'green' | 'line';
-}) {
-  const theme = useTheme();
-  return (
-    <Image
-      source={variant === 'green' ? DEMO_IMAGES['i-skyline-green'] : DEMO_IMAGES['i-skyline-line']}
-      style={{ height, width: '100%', opacity: theme.scheme === 'dark' ? 0.35 : 1 }}
-      contentFit="cover"
-      contentPosition="bottom"
-      accessible={false}
-    />
   );
 }
 
 // ───────────────────────────── Header ─────────────────────────────
 
-/** Round 48dp icon button used in headers and over photos. */
+/** 48dp icon button for headers; `overlay` puts it on a white disc over a photo. */
 export function IconButton({
   icon,
   label,
@@ -138,24 +88,32 @@ export function IconButton({
       style={({ pressed }) => ({
         width: 48,
         height: 48,
-        borderRadius: 24,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: overlay ? theme.colors.surfaceRaised : 'transparent',
-        transform: [{ scale: pressed ? 0.92 : 1 }],
-        ...(overlay ? theme.shadowCard : null),
+        opacity: pressed ? 0.6 : 1,
       })}
     >
-      {icon}
+      <View
+        style={{
+          width: overlay ? 40 : 48,
+          height: overlay ? 40 : 48,
+          borderRadius: 24,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: overlay ? theme.colors.surfaceRaised : 'transparent',
+        }}
+      >
+        {icon}
+      </View>
       {badge ? (
         <View
           style={{
             position: 'absolute',
-            top: 4,
-            right: 2,
+            top: 3,
+            right: 1,
             minWidth: 20,
             height: 20,
-            paddingHorizontal: 4,
+            paddingHorizontal: 5,
             borderRadius: 10,
             alignItems: 'center',
             justifyContent: 'center',
@@ -164,8 +122,10 @@ export function IconButton({
         >
           <Text
             variant="caption"
+            weight={700}
+            color="onCoral"
             maxFontSizeMultiplier={1.2}
-            style={{ color: '#fff', fontSize: 11, lineHeight: 14 }}
+            style={{ lineHeight: 15 }}
           >
             {badge > 99 ? '99+' : String(badge)}
           </Text>
@@ -175,51 +135,59 @@ export function IconButton({
   );
 }
 
-export function BackIcon() {
+export function BackIcon({ overlay }: { overlay?: boolean } = {}) {
   const theme = useTheme();
   const { t } = useTranslation();
   return (
     <IconButton
       label={t('a11y.back')}
-      icon={<ArrowLeft size={24} strokeWidth={1.9} color={theme.colors.ink} />}
+      overlay={overlay}
+      icon={<ArrowLeft size={24} strokeWidth={2} color={theme.colors.ink} />}
       // A page opened from a shared link may be the only screen; go home instead of nowhere.
       onPress={() => (router.canGoBack() ? router.back() : router.replace('/home'))}
     />
   );
 }
 
-/** Back on the left, the Varor logo in the middle, actions on the right. */
+/** One row at the top of every inner page: back, the page's name, its actions. */
 export function BrandHeader({
+  title,
   right,
   back = true,
   left,
 }: {
+  title?: string;
   right?: ReactNode;
   back?: boolean;
   left?: ReactNode;
 }) {
+  const theme = useTheme();
+  const leading = left ?? (back ? <BackIcon /> : null);
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 56 }}>
-      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', marginLeft: -8 }}>
-        {left ?? (back ? <BackIcon /> : null)}
-      </View>
-      <VarorLogo layout="row" height={40} />
-      <View
-        style={{
-          flex: 1,
-          flexDirection: 'row',
-          justifyContent: 'flex-end',
-          alignItems: 'center',
-          marginRight: -8,
-        }}
-      >
-        {right}
-      </View>
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        minHeight: 56,
+        marginLeft: leading ? -12 : 0,
+        marginRight: right ? -12 : 0,
+        gap: theme.space[1],
+      }}
+    >
+      {leading}
+      {title ? (
+        <Text variant="title" accessibilityRole="header" style={{ flex: 1 }}>
+          {title}
+        </Text>
+      ) : (
+        <View style={{ flex: 1 }} />
+      )}
+      {right}
     </View>
   );
 }
 
-/** Big serif page title with an optional muted subtitle. */
+/** The name of a tab's main page, with an optional line under it. */
 export function PageTitle({
   title,
   subtitle,
@@ -233,7 +201,7 @@ export function PageTitle({
   return (
     <View style={{ gap: theme.space[1] }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
-        <Text variant="display" accessibilityRole="header" style={{ flexShrink: 1 }}>
+        <Text variant="display" accessibilityRole="header" style={{ flex: 1 }}>
           {title}
         </Text>
         {trailing}
@@ -243,13 +211,15 @@ export function PageTitle({
   );
 }
 
-/** Section heading with an optional "See all" style action. */
+/** Section heading with an optional "See all" action. */
 export function SectionTitle({
   title,
+  subtitle,
   action,
   onAction,
 }: {
   title: string;
+  subtitle?: string;
   action?: string;
   onAction?: () => void;
 }) {
@@ -265,17 +235,26 @@ export function SectionTitle({
         columnGap: theme.space[2],
       }}
     >
-      <Text variant="title" accessibilityRole="header" style={{ flexShrink: 1 }}>
-        {title}
-      </Text>
+      <View style={{ flexShrink: 1 }}>
+        <Text variant="title" accessibilityRole="header">
+          {title}
+        </Text>
+        {subtitle ? (
+          <Text variant="caption" color="inkMuted">
+            {subtitle}
+          </Text>
+        ) : null}
+      </View>
       {action && onAction ? (
         <Pressable
           accessibilityRole="button"
+          // Several rows say "See all": say which one.
+          accessibilityLabel={`${action}, ${title}`}
           onPress={onAction}
           hitSlop={8}
           style={{ minHeight: 48, justifyContent: 'center' }}
         >
-          <Text variant="label" color="brand">
+          <Text variant="label" color="brand" style={{ textDecorationLine: 'underline' }}>
             {action}
           </Text>
         </Pressable>
@@ -286,7 +265,38 @@ export function SectionTitle({
 
 // ───────────────────────────── Surfaces ─────────────────────────────
 
-/** Raised cream card with a hairline and soft green shadow. */
+/**
+ * A full-width white band on the Glimmer page. Home, category and shop pages are built from bands
+ * edge to edge (like shelves), not from floating boxes.
+ */
+export function Band({
+  children,
+  tone = 'raised',
+  style,
+}: {
+  children: ReactNode;
+  tone?: 'raised' | 'plain' | 'dark' | 'moss' | 'rosy';
+  style?: StyleProp<ViewStyle>;
+}) {
+  const theme = useTheme();
+  const c = theme.colors;
+  const bg = {
+    raised: c.surfaceRaised,
+    plain: 'transparent',
+    dark: c.plum,
+    moss: c.blush,
+    rosy: c.coralSoft,
+  }[tone];
+  return (
+    <View
+      style={[{ backgroundColor: bg, paddingVertical: theme.space[5], gap: theme.space[3] }, style]}
+    >
+      {children}
+    </View>
+  );
+}
+
+/** White panel for a group of related facts or controls. */
 export function Card({
   children,
   style,
@@ -296,25 +306,22 @@ export function Card({
 }: {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
-  tone?: 'raised' | 'sage' | 'warm' | 'coral';
+  tone?: 'raised' | 'sage' | 'warm' | 'coral' | 'midnight';
   onPress?: () => void;
   accessibilityLabel?: string;
 }) {
   const theme = useTheme();
   const c = theme.colors;
-  const bg =
-    tone === 'sage'
-      ? c.sageSoft
-      : tone === 'warm'
-        ? c.surfaceWarm
-        : tone === 'coral'
-          ? c.coralSoft
-          : c.surfaceRaised;
+  const bg = {
+    raised: c.surfaceRaised,
+    sage: c.sageSoft,
+    warm: c.surfaceWarm,
+    coral: c.coralSoft,
+    midnight: c.midnightSoft,
+  }[tone];
   const base: ViewStyle = {
     backgroundColor: bg,
     borderRadius: theme.radius.lg,
-    borderWidth: tone === 'raised' ? 1 : 0,
-    borderColor: c.line,
     padding: theme.space[4],
     gap: theme.space[3],
   };
@@ -333,32 +340,31 @@ export function Card({
   return <View style={[base, style]}>{children}</View>;
 }
 
-/** Round soft-tinted icon holder. */
+/** Soft-tinted holder for an icon at the start of a row. */
 export function IconBubble({
   children,
-  size = 48,
+  size = 44,
   tone = 'sage',
 }: {
   children: ReactNode;
   size?: number;
-  tone?: 'sage' | 'coral' | 'warm' | 'gold';
+  tone?: 'sage' | 'coral' | 'warm' | 'gold' | 'midnight';
 }) {
   const theme = useTheme();
   const c = theme.colors;
-  const bg =
-    tone === 'coral'
-      ? c.coralSoft
-      : tone === 'warm'
-        ? c.surfaceWarm
-        : tone === 'gold'
-          ? '#FBEBC4'
-          : c.sageSoft;
+  const bg = {
+    sage: c.sageSoft,
+    coral: c.coralSoft,
+    warm: c.surface,
+    gold: c.surfaceWarm,
+    midnight: c.midnightSoft,
+  }[tone];
   return (
     <View
       style={{
         width: size,
         height: size,
-        borderRadius: size / 2,
+        borderRadius: theme.radius.md,
         backgroundColor: bg,
         alignItems: 'center',
         justifyContent: 'center',
@@ -369,7 +375,7 @@ export function IconBubble({
   );
 }
 
-/** ★ 4.8 (124) on a cream pill, for photos. */
+/** ★ 4.8 (124). `overlay` puts it on white, for photos. */
 export function RatingPill({
   rating,
   count,
@@ -380,34 +386,36 @@ export function RatingPill({
   overlay?: boolean;
 }) {
   const theme = useTheme();
+  const { t } = useTranslation();
   return (
     <View
       accessible
-      accessibilityLabel={`${rating.toFixed(1)} stars${count ? `, ${count} reviews` : ''}`}
+      accessibilityLabel={t('a11y.rating', { rating: rating.toFixed(1), count: count ?? 0 })}
       style={{
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 4,
-        paddingHorizontal: 8,
-        paddingVertical: 3,
-        borderRadius: theme.radius.pill,
-        backgroundColor: overlay ? theme.colors.surfaceRaised : theme.colors.sageSoft,
+        alignSelf: 'flex-start',
+        gap: 3,
+        paddingHorizontal: overlay ? 6 : 0,
+        paddingVertical: overlay ? 2 : 0,
+        borderRadius: 6,
+        backgroundColor: overlay ? theme.colors.surfaceRaised : 'transparent',
       }}
     >
-      <Star size={13} color={theme.colors.brand} fill={theme.colors.brand} />
-      <Text
-        variant="caption"
-        maxFontSizeMultiplier={1.4}
-        style={{ fontFamily: 'HindMadurai_600SemiBold' }}
-      >
+      <Star size={12} color={theme.colors.brand} fill={theme.colors.brand} />
+      <Text variant="caption" weight={700} maxFontSizeMultiplier={1.4}>
         {rating.toFixed(1)}
-        {count !== undefined ? ` (${count.toLocaleString('en-IN')})` : ''}
       </Text>
+      {count !== undefined ? (
+        <Text variant="caption" color="inkMuted" maxFontSizeMultiplier={1.4}>
+          ({count.toLocaleString('en-IN')})
+        </Text>
+      ) : null}
     </View>
   );
 }
 
-/** Small tinted tag (e.g. "Same day delivery", "25% fresh"). */
+/** Small tinted tag (a status, a fact about a product). */
 export function Tag({
   label,
   icon,
@@ -415,19 +423,18 @@ export function Tag({
 }: {
   label: string;
   icon?: ReactNode;
-  tone?: 'sage' | 'coral' | 'brand' | 'warm';
+  tone?: 'sage' | 'coral' | 'brand' | 'warm' | 'midnight' | 'critical';
 }) {
   const theme = useTheme();
   const c = theme.colors;
-  const bg =
-    tone === 'coral'
-      ? c.coralSoft
-      : tone === 'brand'
-        ? c.marigold
-        : tone === 'warm'
-          ? c.surfaceWarm
-          : c.sageSoft;
-  const fg = tone === 'coral' ? c.critical : tone === 'brand' ? c.onMarigold : c.brand;
+  const [bg, fg] = {
+    sage: [c.sageSoft, c.sage],
+    coral: [c.coralSoft, c.ink],
+    brand: [c.marigold, c.onMarigold],
+    warm: [c.surfaceWarm, c.ink],
+    midnight: [c.midnightSoft, c.midnight],
+    critical: [c.coralSoft, c.critical],
+  }[tone];
   return (
     <View
       style={{
@@ -435,18 +442,14 @@ export function Tag({
         alignItems: 'center',
         gap: 4,
         alignSelf: 'flex-start',
-        paddingHorizontal: 10,
-        paddingVertical: 4,
-        borderRadius: theme.radius.pill,
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: 6,
         backgroundColor: bg,
       }}
     >
       {icon}
-      <Text
-        variant="caption"
-        maxFontSizeMultiplier={1.4}
-        style={{ color: fg, fontFamily: 'HindMadurai_600SemiBold' }}
-      >
+      <Text variant="caption" weight={600} maxFontSizeMultiplier={1.4} style={{ color: fg }}>
         {label}
       </Text>
     </View>
@@ -459,6 +462,9 @@ export function Divider() {
 }
 
 // ───────────────────────────── Motion ─────────────────────────────
+//
+// Motion only answers something the person did (a press, a save, adding to the bag) or shows that
+// something is loading. Content never slides or fades in by itself.
 
 /** Pressable with a gentle press-in scale and a light haptic tick. */
 export function Press({
@@ -479,10 +485,10 @@ export function Press({
     <Pressable
       {...rest}
       onPressIn={() => {
-        if (!reduced) scale.value = withTiming(0.97, { duration: 90 });
+        if (!reduced) scale.value = withTiming(0.98, { duration: 80 });
       }}
       onPressOut={() => {
-        scale.value = withSpring(1, { damping: 14, stiffness: 260 });
+        scale.value = withTiming(1, { duration: 140, easing: Easing.out(Easing.quad) });
       }}
       onPress={(e) => {
         if (haptic) void Haptics.selectionAsync().catch(() => undefined);
@@ -494,42 +500,16 @@ export function Press({
   );
 }
 
-/** Content rising into place, staggered by index. Off with reduced motion. */
-export function Rise({
-  children,
-  index = 0,
-  style,
-}: {
-  children: ReactNode;
-  index?: number;
-  style?: StyleProp<ViewStyle>;
-}) {
-  const reduced = useReducedMotion();
-  return (
-    <Animated.View
-      entering={
-        reduced
-          ? undefined
-          : FadeInDown.duration(380)
-              .delay(Math.min(index, 8) * 60)
-              .springify()
-              .damping(18)
-      }
-      style={style}
-    >
-      {children}
-    </Animated.View>
-  );
-}
-
 /** Scale "pop" for hearts and success ticks. */
 export function usePop() {
   const scale = useSharedValue(1);
+  const reduced = useReducedMotion();
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   const pop = () => {
+    if (reduced) return;
     scale.value = withSequence(
-      withSpring(1.3, { damping: 6, stiffness: 400 }),
-      withSpring(1, { damping: 10 }),
+      withTiming(1.25, { duration: 110 }),
+      withSpring(1, { damping: 12, stiffness: 260 }),
     );
   };
   return { style, pop };
@@ -542,11 +522,11 @@ export function useAnnounce(message: string | null) {
   }, [message]);
 }
 
-/** Light shimmer block for skeletons. */
+/** Placeholder block shaped like what is loading. */
 export function Skeleton({
   height,
   width = '100%',
-  radius = 12,
+  radius = 8,
 }: {
   height: number;
   width?: number | `${number}%`;
@@ -554,14 +534,10 @@ export function Skeleton({
 }) {
   const theme = useTheme();
   const reduced = useReducedMotion();
-  const o = useSharedValue(0.55);
+  const o = useSharedValue(1);
   useEffect(() => {
-    if (reduced) return;
-    o.value = withSequence(withTiming(1, { duration: 700 }), withTiming(0.55, { duration: 700 }));
-    const id = setInterval(() => {
-      o.value = withSequence(withTiming(1, { duration: 700 }), withTiming(0.55, { duration: 700 }));
-    }, 1400);
-    return () => clearInterval(id);
+    if (!reduced) o.value = withRepeat(withTiming(0.5, { duration: 800 }), -1, true);
+    return () => cancelAnimation(o);
   }, [o, reduced]);
   const style = useAnimatedStyle(() => ({ opacity: o.value }));
   return (

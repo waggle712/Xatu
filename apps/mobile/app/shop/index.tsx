@@ -22,17 +22,9 @@ import {
 import { useTranslation } from 'react-i18next';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { HexAvatar } from '../../src/components/HexAvatar';
+import { MakerAvatar } from '../../src/components/MakerAvatar';
 import { EmptyState, ErrorState, OfflineBanner } from '../../src/components/States';
-import {
-  BrandHeader,
-  Card,
-  IconBubble,
-  Press,
-  Rise,
-  Skeleton,
-  Tag,
-} from '../../src/components/varor';
+import { BrandHeader, Card, IconBubble, Press, Skeleton, Tag } from '../../src/components/varor';
 import { SellerProductList, startNewProduct } from '../../src/features/catalog/ProductLists';
 import { useMyProducts } from '../../src/features/catalog/api';
 import { useFulfilmentEnabled, useSellerOrders } from '../../src/features/fulfilment/api';
@@ -244,10 +236,10 @@ function ShopDashboard({ shop }: { shop: MyShop }) {
         <Text color="inkMuted">{t('v.maker.subtitle')}</Text>
       </View>
 
-      <Rise>
+      <View>
         <Card tone={statusTone} style={{ gap: theme.space[3] }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
-            <HexAvatar name={shop.businessName} size={56} />
+            <MakerAvatar name={shop.businessName} size={56} />
             <View style={{ flex: 1 }}>
               <Text variant="title" numberOfLines={1}>
                 {shop.businessName}
@@ -265,12 +257,12 @@ function ShopDashboard({ shop }: { shop: MyShop }) {
             {t(shopStatusKey(shop.status, kyc.data?.status), { app: APP_NAME })}
           </Text>
         </Card>
-      </Rise>
+      </View>
 
       {live ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[3] }}>
           {stats.map((s, i) => (
-            <Rise key={s.label} index={i} style={{ width: '47.5%', flexGrow: 1 }}>
+            <View key={s.label} style={{ width: '47.5%', flexGrow: 1 }}>
               <Card
                 onPress={s.to ? () => router.push(s.to as never) : undefined}
                 accessibilityLabel={`${s.label}: ${s.value}`}
@@ -284,7 +276,7 @@ function ShopDashboard({ shop }: { shop: MyShop }) {
                   {s.label}
                 </Text>
               </Card>
-            </Rise>
+            </View>
           ))}
         </View>
       ) : null}

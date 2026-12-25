@@ -1,10 +1,11 @@
-import { useTheme } from '@xatu/ui';
+import { Text, useTheme } from '@xatu/ui';
 import type { ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BrandHeader, PageTitle } from './varor';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { BottomBar } from './BottomBar';
+import { BrandHeader } from './varor';
 
-/** Branded page: header with logo, big title, scrolling body, optional sticky footer. */
+/** Inner page: header row that stays, scrolling body, optional action bar at the bottom. */
 export function SimplePage({
   title,
   subtitle,
@@ -19,41 +20,31 @@ export function SimplePage({
   children: ReactNode;
 }) {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.surface }}>
+    <SafeAreaView
+      edges={footer ? ['top'] : ['top', 'bottom']}
+      style={{ flex: 1, backgroundColor: theme.colors.surface }}
+    >
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <View style={{ paddingHorizontal: theme.space[4] }}>
-          <BrandHeader right={right} />
+          <BrandHeader title={title} right={right} />
         </View>
         <ScrollView
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{
             padding: theme.space[4],
-            paddingBottom: (footer ? 110 : 32) + insets.bottom,
+            paddingTop: theme.space[1],
+            paddingBottom: theme.space[8],
             gap: theme.space[4],
           }}
         >
-          <PageTitle title={title} subtitle={subtitle} />
+          {subtitle ? <Text color="inkMuted">{subtitle}</Text> : null}
           {children}
         </ScrollView>
-        {footer ? (
-          <View
-            style={{
-              paddingHorizontal: theme.space[4],
-              paddingTop: theme.space[3],
-              paddingBottom: insets.bottom + theme.space[3],
-              backgroundColor: theme.colors.surfaceRaised,
-              borderTopWidth: 1,
-              borderTopColor: theme.colors.line,
-            }}
-          >
-            {footer}
-          </View>
-        ) : null}
+        {footer ? <BottomBar>{footer}</BottomBar> : null}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

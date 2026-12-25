@@ -1,122 +1,45 @@
 import { formatPaise, type OrderStatus } from '@xatu/shared';
-import { Button, Text, useTheme } from '@xatu/ui';
+import { Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
 import { Minus, Plus, ShoppingBag } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { Alert, Pressable, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { toast } from '../../components/Toast';
+import { IconButton } from '../../components/varor';
 import { track } from '../../lib/analytics';
 import { errorMessage } from '../../lib/errors';
 import { otherSellerOf, useBagCount, useCart, useCheckoutEnabled, useSetCartItem } from './api';
 
-/** "Add to bag" on the product page. Asks before replacing a bag from another maker. */
-export function AddToBagButton({
-  productId,
-  variantId,
-  disabled,
-}: {
-  productId: string;
-  variantId: string;
-  disabled: boolean;
-}) {
-  const { t } = useTranslation();
-  const theme = useTheme();
-  const enabled = useCheckoutEnabled();
-  const setItem = useSetCartItem();
-  if (!enabled) return null;
-
-  const add = (replaceCart: boolean) =>
-    setItem.mutate(
-      { variantId, quantity: 1, replaceCart },
-      {
-        onSuccess: (cart) => {
-          const qty = cart.lines.find((l) => l.variantId === variantId)?.quantity ?? 1;
-          track('cart_item_added', { product_id: productId, quantity: qty });
-          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
-            () => undefined,
-          );
-          toast(t('bag.added'), {
-            action: { label: t('bag.view'), onPress: () => router.push('/bag') },
-          });
-        },
-        onError: (err) => {
-          const other = otherSellerOf(err);
-          if (other) {
-            Alert.alert(
-              t('bag.otherMakerTitle'),
-              t('bag.otherMakerBody', { name: other.businessName }),
-              [
-                { text: t('bag.keepBag'), style: 'cancel' },
-                { text: t('bag.startNew'), style: 'destructive', onPress: () => add(true) },
-              ],
-            );
-          } else {
-            Alert.alert(t('bag.addFailed'), errorMessage(err, t));
-          }
-        },
-      },
-    );
-
-  // Adding the same item again raises its quantity by one (the server keeps the bag).
-  return (
-    <Button
-      label={t('bag.add')}
-      icon={<ShoppingBag size={20} strokeWidth={2} color={theme.colors.onMarigold} />}
-      disabled={disabled}
-      loading={setItem.isPending}
-      onPress={() => add(false)}
-    />
-  );
-}
-
-/** Bag icon with a count, for headers. */
-export function BagButton() {
+/** Bag icon with a count, for headers and (with `overlay`) on photos. */
+export function BagButton({ overlay }: { overlay?: boolean } = {}) {
   const { t } = useTranslation();
   const theme = useTheme();
   const enabled = useCheckoutEnabled();
   const count = useBagCount();
   if (!enabled) return null;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={count > 0 ? t('bag.openWithCount', { count }) : t('bag.open')}
+    <IconButton
+      overlay={overlay}
+      badge={count}
+      label={count > 0 ? t('bag.openWithCount', { count }) : t('bag.open')}
+      icon={<ShoppingBag size={overlay ? 21 : 24} strokeWidth={1.9} color={theme.colors.ink} />}
       onPress={() => router.push('/bag')}
-      style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
-    >
-      <ShoppingBag size={24} strokeWidth={1.75} color={theme.colors.ink} />
-      {count > 0 ? (
-        <View
-          style={{
-            position: 'absolute',
-            top: 4,
-            right: 2,
-            minWidth: 20,
-            height: 20,
-            paddingHorizontal: 4,
-            borderRadius: 10,
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: theme.colors.marigold,
-          }}
-        >
-          <Text variant="caption" color="onMarigold" maxFontSizeMultiplier={1.3}>
-            {count > 99 ? '99+' : String(count)}
-          </Text>
-        </View>
-      ) : null}
-    </Pressable>
+    />
   );
 }
 
+/** Minus, how many, plus. `min` 0 (the bag) takes the item out; the product page starts at 1. */
 export function QuantityStepper({
   value,
+  min = 0,
   max,
   onChange,
   label,
   busy,
 }: {
   value: number;
+  min?: number;
   max: number;
   onChange: (n: number) => void;
   label: string;
@@ -131,37 +54,53 @@ export function QuantityStepper({
       accessibilityState={{ disabled }}
       disabled={disabled || busy}
       onPress={() => onChange(next)}
-      style={{
+      style={({ pressed }) => ({
         width: 48,
         height: 48,
         alignItems: 'center',
         justifyContent: 'center',
-        borderRadius: 24,
-        borderWidth: 1,
-        borderColor: theme.colors.line,
-        backgroundColor: theme.colors.surfaceRaised,
-        opacity: disabled ? 0.4 : 1,
-      }}
+        opacity: disabled ? 0.35 : pressed ? 0.6 : 1,
+      })}
     >
       {icon}
     </Pressable>
   );
   return (
     <View
-      style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        alignSelf: 'flex-start',
+        borderRadius: theme.radius.md,
+        borderWidth: 1,
+        borderColor: theme.colors.taupe,
+        backgroundColor: theme.colors.surfaceRaised,
+      }}
       accessibilityLabel={t('bag.quantityOf', { title: label, count: value })}
     >
-      {button(<Minus size={20} color={theme.colors.ink} />, t('bag.less'), value - 1, value <= 0)}
-      <Text variant="heading" style={{ minWidth: 28, textAlign: 'center' }}>
+      {button(
+        <Minus size={18} strokeWidth={2.2} color={theme.colors.ink} />,
+        t('bag.less'),
+        value - 1,
+        value <= min,
+      )}
+      <Text variant="heading" style={{ minWidth: 26, textAlign: 'center' }}>
         {String(value)}
       </Text>
-      {button(<Plus size={20} color={theme.colors.ink} />, t('bag.more'), value + 1, value >= max)}
+      {button(
+        <Plus size={18} strokeWidth={2.2} color={theme.colors.ink} />,
+        t('bag.more'),
+        value + 1,
+        value >= max,
+      )}
     </View>
   );
 }
 
-/** Status pill. Trust colours only for good news; critical for the end states. */
-/** `seller`: the maker's wording ("Cancelled by the buyer", "New"). */
+/**
+ * Where an order is. Red only for the end states, moss for good news. `seller`: the maker's
+ * wording ("Cancelled by the buyer", "New").
+ */
 export function OrderStatusPill({ status, seller }: { status: OrderStatus; seller?: boolean }) {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -178,23 +117,18 @@ export function OrderStatusPill({ status, seller }: { status: OrderStatus; selle
         ? { bg: theme.colors.coralSoft, fg: 'critical' as const }
         : status === 'awaiting_payment'
           ? { bg: theme.colors.surfaceWarm, fg: 'goldText' as const }
-          : { bg: theme.colors.sageSoft, fg: 'brand' as const };
+          : { bg: theme.colors.midnightSoft, fg: 'midnight' as const };
   return (
     <View
       style={{
         alignSelf: 'flex-start',
-        paddingHorizontal: theme.space[3],
-        paddingVertical: theme.space[1],
-        borderRadius: theme.radius.pill,
+        paddingHorizontal: theme.space[2],
+        paddingVertical: 3,
+        borderRadius: 6,
         backgroundColor: tone.bg,
       }}
     >
-      <Text
-        variant="caption"
-        color={tone.fg}
-        style={{ fontFamily: 'HindMadurai_600SemiBold' }}
-        numberOfLines={1}
-      >
+      <Text variant="caption" weight={600} color={tone.fg} numberOfLines={1}>
         {seller && ['placed', 'cancelled_by_buyer', 'cancelled_by_seller'].includes(status)
           ? t(`sellerOrderStatus.${status}`)
           : t(`orderStatus.${status}`)}
@@ -233,8 +167,8 @@ export function MoneyRow({
 }
 
 /**
- * "Add" on a product card: adds the cheapest option (or opens the product when it has options),
- * with the same "another maker" question as the product page.
+ * "Add" on a product tile, only shown when there is nothing to choose first. Asks the same
+ * "another maker" question as the product page.
  */
 export function useQuickAdd() {
   const { t } = useTranslation();

@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { Alert, View } from 'react-native';
 import { SimplePage } from '../src/components/SimplePage';
 import { EmptyState, ErrorState } from '../src/components/States';
-import { Card, IconBubble, IconButton, Rise, Skeleton, Tag } from '../src/components/varor';
+import { Card, IconBubble, IconButton, Skeleton, Tag } from '../src/components/varor';
 import { orderKeys, useAddresses } from '../src/features/orders/api';
 import { apiRequest } from '../src/lib/api';
 import { errorMessage } from '../src/lib/errors';
@@ -49,7 +49,7 @@ export default function AddressesScreen() {
         list.map((a: Address, i) => {
           const Icon = i === 0 ? Home : Building2;
           return (
-            <Rise key={a.id} index={i}>
+            <View key={a.id}>
               <Card style={{ flexDirection: 'row', gap: theme.space[3] }}>
                 <IconBubble>
                   <Icon size={22} color={theme.colors.brand} />
@@ -91,7 +91,7 @@ export default function AddressesScreen() {
                   }
                 />
               </Card>
-            </Rise>
+            </View>
           );
         })
       )}

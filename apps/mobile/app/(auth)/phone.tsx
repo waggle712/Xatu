@@ -1,7 +1,6 @@
-import { Button, Text, useTheme } from '@xatu/ui';
-import { Image } from 'expo-image';
+import { Button, fontFor, Text, useTheme } from '@xatu/ui';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Check, Send } from 'lucide-react-native';
+import { Check } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -13,8 +12,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BackIcon, VarorLogo } from '../../src/components/varor';
-import { DEMO_IMAGES } from '../../src/demo/images';
+import { BackIcon } from '../../src/components/varor';
 import { setWantsShop } from '../../src/features/auth/afterSignIn';
 import { loginErrorMessage } from '../../src/features/auth/errors';
 import { setPendingVerification } from '../../src/features/auth/pending';
@@ -66,6 +64,7 @@ export default function PhoneScreen() {
     }
   };
 
+  const ready = agreed && number.length >= 10;
   return (
     <SafeAreaView
       edges={['top', 'bottom']}
@@ -75,40 +74,45 @@ export default function PhoneScreen() {
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1 }}>
-          <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>
-            <View style={{ marginLeft: -8 }}>
-              <BackIcon />
-            </View>
-            <View style={{ alignItems: 'center', gap: theme.space[3] }}>
-              <VarorLogo height={110} />
-              <Text variant="display" style={{ textAlign: 'center' }} accessibilityRole="header">
-                {t('v.phone.title')}
-              </Text>
-              <Text color="inkMuted" style={{ textAlign: 'center', maxWidth: 300 }}>
-                {t('phone.subtitle')}
-              </Text>
-            </View>
+        <View style={{ paddingHorizontal: theme.space[1] }}>
+          <BackIcon />
+        </View>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{
+            flexGrow: 1,
+            padding: theme.space[4],
+            gap: theme.space[5],
+          }}
+        >
+          <View style={{ gap: theme.space[1] }}>
+            <Text variant="display" accessibilityRole="header">
+              {t('v.phone.title')}
+            </Text>
+            <Text color="inkMuted">{t('phone.subtitle')}</Text>
+          </View>
+          <View style={{ gap: theme.space[2] }}>
+            <Text variant="label">{t('phone.label')}</Text>
             <View
               style={{
                 flexDirection: 'row',
                 alignItems: 'center',
                 minHeight: 60,
-                borderRadius: 999,
-                borderWidth: 1.5,
-                borderColor: error ? theme.colors.critical : theme.colors.line,
+                borderRadius: theme.radius.md,
+                borderWidth: 2,
+                borderColor: error ? theme.colors.critical : theme.colors.brand,
                 backgroundColor: theme.colors.surfaceRaised,
                 paddingHorizontal: theme.space[4],
                 gap: theme.space[3],
               }}
             >
-              <Text variant="heading">+91</Text>
+              <Text variant="title">+91</Text>
               <View
                 style={{
                   width: 1,
                   alignSelf: 'stretch',
-                  marginVertical: 12,
-                  backgroundColor: theme.colors.line,
+                  marginVertical: 14,
+                  backgroundColor: theme.colors.taupe,
                 }}
               />
               <TextInput
@@ -132,38 +136,17 @@ export default function PhoneScreen() {
                   fontSize: 20,
                   letterSpacing: 1,
                   color: theme.colors.ink,
-                  fontFamily: 'HindMadurai_500Medium',
+                  fontFamily: fontFor(600, number),
                 }}
               />
             </View>
             {error ? (
-              <Text color="critical" accessibilityLiveRegion="polite">
+              <Text variant="label" color="critical" accessibilityLiveRegion="polite">
                 {error}
               </Text>
             ) : null}
-            <Button
-              label={whatsapp ? t('login.phone.sendWhatsapp') : t('phone.send')}
-              icon={<Send size={18} color={theme.colors.onMarigold} />}
-              loading={sending}
-              disabled={!agreed || number.length < 10}
-              onPress={() => void submit()}
-            />
-            {whatsapp ? (
-              <Pressable
-                accessibilityRole="button"
-                disabled={!agreed || number.length < 10 || sending}
-                onPress={() => void submit('sms')}
-                style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
-              >
-                <Text
-                  variant="label"
-                  color={!agreed || number.length < 10 ? 'taupe' : 'brand'}
-                  style={{ textDecorationLine: 'underline', textAlign: 'center' }}
-                >
-                  {t('login.phone.sendSms')}
-                </Text>
-              </Pressable>
-            ) : null}
+          </View>
+          <View>
             <Pressable
               accessibilityRole="checkbox"
               accessibilityState={{ checked: agreed }}
@@ -174,39 +157,68 @@ export default function PhoneScreen() {
               style={{
                 flexDirection: 'row',
                 alignItems: 'center',
-                gap: theme.space[2],
+                gap: theme.space[3],
                 minHeight: 48,
               }}
             >
               <View
                 style={{
-                  width: 24,
-                  height: 24,
+                  width: 26,
+                  height: 26,
                   borderRadius: 6,
                   alignItems: 'center',
                   justifyContent: 'center',
-                  backgroundColor: agreed ? theme.colors.marigold : 'transparent',
-                  borderWidth: agreed ? 0 : 1.5,
-                  borderColor: theme.colors.taupe,
+                  backgroundColor: agreed ? theme.colors.marigold : theme.colors.surfaceRaised,
+                  borderWidth: agreed ? 0 : 2,
+                  borderColor: theme.colors.inkMuted,
                 }}
               >
                 {agreed ? (
-                  <Check size={16} strokeWidth={3} color={theme.colors.onMarigold} />
+                  <Check size={18} strokeWidth={3} color={theme.colors.onMarigold} />
                 ) : null}
               </View>
-              <Text variant="caption" style={{ flex: 1 }}>
-                {t('v.phone.agree')}
-              </Text>
+              <Text style={{ flex: 1 }}>{t('v.phone.agree')}</Text>
             </Pressable>
+            {/* Both can be read before agreeing. */}
+            <View
+              style={{
+                flexDirection: 'row',
+                flexWrap: 'wrap',
+                columnGap: theme.space[4],
+                paddingLeft: 26 + theme.space[3],
+              }}
+            >
+              {(['terms', 'privacy'] as const).map((page) => (
+                <Pressable
+                  key={page}
+                  accessibilityRole="link"
+                  onPress={() => router.push(`/legal/${page}` as never)}
+                  style={{ minHeight: 48, justifyContent: 'center' }}
+                >
+                  <Text variant="label" color="brand" style={{ textDecorationLine: 'underline' }}>
+                    {t(`v.phone.read.${page}`)}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
           </View>
-          <Image
-            source={DEMO_IMAGES['i-still-life-2']}
-            style={{ width: '100%', flex: 1, minHeight: 180, marginTop: theme.space[4] }}
-            contentFit="cover"
-            contentPosition="top"
-            accessible={false}
-          />
         </ScrollView>
+        <View style={{ padding: theme.space[4], gap: theme.space[2] }}>
+          <Button
+            label={whatsapp ? t('login.phone.sendWhatsapp') : t('phone.send')}
+            loading={sending}
+            disabled={!ready}
+            onPress={() => void submit()}
+          />
+          {whatsapp ? (
+            <Button
+              variant="secondary"
+              label={t('login.phone.sendSms')}
+              disabled={!ready || sending}
+              onPress={() => void submit('sms')}
+            />
+          ) : null}
+        </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

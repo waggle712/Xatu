@@ -8,33 +8,50 @@ import {
   type TypeStyleName,
 } from './tokens.ts';
 
+export type FontWeight = 400 | 500 | 600 | 700 | 800;
+
 /**
- * Font family names as loaded by the app (useFonts keys from @expo-google-fonts).
- * React Native has no font fallback lists, so Tamil display text switches to Noto Serif Tamil
- * (see pickFontFamily); Hind Madurai covers both Tamil and Latin.
+ * Font family names as loaded by the app (useFonts keys from @expo-google-fonts): Figtree for
+ * English, Noto Sans Tamil for Tamil. React Native has no font fallback lists, so the family is
+ * chosen from the text itself (see fontFor).
  */
 export const fontFamilies = {
-  display: { 600: 'Fraunces_600SemiBold', 700: 'Fraunces_700Bold' },
-  displayTamil: { 600: 'NotoSerifTamil_600SemiBold', 700: 'NotoSerifTamil_700Bold' },
-  sans: {
-    400: 'HindMadurai_400Regular',
-    500: 'HindMadurai_500Medium',
-    600: 'HindMadurai_600SemiBold',
+  latin: {
+    400: 'Figtree_400Regular',
+    500: 'Figtree_500Medium',
+    600: 'Figtree_600SemiBold',
+    700: 'Figtree_700Bold',
+    800: 'Figtree_800ExtraBold',
+  },
+  tamil: {
+    400: 'NotoSansTamil_400Regular',
+    500: 'NotoSansTamil_500Medium',
+    600: 'NotoSansTamil_600SemiBold',
+    700: 'NotoSansTamil_700Bold',
+    800: 'NotoSansTamil_700Bold',
   },
 } as const;
 
-const TAMIL = /[஀-௿]/;
+const TAMIL = /[\u0B80-\u0BFF]/;
+
+export const hasTamil = (text: string | undefined): boolean => !!text && TAMIL.test(text);
+
+/** The font for a weight and the text it will show. Also for text boxes, which have no variant. */
+export const fontFor = (weight: FontWeight, text?: string): string =>
+  (hasTamil(text) ? fontFamilies.tamil : fontFamilies.latin)[weight];
+
+/**
+ * Tamil letters are wider and taller than Latin ones at the same size: set at the English size,
+ * a long word can be wider than the line and the phone breaks it in the middle. Tamil is set a
+ * little smaller (headings more so) with the line height its vowel signs need. Never under 12.
+ */
+export function tamilSize(fontSize: number, lineHeight: number) {
+  const size = fontSize >= 20 ? Math.round(fontSize * 0.82) : Math.max(12, fontSize - 1);
+  return { fontSize: size, lineHeight: Math.max(lineHeight, Math.round(size * 1.5)) };
+}
 
 export function pickFontFamily(style: TypeStyleName, text?: string): string {
-  const s = typeScale[style];
-  if (s.family === 'display') {
-    const weight = s.fontWeight >= 700 ? 700 : 600;
-    return text && TAMIL.test(text)
-      ? fontFamilies.displayTamil[weight]
-      : fontFamilies.display[weight];
-  }
-  const weight = s.fontWeight >= 600 ? 600 : s.fontWeight >= 500 ? 500 : 400;
-  return fontFamilies.sans[weight];
+  return fontFor(typeScale[style].fontWeight, text);
 }
 
 export interface Theme {
@@ -63,11 +80,11 @@ export function buildTheme(scheme: 'light' | 'dark'): Theme {
     type: typeScale,
     touchTarget: 48,
     shadowCard: {
-      shadowColor: '#0B3D24',
+      shadowColor: lightColors.ink,
       shadowOpacity: scheme === 'dark' ? 0 : 0.08,
       shadowRadius: 12,
       shadowOffset: { width: 0, height: 4 },
-      elevation: scheme === 'dark' ? 0 : 4,
+      elevation: scheme === 'dark' ? 0 : 3,
     },
   };
 }

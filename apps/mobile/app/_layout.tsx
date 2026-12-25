@@ -1,14 +1,13 @@
 import '../src/lib/i18n';
-import { Fraunces_600SemiBold, Fraunces_700Bold } from '@expo-google-fonts/fraunces';
-import {
-  HindMadurai_400Regular,
-  HindMadurai_500Medium,
-  HindMadurai_600SemiBold,
-} from '@expo-google-fonts/hind-madurai';
-import {
-  NotoSerifTamil_600SemiBold,
-  NotoSerifTamil_700Bold,
-} from '@expo-google-fonts/noto-serif-tamil';
+import { Figtree_400Regular } from '@expo-google-fonts/figtree/400Regular';
+import { Figtree_500Medium } from '@expo-google-fonts/figtree/500Medium';
+import { Figtree_600SemiBold } from '@expo-google-fonts/figtree/600SemiBold';
+import { Figtree_700Bold } from '@expo-google-fonts/figtree/700Bold';
+import { Figtree_800ExtraBold } from '@expo-google-fonts/figtree/800ExtraBold';
+import { NotoSansTamil_400Regular } from '@expo-google-fonts/noto-sans-tamil/400Regular';
+import { NotoSansTamil_500Medium } from '@expo-google-fonts/noto-sans-tamil/500Medium';
+import { NotoSansTamil_600SemiBold } from '@expo-google-fonts/noto-sans-tamil/600SemiBold';
+import { NotoSansTamil_700Bold } from '@expo-google-fonts/noto-sans-tamil/700Bold';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { ThemeProvider, useTheme } from '@xatu/ui';
 import { useFonts } from 'expo-font';
@@ -45,13 +44,15 @@ void SplashScreen.preventAutoHideAsync();
 
 function RootLayout() {
   const [fontsLoaded] = useFonts({
-    Fraunces_600SemiBold,
-    Fraunces_700Bold,
-    NotoSerifTamil_600SemiBold,
-    NotoSerifTamil_700Bold,
-    HindMadurai_400Regular,
-    HindMadurai_500Medium,
-    HindMadurai_600SemiBold,
+    Figtree_400Regular,
+    Figtree_500Medium,
+    Figtree_600SemiBold,
+    Figtree_700Bold,
+    Figtree_800ExtraBold,
+    NotoSansTamil_400Regular,
+    NotoSansTamil_500Medium,
+    NotoSansTamil_600SemiBold,
+    NotoSansTamil_700Bold,
   });
   const status = useSession((s) => s.status);
   const userId = useSession((s) => s.user?.id);
@@ -143,13 +144,15 @@ function RootStack({ signedIn, consentRequired }: { signedIn: boolean; consentRe
           <Stack.Screen name="shop" />
           <Stack.Screen name="s/[handle]" />
           <Stack.Screen name="p/[id]" />
+          <Stack.Screen name="search" options={{ animation: 'fade' }} />
+          <Stack.Screen name="category/[slug]" />
+          <Stack.Screen name="makers" />
           <Stack.Screen name="saved" />
           <Stack.Screen name="following" />
           <Stack.Screen name="report" />
           <Stack.Screen name="bag" />
           <Stack.Screen name="checkout" />
           <Stack.Screen name="address-new" />
-          <Stack.Screen name="orders" />
           <Stack.Screen name="order/[id]" />
           <Stack.Screen name="chat/[id]" />
           <Stack.Screen name="messages/index" />

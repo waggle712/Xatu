@@ -1,7 +1,5 @@
 import { Button, Text, useTheme } from '@xatu/ui';
-import { Image } from 'expo-image';
 import { Redirect, router } from 'expo-router';
-import { ArrowRight, MessageSquareText, Pencil } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -20,9 +18,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { toast } from '../../src/components/Toast';
-import { BackIcon, VarorLogo } from '../../src/components/varor';
+import { BackIcon } from '../../src/components/varor';
 import { DEMO_MODE, DEMO_OTP } from '../../src/demo/config';
-import { DEMO_IMAGES } from '../../src/demo/images';
 import { decideAfterSignIn } from '../../src/features/auth/afterSignIn';
 import { createSession } from '../../src/features/auth/api';
 import { loginErrorMessage } from '../../src/features/auth/errors';
@@ -48,6 +45,7 @@ export default function VerifyScreen() {
   const busy = useRef(false); // set synchronously: state is stale between two quick calls
   const sendingRef = useRef(false);
   const [sending, setSending] = useState(false);
+  const [resent, setResent] = useState(false);
   const pending = getPendingVerification();
   const [left, setLeft] = useState(pending?.verification.resendInSeconds ?? 30);
   useEffect(() => {
@@ -113,8 +111,17 @@ export default function VerifyScreen() {
     setLeft(next.verification.resendInSeconds);
     setCode('');
     setError(null);
+    setResent(true);
   };
 
+  const demo = !whatsapp && (AUTH_MODE === 'dev' || DEMO_MODE);
+  const note = pending.fellBack
+    ? t('login.verify.fellBack')
+    : demo
+      ? t('v.verify.demoHint', { code: DEMO_OTP })
+      : resent
+        ? t('v.verify.sent')
+        : null;
   return (
     <SafeAreaView
       edges={['top', 'bottom']}
@@ -124,63 +131,69 @@ export default function VerifyScreen() {
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1 }}>
-          <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>
-            <View style={{ marginLeft: -8 }}>
-              <BackIcon />
-            </View>
-            <View style={{ alignItems: 'center', gap: theme.space[2] }}>
-              <VarorLogo height={96} />
-              <Text variant="display" style={{ textAlign: 'center' }} accessibilityRole="header">
-                {t('v.verify.title')}
-              </Text>
-              <Text color="inkMuted" style={{ textAlign: 'center' }}>
-                {whatsapp ? t('login.verify.sentWhatsapp') : t('v.verify.sentTo')}
-              </Text>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
-                <Text variant="heading">{formatIndianPhone(pending.phone)}</Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t('verify.changeNumber')}
-                  onPress={() => router.back()}
-                  style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 4 }}
-                >
-                  <Text variant="label" color="brand" style={{ textDecorationLine: 'underline' }}>
-                    {t('v.verify.edit')}
-                  </Text>
-                  <Pencil size={14} color={theme.colors.brand} />
-                </Pressable>
-              </View>
-            </View>
-
-            <Pressable accessible={false} onPress={() => input.current?.focus()}>
-              <Animated.View
-                style={[
-                  { flexDirection: 'row', justifyContent: 'center', gap: theme.space[2] },
-                  shakeStyle,
-                ]}
+        <View style={{ paddingHorizontal: theme.space[1] }}>
+          <BackIcon />
+        </View>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ flexGrow: 1, padding: theme.space[4], gap: theme.space[5] }}
+        >
+          <View>
+            <Text variant="display" accessibilityRole="header">
+              {t('v.verify.title')}
+            </Text>
+            <Text color="inkMuted" style={{ marginTop: theme.space[1] }}>
+              {whatsapp ? t('login.verify.sentWhatsapp') : t('v.verify.sentTo')}
+            </Text>
+            <View
+              style={{
+                flexDirection: 'row',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                columnGap: theme.space[3],
+              }}
+            >
+              <Text variant="heading">{formatIndianPhone(pending.phone)}</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('verify.changeNumber')}
+                onPress={() => router.back()}
+                style={{ minHeight: 48, justifyContent: 'center' }}
               >
+                <Text variant="label" color="brand" style={{ textDecorationLine: 'underline' }}>
+                  {t('v.verify.edit')}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+
+          <View style={{ gap: theme.space[3] }}>
+            <Pressable accessible={false} onPress={() => input.current?.focus()}>
+              <Animated.View style={[{ flexDirection: 'row', gap: theme.space[2] }, shakeStyle]}>
                 {Array.from({ length: 6 }, (_, i) => {
                   const active = focused && i === Math.min(code.length, 5);
                   return (
                     <View
                       key={i}
                       style={{
-                        width: 48,
-                        height: 58,
-                        borderRadius: 14,
+                        flex: 1,
+                        maxWidth: 56,
+                        height: 60,
+                        borderRadius: theme.radius.md,
                         alignItems: 'center',
                         justifyContent: 'center',
-                        borderWidth: active ? 2 : 1.5,
+                        borderWidth: 2,
                         borderColor: error
                           ? theme.colors.critical
-                          : active
+                          : active || code[i]
                             ? theme.colors.brand
                             : theme.colors.line,
                         backgroundColor: theme.colors.surfaceRaised,
                       }}
                     >
-                      <Text variant="title">{code[i] ?? ''}</Text>
+                      <Text variant="display" maxFontSizeMultiplier={1.2}>
+                        {code[i] ?? ''}
+                      </Text>
                     </View>
                   );
                 })}
@@ -206,94 +219,74 @@ export default function VerifyScreen() {
                 style={{ position: 'absolute', opacity: 0.01, width: '100%', height: '100%' }}
               />
             </Pressable>
-
             {error ? (
-              <Text
-                color="critical"
-                style={{ textAlign: 'center' }}
-                accessibilityLiveRegion="polite"
-              >
+              <Text variant="label" color="critical" accessibilityLiveRegion="polite">
                 {error}
               </Text>
-            ) : (
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: theme.space[2],
-                  padding: theme.space[3],
-                  borderRadius: theme.radius.md,
-                  backgroundColor: theme.colors.sageSoft,
-                }}
-              >
-                <MessageSquareText size={18} color={theme.colors.brand} />
-                <Text variant="caption" color="brand">
-                  {pending.fellBack
-                    ? t('login.verify.fellBack')
-                    : !whatsapp && (AUTH_MODE === 'dev' || DEMO_MODE)
-                      ? t('v.verify.demoHint', { code: DEMO_OTP })
-                      : t('v.verify.sent')}
-                </Text>
-              </View>
-            )}
-            <Text variant="label" style={{ textAlign: 'center' }}>
-              {left > 0
-                ? t('v.verify.resendIn', { time: `00:${String(left).padStart(2, '0')}` })
-                : ' '}
-            </Text>
-            <Button
-              label={t('v.verify.continue')}
-              trailingIcon={<ArrowRight size={22} color={theme.colors.onMarigold} />}
-              loading={verifying}
-              disabled={code.length !== 6}
-              onPress={() => void submit()}
-            />
-            <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center' }}>
-              <Text variant="caption" color="inkMuted">
-                {t('v.verify.noCode')}{' '}
+            ) : note ? (
+              <Text variant="label" color="midnight" accessibilityLiveRegion="polite">
+                {note}
               </Text>
-              <Pressable
-                accessibilityRole="button"
-                disabled={left > 0 || sending}
-                onPress={() => void sendAgain(pending.verification.channel)}
-                style={{ minHeight: 48, justifyContent: 'center' }}
-              >
-                <Text
-                  variant="label"
-                  color={left > 0 ? 'taupe' : 'brand'}
-                  style={{ textDecorationLine: 'underline' }}
-                >
-                  {t('v.verify.resend')}
-                </Text>
-              </Pressable>
-            </View>
-            {whatsapp && left <= 0 ? (
-              <Pressable
-                accessibilityRole="button"
-                disabled={sending}
-                onPress={() => void sendAgain('sms')}
-                style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
-              >
-                <Text
-                  variant="label"
-                  color="brand"
-                  style={{ textDecorationLine: 'underline', textAlign: 'center' }}
-                >
-                  {t('login.verify.sendBySms')}
-                </Text>
-              </Pressable>
             ) : null}
           </View>
-          <Image
-            source={DEMO_IMAGES['i-still-life-3']}
-            style={{ width: '100%', flex: 1, minHeight: 160, marginTop: theme.space[2] }}
-            contentFit="cover"
-            contentPosition="top"
-            accessible={false}
-          />
+
+          <View>
+            <Text color="inkMuted">{t('v.verify.noCode')}</Text>
+            {left > 0 ? (
+              <Text variant="label" style={{ minHeight: 48, paddingVertical: 14 }}>
+                {t('v.verify.resendIn', { time: `00:${String(left).padStart(2, '0')}` })}
+              </Text>
+            ) : (
+              <>
+                <LinkButton
+                  label={t('v.verify.resend')}
+                  disabled={sending}
+                  onPress={() => void sendAgain(pending.verification.channel)}
+                />
+                {whatsapp ? (
+                  <LinkButton
+                    label={t('login.verify.sendBySms')}
+                    disabled={sending}
+                    onPress={() => void sendAgain('sms')}
+                  />
+                ) : null}
+              </>
+            )}
+          </View>
         </ScrollView>
+        <View style={{ padding: theme.space[4] }}>
+          <Button
+            label={t('v.verify.continue')}
+            loading={verifying}
+            disabled={code.length !== 6}
+            onPress={() => void submit()}
+          />
+        </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
+  );
+}
+
+function LinkButton({
+  label,
+  disabled,
+  onPress,
+}: {
+  label: string;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={{ minHeight: 48, justifyContent: 'center', opacity: disabled ? 0.45 : 1 }}
+    >
+      <Text variant="label" color="brand" style={{ textDecorationLine: 'underline' }}>
+        {label}
+      </Text>
+    </Pressable>
   );
 }

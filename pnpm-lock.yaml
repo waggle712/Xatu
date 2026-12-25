@@ -369,12 +369,18 @@ importers:
 
   apps/mobile:
     dependencies:
+      '@expo-google-fonts/figtree':
+        specifier: ^0.4.1
+        version: 0.4.1
       '@expo-google-fonts/fraunces':
         specifier: ^0.4.1
         version: 0.4.1
       '@expo-google-fonts/hind-madurai':
         specifier: ^0.4.1
         version: 0.4.1
+      '@expo-google-fonts/noto-sans-tamil':
+        specifier: ^0.4.3
+        version: 0.4.3
       '@expo-google-fonts/noto-serif-tamil':
         specifier: ^0.4.1
         version: 0.4.1
@@ -1500,11 +1506,17 @@ packages:
     resolution: {integrity: sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
+  '@expo-google-fonts/figtree@0.4.1':
+    resolution: {integrity: sha512-6IQQddGeR3yZBSwiIjy2kd1gA+5s2esF8JAFw6M1qqU4RUlj4Zxkw9J+gixAtZFgd+QIS875EPHqeYlpaRcCRw==}
+
   '@expo-google-fonts/fraunces@0.4.1':
     resolution: {integrity: sha512-gYc9P92ObyWvz1rWPOeWSvVKyBFIuA8hgOdhvo4DSiPBaWLbFA6v8uLIEIBwW+0oWTlXbBzjeBReHQI2H7UNjQ==}
 
   '@expo-google-fonts/hind-madurai@0.4.1':
     resolution: {integrity: sha512-zD7BiLElz1MlqXeXGvYp6p3I63kvnIA6Toxz6OgxiYa8BSBGEJZls2oAyb9zkzDtkVs0YiJyRG/wxuJR2m+DTg==}
+
+  '@expo-google-fonts/noto-sans-tamil@0.4.3':
+    resolution: {integrity: sha512-1TBkwJ8gJPnt1UIC+um987hYb/QmRDATGKbtwDW6dajISxr8b7+EVjwMESMJaQxfNS8VWE4IBT2jYmpBGw4D+w==}
 
   '@expo-google-fonts/noto-serif-tamil@0.4.1':
     resolution: {integrity: sha512-Qks3OxcT4IoZQ3WTufbmi7PXJ0XJSvDRdye562XKRGAK/FJTqC1K0E46PutbTP8wv1lAA1crzZvlLnp6g8HihQ==}
@@ -10603,9 +10615,13 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
+  '@expo-google-fonts/figtree@0.4.1': {}
+
   '@expo-google-fonts/fraunces@0.4.1': {}
 
   '@expo-google-fonts/hind-madurai@0.4.1': {}
+
+  '@expo-google-fonts/noto-sans-tamil@0.4.3': {}
 
   '@expo-google-fonts/noto-serif-tamil@0.4.1': {}
 

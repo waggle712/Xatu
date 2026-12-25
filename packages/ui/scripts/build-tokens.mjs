@@ -32,6 +32,7 @@ for (const group of kit.type.groups) {
       fontSize: px(s.fontSize),
       lineHeight: px(s.lineHeight),
       fontWeight: s.fontWeight,
+      letterSpacing: px(s.letterSpacing ?? 0),
     };
   }
 }

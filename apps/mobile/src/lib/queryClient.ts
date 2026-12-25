@@ -18,7 +18,7 @@ export const queryClient = new QueryClient({
  * switches: without them the Reels tab appeared a moment after every start and moved the others
  * under the finger. They are asked for again on start, and the server enforces them anyway.
  */
-const PERSISTED_ROOTS = new Set(['feed', 'categories', 'flags']);
+const PERSISTED_ROOTS = new Set(['home', 'feed', 'categories', 'flags']);
 
 export function shouldPersist(query: Query): boolean {
   // Keep any query that has data, even if its latest refresh failed: a failed refresh while
@@ -65,4 +65,5 @@ export async function clearQueryCache(): Promise<void> {
   queryClient.clear();
   await persister.removeClient();
   await fileStorage.removeItem('recent-searches');
+  await fileStorage.removeItem('recently-viewed');
 }

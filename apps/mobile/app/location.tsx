@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import Animated, { FadeInUp, useReducedMotion, ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Skyline, VarorLogo } from '../src/components/varor';
+import { VarorLogo } from '../src/components/varor';
 import { DEMO_IMAGES } from '../src/demo/images';
 import { useBuyerLocation } from '../src/features/discovery/useBuyerLocation';
 
@@ -53,7 +53,6 @@ export default function LocationScreen() {
           />
         </Animated.View>
       </View>
-      <Skyline height={70} />
       <Animated.View
         entering={reduced ? undefined : FadeInUp.delay(300)}
         style={{ padding: theme.space[4], gap: theme.space[3] }}

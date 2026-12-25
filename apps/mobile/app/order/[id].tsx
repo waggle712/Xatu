@@ -44,9 +44,7 @@ import {
   Divider,
   IconBubble,
   IconButton,
-  Rise,
   Skeleton,
-  Skyline,
   Tag,
 } from '../../src/components/varor';
 import { XImage } from '../../src/components/XImage';
@@ -227,7 +225,6 @@ function Success({ order, onTrack }: { order: OrderView; onTrack: () => void }) 
         icon={<Share2 size={18} color={theme.colors.brand} />}
         onPress={() => void Share.share({ message: t('v.success.shareMessage') })}
       />
-      <Skyline height={80} variant="line" />
     </View>
   );
 }
@@ -358,7 +355,7 @@ function OrderDetails({ order, autoPay }: { order: OrderView; autoPay: boolean }
         <Text color="inkMuted">{t('v.order.subtitle', { code: order.code })}</Text>
       </View>
 
-      <Rise>
+      <View>
         <Card tone={hero.tone} style={{ gap: theme.space[3] }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
             <IconBubble size={56} tone="warm">
@@ -381,7 +378,7 @@ function OrderDetails({ order, autoPay }: { order: OrderView; autoPay: boolean }
           </View>
           {steps.length > 0 ? <Stepper steps={steps} mode={order.fulfilmentMode} /> : null}
         </Card>
-      </Rise>
+      </View>
 
       <InfoStrip order={order} refund={refund} />
 

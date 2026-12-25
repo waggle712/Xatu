@@ -47,13 +47,7 @@ export function Steps({ current }: { current: 0 | 1 | 2 | 3 }) {
                 {done ? (
                   <Check size={16} strokeWidth={3} color={theme.colors.onMarigold} />
                 ) : (
-                  <Text
-                    variant="caption"
-                    style={{
-                      color: on ? theme.colors.onMarigold : theme.colors.inkMuted,
-                      fontFamily: 'HindMadurai_600SemiBold',
-                    }}
-                  >
+                  <Text variant="caption" weight={700} color={on ? 'onMarigold' : 'inkMuted'}>
                     {String(i + 1)}
                   </Text>
                 )}
@@ -75,7 +69,7 @@ export function Steps({ current }: { current: 0 | 1 | 2 | 3 }) {
               variant="caption"
               maxFontSizeMultiplier={1.3}
               color={on ? 'brand' : 'inkMuted'}
-              style={{ fontFamily: on ? 'HindMadurai_600SemiBold' : undefined }}
+              weight={on ? 700 : 500}
             >
               {label}
             </Text>

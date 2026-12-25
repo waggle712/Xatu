@@ -21,15 +21,7 @@ import { useTranslation } from 'react-i18next';
 import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ErrorState } from '../../src/components/States';
-import {
-  Card,
-  IconBubble,
-  Press,
-  Rise,
-  Skeleton,
-  Skyline,
-  VarorLogo,
-} from '../../src/components/varor';
+import { Card, IconBubble, Press, Skeleton, VarorLogo } from '../../src/components/varor';
 import { DEMO_IMAGES } from '../../src/demo/images';
 import { startNewProduct } from '../../src/features/catalog/ProductLists';
 import { useServerFlag } from '../../src/features/flags/api';
@@ -146,7 +138,7 @@ export default function CreateScreen() {
                 onPress: () => router.push('/shop'),
               },
             ].map((a, i) => (
-              <Rise key={a.title} index={i}>
+              <View key={a.title}>
                 <Press
                   accessibilityRole="button"
                   accessibilityLabel={a.title}
@@ -178,7 +170,7 @@ export default function CreateScreen() {
                     color={i === 0 ? theme.colors.onMarigold : theme.colors.ink}
                   />
                 </Press>
-              </Rise>
+              </View>
             ))}
           </View>
         ) : (
@@ -222,9 +214,7 @@ export default function CreateScreen() {
             )}
           </>
         )}
-        <View style={{ marginTop: 'auto' }}>
-          <Skyline height={80} variant="line" />
-        </View>
+        <View style={{ marginTop: 'auto' }}></View>
       </ScrollView>
     </SafeAreaView>
   );

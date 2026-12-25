@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Pressable, ScrollView, View } from 'react-native';
 import Animated, { FadeOut, LinearTransition, useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { HexAvatar } from '../src/components/HexAvatar';
+import { MakerAvatar } from '../src/components/MakerAvatar';
 import { EmptyState, ErrorState, OfflineBanner } from '../src/components/States';
 import {
   BrandHeader,
@@ -14,9 +14,7 @@ import {
   Divider,
   IconButton,
   PageTitle,
-  Rise,
   Skeleton,
-  Skyline,
   Tag,
 } from '../src/components/varor';
 import { XImage } from '../src/components/XImage';
@@ -79,11 +77,10 @@ export default function BagScreen() {
                 <Button label={t('social.browse')} onPress={() => router.navigate('/home')} />
               }
             />
-            <Skyline height={80} variant="line" />
           </View>
         ) : (
           <>
-            <Rise>
+            <View>
               <Card style={{ gap: 0, padding: 0, overflow: 'hidden' }}>
                 {data.seller ? (
                   <MakerHeader
@@ -99,7 +96,7 @@ export default function BagScreen() {
                   </View>
                 ))}
               </Card>
-            </Rise>
+            </View>
             <View style={{ flexDirection: 'row', gap: theme.space[2], alignItems: 'flex-start' }}>
               <Info size={16} color={theme.colors.inkMuted} style={{ marginTop: 3 }} />
               <Text variant="caption" color="inkMuted" style={{ flex: 1 }}>
@@ -226,7 +223,7 @@ function MakerHeader({
         {logo ? (
           <XImage image={logo} aspectRatio={1} accessibilityLabel="" />
         ) : (
-          <HexAvatar name={seller.businessName} size={52} />
+          <MakerAvatar name={seller.businessName} size={52} />
         )}
       </View>
       <View style={{ flex: 1, gap: 2 }}>

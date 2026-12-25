@@ -19,6 +19,7 @@ const PUBLIC = new Set([
   'GET /shops/:handle/products',
   'GET /shops/:handle/reviews',
   'GET /feed',
+  'GET /home',
   'GET /search',
   'GET /fresh',
   'GET /festivals',
