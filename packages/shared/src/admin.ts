@@ -126,6 +126,17 @@ export const ADMIN_ROUTE_ROLES = {
   'GET /admin/reels': TRUST,
   'GET /admin/reels/:id': TRUST,
   'POST /admin/reels/:id/moderation': OPS,
+  'GET /admin/reels/:id/comments': TRUST,
+  'POST /admin/reel-comments/:id/moderation': OPS,
+  // Photos with product dots: staff make them and approve the makers' ones
+  'GET /admin/collections': TRUST,
+  'GET /admin/collections/categories': TRUST,
+  'GET /admin/collections/:id': TRUST,
+  'POST /admin/collections': OPS,
+  'POST /admin/collections/:id': OPS,
+  'POST /admin/collections/:id/moderation': OPS,
+  'POST /admin/collections/photo': OPS,
+  'GET /admin/collections/photo/:id': OPS,
   // Disputes and refunds (prompt 18/19)
   'GET /admin/disputes': ALL,
   'GET /admin/disputes/:id': ALL,

@@ -28,7 +28,15 @@ export const heldReasonText = (code: string) => HELD_REASONS[code] ?? code;
 const show = (v: unknown) => (typeof v === 'string' ? v || 'Empty' : JSON.stringify(v, null, 2));
 
 /** One reel for staff: the video beside everything needed to decide. `actions` is that decision. */
-export function ReelDetailView({ reel, actions }: { reel: AdminReelDetail; actions?: ReactNode }) {
+export function ReelDetailView({
+  reel,
+  actions,
+  comments,
+}: {
+  reel: AdminReelDetail;
+  actions?: ReactNode;
+  comments?: ReactNode;
+}) {
   const caption = reel.caption.trim();
   return (
     <>
@@ -37,7 +45,11 @@ export function ReelDetailView({ reel, actions }: { reel: AdminReelDetail; actio
         lead={`Posted ${when(reel.createdAt)}, ${clock(reel.durationMs)} long`}
         badges={
           <>
-            <Status kind="moderation" value={reel.status} />
+            {reel.needsReview ? (
+              <Badge tone="warn">Waiting for approval</Badge>
+            ) : (
+              <Status kind="moderation" value={reel.status} />
+            )}
             {reel.openReports > 0 && (
               <Badge tone="bad">{plural(reel.openReports, 'open report')}</Badge>
             )}
@@ -85,6 +97,7 @@ export function ReelDetailView({ reel, actions }: { reel: AdminReelDetail; actio
               items={[
                 ['Views', count(reel.stats.views)],
                 ['Likes', count(reel.stats.likes)],
+                ['Comments', count(reel.stats.comments)],
                 ['Opened a product from it', count(reel.stats.productTaps)],
               ]}
             />
@@ -111,6 +124,7 @@ export function ReelDetailView({ reel, actions }: { reel: AdminReelDetail; actio
               </ul>
             )}
           </Card>
+          {comments}
           <Card title="Products in it" flush>
             {reel.products.length === 0 ? (
               <p className="muted card-body">No products are tagged.</p>

@@ -219,5 +219,8 @@ export const categorySchema = z.object({
   slug: z.string(),
   nameEn: z.string(),
   nameTa: z.string(),
+  /** What the category page says at the top; null when there is nothing to say yet. */
+  aboutEn: z.string().nullable(),
+  aboutTa: z.string().nullable(),
 });
 export type Category = z.infer<typeof categorySchema>;

@@ -135,6 +135,12 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
 
   private async plan(m: OutboxMessage): Promise<Planned[]> {
     if (m.topic === 'shop_chat.message') return this.planShopChat(m);
+    if (m.topic === 'reel.reviewed') {
+      const userId = m.payload.recipientId as string | undefined;
+      const template =
+        m.payload.status === 'live' ? 'reel_approved_for_seller' : 'reel_held_for_seller';
+      return userId ? [{ userId, template, params: {} }] : [];
+    }
     const orderId = (m.payload.orderId as string | undefined) ?? m.aggregateId;
     const p = await this.orders.participants(orderId);
     if (!p) return [];

@@ -572,6 +572,18 @@ export const NOTIFICATION_TEMPLATES = {
       body: `படித்துப் பதிலளிக்க ${APP_NAME}-ஐத் திறக்கவும்.`,
     },
   },
+  // A reel staff looked at. The reason is shown in the app, not on a lock screen.
+  reel_approved_for_seller: {
+    en: { title: 'Your reel is live', body: 'Buyers can watch it now.' },
+    ta: { title: 'உங்கள் ரீல் வெளியாகிவிட்டது', body: 'வாங்குபவர்கள் இப்போது பார்க்கலாம்.' },
+  },
+  reel_held_for_seller: {
+    en: { title: 'Your reel is not shown to buyers', body: 'Open My reels to see why.' },
+    ta: {
+      title: 'உங்கள் ரீல் வாங்குபவர்களுக்குக் காட்டப்படவில்லை',
+      body: 'காரணத்தை என் ரீல்ஸில் பார்க்கவும்.',
+    },
+  },
   // Shop chat (pre-order enquiries): the message text is never put in a push.
   shop_chat_message: {
     en: { title: 'New message from {shop}', body: 'Open the app to read and reply.' },

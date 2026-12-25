@@ -24,7 +24,7 @@ import { ReelVisibility } from '../reels/reel-visibility.js';
 import { ShopChatService } from '../shopchat/shopchat.service.js';
 import { ReviewsService } from './reviews.service.js';
 
-type TargetType = 'product' | 'seller' | 'review' | 'conversation' | 'reel';
+type TargetType = 'product' | 'seller' | 'review' | 'conversation' | 'reel' | 'reel_comment';
 type ResolveReport = z.output<typeof resolveReportSchema>;
 
 const OPEN = ['open', 'reviewing'] as const;
@@ -132,6 +132,10 @@ export class ReportsService {
         const did = await this.reels.holdLive(tx, report.targetId, REEL_HELD_AFTER_REPORT);
         held = did ? { before: 'live', after: 'held' } : null;
       }
+      if (hold && report.targetType === 'reel_comment') {
+        const did = await this.reels.holdComment(tx, report.targetId, REEL_HELD_AFTER_REPORT);
+        held = did ? { before: 'live', after: 'held' } : null;
+      }
       await this.staff.audit(tx, {
         adminId: staff.userId,
         action: `report.${input.status}`,
@@ -221,31 +225,32 @@ export class ReportsService {
   }
 
   /**
-   * Holds a reel once open reports from REELS_AUTOHIDE_REPORTS different people are in. Runs after
+   * Holds a reel or a comment once open reports from REELS_AUTOHIDE_REPORTS different people are in. Runs after
    * the report is committed, under a per-reel lock: parallel reports wait their turn, the one that
    * counts last sees them all, and the hold only touches a reel that is still live, so a second
    * run finds nothing to do. No audit row (it needs a staff id); the open reports and the
    * heldReason are the record.
    */
-  private async autoHideReel(reelId: string): Promise<void> {
+  private async autoHide(targetType: 'reel' | 'reel_comment', id: string): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`reel-reports:${reelId}`}))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${targetType}-reports:${id}`}))`;
       const reporters = await tx.report.groupBy({
         by: ['reporterId'],
-        where: { targetType: 'reel', targetId: reelId, status: { in: [...OPEN] } },
+        where: { targetType, targetId: id, status: { in: [...OPEN] } },
       });
       if (reporters.length < env.REELS_AUTOHIDE_REPORTS) return;
-      await this.reels.holdLive(tx, reelId, REEL_AUTOHIDE_REASON);
+      if (targetType === 'reel') await this.reels.holdLive(tx, id, REEL_AUTOHIDE_REASON);
+      else await this.reels.holdComment(tx, id, REEL_AUTOHIDE_REASON);
     });
   }
 
   /** The report is already saved: a failed auto-hide is logged, never turned into an error. */
   private async tryAutoHide(target: { targetType: TargetType; targetId: string }): Promise<void> {
-    if (target.targetType !== 'reel') return;
+    if (target.targetType !== 'reel' && target.targetType !== 'reel_comment') return;
     try {
-      await this.autoHideReel(target.targetId);
+      await this.autoHide(target.targetType, target.targetId);
     } catch (err) {
-      this.logger.error(`Auto-hide check failed for reel ${target.targetId}`, err);
+      this.logger.error(`Auto-hide check failed for ${target.targetType} ${target.targetId}`, err);
     }
   }
 
@@ -323,6 +328,26 @@ export class ReportsService {
         );
       }
       return { targetType: 'reel', targetId: target.id, sellerId };
+    }
+    if (target.type === 'reel_comment') {
+      await this.flags.require('reels', userId);
+      const comment = await this.reels.visibleComment(target.id);
+      if (!comment) {
+        throw new AppError(
+          'comment_not_found',
+          'This comment is not available.',
+          HttpStatus.NOT_FOUND,
+        );
+      }
+      if (comment.userId === userId) {
+        throw new AppError(
+          'cannot_report_own',
+          "You can't report your own comment.",
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      // About the person who wrote it, not the shop whose reel it is under.
+      return { targetType: 'reel_comment', targetId: comment.id, sellerId: null };
     }
     const sellerId =
       target.type === 'product'

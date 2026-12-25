@@ -30,6 +30,21 @@ describe('Seller reels (e2e)', () => {
   const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
   let n = 0;
 
+  /** These tests post reels that go live at once; reel-shopping.e2e covers staff approval. */
+  async function postAtOnce() {
+    const data = {
+      enabled: false,
+      rolloutPercent: 100,
+      reason: 'e2e test',
+      updatedById: randomUUID(),
+    };
+    await prisma.featureFlag.upsert({
+      where: { key: 'reel_review' },
+      create: { key: 'reel_review', ...data },
+      update: data,
+    });
+  }
+
   async function setFlag(enabled: boolean) {
     await prisma.featureFlag.upsert({
       where: { key: 'reels' },
@@ -54,11 +69,12 @@ describe('Seller reels (e2e)', () => {
       create: { slug: 'terracotta', nameEn: 'Terracotta', nameTa: 'சுடுமண்' },
     });
     categoryId = c.id;
+    await postAtOnce();
     await setFlag(true);
   });
   beforeEach(async () => clearRateLimits(app));
   afterAll(async () => {
-    await prisma.featureFlag.deleteMany({ where: { key: 'reels' } });
+    await prisma.featureFlag.deleteMany({ where: { key: { in: ['reels', 'reel_review'] } } });
     await app.close();
   });
 

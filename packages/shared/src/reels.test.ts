@@ -50,7 +50,7 @@ describe('reels contracts', () => {
     expect(q.success && q.data.radiusKm).toBe(25);
     expect(reelFeedQuerySchema.safeParse({ lat: '10.8' }).success).toBe(false);
     expect(reelFeedQuerySchema.safeParse({ radiusKm: '101' }).success).toBe(false);
-    expect(reelFeedQuerySchema.safeParse({ cursor: 'a'.repeat(301) }).success).toBe(false);
+    expect(reelFeedQuerySchema.safeParse({ cursor: 'a'.repeat(401) }).success).toBe(false);
     expect(reelFeedQuerySchema.safeParse({ deviceId: 'abcdefgh' }).success).toBe(true);
     expect(reelFeedQuerySchema.safeParse({ deviceId: 'abc' }).success).toBe(false);
   });

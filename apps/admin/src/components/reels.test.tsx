@@ -9,6 +9,7 @@ const item = (over: Partial<AdminReelItem>): AdminReelItem => ({
   id: 'r',
   status: 'live',
   heldReason: null,
+  needsReview: false,
   caption: 'a reel',
   shop: { id: 's', handle: 'shop', businessName: 'Shop Co', photoUrl: null },
   openReports: 0,
@@ -16,7 +17,7 @@ const item = (over: Partial<AdminReelItem>): AdminReelItem => ({
   createdAt: '2026-12-01T10:00:00.000Z',
   coverUrl: null,
   durationMs: 12000,
-  stats: { views: 5, likes: 2, productTaps: 1 },
+  stats: { views: 5, likes: 2, productTaps: 1, comments: 4 },
   ...over,
 });
 

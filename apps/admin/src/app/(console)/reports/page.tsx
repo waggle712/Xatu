@@ -1,7 +1,16 @@
 'use client';
 
 import type { AdminReportItem } from '@xatu/shared';
-import { Boxes, Clapperboard, Flag, MessagesSquare, Star, Store, UserRound } from 'lucide-react';
+import {
+  Boxes,
+  Clapperboard,
+  Flag,
+  MessageCircle,
+  MessagesSquare,
+  Star,
+  Store,
+  UserRound,
+} from 'lucide-react';
 import { useState } from 'react';
 import { ListView } from '@/components/list-view';
 import { ReportResolve } from '@/components/report-resolve-form';
@@ -21,6 +30,7 @@ const ICON = {
   review: Star,
   conversation: MessagesSquare,
   reel: Clapperboard,
+  reel_comment: MessageCircle,
 };
 /** Where staff can look at the reported thing. A review has no page of its own. */
 const page = (r: AdminReportItem): string | undefined =>
@@ -30,6 +40,7 @@ const page = (r: AdminReportItem): string | undefined =>
     product: `/products/${r.targetId}`,
     reel: `/reels/${r.targetId}`,
     conversation: `/reports/conversation/${r.id}`,
+    reel_comment: r.target?.reelId ? `/reels/${r.target.reelId}` : undefined,
     review: undefined,
   })[r.targetType];
 

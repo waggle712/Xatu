@@ -135,6 +135,7 @@ export class ReelsService {
       throw invalidMedia();
     }
     await this.requireProducts(shop.id, input.productIds);
+    const needsReview = await this.flags.notKilled('reel_review');
 
     let row: ReelRow;
     let suffix = '';
@@ -162,6 +163,7 @@ export class ReelsService {
           data: {
             sellerId: shop.id,
             moderationStatus: 'pending',
+            needsReview,
             videoMediaId: input.videoId,
             coverMediaId: input.coverId,
             caption: input.caption,
@@ -172,7 +174,8 @@ export class ReelsService {
           },
           include,
         });
-        suffix = await queueReelFilesSync(tx, reel.id);
+        // Waiting for staff: the files stay private until they approve it.
+        if (!needsReview) suffix = await queueReelFilesSync(tx, reel.id);
         return reel;
       });
     } catch (e) {
@@ -182,6 +185,7 @@ export class ReelsService {
       }
       throw e;
     }
+    if (needsReview) return (await this.sellerViews([row]))[0]!;
     // Publish the files now, so the answer is normally 'live'. If storage fails, the reel stays
     // pending (hidden, shown to the seller as processing) and the relay retries the same event.
     try {
@@ -196,7 +200,7 @@ export class ReelsService {
   /**
    * Outbox handler for REEL_FILES_SYNC, and the second half of posting. Brings the files in line
    * with the reel's state as it is now: pending or live → public (and pending becomes live once
-   * they are), held or removed → private (kept, Ruling 25), deleted → nothing (REEL_FILES_DELETE
+   * they are), waiting for staff, held or removed → private (kept, Ruling 25), deleted → nothing (REEL_FILES_DELETE
    * removes them). Safe to repeat. One run per reel at a time: 'relay' waits and then throws so
    * the relay retries; 'inline' returns false and leaves it to the relay.
    *
@@ -215,13 +219,15 @@ export class ReelsService {
         where: { id: reelId },
         select: {
           moderationStatus: true,
+          needsReview: true,
           deletedAt: true,
           videoMediaId: true,
           coverMediaId: true,
         },
       });
       if (!reel || reel.deletedAt) return;
-      const isPublic = reel.moderationStatus === 'pending' || reel.moderationStatus === 'live';
+      const goingLive = reel.moderationStatus === 'pending' && !reel.needsReview;
+      const isPublic = goingLive || reel.moderationStatus === 'live';
       // The suffix comes from the event, so a retry of it reuses the same public key.
       const done = await this.media.setReelFilesPublic(
         [reel.videoMediaId, reel.coverMediaId],
@@ -230,9 +236,9 @@ export class ReelsService {
       );
       // Live only when both files sit, existing, at public keys; else stay pending and retry.
       if (!done) throw new Error(`Reel ${reelId} files are not all in place yet`);
-      if (reel.moderationStatus === 'pending') {
+      if (goingLive) {
         await this.prisma.reel.updateMany({
-          where: { id: reelId, moderationStatus: 'pending', deletedAt: null },
+          where: { id: reelId, moderationStatus: 'pending', needsReview: false, deletedAt: null },
           data: { moderationStatus: 'live' },
         });
       }
@@ -426,7 +432,12 @@ export class ReelsService {
       })
       .map(({ r, view }) => ({
         ...view,
-        status: r.moderationStatus === 'pending' ? 'processing' : r.moderationStatus,
+        status:
+          r.moderationStatus !== 'pending'
+            ? r.moderationStatus
+            : r.needsReview
+              ? 'in_review'
+              : 'processing',
         heldReason: r.heldReason,
         stats: {
           views: r.viewCount,
@@ -509,6 +520,7 @@ export class ReelsService {
           caption: r.caption,
           likes: r.likeCount,
           liked: liked.has(r.id),
+          comments: r.commentCount,
           products: r.products.flatMap((p) => {
             const card = products.get(p.productId);
             return card

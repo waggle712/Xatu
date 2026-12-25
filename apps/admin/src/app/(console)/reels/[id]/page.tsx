@@ -2,6 +2,7 @@
 
 import type { AdminReelDetail } from '@xatu/shared';
 import { use } from 'react';
+import { ReelComments } from '@/components/reel-comments';
 import { ReelDetailView } from '@/components/reel-detail-view';
 import { ReelModeration } from '@/components/reel-moderation';
 import { useCounts } from '@/components/shell/counts';
@@ -26,6 +27,7 @@ export default function ReelPage({ params }: { params: Promise<{ id: string }> }
   return (
     <ReelDetailView
       reel={reel}
+      comments={may('GET /admin/reels/:id/comments') ? <ReelComments reelId={reel.id} /> : null}
       actions={
         may('POST /admin/reels/:id/moderation') && !reel.deleted ? (
           <ReelModeration

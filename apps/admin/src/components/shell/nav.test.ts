@@ -23,6 +23,7 @@ const none: AdminCounts = {
   kyc: null,
   products: null,
   reels: null,
+  collections: null,
   disputes: {},
   reports: null,
   grievances: null,

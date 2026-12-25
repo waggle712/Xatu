@@ -1,17 +1,20 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import {
+  normaliseQuery,
   type ReelFeedPage,
   type ReelFeedQuery,
+  type ReelFindQuery,
   type ReelLikeState,
   type ReelView,
   type ReelViewInput,
   REELS_FEED_PAGE_SIZE,
+  REELS_FIND_MAX,
 } from '@xatu/shared';
 import { AppError } from '../../common/errors.js';
 import { env } from '../../config/env.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { feedOrigin } from '../search/discovery.service.js';
+import { DiscoveryService, feedOrigin } from '../search/discovery.service.js';
 import { ReelCounters } from './reel-counters.js';
 import { REEL_VISIBLE_SQL, ReelVisibility } from './reel-visibility.js';
 import { reelInclude, ReelsService } from './reels.service.js';
@@ -72,6 +75,7 @@ export class ReelsFeedService {
     private readonly reels: ReelsService,
     private readonly visibility: ReelVisibility,
     private readonly counters: ReelCounters,
+    private readonly discovery: DiscoveryService,
   ) {}
 
   async feed(query: ReelFeedQuery, viewer: Viewer): Promise<ReelFeedPage> {
@@ -206,6 +210,49 @@ export class ReelsFeedService {
       ${after}
       ORDER BY part, sort DESC, id DESC
       LIMIT ${p.limit}`;
+  }
+
+  /** Reels by words, by a product in them, or by shop. Only what buyers can see. */
+  async find(query: ReelFindQuery, userId: string | null): Promise<ReelView[]> {
+    if (query.q !== undefined) {
+      const terms = await this.discovery.expand(normaliseQuery(query.q));
+      // A word counts when it is close to the caption, the shop's name or a tagged product's name.
+      const rows = await this.prisma.$queryRaw<{ id: string }[]>`
+        SELECT r.id FROM reels r
+        JOIN seller_profiles s ON s.id = r.seller_id
+        CROSS JOIN LATERAL (
+          SELECT max(greatest(
+            word_similarity(t, r.caption),
+            0.9 * word_similarity(t, s.business_name),
+            coalesce((SELECT max(greatest(word_similarity(t, p.title),
+                                          word_similarity(t, coalesce(p.title_ta, ''))))
+                      FROM reel_products rp JOIN products p ON p.id = rp.product_id
+                      WHERE rp.reel_id = r.id AND p.status = 'active'
+                        AND p.moderation_status = 'live'), 0))) AS score
+          FROM unnest(${terms}::text[]) t
+        ) m
+        WHERE ${REEL_VISIBLE_SQL} AND m.score >= 0.6
+        ORDER BY m.score DESC, r.created_at DESC, r.id DESC
+        LIMIT ${REELS_FIND_MAX}`;
+      return this.views(
+        rows.map((r) => r.id),
+        userId,
+      );
+    }
+    const rows = await this.prisma.reel.findMany({
+      where: {
+        ...this.visibility.visibleWhere(),
+        ...(query.productId ? { products: { some: { productId: query.productId } } } : {}),
+        ...(query.shop ? { seller: { status: 'active', handle: query.shop } } : {}),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: REELS_FIND_MAX,
+      select: { id: true },
+    });
+    return this.views(
+      rows.map((r) => r.id),
+      userId,
+    );
   }
 
   async one(reelId: string, userId: string | null): Promise<ReelView> {

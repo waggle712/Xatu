@@ -151,7 +151,7 @@ export class PrivacyService implements OnModuleInit {
       ? await p.product.findMany({ where: { sellerId: shop.id }, include: { variants: true } })
       : [];
     // Reels: the shop's own (with tags and caption edits) and the reels the person liked.
-    const [reels, reelLikes, reelWatches] = await Promise.all([
+    const [reels, reelLikes, reelWatches, reelComments, collections] = await Promise.all([
       shop
         ? p.reel.findMany({
             where: { sellerId: shop.id },
@@ -176,6 +176,27 @@ export class PrivacyService implements OnModuleInit {
         select: { reelId: true, day: true, completed: true, lastSeenAt: true },
         orderBy: [{ day: 'asc' }, { reelId: 'asc' }],
       }),
+      p.reelComment.findMany({
+        where: { userId, deletedAt: null },
+        select: { reelId: true, body: true, moderationStatus: true, createdAt: true },
+        orderBy: { createdAt: 'asc' },
+      }),
+      shop
+        ? p.collection.findMany({
+            where: { sellerId: shop.id, deletedAt: null },
+            select: {
+              titleEn: true,
+              titleTa: true,
+              bodyEn: true,
+              bodyTa: true,
+              moderationStatus: true,
+              heldReason: true,
+              products: { select: { productId: true, x: true, y: true } },
+              createdAt: true,
+            },
+            orderBy: { createdAt: 'asc' },
+          })
+        : [],
     ]);
 
     return plain<Record<string, unknown>>({
@@ -278,6 +299,8 @@ export class PrivacyService implements OnModuleInit {
         deletedAt: r.deletedAt,
       })),
       reelLikes,
+      reelComments,
+      collections,
       reelWatches: reelWatches.map((w) => ({
         reelId: w.reelId,
         day: w.day.toISOString().slice(0, 10),
@@ -725,6 +748,19 @@ async function wipeTx(
     });
     await tx.reelProduct.deleteMany({ where: { reel: { sellerId: shop.id } } });
     await tx.reelEdit.deleteMany({ where: { reel: { sellerId: shop.id } } });
+    // Photos with product dots: hidden for good, words and product links gone.
+    await tx.collectionProduct.deleteMany({ where: { collection: { sellerId: shop.id } } });
+    await tx.collection.updateMany({
+      where: { sellerId: shop.id },
+      data: {
+        deletedAt: new Date(),
+        titleEn: '',
+        titleTa: null,
+        bodyEn: '',
+        bodyTa: null,
+        heldReason: null,
+      },
+    });
     // Festival pre-orders (prompt 27): open windows close (their items were archived above).
     await tx.preorderWindow.updateMany({
       where: { sellerId: shop.id, status: 'open' },
@@ -817,6 +853,19 @@ async function wipeTx(
     });
   }
   await tx.reelLike.deleteMany({ where: { userId } });
+  // Their comments go too, and each reel's count with them.
+  const comments = await tx.reelComment.groupBy({
+    by: ['reelId'],
+    where: { userId, deletedAt: null, moderationStatus: 'live' },
+    _count: { _all: true },
+  });
+  for (const c of comments) {
+    await tx.reel.updateMany({
+      where: { id: c.reelId, commentCount: { gte: c._count._all } },
+      data: { commentCount: { decrement: c._count._all } },
+    });
+  }
+  await tx.reelComment.deleteMany({ where: { userId } });
   await tx.reelWatch.deleteMany({ where: { viewerKey: `u:${userId}` } });
   // WhatsApp login codes sent to the number (normally pruned within 24 hours anyway).
   await tx.otpChallenge.deleteMany({ where: { phone: user.phone } });

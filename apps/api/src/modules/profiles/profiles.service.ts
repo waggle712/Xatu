@@ -52,7 +52,7 @@ export class ProfilesService {
     return this.prisma.category.findMany({
       where: { parentId: null },
       orderBy: { position: 'asc' },
-      select: { id: true, slug: true, nameEn: true, nameTa: true },
+      select: { id: true, slug: true, nameEn: true, nameTa: true, aboutEn: true, aboutTa: true },
     });
   }
 

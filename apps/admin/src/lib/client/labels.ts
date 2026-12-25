@@ -272,6 +272,7 @@ export const REPORT_TARGET: Record<string, string> = {
   review: 'Review',
   conversation: 'Chat',
   reel: 'Reel',
+  reel_comment: 'Comment',
 };
 
 export const REPORT_REASON: Record<string, string> = {
@@ -292,6 +293,10 @@ const ACTIONS: Record<string, string> = {
   'conversation.viewed': 'Read a reported chat',
   'product.moderate': 'Changed a product’s visibility',
   'reel.moderation': 'Changed a reel’s visibility',
+  'reel_comment.moderation': 'Hid or showed a comment',
+  'collection.create': 'Made a collection',
+  'collection.update': 'Changed a collection',
+  'collection.moderation': 'Changed a collection’s visibility',
   'kyc.approve': 'Approved KYC',
   'kyc.reject': 'Sent KYC back',
   'seller.approve': 'Opened a shop after KYC',
@@ -417,6 +422,18 @@ export const FLAG_INFO: Record<string, { name: string; about: string }> = {
   },
   shop_chat: { name: 'Shop chat', about: 'Buyers and makers write to each other before an order.' },
   reels: { name: 'Reels', about: 'Makers post short videos, and buyers watch them in the app.' },
+  reel_comments: {
+    name: 'Comments on reels',
+    about: 'Buyers write under reels. Phone numbers and payment ids are masked.',
+  },
+  collections: {
+    name: 'Collections',
+    about: 'Photos with several products marked by dots, on Home and category pages.',
+  },
+  reel_review: {
+    name: 'Approve new reels first',
+    about: 'Off: a new reel is live as soon as the maker posts it.',
+  },
   whatsapp_otp: {
     name: 'WhatsApp sign-in codes',
     about: 'Sign-in codes go to WhatsApp first, with SMS as the backup.',
