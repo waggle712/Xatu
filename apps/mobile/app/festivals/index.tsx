@@ -20,7 +20,7 @@ export default function FestivalCalendar() {
   return (
     <SimplePage title={t('festival.title')} subtitle={t('festival.subtitle')}>
       {!on ? (
-        <Text color="inkMuted">{t('festival.unavailable')}</Text>
+        <EmptyState title={t('states.notOpenTitle')} body={t('festival.unavailable')} />
       ) : list.isPending ? (
         <LoadingState />
       ) : list.isError ? (

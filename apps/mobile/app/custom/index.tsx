@@ -23,7 +23,7 @@ export default function MyRequests() {
   return (
     <SimplePage title={t('custom.mine.title')} subtitle={t('custom.mine.subtitle')}>
       {!on ? (
-        <Text color="inkMuted">{t('custom.unavailable')}</Text>
+        <EmptyState title={t('states.notOpenTitle')} body={t('custom.unavailable')} />
       ) : list.isPending ? (
         <LoadingState />
       ) : list.isError ? (

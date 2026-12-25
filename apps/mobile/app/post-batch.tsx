@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 import { SimplePage } from '../src/components/SimplePage';
-import { ErrorState, LoadingState } from '../src/components/States';
+import { EmptyState, ErrorState, LoadingState } from '../src/components/States';
 import { Card, Tag } from '../src/components/varor';
 import { XImage } from '../src/components/XImage';
 import { useMyProducts, useSellerProduct } from '../src/features/catalog/api';
@@ -53,7 +53,7 @@ export default function PostBatchScreen() {
   if (!on) {
     return (
       <SimplePage title={t('fresh.post.title')}>
-        <Text color="inkMuted">{t('fresh.post.unavailable')}</Text>
+        <EmptyState title={t('states.notOpenTitle')} body={t('fresh.post.unavailable')} />
       </SimplePage>
     );
   }

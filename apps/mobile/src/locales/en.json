@@ -185,7 +185,8 @@
     "offline": "You're offline. Showing what was saved; changes will need internet.",
     "notFoundTitle": "This page isn't here",
     "notFoundBody": "The link may be old or typed wrong.",
-    "goHome": "Go to home"
+    "goHome": "Go to home",
+    "notOpenTitle": "Not open yet"
   },
   "shop": {
     "open": "Open your shop",

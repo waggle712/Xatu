@@ -1,12 +1,12 @@
 import { formatPaise, PREORDER_MAX_SLOTS } from '@xatu/shared';
-import { Button, Text, useTheme } from '@xatu/ui';
+import { Button, Chip, Text, useTheme } from '@xatu/ui';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, View } from 'react-native';
 import { SimplePage } from '../../src/components/SimplePage';
-import { ErrorState, LoadingState } from '../../src/components/States';
+import { EmptyState, ErrorState, LoadingState } from '../../src/components/States';
 import { TextField } from '../../src/components/TextField';
-import { Card, Press, SectionTitle, Tag } from '../../src/components/varor';
+import { Card, SectionTitle, Tag } from '../../src/components/varor';
 import { useMyProducts, useSellerProduct } from '../../src/features/catalog/api';
 import { dayFromToday, newKey } from '../../src/features/customs/api';
 import {
@@ -30,15 +30,13 @@ function Chips<T extends string>(props: {
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
       {props.options.map((o) => (
-        <Press
+        <Chip
           key={o.value}
           accessibilityRole="radio"
-          accessibilityState={{ selected: props.value === o.value }}
+          label={o.label}
+          selected={props.value === o.value}
           onPress={() => props.onChange(o.value)}
-          style={{ minHeight: 48, justifyContent: 'center' }}
-        >
-          <Tag label={o.label} tone={props.value === o.value ? 'brand' : 'warm'} />
-        </Press>
+        />
       ))}
     </View>
   );
@@ -101,7 +99,7 @@ export default function MyPreorders() {
   if (!on) {
     return (
       <SimplePage title={t('festival.maker.title')}>
-        <Text color="inkMuted">{t('festival.unavailable')}</Text>
+        <EmptyState title={t('states.notOpenTitle')} body={t('festival.unavailable')} />
       </SimplePage>
     );
   }
@@ -152,7 +150,7 @@ export default function MyPreorders() {
 
       <SectionTitle title={t('festival.maker.openTitle')} />
       <Card style={{ gap: theme.space[3] }}>
-        <Text>{t('festival.maker.which')}</Text>
+        <Text variant="heading">{t('festival.maker.which')}</Text>
         {festivals.isPending ? (
           <LoadingState />
         ) : (festivals.data ?? []).length === 0 ? (
@@ -167,7 +165,7 @@ export default function MyPreorders() {
             onChange={setCampaignId}
           />
         )}
-        <Text>{t('festival.maker.product')}</Text>
+        <Text variant="heading">{t('festival.maker.product')}</Text>
         {live.length === 0 ? (
           <Text color="inkMuted">{t('festival.maker.noProducts')}</Text>
         ) : (

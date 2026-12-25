@@ -70,7 +70,7 @@ export default function MakerRequest() {
           <Image
             source={{ uri: r.photoUrl }}
             accessibilityLabel={t('custom.new.photo')}
-            style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: theme.radius.lg }}
+            style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: theme.radius.sm }}
           />
         ) : null}
         <Text variant="caption" color="inkMuted">
@@ -84,10 +84,10 @@ export default function MakerRequest() {
 
       {r.myQuote ? (
         <Card style={{ gap: theme.space[2] }}>
-          <Text variant="label">{t('custom.maker.yourQuote')}</Text>
+          <Text>{t('custom.maker.yourQuote')}</Text>
           <Text variant="heading">{formatPaise(r.myQuote.pricePaise)}</Text>
           <Text variant="caption" color="inkMuted">
-            {t('custom.readyBy', { date: r.myQuote.readyBy })}
+            {t('custom.readyBy', { date: shortDate(r.myQuote.readyBy, i18n.language) })}
           </Text>
           <Tag label={t(`custom.quoteStatus.${r.myQuote.status}`)} tone="warm" />
         </Card>
@@ -95,7 +95,7 @@ export default function MakerRequest() {
         <Text color="inkMuted">{t('custom.maker.full')}</Text>
       ) : (
         <Card style={{ gap: theme.space[3] }}>
-          <Text variant="label">{t('custom.maker.sendTitle')}</Text>
+          <Text variant="heading">{t('custom.maker.sendTitle')}</Text>
           <TextField
             label={t('custom.maker.price')}
             prefix={<Text>₹</Text>}

@@ -20,7 +20,7 @@ export default function NearbyRequests() {
   return (
     <SimplePage title={t('custom.maker.title')} subtitle={t('custom.maker.subtitle')}>
       {!on ? (
-        <Text color="inkMuted">{t('custom.unavailable')}</Text>
+        <EmptyState title={t('states.notOpenTitle')} body={t('custom.unavailable')} />
       ) : list.isPending ? (
         <LoadingState />
       ) : list.isError ? (
