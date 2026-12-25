@@ -135,6 +135,59 @@ export function IconButton({
   );
 }
 
+/** A small button on top of a photo or video: white outline, or filled while it is on. */
+export function PhotoPill({
+  label,
+  accessibilityLabel,
+  icon,
+  on = false,
+  busy = false,
+  onPress,
+}: {
+  label: string;
+  accessibilityLabel?: string;
+  icon?: ReactNode;
+  on?: boolean;
+  busy?: boolean;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{ selected: on, busy }}
+      disabled={busy}
+      onPress={onPress}
+      style={({ pressed }) => ({ paddingVertical: 6, opacity: pressed || busy ? 0.6 : 1 })}
+    >
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 6,
+          minHeight: 36,
+          paddingHorizontal: 14,
+          borderRadius: 18,
+          borderWidth: 1.25,
+          borderColor: theme.colors.onPhoto,
+          backgroundColor: on ? theme.colors.onPhoto : theme.colors.scrim,
+        }}
+      >
+        {icon}
+        <Text
+          variant="caption"
+          weight={700}
+          maxFontSizeMultiplier={1.6}
+          style={{ color: on ? theme.colors.photoBlack : theme.colors.onPhoto }}
+        >
+          {label}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
 export function BackIcon({ overlay }: { overlay?: boolean } = {}) {
   const theme = useTheme();
   const { t } = useTranslation();

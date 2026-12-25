@@ -20,6 +20,7 @@ import {
   type UpdateReel,
 } from '@xatu/shared';
 import { useRef } from 'react';
+import { track } from '../../lib/analytics';
 import { ApiRequestError, apiRequest, NetworkError } from '../../lib/api';
 import { uuidv4 } from '../../lib/uuid';
 import { useSession } from '../../store/session';
@@ -206,6 +207,7 @@ export function useAddReelComment(reelId: string) {
     },
     onSuccess: (comment) => {
       attempt.current = null;
+      track('reel_commented', { reel_id: reelId });
       qc.setQueryData<InfiniteData<ReelCommentPage>>(reelKeys.comments(reelId), (data) =>
         data
           ? {

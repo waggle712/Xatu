@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import Animated from 'react-native-reanimated';
-import { IconButton, usePop } from '../../components/varor';
+import { IconButton, PhotoPill, usePop } from '../../components/varor';
 import { track } from '../../lib/analytics';
 import { WEB_URL } from '../../lib/config';
 import { errorMessage } from '../../lib/errors';
@@ -123,12 +123,15 @@ export function FollowButton({
   businessName,
   sourceReelId,
   size,
+  onPhoto,
   style,
 }: {
   handle: string;
   businessName: string;
   sourceReelId?: string;
   size?: 'small';
+  /** The small light kind, for on top of a video. */
+  onPhoto?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const { t } = useTranslation();
@@ -154,14 +157,19 @@ export function FollowButton({
     );
   };
 
+  const label = t(following ? 'social.following' : 'social.follow');
+  const spoken = t(following ? 'social.unfollowLabel' : 'social.followLabel', {
+    name: businessName,
+  });
+  if (onPhoto) {
+    return <PhotoPill label={label} accessibilityLabel={spoken} on={following} onPress={onPress} />;
+  }
   return (
     <Button
       size={size}
       variant={following ? 'secondary' : 'primary'}
-      label={t(following ? 'social.following' : 'social.follow')}
-      accessibilityLabel={t(following ? 'social.unfollowLabel' : 'social.followLabel', {
-        name: businessName,
-      })}
+      label={label}
+      accessibilityLabel={spoken}
       accessibilityState={{ selected: following }}
       onPress={onPress}
       style={style}

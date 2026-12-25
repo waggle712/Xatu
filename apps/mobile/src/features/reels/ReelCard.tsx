@@ -165,6 +165,8 @@ export function ReelCard({
         />
       ) : null}
 
+      <Fade height={Math.round(height * 0.56)} />
+
       <Pressable
         testID="reel-tap-area"
         accessibilityRole="button"
@@ -280,12 +282,10 @@ export function ReelCard({
           left: 0,
           right: 0,
           bottom: 0,
-          paddingTop: theme.space[8] + theme.space[4],
           paddingBottom: theme.space[4],
           gap: theme.space[3],
         }}
       >
-        <Fade />
         <View
           pointerEvents="box-none"
           style={{
@@ -329,6 +329,7 @@ export function ReelCard({
               handle={reel.shop.handle}
               businessName={reel.shop.businessName}
               sourceReelId={reel.id}
+              onPhoto
             />
           </View>
           {reel.caption ? (
@@ -340,6 +341,7 @@ export function ReelCard({
             <AskSellerButton
               shopHandle={reel.shop.handle}
               context={{ type: 'reel', id: reel.id }}
+              onPhoto
             />
           </View>
         </View>
@@ -369,19 +371,26 @@ function Count({ value, label }: { value: number; label: string }) {
 }
 
 /** Dark at the bottom and clear at the top, so words can be read and the video still shows. */
-function Fade() {
+function Fade({ height }: { height: number }) {
   const theme = useTheme();
   const dark = theme.colors.photoBlack;
   return (
-    <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width="100%" height="100%">
+    <Svg
+      pointerEvents="none"
+      style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}
+      width="100%"
+      height={height}
+      viewBox="0 0 10 10"
+      preserveAspectRatio="none"
+    >
       <Defs>
         <LinearGradient id="reel-fade" x1="0" y1="0" x2="0" y2="1">
           <Stop offset="0" stopColor={dark} stopOpacity={0} />
-          <Stop offset="0.28" stopColor={dark} stopOpacity={0.55} />
-          <Stop offset="1" stopColor={dark} stopOpacity={0.82} />
+          <Stop offset="0.5" stopColor={dark} stopOpacity={0.5} />
+          <Stop offset="1" stopColor={dark} stopOpacity={0.86} />
         </LinearGradient>
       </Defs>
-      <Rect width="100%" height="100%" fill="url(#reel-fade)" />
+      <Rect width={10} height={10} fill="url(#reel-fade)" />
     </Svg>
   );
 }

@@ -39,7 +39,7 @@ export function CommentsSheet({ reel, onClose }: { reel: ReelView; onClose: () =
   return (
     <Sheet
       testID="comments-sheet"
-      title={t('reels.comments.title', { count: total })}
+      title={total > 0 ? t('reels.comments.title', { count: total }) : t('reels.comments.heading')}
       onClose={onClose}
       footer={<Write reelId={reel.id} />}
     >
@@ -164,7 +164,7 @@ function Write({ reelId }: { reelId: string }) {
       >
         <TextInput
           testID="comment-input"
-          accessibilityLabel={placeholder}
+          accessibilityLabel={t('reels.comments.yours')}
           placeholder={placeholder}
           placeholderTextColor={theme.colors.inkMuted}
           selectionColor={theme.colors.brandFill}

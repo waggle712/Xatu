@@ -1841,7 +1841,9 @@
       "deleteFailed": "Couldn't delete the comment",
       "deleteOf": "Delete the comment by {{name}}",
       "report": "Report this comment",
-      "reportOf": "Report the comment by {{name}}"
+      "reportOf": "Report the comment by {{name}}",
+      "heading": "Comments",
+      "yours": "Your comment"
     }
   },
   "login": {

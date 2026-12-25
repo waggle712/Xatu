@@ -186,7 +186,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   extra: {
     /** 'firebase' when the native Firebase files are present, otherwise 'dev' (API AUTH_DEV_BYPASS). */
-    authMode: hasFirebase ? 'firebase' : 'dev',
+    // VAROR_LAPTOP_SIGNIN=true uses the second on a laptop that has the files too: any test number
+    // against a local API. No server outside a laptop accepts such a sign-in.
+    authMode: hasFirebase && process.env.VAROR_LAPTOP_SIGNIN !== 'true' ? 'firebase' : 'dev',
     googleMapsConfigured: googleMapsAndroidKey !== '',
     ...(easProjectId ? { eas: { projectId: easProjectId } } : {}),
   },
