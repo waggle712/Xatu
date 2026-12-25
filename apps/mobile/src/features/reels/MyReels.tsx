@@ -180,7 +180,12 @@ function ReelRow({
     ['follows', s.follows],
     ['chats', s.chats],
   ];
-  const tone = reel.status === 'live' ? 'sage' : reel.status === 'processing' ? 'warm' : 'coral';
+  const tone =
+    reel.status === 'live'
+      ? 'sage'
+      : reel.status === 'processing' || reel.status === 'in_review'
+        ? 'warm'
+        : 'coral';
   return (
     <Block>
       <View style={{ flexDirection: 'row', gap: theme.space[3] }}>

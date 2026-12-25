@@ -8,6 +8,8 @@ import {
 import {
   type CreateReel,
   DEFAULT_RADIUS_KM,
+  type ReelCommentPage,
+  type ReelCommentView,
   type ReelFeedPage,
   type ReelSellerPage,
   type ReelLikeState,
@@ -34,6 +36,7 @@ export const reelKeys = {
   feed: (point: Point, signedIn: boolean) =>
     ['reels', 'feed', point?.lat ?? null, point?.lng ?? null, signedIn] as const,
   one: (id: string) => ['reels', 'one', id] as const,
+  comments: (id: string) => ['reels', 'comments', id] as const,
 };
 
 /** A 4xx is a final answer (feature off, removed reel): don't ask again. */
@@ -171,6 +174,82 @@ export function useReelLike(reelId: string) {
       patchReel(qc, reelId, (r) =>
         r.liked !== on ? r : { ...r, liked: !on, likes: Math.max(0, r.likes + (on ? -1 : 1)) },
       ),
+  });
+}
+
+/** What people wrote under a reel, newest first, 20 a page. */
+export function useReelComments(reelId: string) {
+  return useInfiniteQuery({
+    queryKey: reelKeys.comments(reelId),
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) =>
+      apiRequest<ReelCommentPage>(
+        `/reels/${reelId}/comments${pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : ''}`,
+      ),
+    getNextPageParam: (last) => last.nextCursor,
+    retry: retryUnless4xx,
+  });
+}
+
+/** One comment. The same words sent again after a lost answer are not written twice. */
+export function useAddReelComment(reelId: string) {
+  const qc = useQueryClient();
+  const attempt = useRef<{ key: string; body: string } | null>(null);
+  return useMutation({
+    mutationFn: (body: string) => {
+      if (attempt.current?.body !== body) attempt.current = { key: uuidv4(), body };
+      return apiRequest<ReelCommentView>(`/reels/${reelId}/comments`, {
+        method: 'POST',
+        body: { body },
+        headers: { 'Idempotency-Key': attempt.current.key },
+      });
+    },
+    onSuccess: (comment) => {
+      attempt.current = null;
+      qc.setQueryData<InfiniteData<ReelCommentPage>>(reelKeys.comments(reelId), (data) =>
+        data
+          ? {
+              ...data,
+              pages: data.pages.map((p, i) => ({
+                ...p,
+                total: p.total + 1,
+                items: i === 0 ? [comment, ...p.items] : p.items,
+              })),
+            }
+          : data,
+      );
+      patchReel(qc, reelId, (r) => ({ ...r, comments: r.comments + 1 }));
+    },
+    onError: (err) => {
+      if (!keepsIdempotencyKey(err)) attempt.current = null;
+    },
+  });
+}
+
+/** Takes a comment down (your own, or any under your own reel). Gone already counts as done. */
+export function useDeleteReelComment(reelId: string) {
+  const qc = useQueryClient();
+  const drop = (id: string) => {
+    qc.setQueryData<InfiniteData<ReelCommentPage>>(reelKeys.comments(reelId), (data) =>
+      data
+        ? {
+            ...data,
+            pages: data.pages.map((p) => ({
+              ...p,
+              total: Math.max(0, p.total - 1),
+              items: p.items.filter((c) => c.id !== id),
+            })),
+          }
+        : data,
+    );
+    patchReel(qc, reelId, (r) => ({ ...r, comments: Math.max(0, r.comments - 1) }));
+  };
+  return useMutation({
+    mutationFn: (id: string) => apiRequest<void>(`/reels/comments/${id}`, { method: 'DELETE' }),
+    onSuccess: (_d, id) => drop(id),
+    onError: (err, id) => {
+      if (err instanceof ApiRequestError && err.status === 404) drop(id);
+    },
   });
 }
 

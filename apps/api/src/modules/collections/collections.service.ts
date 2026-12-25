@@ -137,26 +137,28 @@ export class CollectionsService {
     await this.media.requireReady(userId, input.photoId, 'collection_photo');
     await this.requireProducts(input.products, shop.id);
     await this.requireCategory(input.categoryId);
-    const row = await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`collections:${shop.id}`}))`;
-      const have = await tx.collection.count({ where: { sellerId: shop.id, deletedAt: null } });
-      if (have >= COLLECTIONS_PER_SHOP) {
-        throw new AppError(
-          'collection_limit',
-          'You have the most photos a shop can have. Delete one first.',
-          HttpStatus.CONFLICT,
-        );
-      }
-      return tx.collection.create({
-        data: {
-          ...data(input),
-          photoMediaId: input.photoId,
-          sellerId: shop.id,
-          createdById: userId,
-        },
-        include,
-      });
-    });
+    const row = await oncePerPhoto(() =>
+      this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`collections:${shop.id}`}))`;
+        const have = await tx.collection.count({ where: { sellerId: shop.id, deletedAt: null } });
+        if (have >= COLLECTIONS_PER_SHOP) {
+          throw new AppError(
+            'collection_limit',
+            'You have the most photos a shop can have. Delete one first.',
+            HttpStatus.CONFLICT,
+          );
+        }
+        return tx.collection.create({
+          data: {
+            ...data(input),
+            photoMediaId: input.photoId,
+            sellerId: shop.id,
+            createdById: userId,
+          },
+          include,
+        });
+      }),
+    );
     return (await this.ownerViews([row]))[0]!;
   }
 
@@ -232,27 +234,29 @@ export class CollectionsService {
     await this.media.requireReady(by.userId, input.photoId, 'collection_photo');
     await this.requireProducts(input.products);
     await this.requireCategory(input.categoryId);
-    const row = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.collection.create({
-        data: {
-          ...data(input),
-          position: input.position,
-          photoMediaId: input.photoId,
-          createdById: by.userId,
-        },
-        include,
-      });
-      await this.staff.audit(tx, {
-        adminId: by.userId,
-        action: 'collection.create',
-        targetType: 'collection',
-        targetId: created.id,
-        before: null,
-        after: summary(input),
-        reason: 'New photo with products',
-      });
-      return created;
-    });
+    const row = await oncePerPhoto(() =>
+      this.prisma.$transaction(async (tx) => {
+        const created = await tx.collection.create({
+          data: {
+            ...data(input),
+            position: input.position,
+            photoMediaId: input.photoId,
+            createdById: by.userId,
+          },
+          include,
+        });
+        await this.staff.audit(tx, {
+          adminId: by.userId,
+          action: 'collection.create',
+          targetType: 'collection',
+          targetId: created.id,
+          before: null,
+          after: summary(input),
+          reason: 'New photo with products',
+        });
+        return created;
+      }),
+    );
     return (await this.staffViews([row]))[0]!;
   }
 
@@ -345,20 +349,11 @@ export class CollectionsService {
     return row;
   }
 
-  /** Its photo's files go (through the outbox), unless another collection still shows them. */
+  /** Its photo's files go, through the outbox. No other collection can be using them. */
   private async dropPhoto(
     tx: Prisma.TransactionClient,
     c: { id: string; photoMediaId: string },
   ): Promise<void> {
-    const shared = await tx.collection.count({
-      where: {
-        id: { not: c.id },
-        photoMediaId: c.photoMediaId,
-        deletedAt: null,
-        moderationStatus: { not: 'removed' },
-      },
-    });
-    if (shared > 0) return;
     await tx.outboxEvent.create({
       data: {
         topic: MEDIA_FILES_DELETE,
@@ -491,6 +486,22 @@ const summary = (c: {
   position: c.position,
   products: c.products.map((p) => ({ productId: p.productId, x: p.x, y: p.y })),
 });
+
+/** The database allows a photo in one collection only; says so in words when it is used again. */
+async function oncePerPhoto<T>(create: () => Promise<T>): Promise<T> {
+  try {
+    return await create();
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      throw new AppError(
+        'photo_in_use',
+        'This photo is already used. Upload it again to use it here.',
+        HttpStatus.CONFLICT,
+      );
+    }
+    throw err;
+  }
+}
 
 const removed = () =>
   new AppError(

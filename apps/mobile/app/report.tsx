@@ -22,8 +22,8 @@ import { errorMessage } from '../src/lib/errors';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Report a listing (?productId=), a shop (?handle=), a reel (?reelId=) or a shop-chat
- * conversation (?conversationId=). The target comes from route params, so it is checked like an
+ * Report a listing (?productId=), a shop (?handle=), a reel (?reelId=), a comment under one
+ * (?commentId=) or a shop-chat conversation (?conversationId=). The target comes from route params, so it is checked like an
  * incoming link before anything is sent.
  */
 export default function ReportScreen() {
@@ -32,6 +32,7 @@ export default function ReportScreen() {
     handle?: string;
     conversationId?: string;
     reelId?: string;
+    commentId?: string;
   }>();
   const { t } = useTranslation();
   const theme = useTheme();
@@ -48,15 +49,22 @@ export default function ReportScreen() {
   // Products, shops, reels and shop-chat conversations can be reported here.
   const conversationId =
     params.conversationId && UUID.test(params.conversationId) ? params.conversationId : null;
+  const commentId = params.commentId && UUID.test(params.commentId) ? params.commentId : null;
   const target = conversationId
     ? ({ type: 'conversation', id: conversationId } as const)
-    : parsed && parsed.type !== 'group'
-      ? parsed
-      : null;
+    : commentId
+      ? ({ type: 'reel_comment', id: commentId } as const)
+      : parsed && parsed.type !== 'group'
+        ? parsed
+        : null;
   // A shop-chat report depends on shop chat alone, a reel on reels; listings and shops on
   // social + catalog.
   const enabled =
-    target?.type === 'conversation' ? shopChat : target?.type === 'reel' ? reels : socialEnabled;
+    target?.type === 'conversation'
+      ? shopChat
+      : target?.type === 'reel' || target?.type === 'reel_comment'
+        ? reels
+        : socialEnabled;
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [details, setDetails] = useState('');
   const [sent, setSent] = useState<null | { already: boolean }>(null);
@@ -74,9 +82,9 @@ export default function ReportScreen() {
   }
 
   const apiTarget =
-    target.type === 'product' || target.type === 'conversation' || target.type === 'reel'
-      ? { type: target.type, id: target.id }
-      : { type: 'shop' as const, handle: target.handle };
+    target.type === 'shop'
+      ? { type: 'shop' as const, handle: target.handle }
+      : { type: target.type, id: target.id };
   const input = { target: apiTarget, reason, details: details.trim() || undefined };
   const valid = reason !== null && createReportSchema.safeParse(input).success;
 
@@ -117,9 +125,11 @@ export default function ReportScreen() {
           ? 'social.reportProduct'
           : target.type === 'conversation'
             ? 'shopChat.report'
-            : target.type === 'reel'
-              ? 'reels.report'
-              : 'social.reportShop',
+            : target.type === 'reel_comment'
+              ? 'reels.comments.report'
+              : target.type === 'reel'
+                ? 'reels.report'
+                : 'social.reportShop',
       )}
       subtitle={t('social.reportIntro')}
     >

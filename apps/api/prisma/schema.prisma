@@ -702,7 +702,7 @@ model MediaAsset {
   productUse  ProductMedia?
   reelVideo   Reel?           @relation("ReelVideo")
   reelCover   Reel?           @relation("ReelCover")
-  collections Collection[]    @relation("CollectionPhoto")
+  collections Collection?    @relation("CollectionPhoto")
 
   batches           Batch[]
   requestVoiceNotes CustomRequest[] @relation("RequestVoice")
@@ -2113,7 +2113,8 @@ model Collection {
   bodyEn           String           @default("") @map("body_en")
   bodyTa           String?          @map("body_ta")
   categoryId       String?          @map("category_id") @db.Uuid
-  photoMediaId     String           @map("photo_media_id") @db.Uuid
+  /// One collection per photo, so taking one down always takes its photo down too.
+  photoMediaId     String           @unique @map("photo_media_id") @db.Uuid
   moderationStatus ModerationStatus @default(pending) @map("moderation_status")
   heldReason       String?          @map("held_reason")
   /// Lower comes first on Home; equal ones newest first.

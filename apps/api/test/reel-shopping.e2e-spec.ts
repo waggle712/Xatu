@@ -290,6 +290,10 @@ describe('Reel shopping (e2e)', () => {
       expect(made.body.status).toBe('pending');
       await f.http().get(`/collections/${id}`).expect(404);
 
+      // One photo, one post: taking the post down then always takes the photo down too.
+      const again = await send(s, body(photoId, [a.id, b.id])).expect(409);
+      expect(again.body.code ?? again.body.error?.code).toBe('photo_in_use');
+
       const ops = await f.staff('ops');
       const open = async () =>
         (await f.http().get(`/admin/collections/${id}`).set(f.auth(ops.token)).expect(200)).body

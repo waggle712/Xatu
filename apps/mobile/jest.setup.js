@@ -3,6 +3,9 @@
 // No test looks at an icon, and the icon library ships only as ES modules.
 jest.mock('lucide-react-native', () => new Proxy({}, { get: () => () => null }));
 
+// The gesture library's own stand-in for its native side.
+require('react-native-gesture-handler/jestSetup');
+
 // Animations have no native side in tests. The stand-in that ships with Reanimated 4.7 does not
 // load outside a phone, so this one shows every animation at its end.
 jest.mock('react-native-reanimated', () => {
@@ -33,6 +36,9 @@ jest.mock('react-native-reanimated', () => {
     useAnimatedRef: () => React.useRef(null),
     useAnimatedScrollHandler: () => () => undefined,
     useAnimatedStyle: (fn) => fn(),
+    // The gesture library asks for these when Reanimated is there.
+    useEvent: () => () => undefined,
+    setGestureState: () => undefined,
     useDerivedValue: (fn) => ({ value: fn() }),
     useReducedMotion: () => true,
     useSharedValue: (value) => React.useRef({ value }).current,

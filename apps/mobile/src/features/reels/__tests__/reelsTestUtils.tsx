@@ -18,6 +18,7 @@ export function reel(n: number, over: Partial<ReelView> = {}): ReelView {
     caption: `Reel ${n}`,
     likes: 3,
     liked: false,
+    comments: 2,
     products: [],
     createdAt: '2026-12-15T05:00:00.000Z',
     ...over,

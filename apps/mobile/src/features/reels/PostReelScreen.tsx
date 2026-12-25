@@ -93,7 +93,13 @@ function PostReelForm({ config }: { config: ReelsConfig }) {
             {t('reels.post.posted')}
           </Text>
           <Text color="inkMuted">
-            {t(post.data?.status === 'live' ? 'reels.post.postedBody' : 'reels.post.postedSoon')}
+            {t(
+              post.data?.status === 'live'
+                ? 'reels.post.postedBody'
+                : post.data?.status === 'in_review'
+                  ? 'reels.post.postedReview'
+                  : 'reels.post.postedSoon',
+            )}
           </Text>
         </Card>
         <Button

@@ -1,7 +1,6 @@
 import { formatPaise, type ReelView } from '@xatu/shared';
 import { Text, useTheme } from '@xatu/ui';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useSession } from '../../store/session';
@@ -17,25 +16,27 @@ export function ratingText(rating: Product['rating']): string | null {
 
 /**
  * The products tagged in a reel, as a row of cards over the bottom of the video. Hidden when the
- * reel has none. A tap is posted (fire and forget) before the product page opens.
+ * reel has none. A tap is posted (fire and forget) and opens the product over the reel.
  */
 export function ProductStrip({
   reelId,
   products,
   deviceId,
+  onOpen,
 }: {
   reelId: string;
   products: Product[];
   deviceId: string | undefined;
+  onOpen: (product: Product) => void;
 }) {
   const theme = useTheme();
   const { t } = useTranslation();
   const language = useSession((s) => s.language);
   if (products.length === 0) return null;
 
-  const open = (productId: string) => {
-    void postProductTap(reelId, productId, deviceId);
-    router.push(`/p/${productId}` as never);
+  const open = (product: Product) => {
+    void postProductTap(reelId, product.id, deviceId);
+    onOpen(product);
   };
 
   return (
@@ -53,13 +54,13 @@ export function ProductStrip({
         return (
           <Pressable
             key={p.id}
-            accessibilityRole="link"
+            accessibilityRole="button"
             accessibilityLabel={t('reels.productLabel', {
               title,
               price,
               rating: rating ?? '',
             }).trim()}
-            onPress={() => open(p.id)}
+            onPress={() => open(p)}
             style={({ pressed }) => ({
               flexDirection: 'row',
               alignItems: 'center',

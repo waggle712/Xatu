@@ -1,6 +1,5 @@
 import { formatPaise, type PublicProduct } from '@xatu/shared';
 import { Button, Text, useTheme, VerifiedIcon } from '@xatu/ui';
-import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   Bike,
@@ -16,7 +15,6 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert,
   Modal,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -46,19 +44,14 @@ import {
 } from '../../src/components/varor';
 import { XImage } from '../../src/components/XImage';
 import { usePublicProduct, useShopProducts } from '../../src/features/catalog/api';
-import { useServerFlag } from '../../src/features/flags/api';
+import { VariantPicker } from '../../src/features/catalog/VariantPicker';
 import { useFeed } from '../../src/features/discovery/api';
 import { ProductTile, type TileProduct } from '../../src/features/discovery/ProductTile';
 import { rememberViewed } from '../../src/features/discovery/recentlyViewed';
 import { useBuyerLocation } from '../../src/features/discovery/useBuyerLocation';
 import { Rail } from '../../src/features/discovery/visuals';
-import {
-  otherSellerOf,
-  useCart,
-  useCheckoutEnabled,
-  useSetCartItem,
-} from '../../src/features/orders/api';
 import { BagButton, QuantityStepper } from '../../src/features/orders/parts';
+import { useBuy } from '../../src/features/orders/useBuy';
 import { AskSellerButton } from '../../src/features/shopchat/AskSellerButton';
 import { ReportLink, SaveButton, ShareButton } from '../../src/features/social/SocialButtons';
 import { track, useFeatureFlag } from '../../src/lib/analytics';
@@ -155,12 +148,8 @@ function ProductDetails({
   const { width, fontScale } = useWindowDimensions();
   const largeText = fontScale >= 1.4;
   const language = useSession((s) => s.language);
-  const checkout = useCheckoutEnabled();
-  const cart = useCart();
-  const setItem = useSetCartItem();
-  const [variantId, setVariantId] = useState(product.variants[0]!.id);
-  const [qty, setQty] = useState(1);
-  const variant = product.variants.find((v) => v.id === variantId) ?? product.variants[0]!;
+  const buy = useBuy(product);
+  const { variant, qty, setQty, maxQty, inBag, soldOut, canBuy, canCustomise, availability } = buy;
   const maker = product.maker;
   const title = language === 'ta' ? product.titleTa || product.title : product.title;
   const description =
@@ -177,53 +166,11 @@ function ProductDetails({
     void rememberViewed(product.id);
   }, [product.id, maker.handle]);
 
-  const soldOut = !product.madeToOrder && variant.stock <= 0;
-  const canBuy = checkout && maker.acceptingOrders && !soldOut;
-  // Made after asking, so it works even when the ready pieces are sold out.
-  const customProducts = useServerFlag('custom_products');
-  const canCustomise = checkout && customProducts && maker.acceptingOrders && !!product.customise;
-  const maxQty = product.madeToOrder ? 10 : Math.max(1, Math.min(10, variant.stock));
-  const inBag = cart.data?.lines.find((l) => l.variantId === variant.id)?.quantity ?? 0;
-  const availability =
-    product.madeToOrder && product.leadTimeDays
-      ? t('catalog.madeToOrderDays', { count: product.leadTimeDays })
-      : variant.stock > 0
-        ? t('catalog.inStock', { count: variant.stock })
-        : t('catalog.soldOut');
-  const optionLabel = (v: (typeof product.variants)[number]) =>
-    (language === 'ta' ? v.labelTa || v.label : v.label || v.labelTa) ?? '';
-
-  const add = (then: 'stay' | 'bag', replaceCart = false) =>
-    setItem.mutate(
-      { variantId: variant.id, quantity: Math.min(inBag + qty, 99), replaceCart },
-      {
-        onSuccess: () => {
-          track('cart_item_added', { product_id: product.id, quantity: qty });
-          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
-            () => undefined,
-          );
-          if (then === 'bag') router.push('/bag');
-          else
-            toast(t('bag.added'), {
-              action: { label: t('bag.view'), onPress: () => router.push('/bag') },
-            });
-        },
-        onError: (err) => {
-          const other = otherSellerOf(err);
-          if (other) {
-            Alert.alert(
-              t('bag.otherMakerTitle'),
-              t('bag.otherMakerBody', { name: other.businessName }),
-              [
-                { text: t('bag.keepBag'), style: 'cancel' },
-                { text: t('bag.startNew'), style: 'destructive', onPress: () => add(then, true) },
-              ],
-            );
-          } else {
-            Alert.alert(t('bag.addFailed'), errorMessage(err, t));
-          }
-        },
-      },
+  const addToBag = () =>
+    buy.add(() =>
+      toast(t('bag.added'), {
+        action: { label: t('bag.view'), onPress: () => router.push('/bag') },
+      }),
     );
 
   const category = product.category;
@@ -283,14 +230,14 @@ function ProductDetails({
                 style={largeText ? undefined : { flex: 1 }}
                 variant="secondary"
                 label={t('v.product.addToBag')}
-                loading={setItem.isPending}
-                onPress={() => add('stay')}
+                loading={buy.adding}
+                onPress={addToBag}
               />
               <Button
                 style={largeText ? undefined : { flex: 1 }}
                 label={t('v.product.buyNow')}
-                disabled={setItem.isPending}
-                onPress={() => add('bag')}
+                disabled={buy.adding}
+                onPress={() => buy.add(() => router.push('/bag'))}
               />
             </>
           ) : (
@@ -331,29 +278,7 @@ function ProductDetails({
           </Text>
         </View>
 
-        {product.variants.length > 1 ? (
-          <View style={{ gap: theme.space[2] }}>
-            <Text variant="heading">{t('catalog.page.chooseOption')}</Text>
-            <View
-              style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}
-              accessibilityRole="radiogroup"
-            >
-              {product.variants.map((v) => (
-                <Option
-                  key={v.id}
-                  label={optionLabel(v)}
-                  detail={formatPaise(v.pricePaise)}
-                  soldOut={!product.madeToOrder && v.stock <= 0}
-                  selected={v.id === variant.id}
-                  onPress={() => {
-                    setVariantId(v.id);
-                    setQty(1);
-                  }}
-                />
-              ))}
-            </View>
-          </View>
-        ) : null}
+        <VariantPicker product={product} buy={buy} />
 
         {canBuy ? (
           <View
@@ -462,50 +387,6 @@ function Notice({ children }: { children: ReactNode }) {
     >
       {children}
     </View>
-  );
-}
-
-/** One size, flavour or weight, with its own price. */
-function Option({
-  label,
-  detail,
-  soldOut,
-  selected,
-  onPress,
-}: {
-  label: string;
-  detail: string;
-  soldOut: boolean;
-  selected: boolean;
-  onPress: () => void;
-}) {
-  const { t } = useTranslation();
-  const theme = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="radio"
-      accessibilityState={{ selected }}
-      accessibilityLabel={[label, detail, soldOut ? t('catalog.soldOut') : null]
-        .filter(Boolean)
-        .join(', ')}
-      onPress={onPress}
-      style={{
-        minWidth: 92,
-        minHeight: 56,
-        justifyContent: 'center',
-        paddingHorizontal: theme.space[3],
-        paddingVertical: theme.space[2],
-        borderRadius: theme.radius.md,
-        borderWidth: 2,
-        borderColor: selected ? theme.colors.brand : theme.colors.line,
-        backgroundColor: selected ? theme.colors.blush : theme.colors.surfaceRaised,
-      }}
-    >
-      <Text variant="label">{label}</Text>
-      <Text variant="caption" color="inkMuted">
-        {soldOut ? t('catalog.soldOut') : detail}
-      </Text>
-    </Pressable>
   );
 }
 

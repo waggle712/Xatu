@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { ThemeProvider } from '@xatu/ui';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import i18n from '../../lib/i18n';
 import { ChoiceSheet } from '../ChoiceSheet';
 
 jest.mock('lucide-react-native', () => new Proxy({}, { get: () => () => null }));
@@ -14,6 +15,7 @@ const labels = ['Out of stock', 'Damaged', 'Not enough time', 'Something else'];
 async function open() {
   const picked = jest.fn();
   const onClose = jest.fn();
+  await i18n.changeLanguage('en');
   await render(
     <ThemeProvider>
       <ChoiceSheet
@@ -43,11 +45,18 @@ describe('ChoiceSheet', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('the last button and the back key both leave without choosing', async () => {
+  it.each([
+    [
+      'the last button',
+      () => fireEvent.press(screen.getByRole('button', { name: 'Keep the order' })),
+    ],
+    ['the back key', () => fireEvent(screen.getByTestId('choice-sheet'), 'requestClose')],
+    ['the X', () => fireEvent.press(screen.getByRole('button', { name: 'Close' }))],
+  ])('%s leaves without choosing, once however often it is used', async (_name, leave) => {
     const { picked, onClose } = await open();
-    await fireEvent.press(screen.getByRole('button', { name: 'Keep the order' }));
-    await fireEvent(screen.getByTestId('choice-sheet'), 'requestClose');
-    expect(onClose).toHaveBeenCalledTimes(2);
+    await leave();
+    await leave();
+    expect(onClose).toHaveBeenCalledTimes(1);
     expect(picked).not.toHaveBeenCalled();
   });
 });

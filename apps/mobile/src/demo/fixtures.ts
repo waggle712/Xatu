@@ -88,6 +88,9 @@ export const DEMO_CATEGORIES: DemoCategory[] = (
   slug,
   nameEn,
   nameTa,
+  // The demo shows the names only; the real descriptions come from the server.
+  aboutEn: null,
+  aboutTa: null,
   icon,
 }));
 

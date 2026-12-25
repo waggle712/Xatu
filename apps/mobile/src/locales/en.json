@@ -1342,6 +1342,10 @@
       "body": "You can change it later in Settings.",
       "continue": "Continue",
       "change": "Change language to Tamil"
+    },
+    "quick": {
+      "details": "View full details",
+      "loading": "Loading the product"
     }
   },
   "fresh": {
@@ -1740,7 +1744,8 @@
       "postedBody": "Buyers can see it now. If someone reports it, our team checks it.",
       "postedSoon": "We're getting it ready. Buyers will see it in a few minutes.",
       "done": "Done",
-      "another": "Post another reel"
+      "another": "Post another reel",
+      "postedReview": "Our team checks each reel first. We'll tell you when buyers can see it."
     },
     "off": "Reels aren't open yet",
     "offBody": "Short videos from makers near you will show here soon.",
@@ -1791,7 +1796,8 @@
         "processing": "Getting ready",
         "live": "Live",
         "held": "Held",
-        "removed": "Removed"
+        "removed": "Removed",
+        "in_review": "Being checked"
       },
       "reason": {
         "auto_hidden_reports": "Hidden after several reports. Our team will review it.",
@@ -1812,6 +1818,30 @@
         "chats": "{{count}} chats"
       },
       "moreFailedRetry": "Couldn't load more reels. Try again."
+    },
+    "mute": "Turn the sound off",
+    "unmute": "Turn the sound on",
+    "comments": {
+      "open": "Open the comments",
+      "count_one": "{{count}} comment",
+      "count_other": "{{count}} comments",
+      "title_one": "{{count}} comment",
+      "title_other": "{{count}} comments",
+      "loading": "Loading comments",
+      "empty": "No comments yet",
+      "emptyBody": "Ask the maker something, or say what you like about it.",
+      "more": "Show more comments",
+      "someone": "Someone",
+      "maker": "Maker",
+      "placeholder": "Write a comment",
+      "send": "Send comment",
+      "signIn": "Sign in to comment",
+      "delete": "Delete",
+      "deleteTitle": "Delete this comment?",
+      "deleteFailed": "Couldn't delete the comment",
+      "deleteOf": "Delete the comment by {{name}}",
+      "report": "Report this comment",
+      "reportOf": "Report the comment by {{name}}"
     }
   },
   "login": {

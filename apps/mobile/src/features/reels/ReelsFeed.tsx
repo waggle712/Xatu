@@ -18,11 +18,13 @@ import { EmptyState, ErrorState, LoadingState, OfflineBanner } from '../../compo
 import { ApiRequestError } from '../../lib/api';
 import { errorMessage } from '../../lib/errors';
 import { useAppActive, useIsOnline } from '../../lib/network';
+import { ProductQuickView } from '../catalog/QuickView';
 import { useBuyerLocation } from '../discovery/useBuyerLocation';
 import { useServerFlag } from '../flags/api';
 import { postReelView, reelsFromPages, trailingEmptyPages, useReel, useReelsFeed } from './api';
 import { useDeviceId } from './deviceId';
-import { ON_VIDEO, ReelCard, VIDEO_BG } from './ReelCard';
+import { CommentsSheet } from './CommentsSheet';
+import { ReelCard } from './ReelCard';
 
 /** A view shorter than this was a scroll past, not a watch, and isn't reported. */
 const MIN_VIEW_MS = 1_000;
@@ -30,6 +32,8 @@ const MIN_VIEW_MS = 1_000;
 const MAX_EMPTY_PAGES = 3;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+type Open =
+  { kind: 'product'; product: ReelView['products'][number] } | { kind: 'comments'; reel: ReelView };
 type Watch = { id: string; ms: number; since: number | null; completed: boolean };
 
 /**
@@ -50,6 +54,7 @@ export function ReelPager({
   /** Under the last reel: "loading more" or the end of the feed. */
   footer?: React.JSX.Element;
 }) {
+  const theme = useTheme();
   const { height: windowHeight } = useWindowDimensions();
   const [measured, setMeasured] = useState(0);
   // The tab bar and insets are outside this frame, so measure it; the window is a first guess.
@@ -59,7 +64,11 @@ export function ReelPager({
   const focused = useIsFocused();
   const appActive = useAppActive();
   const visible = focused && appActive;
-  const playing = visible && !userPaused;
+  // A product or the comments over the reel: it waits, and goes on when they close.
+  const [sheet, setSheet] = useState<Open | null>(null);
+  const closeSheet = useCallback(() => setSheet(null), []);
+  const comments = useServerFlag('reel_comments');
+  const playing = visible && !userPaused && !sheet;
   const list = useRef<FlatList<ReelView>>(null);
 
   const current = Math.min(index, Math.max(0, reels.length - 1));
@@ -172,14 +181,14 @@ export function ReelPager({
 
   const togglePause = useCallback(() => setUserPaused((p) => !p), []);
   const extraData = useMemo(
-    () => ({ current, playing, height, failed }),
-    [current, playing, height, failed],
+    () => ({ current, playing, userPaused, height, failed, comments }),
+    [current, playing, userPaused, height, failed, comments],
   );
 
   return (
     <View
       testID="reels-pager-frame"
-      style={{ flex: 1, backgroundColor: VIDEO_BG }}
+      style={{ flex: 1, backgroundColor: theme.colors.photoBlack }}
       onLayout={onLayout}
     >
       <FlatList
@@ -194,6 +203,7 @@ export function ReelPager({
             height={height}
             mountPlayer={i === current || i === current + 1}
             playing={playing && i === current}
+            paused={userPaused && i === current}
             failed={failed.has(item.id)}
             deviceId={deviceId}
             onTogglePause={togglePause}
@@ -201,6 +211,8 @@ export function ReelPager({
             onPlayingChange={onPlayingChange}
             onCompleted={onCompleted}
             onRetry={retry}
+            onOpenProduct={(product) => setSheet({ kind: 'product', product })}
+            onOpenComments={comments ? () => setSheet({ kind: 'comments', reel: item }) : undefined}
           />
         )}
         ListFooterComponent={footer}
@@ -216,6 +228,10 @@ export function ReelPager({
         onEndReached={onEndReached}
         onEndReachedThreshold={2}
       />
+      {sheet?.kind === 'product' ? (
+        <ProductQuickView subject={sheet.product} source="reel" onClose={closeSheet} />
+      ) : null}
+      {sheet?.kind === 'comments' ? <CommentsSheet reel={sheet.reel} onClose={closeSheet} /> : null}
     </View>
   );
 }
@@ -313,7 +329,7 @@ export function ReelsFeed() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: VIDEO_BG }}>
+    <View style={{ flex: 1, backgroundColor: theme.colors.photoBlack }}>
       <ReelPager
         reels={reels}
         deviceId={deviceId}
@@ -349,16 +365,20 @@ function FeedFooter({ loading, ended }: { loading: boolean; ended: boolean }) {
         alignItems: 'center',
         justifyContent: 'center',
         padding: theme.space[4],
-        backgroundColor: VIDEO_BG,
+        backgroundColor: theme.colors.photoBlack,
       }}
     >
       {loading ? (
-        <ActivityIndicator color={ON_VIDEO} accessibilityLabel={t('reels.loadingMore')} />
+        <ActivityIndicator
+          color={theme.colors.onPhoto}
+          accessibilityLabel={t('reels.loadingMore')}
+        />
       ) : (
         <Text
           variant="label"
           maxFontSizeMultiplier={2}
-          style={{ color: ON_VIDEO, textAlign: 'center' }}
+          color="onPhoto"
+          style={{ textAlign: 'center' }}
         >
           {t('reels.endOfFeed')}
         </Text>
@@ -413,7 +433,7 @@ export function ReelDetail({ id }: { id: string }) {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: VIDEO_BG }}>
+    <View style={{ flex: 1, backgroundColor: theme.colors.photoBlack }}>
       <ReelPager reels={reels} deviceId={deviceId} />
       <View
         style={{
