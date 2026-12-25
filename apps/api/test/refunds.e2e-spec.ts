@@ -531,6 +531,94 @@ describe('Refunds and cancellations (e2e)', () => {
     expect(await prisma.refundRequest.count({ where: { paymentId: o.paymentId } })).toBe(1);
   });
 
+  it('the failed refund goes through before its replacement is sent: nothing more is sent', async () => {
+    const o = await paidOrder();
+    await handOver(o, 50);
+    const fin = await staff('finance');
+    await refund(fin.token, o, 20_000).expect(201);
+    const first = await razorpayFails(o);
+    const second = (await retry(fin.token, first.row.id).expect(200)).body;
+    await nextPass(second.id);
+    const failedToo = await razorpayFails(o);
+    expect(failedToo.row.id).toBe(second.id);
+    const third = (await retry(fin.token, second.id).expect(200)).body;
+
+    first.atRazorpay.status = 'processed'; // the very first one, two tries back
+    await nextPass(third.id);
+    await settle();
+    expect(razorpay.refunds.get(o.providerPaymentId)).toHaveLength(2);
+    const rows = await prisma.refundRequest.findMany({
+      where: { paymentId: o.paymentId },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(rows).toMatchObject([
+      { id: first.row.id, status: 'completed', replacedById: null },
+      { id: second.id, status: 'failed', replacedById: third.id },
+      { id: third.id, status: 'rejected', failureReason: 'earlier_refund_went_through' },
+    ]);
+    await app.get(SettlementsService).createBatches(new Date(Date.now() + 86_400_000));
+    const line = await prisma.settlementLine.findUniqueOrThrow({ where: { orderId: o.orderId } });
+    expect(line.grossPaise).toBe(BigInt(o.total - 20_000));
+    expect(await prisma.reconciliationIssue.count({ where: { kind: 'refunded_twice' } })).toBe(0);
+  });
+
+  it('the failed refund goes through after its replacement was sent: staff see it, once', async () => {
+    const fin = await staff('finance');
+    const issues = (id: string) => prisma.reconciliationIssue.findMany({ where: { entityId: id } });
+    const start = async () => {
+      const o = await paidOrder();
+      await handOver(o, 50);
+      await refund(fin.token, o, 20_000).expect(201);
+      const first = await razorpayFails(o);
+      const made = (await retry(fin.token, first.row.id).expect(200)).body;
+      return { o, first, made };
+    };
+    // Razorpay tells us later.
+    const { o, first, made } = await start();
+    await nextPass(made.id);
+    await razorpayProcesses(o);
+    expect(await issues(first.atRazorpay.id)).toHaveLength(0);
+    first.atRazorpay.status = 'processed';
+    for (let i = 0; i < 2; i++) {
+      await webhook('refund.processed', {
+        orderId: o.providerOrderId,
+        paymentId: o.providerPaymentId,
+        amount: 20_000,
+        xatuOrderId: o.orderId,
+        refundId: first.atRazorpay.id,
+        receipt: first.row.id,
+      });
+      await settle();
+    }
+    expect(await issues(first.atRazorpay.id)).toMatchObject([
+      {
+        kind: 'refunded_twice',
+        resolvedAt: null,
+        details: { orderId: o.orderId, paymentId: o.paymentId, amountPaise: 20_000 },
+      },
+    ]);
+    // Not the maker's loss: the payout takes the refund off once.
+    await app.get(SettlementsService).createBatches(new Date(Date.now() + 86_400_000));
+    const line = await prisma.settlementLine.findUniqueOrThrow({ where: { orderId: o.orderId } });
+    expect(line.grossPaise).toBe(BigInt(o.total - 20_000));
+
+    // Or it happens in the very moment the replacement is being sent.
+    const b = await start();
+    const create = razorpay.createRefund.bind(razorpay);
+    razorpay.createRefund = async (input) => {
+      const sent = await create(input);
+      b.first.atRazorpay.status = 'processed';
+      return sent;
+    };
+    try {
+      await nextPass(b.made.id);
+    } finally {
+      razorpay.createRefund = create;
+    }
+    expect(razorpay.refunds.get(b.o.providerPaymentId)).toHaveLength(2);
+    expect(await issues(b.first.atRazorpay.id)).toMatchObject([{ kind: 'refunded_twice' }]);
+  });
+
   it('Try again on a refund Razorpay refused sends the same one on the next pass, not hours later', async () => {
     const o = await paidOrder();
     await handOver(o, 50);

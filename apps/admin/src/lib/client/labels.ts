@@ -451,6 +451,10 @@ export const RECON_KIND: Record<string, { name: string; todo: string }> = {
     name: 'Refunded on the Razorpay site',
     todo: 'The order doesn’t know about this refund. Put the maker’s payouts on hold until it is sorted out.',
   },
+  refunded_twice: {
+    name: 'Refunded twice',
+    todo: 'A refund that had failed went through after another was sent. The maker doesn’t pay for it. Ask the buyer for the extra one back.',
+  },
   second_payment: {
     name: 'Paid twice',
     todo: 'Razorpay took two payments for one order. Send the second one back.',

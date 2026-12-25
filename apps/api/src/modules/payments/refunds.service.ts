@@ -89,10 +89,16 @@ export class RefundsService {
     });
     if (count === 0) return;
     try {
+      const atRazorpay = await this.razorpay.fetchPaymentRefunds(payment.providerPaymentId!);
       // Already made at Razorpay (an earlier call timed out after creating it)? Adopt it.
-      const existing = (await this.razorpay.fetchPaymentRefunds(payment.providerPaymentId!)).find(
-        (r) => r.receipt === refund.id,
-      );
+      const existing = atRazorpay.find((r) => r.receipt === refund.id);
+      const earlier = await this.earlierTries(refund.id);
+      // Sent in place of one that failed: if that one went through since, this one isn't sent.
+      const [through] = wentThrough(earlier, atRazorpay);
+      if (!existing && through) {
+        if (await this.standDown(refund, through)) await this.onProviderRefund(through.found);
+        return;
+      }
       const made =
         existing ??
         (await this.razorpay.createRefund({
@@ -106,6 +112,9 @@ export class RefundsService {
         data: { status: 'processing', providerRefundId: made.id, failureReason: null },
       });
       if (made.status === 'processed') await this.onProviderRefund(made);
+      // The failed one may have gone through while this one was on its way.
+      if (earlier.length > 0)
+        await this.flagIfRefundedTwice(refund.id).catch((err) => Sentry.captureException(err));
     } catch (err) {
       this.logger.error(`Refund ${refund.id} failed to send: ${String(err)}`);
       await this.prisma.refundRequest.update({
@@ -153,6 +162,11 @@ export class RefundsService {
       );
       return 'amount_mismatch';
     }
+    if (refund.status === 'failed' && refund.replacedById) {
+      // Staff sent another in its place. Not sent yet: send() sees this one went through first.
+      await this.flagIfRefundedTwice(await this.lastTry(refund.replacedById));
+      return 'already_replaced';
+    }
     return this.prisma.$transaction(async (tx) => {
       const { count } = await tx.refundRequest.updateMany({
         where: { id: refund.id, status: { in: ['requested', 'approved', 'processing'] } },
@@ -199,16 +213,94 @@ export class RefundsService {
     const payment = await this.prisma.payment.findUniqueOrThrow({
       where: { id: refund.paymentId },
     });
-    const found = (await this.razorpay.fetchPaymentRefunds(payment.providerPaymentId!)).find(
-      (r) => r.id === refund.providerRefundId || r.receipt === refund.id,
-    );
-    if (!found || found.status === 'failed') return false;
+    const atRazorpay = await this.razorpay.fetchPaymentRefunds(payment.providerPaymentId!);
+    const found = wentThrough([refund], atRazorpay)[0]?.found;
+    if (!found) return false;
     await this.prisma.refundRequest.updateMany({
       where: { id: refund.id, status: 'failed', replacedById: null },
       data: { status: 'processing', providerRefundId: found.id, failureReason: null },
     });
     await this.onProviderRefund(found);
     return true;
+  }
+
+  /** The failed refunds this one was sent in place of, latest first. */
+  private async earlierTries(refundId: string): Promise<RefundRequest[]> {
+    const out: RefundRequest[] = [];
+    let id = refundId;
+    for (;;) {
+      const one = await this.prisma.refundRequest.findUnique({ where: { replacedById: id } });
+      if (!one) return out;
+      out.push(one);
+      id = one.id;
+    }
+  }
+
+  /** The newest refund sent in place of a failed one. */
+  private async lastTry(refundId: string): Promise<string> {
+    let id = refundId;
+    for (;;) {
+      const one = await this.prisma.refundRequest.findUniqueOrThrow({ where: { id } });
+      if (!one.replacedById) return id;
+      id = one.replacedById;
+    }
+  }
+
+  /** An unsent replacement gives way to the earlier refund that went through after all. */
+  private async standDown(
+    refund: RefundRequest,
+    { row, found }: { row: RefundRequest; found: RazorpayRefund },
+  ): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      // This one first: a payment has at most one open refund.
+      const { count } = await tx.refundRequest.updateMany({
+        where: { id: refund.id, status: { in: ['requested', 'approved'] } },
+        data: { status: 'rejected', failureReason: 'earlier_refund_went_through' },
+      });
+      if (count !== 1) return false;
+      await tx.refundRequest.update({
+        where: { id: row.id },
+        data: {
+          status: 'processing',
+          replacedById: null,
+          providerRefundId: found.id,
+          failureReason: null,
+        },
+      });
+      this.logger.warn(`Refund ${row.id} went through after all: ${refund.id} is not sent`);
+      return true;
+    });
+  }
+
+  /**
+   * A refund that failed went through after another was sent in its place: the buyer has the money
+   * twice. The books keep one (the maker doesn't pay for it), and staff see it (Reconciliation).
+   */
+  private async flagIfRefundedTwice(refundId: string): Promise<void> {
+    const refund = await this.prisma.refundRequest.findUniqueOrThrow({
+      where: { id: refundId },
+      include: { payment: { select: { providerPaymentId: true } } },
+    });
+    const atRazorpay = await this.razorpay.fetchPaymentRefunds(refund.payment.providerPaymentId!);
+    const sent = atRazorpay.find((r) => r.receipt === refund.id);
+    if (!sent || sent.status === 'failed') return;
+    for (const { row, found } of wentThrough(await this.earlierTries(refundId), atRazorpay)) {
+      const { count } = await this.prisma.reconciliationIssue.createMany({
+        data: {
+          kind: 'refunded_twice',
+          entityId: found.id,
+          details: {
+            orderId: row.orderId,
+            paymentId: row.paymentId,
+            amountPaise: paiseToNumber(row.amountPaise),
+            otherRefundId: sent.id,
+          },
+        },
+        skipDuplicates: true,
+      });
+      if (count > 0)
+        Sentry.captureMessage(`Refunds ${found.id} and ${sent.id} both went through`, 'error');
+    }
   }
 
   /**
@@ -311,4 +403,12 @@ export class RefundsService {
       },
     });
   }
+}
+
+/** Failed refunds that Razorpay now says went (or are going) back after all. */
+function wentThrough(failed: RefundRequest[], atRazorpay: RazorpayRefund[]) {
+  return failed.flatMap((row) => {
+    const found = atRazorpay.find((r) => r.id === row.providerRefundId || r.receipt === row.id);
+    return found && found.status !== 'failed' ? [{ row, found }] : [];
+  });
 }
