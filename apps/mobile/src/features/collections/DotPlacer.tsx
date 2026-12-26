@@ -84,10 +84,15 @@ export function DotPlacer({
                 justifyContent: 'center',
                 borderWidth: 2,
                 borderColor: c.onPhoto,
-                backgroundColor: item.id === active ? c.brandFill : c.scrim,
+                backgroundColor: item.id === active ? c.marigold : c.scrim,
               }}
             >
-              <Text variant="caption" weight={700} color="onPhoto" maxFontSizeMultiplier={1.2}>
+              <Text
+                variant="caption"
+                weight={700}
+                color={item.id === active ? 'onMarigold' : 'onPhoto'}
+                maxFontSizeMultiplier={1.2}
+              >
                 {i + 1}
               </Text>
             </View>

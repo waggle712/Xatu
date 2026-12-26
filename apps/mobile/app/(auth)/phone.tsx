@@ -134,7 +134,6 @@ export default function PhoneScreen() {
                   flex: 1,
                   minHeight: 56,
                   fontSize: 20,
-                  letterSpacing: 1,
                   color: theme.colors.ink,
                   fontFamily: fontFor(600, number),
                 }}

@@ -141,6 +141,27 @@ function Editor({ start }: { start: CollectionSellerView | null }) {
     );
   };
 
+  const source = start ? null : (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
+      <Button
+        variant="secondary"
+        label={t(photo ? 'collections.edit.otherPhoto' : 'media.library')}
+        disabled={busy || save.isPending}
+        icon={<ImagePlus size={18} strokeWidth={1.75} color={theme.colors.ink} />}
+        onPress={() => void pick('library')}
+        style={{ flexGrow: 1 }}
+      />
+      <Button
+        variant="secondary"
+        label={t('media.camera')}
+        disabled={busy || save.isPending}
+        icon={<Camera size={18} strokeWidth={1.75} color={theme.colors.ink} />}
+        onPress={() => void pick('camera')}
+        style={{ flexGrow: 1 }}
+      />
+    </View>
+  );
+
   const current = items.find((i) => i.id === active);
   const undotted = items.filter((i) => i.x === null).length;
   return (
@@ -224,26 +245,7 @@ function Editor({ start }: { start: CollectionSellerView | null }) {
         </View>
       )}
       <UploadProgress state={upload.state} onRetry={() => void upload.retry()} />
-      {start ? null : (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
-          <Button
-            variant="secondary"
-            label={t(photo ? 'collections.edit.otherPhoto' : 'media.library')}
-            disabled={busy || save.isPending}
-            icon={<ImagePlus size={18} strokeWidth={1.75} color={theme.colors.ink} />}
-            onPress={() => void pick('library')}
-            style={{ flexGrow: 1 }}
-          />
-          <Button
-            variant="secondary"
-            label={t('media.camera')}
-            disabled={busy || save.isPending}
-            icon={<Camera size={18} strokeWidth={1.75} color={theme.colors.ink} />}
-            onPress={() => void pick('camera')}
-            style={{ flexGrow: 1 }}
-          />
-        </View>
-      )}
+      {photo ? null : source}
 
       <View style={{ gap: theme.space[2] }}>
         <Text variant="label">{t('collections.edit.products')}</Text>
@@ -271,6 +273,8 @@ function Editor({ start }: { start: CollectionSellerView | null }) {
           />
         )}
       </View>
+
+      {photo ? source : null}
 
       <TextField
         label={t('collections.edit.name')}

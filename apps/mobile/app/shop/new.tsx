@@ -1,19 +1,36 @@
 import { handleSchema } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
-import { router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { SimplePage } from '../../src/components/SimplePage';
-import { OfflineBanner } from '../../src/components/States';
+import { LoadingState, OfflineBanner } from '../../src/components/States';
 import { TextField } from '../../src/components/TextField';
-import { checkHandle, suggestHandle, useCreateShop } from '../../src/features/shop/api';
+import { checkHandle, suggestHandle, useCreateShop, useMyShop } from '../../src/features/shop/api';
 import { CategoryChips } from '../../src/features/shop/CategoryChips';
 import { errorMessage } from '../../src/lib/errors';
 
 type HandleState = 'idle' | 'checking' | 'available' | 'taken' | 'invalid';
 
+/** Also where "Sell what you make" leads after sign-in: a maker who has a shop goes to it. */
 export default function NewShop() {
+  const { t } = useTranslation();
+  const shop = useMyShop();
+  // Decided once: the shop made on this page opens itself.
+  const [creating, setCreating] = useState(false);
+  if (shop.data && !creating) return <Redirect href="/shop" />;
+  if (shop.isPending) {
+    return (
+      <SimplePage title={t('shop.new.title')}>
+        <LoadingState lines={3} />
+      </SimplePage>
+    );
+  }
+  return <NewShopForm onCreate={() => setCreating(true)} />;
+}
+
+function NewShopForm({ onCreate }: { onCreate: () => void }) {
   const { t } = useTranslation();
   const theme = useTheme();
   const create = useCreateShop();
@@ -63,13 +80,14 @@ export default function NewShop() {
             label={t('shop.new.create')}
             disabled={!canSubmit}
             loading={create.isPending}
-            onPress={() =>
-              categoryId &&
+            onPress={() => {
+              if (!categoryId) return;
+              onCreate();
               create.mutate(
                 { businessName: name.trim(), handle, categoryId },
                 { onSuccess: () => router.replace('/shop') },
-              )
-            }
+              );
+            }}
           />
         </>
       }

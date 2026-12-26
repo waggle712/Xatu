@@ -99,20 +99,20 @@ export function ProductTiles({
                       borderRadius: 13,
                       alignItems: 'center',
                       justifyContent: 'center',
-                      backgroundColor: c.brandFill,
+                      backgroundColor: c.marigold,
                     }}
                   >
                     {numbered ? (
                       <Text
                         variant="caption"
                         weight={700}
-                        color="onBrand"
+                        color="onMarigold"
                         maxFontSizeMultiplier={1.2}
                       >
                         {place + 1}
                       </Text>
                     ) : (
-                      <Check size={16} strokeWidth={3} color={c.onBrand} />
+                      <Check size={16} strokeWidth={3} color={c.onMarigold} />
                     )}
                   </View>
                 </>
