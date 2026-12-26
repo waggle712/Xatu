@@ -6,6 +6,7 @@ import { type ReactNode, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, RefreshControl, ScrollView, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useNavScroll, useNavSpace } from '../../components/floatingNav';
 import { LightStatusBar } from '../../components/LightStatusBar';
 import { ErrorState, OfflineBanner } from '../../components/States';
 import { Band, Press, SectionTitle, Skeleton } from '../../components/varor';
@@ -43,6 +44,8 @@ const NEARBY_SHOWN = 8;
 export function HomeFeed() {
   const { t } = useTranslation();
   const theme = useTheme();
+  const space = useNavSpace();
+  const navScroll = useNavScroll();
   const { width } = useWindowDimensions();
   const pageWidth = Math.min(width, 720);
   const contentWidth = pageWidth - theme.space[4] * 2;
@@ -99,6 +102,8 @@ export function HomeFeed() {
       <ScrollView
         stickyHeaderIndices={[1]}
         style={{ backgroundColor: theme.colors.surface }}
+        contentContainerStyle={{ paddingBottom: space }}
+        {...navScroll}
         refreshControl={<RefreshControl {...pull} />}
       >
         <HomeTop located={!!location.point} />

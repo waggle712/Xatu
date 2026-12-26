@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { AccessibilityInfo, Pressable, View } from 'react-native';
 import Animated, { FadeInUp, FadeOutDown, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { NAV_HEIGHT, navBottom } from './floatingNav';
 import { create } from 'zustand';
 
 interface ToastState {
@@ -53,7 +54,12 @@ export function ToastHost() {
   return (
     <View
       pointerEvents="box-none"
-      style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 76 }}
+      style={{
+        position: 'absolute',
+        left: 16,
+        right: 16,
+        bottom: navBottom(insets.bottom) + NAV_HEIGHT + 12,
+      }}
     >
       <Animated.View
         key={key}

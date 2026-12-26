@@ -15,6 +15,7 @@ import { router, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AnimatedSplash } from '../src/components/AnimatedSplash';
 import { ToastHost } from '../src/components/Toast';
@@ -79,24 +80,27 @@ function RootLayout() {
   if (!ready) return null;
 
   return (
-    <SafeAreaProvider>
-      <ThemeProvider>
-        <PersistQueryClientProvider
-          client={queryClient}
-          persistOptions={{
-            persister,
-            maxAge: PERSIST_MAX_AGE,
-            buster: cacheBuster(userId),
-            dehydrateOptions: { shouldDehydrateQuery: shouldPersist },
-          }}
-        >
-          <RootStack signedIn={status === 'signedIn'} consentRequired={consentRequired} />
-          <ToastHost />
-          {DEMO_MODE ? <DemoPaymentSheet /> : null}
-          {intro ? <AnimatedSplash onDone={endIntro} /> : null}
-        </PersistQueryClientProvider>
-      </ThemeProvider>
-    </SafeAreaProvider>
+    // The bottom menu follows a sliding finger.
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <ThemeProvider>
+          <PersistQueryClientProvider
+            client={queryClient}
+            persistOptions={{
+              persister,
+              maxAge: PERSIST_MAX_AGE,
+              buster: cacheBuster(userId),
+              dehydrateOptions: { shouldDehydrateQuery: shouldPersist },
+            }}
+          >
+            <RootStack signedIn={status === 'signedIn'} consentRequired={consentRequired} />
+            <ToastHost />
+            {DEMO_MODE ? <DemoPaymentSheet /> : null}
+            {intro ? <AnimatedSplash onDone={endIntro} /> : null}
+          </PersistQueryClientProvider>
+        </ThemeProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 

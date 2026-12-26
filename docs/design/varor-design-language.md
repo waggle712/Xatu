@@ -94,6 +94,20 @@ Buying: Home, Explore, Reels, Orders, Profile (Wishlist takes the place of Reels
 switched off). Selling: Home, Orders, Products, Earnings, Shop. A
 maker moves between them from Profile and from the Shop tab. Both use the same bar (`BottomNav`).
 
+The bar floats over the page as a pill of glass (`Glass`):
+
+- Scrolling down makes it smaller and hides the names; scrolling up, or opening another place,
+  brings them back. Names stay under the icons at the top of a page because many buyers are new to
+  the app.
+- A finger can slide along it. The mark follows the finger, and the place opens when the finger
+  lifts. A tap works as before, and nothing can only be done by sliding.
+- iPhones with iOS 26 or later draw Apple's own Liquid Glass. Android and older iPhones get the same
+  shape in a see-through tint (`glass*` colours), without live blur.
+- Over a reel it is always the dark one (`onDark`).
+
+A new page inside a tab must leave room for it: spread `useNavScroll()` on the list and add
+`useNavSpace()` to the bottom padding. Both give nothing outside the tabs.
+
 ## Building a page
 
 | Need                           | Use                                                                         |

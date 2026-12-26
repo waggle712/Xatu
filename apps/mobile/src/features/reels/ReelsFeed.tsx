@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useNavSpace } from '../../components/floatingNav';
 import { BackButton } from '../../components/BackButton';
 import { LightStatusBar } from '../../components/LightStatusBar';
 import { EmptyState, ErrorState, LoadingState, OfflineBanner } from '../../components/States';
@@ -244,10 +245,16 @@ export function ReelPager({
 /** A plain themed page for the states that have no video (loading, empty, error, offline). */
 function StatePage({ children, back = false }: { children: React.ReactNode; back?: boolean }) {
   const theme = useTheme();
+  const space = useNavSpace();
   return (
     <SafeAreaView
       edges={['top']}
-      style={{ flex: 1, backgroundColor: theme.colors.surface, padding: theme.space[4] }}
+      style={{
+        flex: 1,
+        backgroundColor: theme.colors.surface,
+        padding: theme.space[4],
+        paddingBottom: theme.space[4] + space,
+      }}
     >
       {back ? <BackButton /> : null}
       <View style={{ flex: 1, justifyContent: 'center', gap: theme.space[4] }}>{children}</View>
@@ -362,6 +369,7 @@ export function ReelsFeed() {
 function FeedFooter({ loading, ended }: { loading: boolean; ended: boolean }) {
   const { t } = useTranslation();
   const theme = useTheme();
+  const space = useNavSpace();
   if (!loading && !ended) return null;
   return (
     <View
@@ -370,6 +378,7 @@ function FeedFooter({ loading, ended }: { loading: boolean; ended: boolean }) {
         alignItems: 'center',
         justifyContent: 'center',
         padding: theme.space[4],
+        paddingBottom: theme.space[4] + space,
         backgroundColor: theme.colors.photoBlack,
       }}
     >

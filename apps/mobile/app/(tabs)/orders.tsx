@@ -5,6 +5,7 @@ import { ChevronRight, MessageCircle, RotateCcw } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RefreshControl, ScrollView, View } from 'react-native';
+import { useNavScroll, useNavSpace } from '../../src/components/floatingNav';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { EmptyState, ErrorState, OfflineBanner } from '../../src/components/States';
 import { Block, PageTitle, Press, Skeleton } from '../../src/components/varor';
@@ -36,6 +37,8 @@ const group = (o: OrderView): Exclude<Filter, 'all'> =>
 export default function OrdersScreen() {
   const { t } = useTranslation();
   const theme = useTheme();
+  const space = useNavSpace();
+  const navScroll = useNavScroll();
   const enabled = useCheckoutEnabled();
   const orders = useOrders();
   const pull = useRefreshByUser(orders.refetch);
@@ -76,7 +79,12 @@ export default function OrdersScreen() {
         </ScrollView>
       </View>
       <ScrollView
-        contentContainerStyle={{ flexGrow: 1, gap: theme.space[2], paddingBottom: theme.space[6] }}
+        contentContainerStyle={{
+          flexGrow: 1,
+          gap: theme.space[2],
+          paddingBottom: theme.space[6] + space,
+        }}
+        {...navScroll}
         refreshControl={<RefreshControl {...pull} />}
       >
         <OfflineBanner />
