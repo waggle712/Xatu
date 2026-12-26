@@ -12,6 +12,7 @@ import { VarorLogo } from '../../src/components/varor';
 import { Intro } from '../../src/features/onboarding/Intro';
 import { LanguageStep } from '../../src/features/onboarding/LanguageStep';
 import { readSecure, writeSecure } from '../../src/lib/secure';
+import { useCheckoutEnabled } from '../../src/features/orders/api';
 import { useSession } from '../../src/store/session';
 
 /**
@@ -42,6 +43,7 @@ export default function Welcome() {
 
 function WelcomePage() {
   const theme = useTheme();
+  const ordering = useCheckoutEnabled();
   const { t } = useTranslation();
   const language = useSession((s) => s.language);
   const chooseLanguage = useSession((s) => s.chooseLanguage);
@@ -82,7 +84,7 @@ function WelcomePage() {
               {t('v.welcome.title')}
             </Text>
             <View style={{ gap: theme.space[2] }}>
-              {(['trust1', 'trust2', 'trust3'] as const).map((k) => (
+              {(['trust1', ordering ? 'trust2' : 'trust2Soon', 'trust3'] as const).map((k) => (
                 <View
                   key={k}
                   style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}

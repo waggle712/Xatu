@@ -13,6 +13,7 @@ import { XImage } from '../../src/components/XImage';
 import { useFeed } from '../../src/features/discovery/api';
 import { useMyShop } from '../../src/features/shop/api';
 import { SellMore } from '../../src/features/shop/tools';
+import { useCheckoutEnabled } from '../../src/features/orders/api';
 import { useFeatureFlag } from '../../src/lib/analytics';
 import { errorMessage } from '../../src/lib/errors';
 
@@ -71,12 +72,15 @@ function Why() {
   const { t } = useTranslation();
   const theme = useTheme();
   const canOpen = useFeatureFlag('seller_onboarding');
+  const ordering = useCheckoutEnabled();
   const feed = useFeed(null, null);
   const photos = (feed.data?.pages[0]?.items ?? []).filter((p) => p.photo).slice(0, 3);
   const points: { icon: LucideIcon; title: string; body: string }[] = [
     { icon: BadgeCheck, title: t('v.sell.b1'), body: t('v.sell.b1Body') },
     { icon: MapPin, title: t('v.sell.b2'), body: t('v.sell.b2Body') },
-    { icon: Wallet, title: t('v.sell.b3'), body: t('v.sell.b3Body') },
+    ordering
+      ? { icon: Wallet, title: t('v.sell.b3'), body: t('v.sell.b3Body') }
+      : { icon: Wallet, title: t('v.sell.b3Soon'), body: t('v.sell.b3SoonBody') },
     { icon: CalendarClock, title: t('v.sell.b4'), body: t('v.sell.b4Body') },
   ];
   return (

@@ -1,7 +1,12 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: Varor staging - one small server and a private PostgreSQL database (about USD 33 a month before tax).
+Description: Varor - one small server and a private PostgreSQL database (about USD 33 a month before tax).
 
 Parameters:
+  Stage:
+    Type: String
+    Default: staging
+    AllowedValues: [staging, production]
+    Description: Names everything, so the test and the live site never share a server, database or secret.
   AlertEmail:
     Type: String
     Description: Gets the budget alerts.
@@ -21,13 +26,16 @@ Parameters:
     Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
     Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
 
+Conditions:
+  Live: !Equals [!Ref Stage, production]
+
 Resources:
   Vpc:
     Type: AWS::EC2::VPC
     Properties:
       CidrBlock: 10.40.0.0/16
       EnableDnsHostnames: true
-      Tags: [{ Key: Name, Value: xatu-staging }]
+      Tags: [{ Key: Name, Value: !Sub 'xatu-${Stage}' }]
   Gateway:
     Type: AWS::EC2::InternetGateway
   GatewayAttachment:
@@ -95,7 +103,7 @@ Resources:
     DeletionPolicy: Snapshot
     UpdateReplacePolicy: Snapshot
     Properties:
-      DBInstanceIdentifier: xatu-staging
+      DBInstanceIdentifier: !Sub 'xatu-${Stage}'
       Engine: postgres
       EngineVersion: '16'
       DBInstanceClass: db.t4g.micro
@@ -108,6 +116,8 @@ Resources:
       PubliclyAccessible: false
       MultiAZ: false
       BackupRetentionPeriod: !Ref BackupDays
+      # The live database can't be deleted by mistake, not even together with its stack.
+      DeletionProtection: !If [Live, true, !Ref AWS::NoValue]
       CopyTagsToSnapshot: true
       DBSubnetGroupName: !Ref DbSubnets
       VPCSecurityGroups: [!Ref DbSecurityGroup]
@@ -115,7 +125,7 @@ Resources:
   Repository:
     Type: AWS::ECR::Repository
     Properties:
-      RepositoryName: varor-staging
+      RepositoryName: !Sub 'varor-${Stage}'
       ImageTagMutability: IMMUTABLE
       ImageScanningConfiguration: { ScanOnPush: true }
       EmptyOnDelete: true
@@ -125,8 +135,8 @@ Resources:
   AppSecret:
     Type: AWS::SecretsManager::Secret
     Properties:
-      Name: xatu/staging/app
-      Description: Varor staging settings (JSON). Filled by infra/staging/init-secrets.sh and the owner.
+      Name: !Sub 'xatu/${Stage}/app'
+      Description: !Sub 'Varor ${Stage} settings (JSON). Filled by infra/staging/init-secrets.sh and the owner.'
 
   ServerRole:
     Type: AWS::IAM::Role
@@ -169,7 +179,7 @@ Resources:
       BlockDeviceMappings:
         - DeviceName: /dev/xvda
           Ebs: { VolumeSize: 20, VolumeType: gp3, Encrypted: true }
-      Tags: [{ Key: Name, Value: xatu-staging }]
+      Tags: [{ Key: Name, Value: !Sub 'xatu-${Stage}' }]
       UserData:
         Fn::Base64: !Sub |
           #!/bin/bash
@@ -204,7 +214,7 @@ Resources:
     Type: AWS::Budgets::Budget
     Properties:
       Budget:
-        BudgetName: varor-staging
+        BudgetName: !Sub 'varor-${Stage}'
         BudgetType: COST
         TimeUnit: MONTHLY
         BudgetLimit: { Amount: !Ref MonthlyBudgetUsd, Unit: USD }

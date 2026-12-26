@@ -519,6 +519,11 @@ export const FLAG_INFO: Record<string, { name: string; about: string }> = {
     name: 'WhatsApp sign-in codes',
     about: 'Sign-in codes go to WhatsApp first, with SMS as the backup.',
   },
+  online_orders: {
+    name: 'Online orders and payment',
+    about:
+      'Shows the bag, checkout and maker orders in every app. Works only when the server has payment keys. To pause new orders for a while, use Checkout instead.',
+  },
   checkout: { name: 'Checkout', about: 'Off: nobody can place or pay for a new order.' },
   seller_signups: { name: 'New shops', about: 'Off: nobody can open a new shop.' },
   push_campaigns: {

@@ -1,7 +1,11 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: Varor staging - emails the owner when the test server needs a look. Its own stack, so changing it can never touch the server or the database.
+Description: Varor - emails the owner when the server needs a look. Its own stack, so changing it can never touch the server or the database.
 
 Parameters:
+  Stage:
+    Type: String
+    Default: staging
+    AllowedValues: [staging, production]
   AlertEmail:
     Type: String
     Description: Gets the emails, after pressing "Confirm subscription" in the first one.
@@ -12,12 +16,13 @@ Parameters:
   DatabaseId:
     Type: String
     Default: xatu-staging
+    Description: xatu-production for the live site.
 
 Resources:
   Topic:
     Type: AWS::SNS::Topic
     Properties:
-      TopicName: varor-staging-alerts
+      TopicName: !Sub 'varor-${Stage}-alerts'
       Subscription: [{ Protocol: email, Endpoint: !Ref AlertEmail }]
   # server/watch.sh sends from the server; it may do nothing else with the topic.
   ServerMaySend:
@@ -33,8 +38,8 @@ Resources:
   ServerGone:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmName: varor-staging-server-down
-      AlarmDescription: The test server stopped or does not respond. Ask Claude to check it.
+      AlarmName: !Sub 'varor-${Stage}-server-down'
+      AlarmDescription: The server stopped or does not respond. Ask Claude to check it.
       Namespace: AWS/EC2
       MetricName: StatusCheckFailed
       Dimensions: [{ Name: InstanceId, Value: !Ref ServerId }]
@@ -49,8 +54,8 @@ Resources:
   DatabaseFilling:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmName: varor-staging-database-disk
-      AlarmDescription: Less than 4 GB of the test database's 20 GB is free. Ask Claude to check it.
+      AlarmName: !Sub 'varor-${Stage}-database-disk'
+      AlarmDescription: Less than 4 GB of the database's 20 GB is free. Ask Claude to check it.
       Namespace: AWS/RDS
       MetricName: FreeStorageSpace
       Dimensions: [{ Name: DBInstanceIdentifier, Value: !Ref DatabaseId }]

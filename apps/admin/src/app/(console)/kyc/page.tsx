@@ -130,8 +130,8 @@ function Review({ item: k, onDecided }: { item: AdminKycItem; onDecided: () => v
   const waiting = ['submitted', 'in_review'].includes(k.status);
   const missing = [
     !k.legalName && 'legal name',
-    !k.panLast4 && 'PAN',
-    !k.bankLast4 && 'bank account',
+    k.payoutDetailsRequired && !k.panLast4 && 'PAN',
+    k.payoutDetailsRequired && !k.bankLast4 && 'bank account',
     k.fssaiRequired && !k.fssaiNumber && 'FSSAI licence',
   ].filter((m): m is string => !!m);
   return (

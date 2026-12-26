@@ -1,0 +1,85 @@
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { createRef } from 'react';
+import { players } from '../../reels/__tests__/mockExpoVideo';
+import { HomeAnimation, type HomeAnimationHandle } from '../HomeAnimation';
+
+const mockFocused = jest.fn(() => true);
+const mockStill = jest.fn(() => false);
+const mockNavigate = jest.fn();
+const mockLanguage = jest.fn(() => 'en');
+jest.mock('../../../../assets/home/stork-en.mp4', () => ({ __esModule: true, default: 'film-en' }));
+jest.mock('../../../../assets/home/stork-ta.mp4', () => ({ __esModule: true, default: 'film-ta' }));
+jest.mock('../../../store/session', () => ({
+  useSession: (pick: (s: { language: string }) => unknown) => pick({ language: mockLanguage() }),
+}));
+jest.mock('expo-video', () => jest.requireActual('../../reels/__tests__/mockExpoVideo'));
+jest.mock('expo-image', () => {
+  const { View } = jest.requireActual('react-native');
+  return { Image: () => <View testID="still" /> };
+});
+jest.mock('expo-router', () => ({
+  router: { navigate: (to: string) => mockNavigate(to) },
+  useIsFocused: () => mockFocused(),
+}));
+jest.mock('../../../lib/network', () => ({ useAppActive: () => true }));
+jest.mock('react-native-reanimated', () => ({ useReducedMotion: () => mockStill() }));
+jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+jest.mock('../../../components/varor', () => {
+  const { Pressable } = jest.requireActual('react-native');
+  return { Press: Pressable };
+});
+
+const player = () => players.all[players.all.length - 1]!;
+
+describe('HomeAnimation', () => {
+  beforeEach(() => {
+    mockFocused.mockReturnValue(true);
+    mockStill.mockReturnValue(false);
+    mockNavigate.mockClear();
+    mockLanguage.mockReturnValue('en');
+    players.all.length = 0;
+  });
+
+  it('plays without sound, starts over, and opens Explore', async () => {
+    await render(<HomeAnimation width={360} />);
+    expect(player().playing).toBe(true);
+    expect(player().muted).toBe(true);
+    expect(player().loop).toBe(true);
+    await fireEvent.press(screen.getByRole('button'));
+    expect(mockNavigate).toHaveBeenCalledWith('/discover');
+  });
+
+  it('rests when scrolled away and goes on when it is back', async () => {
+    const ref = createRef<HomeAnimationHandle>();
+    const { toJSON } = await render(<HomeAnimation ref={ref} width={360} />);
+    expect(toJSON()).toBeTruthy();
+    await fireEvent(screen.getByRole('button').parent!, 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 226 } },
+    });
+    await act(async () => ref.current!.scrolled(400));
+    expect(player().playing).toBe(false);
+    await act(async () => ref.current!.scrolled(0));
+    expect(player().playing).toBe(true);
+  });
+
+  it('has its own film in Tamil', async () => {
+    await render(<HomeAnimation width={360} />);
+    expect(player().source).toBe('film-en');
+    mockLanguage.mockReturnValue('ta');
+    await render(<HomeAnimation width={360} />);
+    expect(player().source).toBe('film-ta');
+  });
+
+  it('rests while another page is open', async () => {
+    mockFocused.mockReturnValue(false);
+    await render(<HomeAnimation width={360} />);
+    expect(player().playing).toBe(false);
+  });
+
+  it('shows one still picture when the phone asks for less movement', async () => {
+    mockStill.mockReturnValue(true);
+    await render(<HomeAnimation width={360} />);
+    expect(screen.getByTestId('still')).toBeTruthy();
+    expect(players.all).toHaveLength(0);
+  });
+});

@@ -24,6 +24,11 @@ export const SERVER_FEATURES = [
   'collections',
   /** Login and deletion re-check codes on WhatsApp first, SMS as the backup. */
   'whatsapp_otp',
+  /**
+   * Bag, checkout, payment, maker orders and earnings, for every app build at once. Reads as off
+   * while the server has no payment keys, whatever staff set.
+   */
+  'online_orders',
 ] as const;
 
 export const KILL_SWITCHES = [

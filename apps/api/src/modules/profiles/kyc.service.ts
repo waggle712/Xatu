@@ -1,5 +1,6 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { canTransitionKyc, type KycStatus, type KycView, type SubmitKyc } from '@xatu/shared';
+import { env } from '../../config/env.js';
 import { AppError } from '../../common/errors.js';
 import { Prisma, type SellerKyc } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -68,36 +69,11 @@ export class KycService {
         );
       }
     }
-    const pan = await this.verifier.verifyPan(input.pan, input.legalName);
-    if (!pan.valid || !pan.nameMatches) {
-      throw new AppError(
-        'pan_not_verified',
-        pan.valid
-          ? "The PAN doesn't match the name you gave. Use the name exactly as on your PAN card."
-          : "We couldn't verify this PAN. Check it and try again.",
-        HttpStatus.UNPROCESSABLE_ENTITY,
-      );
-    }
-    const bank = await this.verifier.tokenizeBankAccount(
-      input.bankAccountNumber,
-      input.ifsc,
-      input.legalName,
-    );
-    if (!bank.valid || !bank.token) {
-      throw new AppError(
-        'bank_not_verified',
-        "We couldn't verify this bank account. Check the number and IFSC.",
-        HttpStatus.UNPROCESSABLE_ENTITY,
-      );
-    }
+    const payout = await this.checkPayoutDetails(input);
     const data = {
       status: 'submitted' as const,
       legalName: input.legalName,
-      panLast4: input.pan.slice(-4),
-      panVerified: true,
-      bankToken: bank.token,
-      bankLast4: input.bankAccountNumber.slice(-4),
-      bankIfsc: input.ifsc,
+      ...payout,
       fssaiNumber: input.fssaiNumber ?? null,
       fssaiValidUntil: input.fssaiValidUntil
         ? new Date(`${input.fssaiValidUntil}T00:00:00Z`)
@@ -121,6 +97,53 @@ export class KycService {
       return row;
     });
     return toView(kyc, shop.requiresFssai);
+  }
+
+  /** The PAN and bank columns to store: checked with the provider, or nothing on a manual site. */
+  private async checkPayoutDetails(input: SubmitKyc) {
+    if (!payoutDetailsRequired()) {
+      // Data nobody can use yet is not taken, even from an app that sends it.
+      return {
+        panLast4: null,
+        panVerified: false,
+        bankToken: null,
+        bankLast4: null,
+        bankIfsc: null,
+      };
+    }
+    const { pan, bankAccountNumber, ifsc } = input;
+    if (!pan || !bankAccountNumber || !ifsc) {
+      throw new AppError(
+        'payout_details_required',
+        'Add your PAN, bank account number and IFSC.',
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+    const checked = await this.verifier.verifyPan(pan, input.legalName);
+    if (!checked.valid || !checked.nameMatches) {
+      throw new AppError(
+        'pan_not_verified',
+        checked.valid
+          ? "The PAN doesn't match the name you gave. Use the name exactly as on your PAN card."
+          : "We couldn't verify this PAN. Check it and try again.",
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+    const bank = await this.verifier.tokenizeBankAccount(bankAccountNumber, ifsc, input.legalName);
+    if (!bank.valid || !bank.token) {
+      throw new AppError(
+        'bank_not_verified',
+        "We couldn't verify this bank account. Check the number and IFSC.",
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+    return {
+      panLast4: pan.slice(-4),
+      panVerified: true,
+      bankToken: bank.token,
+      bankLast4: bankAccountNumber.slice(-4),
+      bankIfsc: ifsc,
+    };
   }
 
   // ── Staff (the admin module calls these, audits and checks roles) ──
@@ -241,6 +264,11 @@ export class KycService {
   }
 }
 
+/** PAN and bank account are needed only where a provider can check them (env). */
+function payoutDetailsRequired(): boolean {
+  return env.VERIFICATION_PROVIDER !== 'manual';
+}
+
 function invalidKyc(): AppError {
   return new AppError(
     'invalid_kyc_status',
@@ -265,6 +293,7 @@ export function toView(k: SellerKyc | null, fssaiRequired: boolean): KycView {
     bankLast4: k?.bankLast4 ?? null,
     bankIfsc: k?.bankIfsc ?? null,
     fssaiRequired,
+    payoutDetailsRequired: payoutDetailsRequired(),
     fssaiNumber: k?.fssaiNumber ?? null,
     fssaiValidUntil: k?.fssaiValidUntil ? k.fssaiValidUntil.toISOString().slice(0, 10) : null,
     rejectionReason: k?.rejectionReason ?? null,

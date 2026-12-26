@@ -114,6 +114,7 @@ function Numbers() {
   const fresh = useSellerOrders('new');
   const active = useSellerOrders('active');
   const products = useMyProducts();
+  const orders = useFulfilmentEnabled();
   const earnings = useSellerEarnings();
   const count = (n?: number) => (n === undefined ? '–' : String(n));
   const stats = [
@@ -128,7 +129,8 @@ function Numbers() {
       value: count(products.data?.filter((p) => p.status === 'active').length),
       to: '/shop/products',
     },
-  ];
+    // Before ordering opens only the products are worth counting.
+  ].filter((s) => orders || s.to === '/shop/products');
   const due = earnings.data
     ? formatPaise(earnings.data.waiting.netPaise + earnings.data.onTheWayPaise)
     : '–';
@@ -158,23 +160,27 @@ function Numbers() {
           </Pressable>
         ))}
       </View>
-      <Divider />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${t('earnings.toBePaid')}: ${due}`}
-        onPress={() => router.navigate('/shop/earnings' as never)}
-        style={({ pressed }) => ({
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: theme.space[2],
-          padding: theme.space[4],
-          backgroundColor: pressed ? c.surface : 'transparent',
-        })}
-      >
-        <Text style={{ flex: 1 }}>{t('earnings.toBePaid')}</Text>
-        <Text variant="title">{due}</Text>
-        <ChevronRight size={20} color={c.inkMuted} />
-      </Pressable>
+      {orders ? (
+        <>
+          <Divider />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${t('earnings.toBePaid')}: ${due}`}
+            onPress={() => router.navigate('/shop/earnings' as never)}
+            style={({ pressed }) => ({
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: theme.space[2],
+              padding: theme.space[4],
+              backgroundColor: pressed ? c.surface : 'transparent',
+            })}
+          >
+            <Text style={{ flex: 1 }}>{t('earnings.toBePaid')}</Text>
+            <Text variant="title">{due}</Text>
+            <ChevronRight size={20} color={c.inkMuted} />
+          </Pressable>
+        </>
+      ) : null}
     </Band>
   );
 }

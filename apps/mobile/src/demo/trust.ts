@@ -39,6 +39,7 @@ const emptyKyc = (fssaiRequired: boolean): KycView => ({
   bankLast4: null,
   bankIfsc: null,
   fssaiRequired,
+  payoutDetailsRequired: true,
   fssaiNumber: null,
   fssaiValidUntil: null,
   rejectionReason: null,

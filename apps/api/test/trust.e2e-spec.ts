@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import { env } from '../src/config/env.js';
 import { KycService } from '../src/modules/profiles/kyc.service.js';
 import { GrievancesService } from '../src/modules/trust/grievances.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -56,6 +57,49 @@ describe('Trust: KYC, reviews, reports, grievances (e2e)', () => {
     f.http().post(`/admin/kyc/${sellerId}/decide`).set(f.auth(token)).set(f.key()).send(body);
 
   // ───────────────────────────── KYC ─────────────────────────────
+
+  it('KYC on a site without payments: PAN and bank are not needed, and not kept if sent', async () => {
+    const shop = await f.shop();
+    const before = env.VERIFICATION_PROVIDER;
+    (env as { VERIFICATION_PROVIDER: string }).VERIFICATION_PROVIDER = 'manual';
+    try {
+      const sent = await submitKyc(shop.token).expect(200);
+      expect(sent.body).toMatchObject({
+        status: 'submitted',
+        legalName: 'Lakshmi Narayanan',
+        payoutDetailsRequired: false,
+        panLast4: null,
+        panVerified: false,
+        bankLast4: null,
+      });
+      await f
+        .http()
+        .put('/seller/kyc')
+        .set(f.auth(shop.token))
+        .send({ legalName: 'Lakshmi Narayanan' })
+        .expect(200);
+      const row = await prisma.sellerKyc.findUniqueOrThrow({ where: { sellerId: shop.id } });
+      expect(row).toMatchObject({
+        panLast4: null,
+        bankToken: null,
+        bankLast4: null,
+        bankIfsc: null,
+      });
+      // Approved or not, such a maker can never be paid out.
+      const payout = await app.get(KycService).payoutDetails([shop.id]);
+      expect(payout.get(shop.id)?.ready).toBe(false);
+    } finally {
+      (env as { VERIFICATION_PROVIDER: string }).VERIFICATION_PROVIDER = before;
+    }
+    // Once payouts exist the details are needed again.
+    const missing = await f
+      .http()
+      .put('/seller/kyc')
+      .set(f.auth(shop.token))
+      .send({ legalName: 'Lakshmi Narayanan' })
+      .expect(422);
+    expect(missing.body.error?.code ?? missing.body.code).toBe('payout_details_required');
+  });
 
   it('KYC: stores only PAN last 4 and a bank token; ops approves and the shop shows Verified', async () => {
     const shop = await f.shop();

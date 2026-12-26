@@ -12,7 +12,7 @@ import { useKyc, useSubmitKyc } from '../../src/features/trust/api';
 import { errorMessage } from '../../src/lib/errors';
 
 /**
- * Seller KYC: PAN, bank account and (for food makers) FSSAI. The full PAN and account number go
+ * Seller KYC: legal name, FSSAI (food makers) and, once payouts exist, PAN and bank account. The full PAN and account number go
  * straight to the API, which sends them to the verification partner and keeps only the last 4.
  * Nothing here is saved on the phone.
  */
@@ -47,12 +47,19 @@ function KycForm({ kyc }: { kyc: KycView }) {
   const [ifsc, setIfsc] = useState(kyc.bankIfsc ?? '');
   const [fssai, setFssai] = useState(kyc.fssaiNumber ?? '');
   const [fssaiUntil, setFssaiUntil] = useState(kyc.fssaiValidUntil ?? '');
+  // Before payouts exist, PAN and bank account are neither asked for nor sent.
+  const payout = kyc.payoutDetailsRequired;
+  const soon = payout ? '' : 'Soon';
   const editable = canTransitionKyc(kyc.status, 'submitted', 'seller');
   const input = {
     legalName: legalName.trim(),
-    pan: pan.trim().toUpperCase(),
-    bankAccountNumber: account.trim(),
-    ifsc: ifsc.trim().toUpperCase(),
+    ...(payout
+      ? {
+          pan: pan.trim().toUpperCase(),
+          bankAccountNumber: account.trim(),
+          ifsc: ifsc.trim().toUpperCase(),
+        }
+      : {}),
     ...(fssai.trim() ? { fssaiNumber: fssai.trim(), fssaiValidUntil: fssaiUntil.trim() } : {}),
   };
   const parsed = submitKycSchema.safeParse(input);
@@ -76,7 +83,7 @@ function KycForm({ kyc }: { kyc: KycView }) {
   return (
     <SimplePage
       title={t('v.trust.kyc.title')}
-      subtitle={t('v.trust.kyc.subtitle')}
+      subtitle={t(`v.trust.kyc.subtitle${soon}`)}
       footer={
         editable ? (
           <Button
@@ -94,7 +101,7 @@ function KycForm({ kyc }: { kyc: KycView }) {
             label={t(`v.trust.kyc.status.${kyc.status}`)}
             tone={kyc.status === 'approved' ? 'midnight' : 'warm'}
           />
-          <Text>{t(`v.trust.kyc.statusBody.${kyc.status}`)}</Text>
+          <Text>{t(`v.trust.kyc.statusBody${soon}.${kyc.status}`)}</Text>
           {kyc.rejectionReason ? (
             <Text variant="label">{t('v.trust.kyc.reason', { reason: kyc.rejectionReason })}</Text>
           ) : null}
@@ -109,40 +116,44 @@ function KycForm({ kyc }: { kyc: KycView }) {
       {editable ? (
         <Card style={{ gap: theme.space[4] }}>
           <TextField
-            label={t('v.trust.kyc.legalName')}
+            label={t(`v.trust.kyc.legalName${soon}`)}
             value={legalName}
             onChangeText={setLegalName}
             autoComplete="name"
             error={fieldError('legalName')}
           />
-          <TextField
-            label={t('v.trust.kyc.pan')}
-            value={pan}
-            onChangeText={setPan}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            autoComplete="off"
-            maxLength={10}
-            error={fieldError('pan')}
-          />
-          <TextField
-            label={t('v.trust.kyc.account')}
-            value={account}
-            onChangeText={setAccount}
-            keyboardType="number-pad"
-            autoComplete="off"
-            maxLength={18}
-            error={fieldError('bankAccountNumber')}
-          />
-          <TextField
-            label={t('v.trust.kyc.ifsc')}
-            value={ifsc}
-            onChangeText={setIfsc}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            maxLength={11}
-            error={fieldError('ifsc')}
-          />
+          {payout ? (
+            <>
+              <TextField
+                label={t('v.trust.kyc.pan')}
+                value={pan}
+                onChangeText={setPan}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                autoComplete="off"
+                maxLength={10}
+                error={fieldError('pan')}
+              />
+              <TextField
+                label={t('v.trust.kyc.account')}
+                value={account}
+                onChangeText={setAccount}
+                keyboardType="number-pad"
+                autoComplete="off"
+                maxLength={18}
+                error={fieldError('bankAccountNumber')}
+              />
+              <TextField
+                label={t('v.trust.kyc.ifsc')}
+                value={ifsc}
+                onChangeText={setIfsc}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                maxLength={11}
+                error={fieldError('ifsc')}
+              />
+            </>
+          ) : null}
           {kyc.fssaiRequired ? (
             <>
               <Text variant="caption" color="inkMuted">
@@ -169,7 +180,7 @@ function KycForm({ kyc }: { kyc: KycView }) {
           <View style={{ flexDirection: 'row', gap: theme.space[2], alignItems: 'flex-start' }}>
             <Lock size={16} color={theme.colors.inkMuted} style={{ marginTop: 2 }} />
             <Text variant="caption" color="inkMuted" style={{ flex: 1 }}>
-              {t('v.trust.kyc.privacy')}
+              {t(`v.trust.kyc.privacy${soon}`)}
             </Text>
           </View>
           {submit.error ? <Text color="critical">{errorMessage(submit.error, t)}</Text> : null}

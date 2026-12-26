@@ -678,7 +678,8 @@
     "markAll": "Mark all as read",
     "noneTitle": "Nothing yet",
     "noneBody": "Order updates and messages will show here.",
-    "unread": "New"
+    "unread": "New",
+    "noneBodySoon": "Messages will show here."
   },
   "sellerOrders": {
     "title": "Orders",
@@ -751,6 +752,7 @@
     "tagline": "Made nearby. Bought with trust.",
     "home": {
       "locationLabel": "Showing makers around",
+      "animation": "{{app}}. Discover unique products from local makers. Up to 20% off for all new customers.",
       "nearYou": "Near you",
       "trichy": "Trichy",
       "categories": "Categories",
@@ -783,7 +785,8 @@
         }
       },
       "sellTitle": "Do you make something?",
-      "sellBody": "Open your shop and sell to people nearby."
+      "sellBody": "Open your shop and sell to people nearby.",
+      "offerFrom": "The 20% offer starts when ordering opens in the app"
     },
     "hero": {
       "maker": "Meet the maker",
@@ -1030,7 +1033,9 @@
       "terms": "Terms of use",
       "privacy": "Privacy policy",
       "privacyChoices": "Privacy choices",
-      "legal": "Privacy and terms"
+      "legal": "Privacy and terms",
+      "messageUpdates": "Message updates",
+      "messageUpdatesBody": "Get a notification when someone writes to you."
     },
     "help": {
       "title": "Help & support",
@@ -1043,7 +1048,8 @@
         "pay": "Which payment methods work?",
         "cancel": "Can I cancel an order?",
         "chat": "Is chat with makers private?",
-        "maker": "How do I start selling?"
+        "maker": "How do I start selling?",
+        "orderSoon": "Can I order in the app?"
       },
       "a": {
         "order": "Add items from one maker to your bag, choose pickup or delivery, then pay with UPI, card or net banking.",
@@ -1051,10 +1057,12 @@
         "pay": "UPI, debit and credit cards, and net banking. Your order is confirmed once the payment is verified.",
         "cancel": "Yes, until the maker accepts it. Paid orders are refunded to the original payment method.",
         "chat": "Yes. Numbers stay hidden on both sides. Keep all talk about an order in the app chat.",
-        "maker": "Open Profile and tap \"Sell what you make\". Add your shop details and first products. We check every shop before it goes live."
+        "maker": "Open Profile and tap \"Sell what you make\". Add your shop details and first products. We check every shop before it goes live.",
+        "orderSoon": "Not in this version. You can look around, save products, follow makers and ask them questions."
       },
       "questions": "Common questions",
-      "contact": "Contact us"
+      "contact": "Contact us",
+      "safetyBodySoon": "There is no payment in this app, so don't send money to anyone you meet here. We never ask for your OTP."
     },
     "location": {
       "title": "Find makers near you",
@@ -1073,15 +1081,15 @@
       },
       "products": {
         "title": "Explore unique products",
-        "body": "Made by hand, a few at a time. Many makers can add your name or change the design."
+        "body": "Made by hand, a few at a time, by people you can ask about them."
       },
       "local": {
         "title": "Support local businesses",
-        "body": "Every order goes to a maker in your area. We check each shop before it opens."
+        "body": "Everything here is made by someone in your area. We check each shop before it opens."
       },
       "journey": {
         "title": "Start your {{app}} journey",
-        "body": "Buy something made near you, or open a shop for what you make."
+        "body": "Find something made near you, or open a shop for what you make."
       }
     },
     "welcome": {
@@ -1089,7 +1097,8 @@
       "trust2": "Pay inside the app, by UPI or card",
       "trust3": "Reviews only from people who bought",
       "title": "Buy from the people who make it",
-      "maker": "Sell what you make"
+      "maker": "Sell what you make",
+      "trust2Soon": "See what's made near you, with prices"
     },
     "phone": {
       "title": "Enter your phone number",
@@ -1162,7 +1171,9 @@
       "b3Body": "Buyers pay by UPI; payouts go to your bank.",
       "b4": "Your hours, your way",
       "b4Body": "Set pickup slots and pause any time.",
-      "openShop": "Go to my shop"
+      "openShop": "Go to my shop",
+      "b3Soon": "A page for your shop",
+      "b3SoonBody": "Show your photos, prices and opening hours, and share the link."
     },
     "trust": {
       "photos": {
@@ -1204,7 +1215,18 @@
         "submit": "Send for verification",
         "resubmit": "Send again",
         "reason": "Why: {{reason}}",
-        "onFile": "On file: PAN ••••{{pan}}, account ••••{{account}}"
+        "onFile": "On file: PAN ••••{{pan}}, account ••••{{account}}",
+        "subtitleSoon": "Needed before your shop opens. Verified shops get a badge.",
+        "legalNameSoon": "Your full legal name",
+        "privacySoon": "Only our team sees these details. We don't ask for your PAN or bank account.",
+        "statusBodySoon": {
+          "not_started": "Add your details. We check them before your shop opens.",
+          "submitted": "We usually check details within 2 working days.",
+          "in_review": "We're checking your details now.",
+          "approved": "Your shop shows the Verified maker badge.",
+          "rejected": "Please fix the details below and send them again.",
+          "expired": "Your FSSAI licence has expired. Add the renewed one."
+        }
       },
       "review": {
         "title": "Write a review",
@@ -1314,7 +1336,9 @@
         "location": "Use my location",
         "locationBody": "To show makers near you. Only an area of about 1 km is used.",
         "continue": "Continue",
-        "signOut": "Sign out"
+        "signOut": "Sign out",
+        "marketing_pushBodySoon": "Notifications about new makers and offers.",
+        "whatsappBodySoon": "Updates and offers on WhatsApp."
       },
       "choices": {
         "title": "Privacy choices",
@@ -1732,7 +1756,8 @@
     "deletedBuyer": "Deleted user",
     "buyerFallback": "Buyer",
     "photoPreview": "Photo",
-    "blockFailed": "Couldn't change the block. Try again."
+    "blockFailed": "Couldn't change the block. Try again.",
+    "paymentsNoticeSoon": "There is no payment in this app. Don't send money or share card or UPI details in chat."
   },
   "reels": {
     "tooLong": "This video is longer than {{max}} seconds. Choose a shorter one or record a new one.",

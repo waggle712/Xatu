@@ -59,6 +59,7 @@ export function CategoryTile({
   photo,
   width,
   detail,
+  round = false,
 }: {
   slug: string;
   label: string;
@@ -66,8 +67,10 @@ export function CategoryTile({
   width: number;
   /** For example "12 products". */
   detail?: string;
+  round?: boolean;
 }) {
   const theme = useTheme();
+  const corner = round ? width / 2 : theme.radius.sm;
   const [Icon, bg, fg] = categoryLook(slug);
   return (
     <Press
@@ -78,17 +81,12 @@ export function CategoryTile({
       style={{ width, gap: 6 }}
     >
       {photo ? (
-        <XImage
-          image={photo}
-          aspectRatio={1}
-          borderRadius={theme.radius.sm}
-          accessibilityLabel=""
-        />
+        <XImage image={photo} aspectRatio={1} borderRadius={corner} accessibilityLabel="" />
       ) : (
         <View
           style={{
             aspectRatio: 1,
-            borderRadius: theme.radius.sm,
+            borderRadius: corner,
             alignItems: 'center',
             justifyContent: 'center',
             backgroundColor: theme.colors[bg],
@@ -97,11 +95,12 @@ export function CategoryTile({
           <Icon size={width * 0.38} strokeWidth={1.5} color={theme.colors[fg]} />
         </View>
       )}
-      <View>
+      {/* A circle leaves room beside it: a long Tamil name may use it. */}
+      <View style={round && { marginHorizontal: -5 }}>
         <Text
           variant="caption"
           weight={600}
-          numberOfLines={2}
+          numberOfLines={round ? 3 : 2}
           maxFontSizeMultiplier={1.4}
           style={{ textAlign: detail ? 'left' : 'center' }}
         >

@@ -52,7 +52,7 @@ export class PaymentsController {
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<StartPayment> {
-    await this.flags.requireNotKilled('checkout');
+    await this.flags.requireOrdering();
     return this.payments.start(user.id, id);
   }
 

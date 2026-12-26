@@ -148,6 +148,20 @@ describe('Privacy: consent, export, account deletion (e2e)', () => {
 
   // ───────────────────────────── Legal pages ─────────────────────────────
 
+  it('website: a front page and a support page, in Tamil and English, linking the legal pages', async () => {
+    for (const [path, en, ta] of [
+      ['/', 'Homemade and handmade, near you', 'உங்கள் அருகில்'],
+      ['/support', 'Help and support', 'உதவி மற்றும் ஆதரவு'],
+    ] as const) {
+      const english = await f.http().get(`${path}?lang=en`).expect(200);
+      expect(english.headers['content-type']).toContain('text/html');
+      expect(english.text).toContain(en);
+      expect(english.text).toContain('href="/privacy?lang=en"');
+      expect(english.text).toContain('href="/account-deletion?lang=en"');
+      expect((await f.http().get(path).expect(200)).text).toContain(ta);
+    }
+  });
+
   it('legal: privacy, terms and account deletion as web pages in Tamil and English', async () => {
     const info = await f.http().get('/legal/info').expect(200);
     expect(info.body.retentionYears).toBe(8);

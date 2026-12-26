@@ -21,7 +21,7 @@ import { AnimatedSplash } from '../src/components/AnimatedSplash';
 import { ToastHost } from '../src/components/Toast';
 import { DEMO_MODE } from '../src/demo/config';
 import { takeNextRoute } from '../src/features/auth/afterSignIn';
-import { useFulfilmentEnabled } from '../src/features/fulfilment/api';
+import { useNotificationsEnabled } from '../src/features/notifications/api';
 import { DemoPaymentSheet } from '../src/features/payments/DemoPaymentSheet';
 import { restoreAppearance } from '../src/lib/appearance';
 import { registerForPush, usePushRouting } from '../src/features/notifications/push';
@@ -128,11 +128,11 @@ function RootStack({ signedIn, consentRequired }: { signedIn: boolean; consentRe
   }, [inApp]);
   // Order updates: re-register this device's token quietly (never prompts here) and open the
   // order a tapped notification is about.
-  const fulfilment = useFulfilmentEnabled();
+  const alerts = useNotificationsEnabled();
   useEffect(() => {
-    if (signedIn && fulfilment) void registerForPush(false);
-  }, [signedIn, fulfilment]);
-  usePushRouting(signedIn && fulfilment);
+    if (signedIn && alerts) void registerForPush(false);
+  }, [signedIn, alerts]);
+  usePushRouting(signedIn && alerts);
   return (
     <>
       <StatusBar style={theme.scheme === 'dark' ? 'light' : 'dark'} />

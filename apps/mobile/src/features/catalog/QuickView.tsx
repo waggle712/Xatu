@@ -407,13 +407,13 @@ function Actions({
             onPress={() => buy.add(() => close(() => router.push('/bag')), signIn)}
           />
         </View>
-      ) : (
+      ) : buy.ordering ? (
         <Button
           disabled
           label={buy.soldOut ? t('catalog.soldOut') : t('v.product.unavailable')}
           onPress={() => undefined}
         />
-      )}
+      ) : null}
     </View>
   );
 }

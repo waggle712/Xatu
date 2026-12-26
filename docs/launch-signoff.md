@@ -72,10 +72,13 @@ keys are switched on, have one outside developer read `apps/api/src/modules/paym
 - SMS provider and KYC (PAN / bank) provider chosen; today both are fakes.
 - Domain chosen; universal links / App Links files served; `EAS_PROJECT_ID` set.
 - Crash-free sessions ≥ 99.5% on the internal beta (see `analytics.md`).
-- **Blocking a user** (buyer or maker) in chat and on profiles: not built. Apple expects it for
-  apps with user content and chat (guideline 1.2).
 - Update signing certificate made and committed (`apps/mobile/certs/certificate.pem`), private
   key kept off the repo (see `release.md`).
 - On a release build: photo picking and voice notes work (Android microphone permission fixed
   on 15 Dec 2026; see `store/privacy-labels.md`).
-- Store accounts (Play Console, App Store Connect) in the company's name.
+- Store accounts: the owner's personal ones first (27 Dec 2026), then the app moves to the
+  company's accounts once it is registered.
+- The first release takes no payments (`online_orders` off), so the items that block **money** wait;
+  the ones that block **store submission** and **public launch** don't.
+- **The 20% offer** the Home film announces: who pays, cap and end date, and the discount itself,
+  before ordering opens.
