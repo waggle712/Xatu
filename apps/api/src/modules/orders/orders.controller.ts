@@ -91,7 +91,7 @@ export class OrdersController {
     @CurrentUser() user: AuthUser,
     @Body(new ZodValidationPipe(createOrderSchema)) body: CreateOrderRequest,
   ): Promise<OrderView> {
-    await this.flags.requireNotKilled('checkout');
+    await this.flags.requireOrdering();
     return this.orders.create(user.id, body);
   }
 

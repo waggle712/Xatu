@@ -30,9 +30,8 @@ import { MakerAvatar } from '../../src/components/MakerAvatar';
 import { MenuGroup, MenuRow } from '../../src/components/Menu';
 import { IconButton, Press } from '../../src/components/varor';
 import { logout } from '../../src/features/auth/api';
-import { useFulfilmentEnabled } from '../../src/features/fulfilment/api';
-import { useNotifications } from '../../src/features/notifications/api';
-import { useOrders } from '../../src/features/orders/api';
+import { useNotifications, useNotificationsEnabled } from '../../src/features/notifications/api';
+import { useCheckoutEnabled, useOrders } from '../../src/features/orders/api';
 import { useMyShop } from '../../src/features/shop/api';
 import { useSavedProducts, useSocialEnabled } from '../../src/features/social/api';
 import { useFeatureFlag } from '../../src/lib/analytics';
@@ -53,7 +52,8 @@ export default function ProfileScreen() {
   const social = useSocialEnabled();
   const customRequests = useServerFlag('custom_requests');
   const customProducts = useServerFlag('custom_products');
-  const fulfilment = useFulfilmentEnabled();
+  const alerts = useNotificationsEnabled();
+  const ordering = useCheckoutEnabled();
   const inbox = useNotifications();
   const orders = useOrders();
   const saved = useSavedProducts();
@@ -111,12 +111,14 @@ export default function ProfileScreen() {
         ) : null}
 
         <MenuGroup title={t('v.profile.shopping')}>
-          <MenuRow
-            icon={Package}
-            label={t('orders.title')}
-            value={ordersCount}
-            onPress={() => router.navigate('/orders' as never)}
-          />
+          {ordering ? (
+            <MenuRow
+              icon={Package}
+              label={t('orders.title')}
+              value={ordersCount}
+              onPress={() => router.navigate('/orders' as never)}
+            />
+          ) : null}
           {social ? (
             <MenuRow
               icon={Heart}
@@ -154,15 +156,17 @@ export default function ProfileScreen() {
               onPress={() => router.push('/custom' as never)}
             />
           ) : null}
-          <MenuRow
-            icon={MapPin}
-            label={t('v.addresses.title')}
-            onPress={() => router.push('/addresses' as never)}
-          />
+          {ordering ? (
+            <MenuRow
+              icon={MapPin}
+              label={t('v.addresses.title')}
+              onPress={() => router.push('/addresses' as never)}
+            />
+          ) : null}
         </MenuGroup>
 
         <MenuGroup title={t('v.profile.app')}>
-          {fulfilment ? (
+          {alerts ? (
             <MenuRow
               icon={Bell}
               label={t('notifications.title')}

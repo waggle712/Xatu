@@ -44,11 +44,30 @@ const easProjectId = (() => {
 const updatesCert = resolve(__dirname, 'certs/certificate.pem');
 const hasUpdatesCert = existsSync(updatesCert);
 
+// A store build that would ship broken stops here with the whole list (`eas build --profile
+// production`, in the cloud or with --local). Other builds are not affected.
+if (process.env.EAS_BUILD_PROFILE === 'production') {
+  const api = process.env.EXPO_PUBLIC_API_URL ?? '';
+  const problems = [
+    !/^https:\/\//.test(api) && 'EXPO_PUBLIC_API_URL must be the live https address',
+    /staging|localhost|test/.test(api) && 'EXPO_PUBLIC_API_URL points at a test server',
+    process.env.EXPO_PUBLIC_APP_ENV !== 'production' && 'EXPO_PUBLIC_APP_ENV must be production',
+    !linkHost && 'EXPO_PUBLIC_WEB_URL is missing (share links, privacy policy)',
+    !process.env.EXPO_PUBLIC_SUPPORT_EMAIL && 'EXPO_PUBLIC_SUPPORT_EMAIL is missing',
+    !easProjectId && 'EAS_PROJECT_ID is missing (notifications and updates)',
+    !hasUpdatesCert && 'certs/certificate.pem is missing (signed updates, docs/release.md)',
+    !hasFirebase && 'the live Firebase files are missing (sign-in)',
+    process.env.VAROR_LAPTOP_SIGNIN === 'true' && 'VAROR_LAPTOP_SIGNIN must be off',
+    process.env.EXPO_PUBLIC_DEMO_MODE === 'true' && 'EXPO_PUBLIC_DEMO_MODE must be off',
+  ].filter((p): p is string => !!p);
+  if (problems.length > 0) throw new Error(`Not ready for the stores:\n- ${problems.join('\n- ')}`);
+}
+
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: APP_NAME,
   slug: 'varor',
-  version: '0.1.0',
+  version: '1.0.0',
   orientation: 'portrait',
   icon: './assets/images/icon.png',
   scheme: APP_SCHEME,
@@ -72,6 +91,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ios: {
     bundleIdentifier: BUNDLE_ID,
     supportsTablet: false,
+    // Only standard HTTPS and the phone's own encryption: no export papers to file with Apple.
+    config: { usesNonExemptEncryption: false },
     ...(linkHost ? { associatedDomains: [`applinks:${linkHost}`] } : {}),
     ...(hasFirebase ? { googleServicesFile: './GoogleService-Info.plist' } : {}),
   },

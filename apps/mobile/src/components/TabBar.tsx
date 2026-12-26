@@ -11,14 +11,20 @@ import {
 } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { useServerFlag } from '../features/flags/api';
+import { useCheckoutEnabled } from '../features/orders/api';
 import { BottomNav } from './BottomNav';
 
 /**
  * Five places at most. While reels are open they take the third place and the wishlist is reached
- * from the heart at the top of Home and from Profile.
+ * from the heart at the top of Home and from Profile. Before ordering opens there is no Orders
+ * place, so both fit.
  */
-export const visibleTabs = (reels: boolean) =>
-  ['home', 'discover', reels ? 'reels' : 'wishlist', 'orders', 'profile'] as const;
+export const visibleTabs = (reels: boolean, ordering: boolean) =>
+  ordering
+    ? (['home', 'discover', reels ? 'reels' : 'wishlist', 'orders', 'profile'] as const)
+    : reels
+      ? (['home', 'discover', 'reels', 'wishlist', 'profile'] as const)
+      : (['home', 'discover', 'wishlist', 'profile'] as const);
 
 const ICONS: Record<string, LucideIcon> = {
   home: House,
@@ -34,7 +40,10 @@ const FILLS = new Set(['home', 'wishlist', 'profile']);
 export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const { t } = useTranslation();
   const reels = useServerFlag('reels');
-  const names = visibleTabs(reels).filter((name) => state.routes.some((r) => r.name === name));
+  const ordering = useCheckoutEnabled();
+  const names = visibleTabs(reels, ordering).filter((name) =>
+    state.routes.some((r) => r.name === name),
+  );
   return (
     <BottomNav
       items={names.map((name) => ({

@@ -28,6 +28,40 @@ describe('payment settings', () => {
   });
 });
 
+describe('maker checks', () => {
+  const live = {
+    ...base,
+    NODE_ENV: 'production',
+    MEDIA_STORAGE: 'r2',
+    R2_ACCOUNT_ID: 'a',
+    R2_ACCESS_KEY_ID: 'b',
+    R2_SECRET_ACCESS_KEY: 'c',
+    R2_BUCKET: 'd',
+    MEDIA_PUBLIC_BASE_URL: 'https://img.example.in',
+    PICKUP_CODE_SECRET: 'y'.repeat(40),
+    OTP_CODE_SECRET: 'z'.repeat(40),
+    STAFF_MFA_KEY: Buffer.alloc(32).toString('base64'),
+  };
+
+  it('a live server starts with manual checks and no payments, never with the fake verifier', () => {
+    expect(() => loadEnv(live)).toThrow(/fake KYC/);
+    expect(loadEnv({ ...live, VERIFICATION_PROVIDER: 'manual' }).VERIFICATION_PROVIDER).toBe(
+      'manual',
+    );
+  });
+
+  it('manual checks are refused together with payment keys', () => {
+    expect(() =>
+      loadEnv({
+        ...live,
+        VERIFICATION_PROVIDER: 'manual',
+        RAZORPAY_KEY_ID: 'rzp_test_abc',
+        RAZORPAY_KEY_SECRET: 's',
+      }),
+    ).toThrow(/cannot be used with payments/);
+  });
+});
+
 describe('reels settings', () => {
   it('refuses a REELS_MAX_BYTES the upload request could never carry', () => {
     expect(loadEnv({ ...base }).REELS_MAX_BYTES).toBe(41943040);

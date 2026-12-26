@@ -127,6 +127,11 @@ describe('analytics events', () => {
   });
 
   it('feature flags default to off', () => {
-    for (const flag of Object.values(FEATURE_FLAGS)) expect(flag.default).toBe(false);
+    const on = Object.entries(FEATURE_FLAGS)
+      .filter(([, f]) => f.default)
+      .map(([name]) => name)
+      .sort();
+    // The first release: no ordering, paying or maker orders until the server opens them.
+    expect(on).toEqual(['catalog', 'discovery', 'seller_onboarding', 'social']);
   });
 });

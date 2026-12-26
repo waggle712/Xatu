@@ -238,6 +238,11 @@ export function parseAnalyticsEvent<E extends AnalyticsEventName>(
  * PostHog feature flags. Every new feature ships behind one. Off unless PostHog says
  * otherwise, so the app behaves safely when PostHog is unreachable or not configured.
  */
+/**
+ * `default` is what an app without PostHog (or before it answers) does. The features of the first
+ * release are on: a store build needs no analytics key to show them. Ordering and paying stay
+ * off here; the server opens them with its `online_orders` flag, without a new app build.
+ */
 export const FEATURE_FLAGS = {
   checkout: {
     key: 'checkout',
@@ -246,17 +251,17 @@ export const FEATURE_FLAGS = {
   },
   seller_onboarding: {
     key: 'seller-onboarding',
-    default: false,
+    default: true,
     description: 'Open your shop flow',
   },
   discovery: {
     key: 'discovery',
-    default: false,
+    default: true,
     description: 'Home feed, search and map. Needs `catalog` on too (cards open product pages).',
   },
   social: {
     key: 'social',
-    default: false,
+    default: true,
     description:
       'Save (heart), follow a maker, share links and report. Needs `catalog` on too (product pages).',
   },
@@ -270,11 +275,11 @@ export const FEATURE_FLAGS = {
     key: 'home-animation',
     default: false,
     description:
-      'The stork film at the top of Home. Keep off for buyers while the app has no discount: the film says 20% off.',
+      'The stork film (it says 20% off) once people can order. Turn on only when the bag really takes 20% off. Before ordering opens the film always shows, with a line saying when the offer starts.',
   },
   catalog: {
     key: 'catalog',
-    default: false,
+    default: true,
     description: 'Seller product listing, product pages and shop product grids',
   },
 } as const;

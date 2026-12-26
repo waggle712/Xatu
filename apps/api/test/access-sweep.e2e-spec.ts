@@ -46,6 +46,8 @@ const PUBLIC = new Set([
   'GET /.well-known/apple-app-site-association',
   'GET /.well-known/assetlinks.json',
   'GET /legal/info',
+  'GET /',
+  'GET /support',
   'GET /privacy',
   'GET /terms',
   'GET /account-deletion',

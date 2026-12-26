@@ -21,7 +21,7 @@ import { useFestivals } from '../festivals/api';
 import { useServerFlag } from '../flags/api';
 import { FreshRail } from '../fresh/FreshRail';
 import { HomeAnimation, type HomeAnimationHandle } from '../homeAnimation/HomeAnimation';
-import { useNotifications } from '../notifications/api';
+import { useNotifications, useNotificationsEnabled } from '../notifications/api';
 import { useBagCount, useCheckoutEnabled } from '../orders/api';
 import { OrderAgainRow } from '../orders/OrderAgainRow';
 import { reelsFromPages, useReelsFeed } from '../reels/api';
@@ -56,7 +56,6 @@ export function HomeFeed() {
   const space = useNavSpace();
   const navScroll = useNavScroll();
   const animation = useRef<HomeAnimationHandle>(null);
-  const animationOn = useFeatureFlag('home_animation');
   const { width, fontScale } = useWindowDimensions();
   const pageWidth = Math.min(width, 720);
   const contentWidth = pageWidth - theme.space[4] * 2;
@@ -70,6 +69,10 @@ export function HomeFeed() {
   const language = useSession((s) => s.language);
   const signedIn = useSession((s) => s.status === 'signedIn');
   const checkout = useCheckoutEnabled();
+  // The film says 20% off. Before ordering opens it announces that offer, with the line below it.
+  // Once people can pay, it needs its own switch: only when the bag really takes the 20% off.
+  const animationFlag = useFeatureFlag('home_animation');
+  const animationOn = !checkout || animationFlag;
   const freshToday = useServerFlag('fresh_today');
   const festivalsOn = useServerFlag('festival_preorders');
   const customRequests = useServerFlag('custom_requests');
@@ -172,6 +175,15 @@ export function HomeFeed() {
         >
           <View style={{ width: pageWidth }}>
             <View style={{ paddingHorizontal: theme.space[4] }}>
+              {checkout ? null : (
+                <Text
+                  variant="label"
+                  color="brand"
+                  style={{ textAlign: 'center', paddingTop: theme.space[3] }}
+                >
+                  {t('v.home.offerFrom')}
+                </Text>
+              )}
               <OfflineBanner />
             </View>
 
@@ -316,6 +328,7 @@ export function HomeFeed() {
 function HomeTop({ located }: { located: boolean }) {
   const { t } = useTranslation();
   const theme = useTheme();
+  const alerts = useNotificationsEnabled();
   const inbox = useNotifications();
   const bag = useBagCount();
   const checkout = useCheckoutEnabled();
@@ -371,12 +384,14 @@ function HomeTop({ located }: { located: boolean }) {
           onPress={() => router.navigate('/wishlist' as never)}
         />
       ) : null}
-      <TopIcon
-        label={t('notifications.title')}
-        badge={inbox.data?.unread}
-        icon={<Bell size={23} strokeWidth={1.9} color={fg} />}
-        onPress={() => router.push('/notifications' as never)}
-      />
+      {alerts ? (
+        <TopIcon
+          label={t('notifications.title')}
+          badge={inbox.data?.unread}
+          icon={<Bell size={23} strokeWidth={1.9} color={fg} />}
+          onPress={() => router.push('/notifications' as never)}
+        />
+      ) : null}
       {checkout ? (
         <TopIcon
           label={t('bag.open')}

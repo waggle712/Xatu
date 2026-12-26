@@ -1,7 +1,7 @@
-# The small staging server: the same API image as production, as two containers (API and worker),
+# One small server (test or live, by STAGE): the same API image as production, as two containers (API and worker),
 # with Redis and an HTTPS proxy beside them. The database is RDS. No secret is stored here:
 # server/fetch-env.sh reads them from Secrets Manager into /run (memory only) at deploy time.
-name: varor-staging
+name: varor-${STAGE:-staging}
 
 x-app: &app
   image: ${API_IMAGE:?}
@@ -22,10 +22,12 @@ x-app-env: &app-env
   REDIS_URL: redis://redis:6379
   # One proxy (Caddy) in front, so rate limits see the real client address.
   TRUST_PROXY: '1'
-  SENTRY_ENVIRONMENT: staging
+  SENTRY_ENVIRONMENT: ${STAGE:-staging}
   MEDIA_STORAGE: r2
-  # Staging only: no KYC provider is chosen yet. Never set on the real site.
-  ALLOW_FAKE_KYC: 'true'
+  # Set by server/deploy.sh. Test server: the fake checker. Live site: staff check by hand (and
+  # the API refuses to start with the fake one).
+  ALLOW_FAKE_KYC: ${ALLOW_FAKE_KYC:?}
+  VERIFICATION_PROVIDER: ${VERIFICATION_PROVIDER:?}
 
 services:
   caddy:
@@ -33,7 +35,7 @@ services:
     restart: unless-stopped
     ports: ['80:80', '443:443']
     environment:
-      API_DOMAIN: ${API_DOMAIN:?}
+      SITE_DOMAINS: ${SITE_DOMAINS:?}
       ADMIN_DOMAIN: ${ADMIN_DOMAIN:?}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro

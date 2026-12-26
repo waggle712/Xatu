@@ -8,9 +8,17 @@ STATE=${STATE_DIR:-/var/lib/varor}
 export ENV_DIR=${ENV_DIR:-/run/varor}
 : "${ECR_REPO:?}"
 mkdir -p "$STATE"
+# server.env names the stage; a server without it is the test server.
+export STAGE=${STAGE:-staging}
+if [ "$STAGE" = production ]; then
+  export ALLOW_FAKE_KYC=false VERIFICATION_PROVIDER=manual
+else
+  export ALLOW_FAKE_KYC=true VERIFICATION_PROVIDER=fake
+fi
 
 [ -n "${SKIP_FETCH:-}" ] || server/fetch-env.sh
 set -a; . "$ENV_DIR/site.env"; set +a
+export SITE_DOMAINS="$API_DOMAIN${WEB_DOMAIN:+, $WEB_DOMAIN, www.$WEB_DOMAIN}"
 compose() { API_IMAGE="$ECR_REPO:$1" MIGRATE_IMAGE="$ECR_REPO:migrate-$1" ADMIN_IMAGE="$ECR_REPO:admin-$1" docker compose "${@:2}"; }
 
 if [ -z "${SKIP_PULL:-}" ]; then
@@ -50,7 +58,7 @@ Description=Varor: email the owner when the server needs a look
 [Service]
 Type=oneshot
 EnvironmentFile=/etc/varor/server.env
-Environment=API_DOMAIN=$API_DOMAIN ADMIN_DOMAIN=$ADMIN_DOMAIN STATE_DIR=$STATE
+Environment=API_DOMAIN=$API_DOMAIN ADMIN_DOMAIN=$ADMIN_DOMAIN STATE_DIR=$STATE STAGE=$STAGE
 ExecStart=/usr/local/bin/varor-watch
 TimeoutStartSec=600
 EOF

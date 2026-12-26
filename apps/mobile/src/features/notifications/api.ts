@@ -2,12 +2,20 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { NotificationView } from '@xatu/shared';
 import { apiRequest } from '../../lib/api';
 import { useSession } from '../../store/session';
+import { useServerFlag } from '../flags/api';
 import { useFulfilmentEnabled } from '../fulfilment/api';
 
 export const notificationKeys = { inbox: ['orders', 'notifications'] as const };
 
+/** The inbox and push: for orders, and for shop chat before ordering opens. */
+export function useNotificationsEnabled(): boolean {
+  const orders = useFulfilmentEnabled();
+  const chat = useServerFlag('shop_chat');
+  return orders || chat;
+}
+
 export function useNotifications() {
-  const enabled = useFulfilmentEnabled();
+  const enabled = useNotificationsEnabled();
   const signedIn = useSession((s) => s.status === 'signedIn');
   return useQuery({
     queryKey: notificationKeys.inbox,

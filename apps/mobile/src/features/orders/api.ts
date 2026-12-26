@@ -4,6 +4,7 @@ import { useRef } from 'react';
 import { ApiRequestError, apiRequest } from '../../lib/api';
 import { useFeatureFlag } from '../../lib/analytics';
 import { uuidv4 } from '../../lib/uuid';
+import { useServerFlag } from '../flags/api';
 import { useSession } from '../../store/session';
 
 /** Signed-in only and never persisted (not 'feed'/'categories'); cleared on sign-out. */
@@ -14,11 +15,15 @@ export const orderKeys = {
   addresses: ['orders', 'addresses'] as const,
 };
 
-/** Bag, checkout and orders need both flags: bag lines open product pages (`catalog`). */
+/**
+ * Bag, checkout and orders. The server opens them for every build with its `online_orders` flag;
+ * `checkout` opens them for one build (tests, pilots). Bag lines open product pages (`catalog`).
+ */
 export function useCheckoutEnabled(): boolean {
   const checkout = useFeatureFlag('checkout');
+  const online = useServerFlag('online_orders');
   const catalog = useFeatureFlag('catalog');
-  return checkout && catalog;
+  return (checkout || online) && catalog;
 }
 
 export function useCart() {
