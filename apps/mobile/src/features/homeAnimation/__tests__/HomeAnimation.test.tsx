@@ -6,6 +6,12 @@ import { HomeAnimation, type HomeAnimationHandle } from '../HomeAnimation';
 const mockFocused = jest.fn(() => true);
 const mockStill = jest.fn(() => false);
 const mockNavigate = jest.fn();
+const mockLanguage = jest.fn(() => 'en');
+jest.mock('../../../../assets/home/stork-en.mp4', () => ({ __esModule: true, default: 'film-en' }));
+jest.mock('../../../../assets/home/stork-ta.mp4', () => ({ __esModule: true, default: 'film-ta' }));
+jest.mock('../../../store/session', () => ({
+  useSession: (pick: (s: { language: string }) => unknown) => pick({ language: mockLanguage() }),
+}));
 jest.mock('expo-video', () => jest.requireActual('../../reels/__tests__/mockExpoVideo'));
 jest.mock('expo-image', () => {
   const { View } = jest.requireActual('react-native');
@@ -30,6 +36,7 @@ describe('HomeAnimation', () => {
     mockFocused.mockReturnValue(true);
     mockStill.mockReturnValue(false);
     mockNavigate.mockClear();
+    mockLanguage.mockReturnValue('en');
     players.all.length = 0;
   });
 
@@ -53,6 +60,14 @@ describe('HomeAnimation', () => {
     expect(player().playing).toBe(false);
     await act(async () => ref.current!.scrolled(0));
     expect(player().playing).toBe(true);
+  });
+
+  it('has its own film in Tamil', async () => {
+    await render(<HomeAnimation width={360} />);
+    expect(player().source).toBe('film-en');
+    mockLanguage.mockReturnValue('ta');
+    await render(<HomeAnimation width={360} />);
+    expect(player().source).toBe('film-ta');
   });
 
   it('rests while another page is open', async () => {

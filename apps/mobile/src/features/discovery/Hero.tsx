@@ -77,8 +77,9 @@ export function useSlides(
 }
 
 /**
- * The top of Home: one large photo at a time, moved only by the person's own finger. The words sit
- * on a paper swing tag, like the one tied to a handmade thing, hanging over the photo's edge.
+ * One large photo at a time, moved only by the person's own finger; the edge of the next one shows
+ * that there is more. The words sit on a paper swing tag, like the one tied to a handmade thing,
+ * hanging over the photo's edge.
  */
 export function Hero({ slides, width }: { slides: Slide[]; width: number }) {
   const { t } = useTranslation();
@@ -86,15 +87,25 @@ export function Hero({ slides, width }: { slides: Slide[]; width: number }) {
   const c = theme.colors;
   const [index, setIndex] = useState(0);
   if (slides.length === 0) return null;
-  const photoHeight = Math.min(Math.round(width / 1.3), 360);
+  const side = theme.space[4];
+  const gap = theme.space[3];
+  const card = width - side * 2 - (slides.length > 1 ? theme.space[5] : 0);
+  const photoHeight = Math.min(Math.round(card * 0.6), 340);
   return (
     <View style={{ gap: theme.space[3] }}>
       <ScrollView
         horizontal
-        pagingEnabled
+        snapToInterval={card + gap}
+        decelerationRate="fast"
         showsHorizontalScrollIndicator={false}
-        onMomentumScrollEnd={(e) => setIndex(Math.round(e.nativeEvent.contentOffset.x / width))}
+        onMomentumScrollEnd={(e) =>
+          setIndex(
+            Math.min(slides.length - 1, Math.round(e.nativeEvent.contentOffset.x / (card + gap))),
+          )
+        }
         style={{ width }}
+        // Room under the tags for their shadow.
+        contentContainerStyle={{ gap, paddingHorizontal: side, paddingBottom: theme.space[3] }}
       >
         {slides.map((s, i) => (
           <Press
@@ -111,19 +122,25 @@ export function Hero({ slides, width }: { slides: Slide[]; width: number }) {
               .join(', ')}
             onPress={() => router.push(s.to as never)}
             haptic={false}
-            style={{ width }}
+            style={{ width: card }}
           >
             {s.photo ? (
               <XImage
                 image={s.photo}
-                aspectRatio={width / photoHeight}
-                borderRadius={0}
+                aspectRatio={card / photoHeight}
+                borderRadius={theme.radius.lg}
                 accessibilityLabel=""
               />
             ) : (
-              <View style={{ height: photoHeight, backgroundColor: c.coral }} />
+              <View
+                style={{
+                  height: photoHeight,
+                  borderRadius: theme.radius.lg,
+                  backgroundColor: c.coral,
+                }}
+              />
             )}
-            <SwingTag style={{ marginTop: -52, marginHorizontal: theme.space[4], minHeight: 92 }}>
+            <SwingTag style={{ marginTop: -46, marginHorizontal: theme.space[3], minHeight: 84 }}>
               <View style={{ flex: 1 }}>
                 <Text variant="caption" weight={600} color="inkMuted">
                   {s.kind}

@@ -7,11 +7,17 @@ import { type Ref, useEffect, useImperativeHandle, useRef, useState } from 'reac
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
-import FILM from '../../../assets/home/stork.mp4';
-// One still moment, for people who asked their phone for less movement.
-import STILL from '../../../assets/home/stork.jpg';
+import stillEn from '../../../assets/home/stork-en.jpg';
+import filmEn from '../../../assets/home/stork-en.mp4';
+import stillTa from '../../../assets/home/stork-ta.jpg';
+import filmTa from '../../../assets/home/stork-ta.mp4';
+import { Blend } from '../../components/Blend';
 import { Press } from '../../components/varor';
 import { useAppActive } from '../../lib/network';
+import { useSession } from '../../store/session';
+
+/** The words are in the picture, so each language has its own film, and one still moment of it. */
+const FILMS = { en: { film: filmEn, still: stillEn }, ta: { film: filmTa, still: stillTa } };
 
 /** Where the page's own top part ends: the search field stays there and covers what goes under it. */
 const TOP = 56;
@@ -21,11 +27,16 @@ export interface HomeAnimationHandle {
   scrolled: (y: number) => void;
 }
 
-/** The stork that brings a letter, at the top of Home. 18 seconds, no sound, starts over. */
+/**
+ * The stork that brings a letter, on the green of Home's own top, from edge to edge. 18 seconds, no
+ * sound, starts over. The page's sheet covers its last SHEET_OVER points: the feet and the envelope
+ * go behind it.
+ */
 export function HomeAnimation({ width, ref }: { width: number; ref?: Ref<HomeAnimationHandle> }) {
   const { t } = useTranslation();
   const theme = useTheme();
-  const still = useReducedMotion();
+  const calm = useReducedMotion();
+  const { film, still } = FILMS[useSession((s) => s.language) === 'ta' ? 'ta' : 'en'];
   const focused = useIsFocused();
   const appActive = useAppActive();
   const [inView, setInView] = useState(true);
@@ -37,32 +48,29 @@ export function HomeAnimation({ width, ref }: { width: number; ref?: Ref<HomeAni
       onLayout={({ nativeEvent: { layout } }) => {
         bottom.current = layout.y + layout.height;
       }}
-      style={{ alignItems: 'center', paddingVertical: theme.space[3] }}
+      style={{ alignItems: 'center' }}
     >
       <Press
         accessibilityRole="button"
         accessibilityLabel={t('v.home.animation', { app: APP_NAME })}
         onPress={() => router.navigate('/discover')}
-        style={{
-          width,
-          aspectRatio: 16 / 9,
-          borderRadius: theme.radius.lg,
-          overflow: 'hidden',
-          backgroundColor: theme.colors.plum,
-        }}
+        haptic={false}
+        style={{ width, aspectRatio: 1280 / 784, backgroundColor: theme.colors.plum }}
       >
-        {still ? (
-          <Image source={STILL} style={StyleSheet.absoluteFill} contentFit="cover" />
+        {calm ? (
+          <Image source={still} style={StyleSheet.absoluteFill} contentFit="cover" />
         ) : (
-          <Film playing={focused && appActive && inView} />
+          <Film key={film} film={film} playing={focused && appActive && inView} />
         )}
+        {/* A film's green is never quite the page's green: this hides where they meet. */}
+        <Blend color={theme.colors.plum} height={8} from="top" />
       </Press>
     </View>
   );
 }
 
-function Film({ playing }: { playing: boolean }) {
-  const player = useVideoPlayer(FILM, (p) => {
+function Film({ film, playing }: { film: number; playing: boolean }) {
+  const player = useVideoPlayer(film, (p) => {
     p.loop = true;
     p.muted = true;
     // Never stops the music somebody is listening to.
@@ -78,7 +86,7 @@ function Film({ playing }: { playing: boolean }) {
       style={StyleSheet.absoluteFill}
       contentFit="cover"
       nativeControls={false}
-      // Android: a view of its own would ignore the rounded corners.
+      // Android: a surface of its own would lie over the sheet's round corners.
       surfaceType="textureView"
       accessible={false}
       pointerEvents="none"
