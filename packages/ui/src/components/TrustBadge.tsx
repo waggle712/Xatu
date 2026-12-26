@@ -3,7 +3,7 @@ import { VerifiedIcon } from '../icons/TrustIcons.tsx';
 import { useTheme } from '../ThemeProvider.tsx';
 import { Text } from './Text.tsx';
 
-/** Sage-soft pill with the verified icon. Trust colours are used only for trust. */
+/** Midnight-blue badge with the verified icon. Midnight blue is kept for facts Varor has checked. */
 export function TrustBadge({ label }: { label: string }) {
   const theme = useTheme();
   return (
@@ -17,12 +17,12 @@ export function TrustBadge({ label }: { label: string }) {
         gap: theme.space[1],
         paddingHorizontal: theme.space[2],
         paddingVertical: 2,
-        borderRadius: theme.radius.pill,
-        backgroundColor: theme.colors.sageSoft,
+        borderRadius: theme.radius.sm,
+        backgroundColor: theme.colors.midnightSoft,
       }}
     >
-      <VerifiedIcon size={16} color={theme.colors.sage} />
-      <Text variant="caption" color="sage">
+      <VerifiedIcon size={16} color={theme.colors.midnight} />
+      <Text variant="caption" color="midnight" weight={600}>
         {label}
       </Text>
     </View>

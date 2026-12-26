@@ -29,9 +29,9 @@ export function configureApp(app: INestApplication): void {
   // Staff files (5 MB, base64); every other JSON body keeps the small default limit.
   // Wrapped, because Nest leaves out its own JSON reader when it finds one by its usual name.
   const staffFiles = json({ limit: '7mb' });
-  app.use('/admin/people/files', (req: Request, res: Response, next: NextFunction) =>
-    staffFiles(req, res, next),
-  );
+  for (const path of ['/admin/people/files', '/admin/collections/photo']) {
+    app.use(path, (req: Request, res: Response, next: NextFunction) => staffFiles(req, res, next));
+  }
   app.enableShutdownHooks();
 
   // The route list helps an attacker more than a customer: laptops and tests only.

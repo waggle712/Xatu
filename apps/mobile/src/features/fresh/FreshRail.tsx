@@ -5,9 +5,10 @@ import { Clock } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, View } from 'react-native';
-import { Card, Rise, SectionTitle, Skeleton, Tag } from '../../components/varor';
+import { Card, SectionTitle, Skeleton, Tag } from '../../components/varor';
 import { XImage } from '../../components/XImage';
 import { track } from '../../lib/analytics';
+import { useProductTitle } from '../catalog/useProductTitle';
 import type { Point } from '../discovery/api';
 import { useFreshRail } from './api';
 
@@ -37,7 +38,7 @@ export function FreshRail({ point }: { point: Point }) {
 
   if (!point) return null;
   return (
-    <Rise index={0} style={{ gap: theme.space[3] }}>
+    <View style={{ gap: theme.space[3] }}>
       <View style={{ paddingHorizontal: theme.space[4] }}>
         <SectionTitle title={t('fresh.title')} />
       </View>
@@ -55,7 +56,7 @@ export function FreshRail({ point }: { point: Point }) {
             <Button
               label={t('fresh.findMakers')}
               variant="secondary"
-              onPress={() => router.navigate('/discover?tab=makers' as never)}
+              onPress={() => router.navigate('/makers' as never)}
             />
           </Card>
         </View>
@@ -70,12 +71,13 @@ export function FreshRail({ point }: { point: Point }) {
           ))}
         </ScrollView>
       )}
-    </Rise>
+    </View>
   );
 }
 
 function BatchCard({ batch }: { batch: FreshBatch }) {
   const { t, i18n } = useTranslation();
+  const nameOf = useProductTitle();
   const theme = useTheme();
   const soldOut = batch.status === 'sold_out' || batch.left === 0;
   const ready = new Date(batch.readyAt);
@@ -89,7 +91,8 @@ function BatchCard({ batch }: { batch: FreshBatch }) {
           }),
         })
       : t('fresh.readyNow');
-  const label = `${batch.title}, ${batch.shop.businessName}. ${readyLabel}. ${
+  const name = nameOf(batch);
+  const label = `${name}, ${batch.shop.businessName}. ${readyLabel}. ${
     soldOut ? t('fresh.soldOut') : t('fresh.left', { left: batch.left, total: batch.quantity })
   }`;
   return (
@@ -103,15 +106,15 @@ function BatchCard({ batch }: { batch: FreshBatch }) {
           image={batch.photo}
           aspectRatio={4 / 3}
           borderRadius={0}
-          accessibilityLabel={batch.title}
+          accessibilityLabel={name}
         />
       </View>
       <View style={{ padding: theme.space[3], gap: 4 }}>
         <Text variant="label" numberOfLines={2}>
-          {batch.title}
+          {name}
         </Text>
         <Text variant="caption" color="inkMuted" numberOfLines={1}>
-          {batch.shop.businessName} · {t('fresh.km', { km: batch.distanceKm })}
+          {`${batch.shop.businessName}, ${t('fresh.km', { km: batch.distanceKm })}`}
         </Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
           <Clock size={14} color={theme.colors.inkMuted} />

@@ -2,16 +2,25 @@ import { APP_NAME } from '@xatu/config/brand';
 import { formatPaise, type PayoutParts, type SellerPayout } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { ChevronDown, ChevronUp } from 'lucide-react-native';
+import { Fragment, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View } from 'react-native';
-import { BackButton } from '../../components/BackButton';
-import { Screen } from '../../components/Screen';
-import { EmptyState, ErrorState, LoadingState } from '../../components/States';
-import { Card, Divider, PageTitle, Tag } from '../../components/varor';
+import { Pressable, View } from 'react-native';
+import { EmptyState, ErrorState } from '../../components/States';
+import {
+  Band,
+  Block,
+  Divider,
+  PageTitle,
+  SectionTitle,
+  Skeleton,
+  Tag,
+} from '../../components/varor';
 import { errorMessage } from '../../lib/errors';
+import { Bill } from '../orders/Bill';
 import { useKyc } from '../trust/api';
 import { useSellerEarnings } from './api';
+import { MakerPage } from './MakerPage';
 
 /** What the maker gets: never the buyers' total alone, always with every deduction shown. */
 export function EarningsScreen() {
@@ -21,69 +30,89 @@ export function EarningsScreen() {
   const kyc = useKyc();
   const e = query.data;
   return (
-    <Screen edges={['top', 'bottom']}>
-      <BackButton />
-      <PageTitle title={t('earnings.title')} subtitle={t('earnings.subtitle')} />
-      {query.isPending ? (
-        <LoadingState />
-      ) : !e ? (
-        <ErrorState message={errorMessage(query.error, t)} onRetry={() => void query.refetch()} />
-      ) : (
-        <>
-          <Card tone="sage" style={{ gap: theme.space[1] }}>
-            <Text variant="label">{t('earnings.toBePaid')}</Text>
-            <Text variant="display">{formatPaise(e.waiting.netPaise + e.onTheWayPaise)}</Text>
-            <Text variant="caption" color="inkMuted">
-              {t('earnings.paidSoFar', { amount: formatPaise(e.paidPaise) })}
-            </Text>
-          </Card>
-
-          {e.payoutsPaused ? (
-            <Card tone="coral">
-              <Text variant="label">{t('earnings.paused')}</Text>
-            </Card>
-          ) : null}
-          {kyc.data && kyc.data.status !== 'approved' ? (
-            <Card tone="warm">
-              <Text>{t('earnings.kycNeeded')}</Text>
-              <Button
-                variant="secondary"
-                label={t('v.trust.kyc.title')}
-                onPress={() => router.push('/shop/kyc' as never)}
-              />
-            </Card>
-          ) : null}
-
-          {e.waiting.orders > 0 ? (
-            <Card>
-              <View style={{ gap: 2 }}>
-                <Text variant="title" accessibilityRole="header">
-                  {t('earnings.waitingTitle')}
-                </Text>
-                <Text variant="caption" color="inkMuted">
-                  {t('earnings.orders', { count: e.waiting.orders })} · {t('earnings.waitingHint')}
-                </Text>
-              </View>
-              <Parts parts={e.waiting} />
-            </Card>
-          ) : null}
-          {e.underReviewOrders > 0 ? (
-            <Text color="inkMuted">
-              {t('earnings.underReview', { count: e.underReviewOrders })}
-            </Text>
-          ) : null}
-
-          <Text variant="title" accessibilityRole="header">
-            {t('earnings.payouts')}
-          </Text>
-          {e.payouts.length === 0 ? (
-            <EmptyState title={t('earnings.none')} body={t('earnings.noneBody')} />
-          ) : (
-            e.payouts.map((p) => <Payout key={p.id} payout={p} />)
-          )}
-        </>
+    <MakerPage
+      onRefresh={() => query.refetch()}
+      header={() => (
+        <View style={{ paddingVertical: theme.space[3] }}>
+          <PageTitle title={t('earnings.title')} subtitle={t('earnings.subtitle')} />
+        </View>
       )}
-    </Screen>
+    >
+      {() =>
+        query.isPending ? (
+          <Block>
+            <Skeleton height={96} />
+            <Skeleton height={160} />
+          </Block>
+        ) : !e ? (
+          <ErrorState message={errorMessage(query.error, t)} onRetry={() => void query.refetch()} />
+        ) : (
+          <>
+            <Block tone="dark" style={{ gap: theme.space[1] }}>
+              <Text color="onPlum">{t('earnings.toBePaid')}</Text>
+              <Text variant="hero" color="onPlum">
+                {formatPaise(e.waiting.netPaise + e.onTheWayPaise)}
+              </Text>
+              <Text variant="caption" color="onPlum">
+                {t('earnings.paidSoFar', { amount: formatPaise(e.paidPaise) })}
+              </Text>
+            </Block>
+
+            {e.payoutsPaused ? (
+              <Block tone="rosy">
+                <Text weight={600}>{t('earnings.paused')}</Text>
+              </Block>
+            ) : null}
+            {kyc.data && kyc.data.status !== 'approved' ? (
+              <Block>
+                <Text>{t('earnings.kycNeeded')}</Text>
+                <Button
+                  variant="secondary"
+                  label={t('v.trust.kyc.title')}
+                  onPress={() => router.push('/shop/kyc' as never)}
+                />
+              </Block>
+            ) : null}
+
+            {e.waiting.orders > 0 ? (
+              <Block>
+                <View style={{ gap: 2 }}>
+                  <Text variant="title" accessibilityRole="header">
+                    {t('earnings.waitingTitle')}
+                  </Text>
+                  <Text color="inkMuted">{t('earnings.orders', { count: e.waiting.orders })}</Text>
+                </View>
+                <Parts parts={e.waiting} />
+                <Text variant="caption" color="inkMuted">
+                  {t('earnings.waitingHint')}
+                </Text>
+              </Block>
+            ) : null}
+            {e.underReviewOrders > 0 ? (
+              <Block>
+                <Text>{t('earnings.underReview', { count: e.underReviewOrders })}</Text>
+              </Block>
+            ) : null}
+
+            {e.payouts.length === 0 ? (
+              <EmptyState art="money" title={t('earnings.none')} body={t('earnings.noneBody')} />
+            ) : (
+              <Band style={{ paddingBottom: 0 }}>
+                <View style={{ paddingHorizontal: theme.space[4] }}>
+                  <SectionTitle title={t('earnings.payouts')} />
+                </View>
+                {e.payouts.map((p, i) => (
+                  <Fragment key={p.id}>
+                    {i > 0 ? <Divider /> : null}
+                    <Payout payout={p} />
+                  </Fragment>
+                ))}
+              </Band>
+            )}
+          </>
+        )
+      }
+    </MakerPage>
   );
 }
 
@@ -96,72 +125,73 @@ function Payout({ payout: p }: { payout: SellerPayout }) {
     { day: 'numeric', month: 'short', year: 'numeric' },
   );
   return (
-    <Card>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[3] }}>
-        <View style={{ flex: 1, minWidth: 140, gap: 2 }}>
-          <Text variant="title">{formatPaise(p.netPaise)}</Text>
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityHint={t(open ? 'earnings.hideDetails' : 'earnings.showDetails')}
+        onPress={() => setOpen(!open)}
+        style={({ pressed }) => ({
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: theme.space[3],
+          padding: theme.space[4],
+          backgroundColor: pressed ? theme.colors.surface : 'transparent',
+        })}
+      >
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text variant="heading">{formatPaise(p.netPaise)}</Text>
           <Text variant="caption" color="inkMuted">
-            {day} · {t('earnings.orders', { count: p.orders })}
+            {`${day}, ${t('earnings.orders', { count: p.orders })}`}
           </Text>
         </View>
         <Tag
           label={t(`earnings.status.${p.status}`)}
           tone={p.status === 'paid' ? 'sage' : 'warm'}
         />
-      </View>
-      {p.reference ? (
-        <Text variant="caption" color="inkMuted" selectable>
-          {t('earnings.reference', { ref: p.reference })}
-        </Text>
+        {open ? (
+          <ChevronUp size={20} color={theme.colors.ink} />
+        ) : (
+          <ChevronDown size={20} color={theme.colors.inkMuted} />
+        )}
+      </Pressable>
+      {open ? (
+        <View
+          style={{
+            gap: theme.space[3],
+            paddingHorizontal: theme.space[4],
+            paddingBottom: theme.space[4],
+          }}
+        >
+          <Parts parts={p} />
+          {p.reference ? (
+            <Text variant="caption" color="inkMuted" selectable>
+              {t('earnings.reference', { ref: p.reference })}
+            </Text>
+          ) : null}
+        </View>
       ) : null}
-      {open ? <Parts parts={p} /> : null}
-      <Button
-        variant="secondary"
-        label={t(open ? 'earnings.hideDetails' : 'earnings.showDetails')}
-        onPress={() => setOpen(!open)}
-      />
-    </Card>
+    </View>
   );
 }
 
 /** Buyers paid, minus each deduction, equals what the maker gets. */
 function Parts({ parts }: { parts: PayoutParts }) {
   const { t } = useTranslation();
-  const theme = useTheme();
-  const less = [
-    [t('earnings.commission', { app: APP_NAME }), parts.commissionPaise],
-    [t('earnings.commissionGst'), parts.commissionGstPaise],
-    [t('earnings.tcs'), parts.tcsPaise],
-    [t('earnings.tds'), parts.tdsPaise],
-  ] as const;
+  const less = (label: string, paise: number) => ({
+    label,
+    value: paise ? `− ${formatPaise(paise)}` : formatPaise(0),
+  });
   return (
-    <View style={{ gap: theme.space[2] }}>
-      <Line label={t('earnings.gross')} value={formatPaise(parts.grossPaise)} />
-      {less.map(([label, paise]) => (
-        <Line
-          key={label}
-          label={label}
-          value={paise ? `− ${formatPaise(paise)}` : formatPaise(0)}
-        />
-      ))}
-      <Divider />
-      <Line label={t('earnings.net')} value={formatPaise(parts.netPaise)} strong />
-    </View>
-  );
-}
-
-function Line({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
-  const theme = useTheme();
-  return (
-    <View
-      accessible
-      accessibilityLabel={`${label}: ${value}`}
-      style={{ flexDirection: 'row', justifyContent: 'space-between', gap: theme.space[3] }}
-    >
-      <Text variant={strong ? 'label' : 'body'} style={{ flex: 1 }}>
-        {label}
-      </Text>
-      <Text variant={strong ? 'label' : 'body'}>{value}</Text>
-    </View>
+    <Bill
+      rows={[
+        { label: t('earnings.gross'), value: formatPaise(parts.grossPaise) },
+        less(t('earnings.commission', { app: APP_NAME }), parts.commissionPaise),
+        less(t('earnings.commissionGst'), parts.commissionGstPaise),
+        less(t('earnings.tcs'), parts.tcsPaise),
+        less(t('earnings.tds'), parts.tdsPaise),
+      ]}
+      total={{ label: t('earnings.net'), value: formatPaise(parts.netPaise) }}
+    />
   );
 }

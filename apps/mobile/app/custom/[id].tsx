@@ -4,10 +4,9 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Image, View } from 'react-native';
-import { BackButton } from '../../src/components/BackButton';
-import { Screen } from '../../src/components/Screen';
+import { SimplePage } from '../../src/components/SimplePage';
 import { ErrorState, LoadingState } from '../../src/components/States';
-import { Card, PageTitle, Tag } from '../../src/components/varor';
+import { Card, Tag } from '../../src/components/varor';
 import {
   newKey,
   useAcceptQuote,
@@ -29,21 +28,19 @@ export default function RequestScreen() {
 
   if (request.isPending) {
     return (
-      <Screen>
-        <BackButton />
+      <SimplePage title={t('custom.detail.title')}>
         <LoadingState />
-      </Screen>
+      </SimplePage>
     );
   }
   if (request.isError) {
     return (
-      <Screen>
-        <BackButton />
+      <SimplePage title={t('custom.detail.title')}>
         <ErrorState
           message={errorMessage(request.error, t)}
           onRetry={() => void request.refetch()}
         />
-      </Screen>
+      </SimplePage>
     );
   }
   const r = request.data;
@@ -52,7 +49,10 @@ export default function RequestScreen() {
   const choose = (q: QuoteView) =>
     Alert.alert(
       t('custom.accept.title', { shop: q.shop.businessName }),
-      t('custom.accept.body', { price: formatPaise(q.pricePaise), date: q.readyBy }),
+      t('custom.accept.body', {
+        price: formatPaise(q.pricePaise),
+        date: shortDate(q.readyBy, i18n.language),
+      }),
       [
         { text: t('custom.notNow'), style: 'cancel' },
         {
@@ -70,12 +70,10 @@ export default function RequestScreen() {
     );
 
   return (
-    <Screen>
-      <BackButton />
-      <PageTitle
-        title={t('custom.detail.title')}
-        trailing={<Tag label={t(`custom.status.${r.status}`)} tone={open ? 'sage' : 'warm'} />}
-      />
+    <SimplePage
+      title={t('custom.detail.title')}
+      right={<Tag label={t(`custom.status.${r.status}`)} tone={open ? 'sage' : 'warm'} />}
+    >
       <Card style={{ gap: theme.space[2] }}>
         <Text>{r.text || t('custom.voiceOnly')}</Text>
         {r.photo ? (
@@ -95,7 +93,16 @@ export default function RequestScreen() {
         {open ? (
           <Text variant="caption" color="inkMuted">
             {t('custom.detail.closes', {
-              time: new Date(r.expiresAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
+              time: new Date(r.expiresAt).toLocaleString(
+                i18n.language === 'ta' ? 'ta-IN' : 'en-IN',
+                {
+                  timeZone: 'Asia/Kolkata',
+                  day: 'numeric',
+                  month: 'short',
+                  hour: 'numeric',
+                  minute: '2-digit',
+                },
+              ),
             })}
           </Text>
         ) : null}
@@ -108,7 +115,9 @@ export default function RequestScreen() {
         />
       ) : null}
 
-      <Text variant="heading">{t('custom.quotes', { count: r.quotes.length })}</Text>
+      <Text variant="title" accessibilityRole="header">
+        {t('custom.quotes', { count: r.quotes.length })}
+      </Text>
       {r.quotes.length === 0 ? (
         <Text color="inkMuted">
           {open ? t('custom.detail.waiting') : t('custom.detail.noQuotes')}
@@ -120,7 +129,7 @@ export default function RequestScreen() {
               style={{ flexDirection: 'row', justifyContent: 'space-between', gap: theme.space[2] }}
             >
               <View style={{ flex: 1 }}>
-                <Text variant="label">{q.shop.businessName}</Text>
+                <Text variant="heading">{q.shop.businessName}</Text>
                 {q.shop.areaName ? (
                   <Text variant="caption" color="inkMuted">
                     {q.shop.areaName}
@@ -130,7 +139,7 @@ export default function RequestScreen() {
               <Text variant="heading">{formatPaise(q.pricePaise)}</Text>
             </View>
             <Text variant="caption" color="inkMuted">
-              {t('custom.readyBy', { date: q.readyBy })}
+              {t('custom.readyBy', { date: shortDate(q.readyBy, i18n.language) })}
             </Text>
             {q.note ? <Text>{q.note}</Text> : null}
             {q.status !== 'sent' ? (
@@ -165,6 +174,6 @@ export default function RequestScreen() {
           }
         />
       ) : null}
-    </Screen>
+    </SimplePage>
   );
 }

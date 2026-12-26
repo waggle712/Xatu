@@ -160,7 +160,7 @@ export function Stars({
   );
 }
 
-/** A pill-shaped single-choice option, 48dp tall. */
+/** A single-choice option, 48dp tall. */
 export function Choice({
   label,
   selected,
@@ -181,9 +181,9 @@ export function Choice({
         minHeight: 48,
         justifyContent: 'center',
         paddingHorizontal: theme.space[4],
-        borderRadius: theme.radius.pill,
-        borderWidth: selected ? 1.5 : 1,
-        borderColor: selected ? theme.colors.brandFill : theme.colors.line,
+        borderRadius: theme.radius.md,
+        borderWidth: selected ? 2 : 1,
+        borderColor: selected ? theme.colors.brand : theme.colors.line,
         backgroundColor: selected ? theme.colors.blush : theme.colors.surfaceRaised,
       }}
     >
@@ -192,7 +192,7 @@ export function Choice({
   );
 }
 
-/** Rating summary and review cards. With `canReply` the maker can answer each review once. */
+/** Rating summary and the reviews under it. With `canReply` the maker can answer each review once. */
 export function ReviewList({
   page,
   limit,
@@ -215,20 +215,18 @@ export function ReviewList({
     );
   }
   return (
-    <View style={{ gap: theme.space[3] }}>
+    <View>
       <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: theme.space[4],
-          padding: theme.space[4],
-          borderRadius: theme.radius.lg,
-          backgroundColor: theme.colors.sageSoft,
-        }}
+        accessible
+        accessibilityLabel={t('a11y.rating', {
+          rating: summary.average?.toFixed(1),
+          count: summary.count,
+        })}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}
       >
-        <Text variant="display">{summary.average?.toFixed(1)}</Text>
+        <Text variant="hero">{summary.average?.toFixed(1)}</Text>
         <View style={{ gap: 2, flex: 1 }}>
-          <Stars value={Math.round(summary.average ?? 0)} size={16} />
+          <Stars value={Math.round(summary.average ?? 0)} size={17} />
           <Text variant="caption" color="inkMuted">
             {t('v.trust.review.count', { count: summary.count })}
           </Text>
@@ -250,11 +248,9 @@ function ReviewCard({ review, canReply }: { review: ReviewView; canReply: boolea
     <View
       style={{
         gap: theme.space[2],
-        padding: theme.space[4],
-        borderRadius: theme.radius.lg,
-        backgroundColor: theme.colors.surfaceRaised,
-        borderWidth: 1,
-        borderColor: theme.colors.line,
+        paddingVertical: theme.space[4],
+        borderBottomWidth: 1,
+        borderBottomColor: theme.colors.line,
       }}
     >
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: theme.space[2] }}>
@@ -276,7 +272,7 @@ function ReviewCard({ review, canReply }: { review: ReviewView; canReply: boolea
               key={p.url}
               source={{ uri: p.url }}
               accessibilityIgnoresInvertColors
-              style={{ width: 72, height: 72, borderRadius: theme.radius.md }}
+              style={{ width: 72, height: 72, borderRadius: theme.radius.sm }}
             />
           ))}
         </View>

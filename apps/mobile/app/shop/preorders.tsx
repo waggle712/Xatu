@@ -1,14 +1,14 @@
 import { formatPaise, PREORDER_MAX_SLOTS } from '@xatu/shared';
-import { Button, Text, useTheme } from '@xatu/ui';
+import { Button, Chip, Text, useTheme } from '@xatu/ui';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, View } from 'react-native';
-import { BackButton } from '../../src/components/BackButton';
-import { Screen } from '../../src/components/Screen';
-import { ErrorState, LoadingState } from '../../src/components/States';
+import { SimplePage } from '../../src/components/SimplePage';
+import { EmptyState, ErrorState, LoadingState } from '../../src/components/States';
 import { TextField } from '../../src/components/TextField';
-import { Card, PageTitle, Press, SectionTitle, Tag } from '../../src/components/varor';
+import { Card, SectionTitle, Tag } from '../../src/components/varor';
 import { useMyProducts, useSellerProduct } from '../../src/features/catalog/api';
+import { useProductTitle } from '../../src/features/catalog/useProductTitle';
 import { dayFromToday, newKey } from '../../src/features/customs/api';
 import {
   useClosePreorder,
@@ -31,15 +31,13 @@ function Chips<T extends string>(props: {
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
       {props.options.map((o) => (
-        <Press
+        <Chip
           key={o.value}
           accessibilityRole="radio"
-          accessibilityState={{ selected: props.value === o.value }}
+          label={o.label}
+          selected={props.value === o.value}
           onPress={() => props.onChange(o.value)}
-          style={{ minHeight: 48, justifyContent: 'center' }}
-        >
-          <Tag label={o.label} tone={props.value === o.value ? 'brand' : 'warm'} />
-        </Press>
+        />
       ))}
     </View>
   );
@@ -48,6 +46,7 @@ function Chips<T extends string>(props: {
 /** The maker's festival pre-orders (prompt 27): open a window, see what sold, close it. */
 export default function MyPreorders() {
   const { t } = useTranslation();
+  const nameOf = useProductTitle();
   const theme = useTheme();
   const language = useSession((s) => s.language);
   const on = useServerFlag('festival_preorders');
@@ -63,7 +62,7 @@ export default function MyPreorders() {
   const [days, setDays] = useState('7');
   const [key, setKey] = useState(newKey);
   const product = useSellerProduct(productId ?? '', false, !!productId);
-  const live = (products.data ?? []).filter((p) => p.status === 'active' && p.title);
+  const live = (products.data ?? []).filter((p) => p.status === 'active' && nameOf(p));
   const variants = productId ? (product.data?.variants ?? []) : [];
 
   function submit() {
@@ -101,17 +100,13 @@ export default function MyPreorders() {
 
   if (!on) {
     return (
-      <Screen>
-        <BackButton />
-        <Text color="inkMuted">{t('festival.unavailable')}</Text>
-      </Screen>
+      <SimplePage title={t('festival.maker.title')}>
+        <EmptyState title={t('states.notOpenTitle')} body={t('festival.unavailable')} />
+      </SimplePage>
     );
   }
   return (
-    <Screen>
-      <BackButton />
-      <PageTitle title={t('festival.maker.title')} subtitle={t('festival.maker.subtitle')} />
-
+    <SimplePage title={t('festival.maker.title')} subtitle={t('festival.maker.subtitle')}>
       <SectionTitle title={t('festival.maker.mine')} />
       {mine.isPending ? (
         <LoadingState />
@@ -125,11 +120,11 @@ export default function MyPreorders() {
             <Text variant="heading">{language === 'ta' ? w.titleTa || w.title : w.title}</Text>
             <Text color="inkMuted">
               {(language === 'ta' ? w.campaign.nameTa : w.campaign.nameEn) +
-                ' · ' +
+                ', ' +
                 t('festival.pickupOn', { date: shortDate(w.fulfilmentDate, language) })}
             </Text>
             <Text>
-              {t('festival.maker.sold', { sold: w.sold, cap: w.slotCap })} ·{' '}
+              {t('festival.maker.sold', { sold: w.sold, cap: w.slotCap })},{' '}
               {formatPaise(w.pricePaise)}
             </Text>
             {w.status === 'open' ? (
@@ -157,9 +152,14 @@ export default function MyPreorders() {
 
       <SectionTitle title={t('festival.maker.openTitle')} />
       <Card style={{ gap: theme.space[3] }}>
-        <Text>{t('festival.maker.which')}</Text>
+        <Text variant="heading">{t('festival.maker.which')}</Text>
         {festivals.isPending ? (
           <LoadingState />
+        ) : festivals.isError ? (
+          <ErrorState
+            message={errorMessage(festivals.error, t)}
+            onRetry={() => void festivals.refetch()}
+          />
         ) : (festivals.data ?? []).length === 0 ? (
           <Text color="inkMuted">{t('festival.none')}</Text>
         ) : (
@@ -172,46 +172,51 @@ export default function MyPreorders() {
             onChange={setCampaignId}
           />
         )}
-        <Text>{t('festival.maker.product')}</Text>
-        {live.length === 0 ? (
-          <Text color="inkMuted">{t('festival.maker.noProducts')}</Text>
-        ) : (
-          <Chips
-            options={live.map((p) => ({ value: p.id, label: p.title ?? '' }))}
-            value={productId}
-            onChange={(id) => {
-              setProductId(id);
-              setVariantId(null);
-            }}
-          />
-        )}
-        {variants.length > 0 ? (
-          <Chips
-            options={variants.map((v) => ({
-              value: v.id,
-              label: `${v.label ?? t('festival.maker.standard')} · ${formatPaise(v.pricePaise)}`,
-            }))}
-            value={variantId}
-            onChange={setVariantId}
-          />
+        {/* Without a coming festival there is nothing to open. */}
+        {(festivals.data ?? []).length > 0 ? (
+          <>
+            <Text variant="heading">{t('festival.maker.product')}</Text>
+            {live.length === 0 ? (
+              <Text color="inkMuted">{t('festival.maker.noProducts')}</Text>
+            ) : (
+              <Chips
+                options={live.map((p) => ({ value: p.id, label: nameOf(p) }))}
+                value={productId}
+                onChange={(id) => {
+                  setProductId(id);
+                  setVariantId(null);
+                }}
+              />
+            )}
+            {variants.length > 0 ? (
+              <Chips
+                options={variants.map((v) => ({
+                  value: v.id,
+                  label: `${v.label ?? t('festival.maker.standard')}, ${formatPaise(v.pricePaise)}`,
+                }))}
+                value={variantId}
+                onChange={setVariantId}
+              />
+            ) : null}
+            <TextField
+              label={t('festival.maker.cap')}
+              keyboardType="number-pad"
+              value={cap}
+              onChangeText={setCap}
+            />
+            <TextField
+              label={t('festival.maker.daysAhead')}
+              keyboardType="number-pad"
+              value={days}
+              onChangeText={setDays}
+            />
+            <Text variant="caption" color="inkMuted">
+              {t('festival.maker.payNote')}
+            </Text>
+            <Button label={t('festival.maker.open')} disabled={open.isPending} onPress={submit} />
+          </>
         ) : null}
-        <TextField
-          label={t('festival.maker.cap')}
-          keyboardType="number-pad"
-          value={cap}
-          onChangeText={setCap}
-        />
-        <TextField
-          label={t('festival.maker.daysAhead')}
-          keyboardType="number-pad"
-          value={days}
-          onChangeText={setDays}
-        />
-        <Text variant="caption" color="inkMuted">
-          {t('festival.maker.payNote')}
-        </Text>
-        <Button label={t('festival.maker.open')} disabled={open.isPending} onPress={submit} />
       </Card>
-    </Screen>
+    </SimplePage>
   );
 }

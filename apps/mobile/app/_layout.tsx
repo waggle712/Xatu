@@ -1,14 +1,13 @@
 import '../src/lib/i18n';
-import { Fraunces_600SemiBold, Fraunces_700Bold } from '@expo-google-fonts/fraunces';
-import {
-  HindMadurai_400Regular,
-  HindMadurai_500Medium,
-  HindMadurai_600SemiBold,
-} from '@expo-google-fonts/hind-madurai';
-import {
-  NotoSerifTamil_600SemiBold,
-  NotoSerifTamil_700Bold,
-} from '@expo-google-fonts/noto-serif-tamil';
+import { Figtree_400Regular } from '@expo-google-fonts/figtree/400Regular';
+import { Figtree_500Medium } from '@expo-google-fonts/figtree/500Medium';
+import { Figtree_600SemiBold } from '@expo-google-fonts/figtree/600SemiBold';
+import { Figtree_700Bold } from '@expo-google-fonts/figtree/700Bold';
+import { Figtree_800ExtraBold } from '@expo-google-fonts/figtree/800ExtraBold';
+import { NotoSansTamil_400Regular } from '@expo-google-fonts/noto-sans-tamil/400Regular';
+import { NotoSansTamil_500Medium } from '@expo-google-fonts/noto-sans-tamil/500Medium';
+import { NotoSansTamil_600SemiBold } from '@expo-google-fonts/noto-sans-tamil/600SemiBold';
+import { NotoSansTamil_700Bold } from '@expo-google-fonts/noto-sans-tamil/700Bold';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { ThemeProvider, useTheme } from '@xatu/ui';
 import { useFonts } from 'expo-font';
@@ -16,6 +15,7 @@ import { router, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AnimatedSplash } from '../src/components/AnimatedSplash';
 import { ToastHost } from '../src/components/Toast';
@@ -45,13 +45,15 @@ void SplashScreen.preventAutoHideAsync();
 
 function RootLayout() {
   const [fontsLoaded] = useFonts({
-    Fraunces_600SemiBold,
-    Fraunces_700Bold,
-    NotoSerifTamil_600SemiBold,
-    NotoSerifTamil_700Bold,
-    HindMadurai_400Regular,
-    HindMadurai_500Medium,
-    HindMadurai_600SemiBold,
+    Figtree_400Regular,
+    Figtree_500Medium,
+    Figtree_600SemiBold,
+    Figtree_700Bold,
+    Figtree_800ExtraBold,
+    NotoSansTamil_400Regular,
+    NotoSansTamil_500Medium,
+    NotoSansTamil_600SemiBold,
+    NotoSansTamil_700Bold,
   });
   const status = useSession((s) => s.status);
   const userId = useSession((s) => s.user?.id);
@@ -59,15 +61,18 @@ function RootLayout() {
   const consentRequired = useSession((s) => s.user?.consentRequired ?? false);
   const restore = useSession((s) => s.restore);
 
+  // Light or dark is known before the first page shows, so it never flashes the wrong one.
+  const [lookKnown, setLookKnown] = useState(false);
+
   useEffect(() => {
     void restore();
-    void restoreAppearance();
+    void restoreAppearance().finally(() => setLookKnown(true));
   }, [restore]);
   // The branded launch animation plays once per launch, over the native splash.
   const [intro, setIntro] = useState(true);
   const endIntro = useCallback(() => setIntro(false), []);
 
-  const ready = fontsLoaded && status !== 'loading';
+  const ready = fontsLoaded && lookKnown && status !== 'loading';
   useEffect(() => {
     if (ready) void SplashScreen.hideAsync();
   }, [ready]);
@@ -75,24 +80,27 @@ function RootLayout() {
   if (!ready) return null;
 
   return (
-    <SafeAreaProvider>
-      <ThemeProvider>
-        <PersistQueryClientProvider
-          client={queryClient}
-          persistOptions={{
-            persister,
-            maxAge: PERSIST_MAX_AGE,
-            buster: cacheBuster(userId),
-            dehydrateOptions: { shouldDehydrateQuery: shouldPersist },
-          }}
-        >
-          <RootStack signedIn={status === 'signedIn'} consentRequired={consentRequired} />
-          <ToastHost />
-          {DEMO_MODE ? <DemoPaymentSheet /> : null}
-          {intro ? <AnimatedSplash onDone={endIntro} /> : null}
-        </PersistQueryClientProvider>
-      </ThemeProvider>
-    </SafeAreaProvider>
+    // The bottom menu follows a sliding finger.
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <ThemeProvider>
+          <PersistQueryClientProvider
+            client={queryClient}
+            persistOptions={{
+              persister,
+              maxAge: PERSIST_MAX_AGE,
+              buster: cacheBuster(userId),
+              dehydrateOptions: { shouldDehydrateQuery: shouldPersist },
+            }}
+          >
+            <RootStack signedIn={status === 'signedIn'} consentRequired={consentRequired} />
+            <ToastHost />
+            {DEMO_MODE ? <DemoPaymentSheet /> : null}
+            {intro ? <AnimatedSplash onDone={endIntro} /> : null}
+          </PersistQueryClientProvider>
+        </ThemeProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 
@@ -143,13 +151,16 @@ function RootStack({ signedIn, consentRequired }: { signedIn: boolean; consentRe
           <Stack.Screen name="shop" />
           <Stack.Screen name="s/[handle]" />
           <Stack.Screen name="p/[id]" />
+          <Stack.Screen name="search" options={{ animation: 'fade' }} />
+          <Stack.Screen name="category/[slug]" />
+          <Stack.Screen name="collection/[id]" />
+          <Stack.Screen name="makers" />
           <Stack.Screen name="saved" />
           <Stack.Screen name="following" />
           <Stack.Screen name="report" />
           <Stack.Screen name="bag" />
           <Stack.Screen name="checkout" />
           <Stack.Screen name="address-new" />
-          <Stack.Screen name="orders" />
           <Stack.Screen name="order/[id]" />
           <Stack.Screen name="chat/[id]" />
           <Stack.Screen name="messages/index" />
@@ -164,6 +175,8 @@ function RootStack({ signedIn, consentRequired }: { signedIn: boolean; consentRe
           <Stack.Screen name="delete-account" />
           <Stack.Screen name="reel-new" />
           <Stack.Screen name="my-reels" />
+          <Stack.Screen name="my-collections/index" />
+          <Stack.Screen name="my-collections/[id]" />
           <Stack.Screen name="reel/[id]" />
           <Stack.Screen name="r/[id]" />
         </Stack.Protected>

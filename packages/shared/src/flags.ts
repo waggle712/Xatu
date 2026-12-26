@@ -18,6 +18,10 @@ export const SERVER_FEATURES = [
   'group_orders',
   'shop_chat',
   'reels',
+  /** People can write comments under a reel (needs `reels`). */
+  'reel_comments',
+  /** Photos with product dots, on Home and category pages (staff and makers make them). */
+  'collections',
   /** Login and deletion re-check codes on WhatsApp first, SMS as the backup. */
   'whatsapp_otp',
 ] as const;
@@ -28,6 +32,8 @@ export const KILL_SWITCHES = [
   'push_campaigns',
   /** New "Customise this product" requests (open ones carry on). */
   'custom_products',
+  /** New reels wait for staff to approve them. Off: they go live as soon as they are posted. */
+  'reel_review',
 ] as const;
 export type KillSwitchKey = (typeof KILL_SWITCHES)[number];
 

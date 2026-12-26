@@ -102,7 +102,7 @@
       "chat_not_started": "You can reply once the buyer has written.",
       "reel_daily_limit": "You have posted enough reels for today. Try again tomorrow.",
       "invalid_media": "This video can't be used. Choose the video again and post.",
-      "invalid_products": "Tag only your own products that are live.",
+      "invalid_products": "One of the products can't be used now. Check them and try again.",
       "feature_off": "This isn't available yet.",
       "idempotency_key_reused": "Something changed while posting. Please try again.",
       "otp_unavailable": "WhatsApp isn't available right now. Get the code by SMS.",
@@ -120,12 +120,15 @@
       "offer_changed": "The maker changed the offer. Check the new one.",
       "request_not_open": "This request has moved on. Pull down to see where it is now.",
       "payment_in_progress": "A payment for this is in progress. Try again in a few minutes.",
-      "temporarily_unavailable": "This is paused for a short while. Please try again later."
+      "temporarily_unavailable": "This is paused for a short while. Please try again later.",
+      "collection_not_found": "This photo isn't available any more.",
+      "collection_limit": "You have the most photos a shop can have. Delete one first.",
+      "collection_removed": "Our team removed this photo, so it can't be changed."
     }
   },
   "tabs": {
     "home": "Home",
-    "discover": "Discover",
+    "discover": "Explore",
     "reels": "Reels",
     "create": "Sell on {{app}}",
     "orders": "Orders",
@@ -151,8 +154,7 @@
   "create": {
     "title": "Create",
     "buyerTitle": "Open your shop",
-    "buyerBody": "Sell your cakes, crafts and plants to buyers nearby. Our team will help you set up.",
-    "sellerBody": "Add products with photos, prices and stock."
+    "buyerBody": "Sell your cakes, crafts and plants to buyers nearby. Our team will help you set up."
   },
   "orders": {
     "title": "Orders",
@@ -175,13 +177,19 @@
   },
   "a11y": {
     "back": "Go back",
-    "create": "Create a post or product"
+    "create": "Create a post or product",
+    "rating": "Rated {{rating}} out of 5 by {{count}} buyers",
+    "verified": "Verified maker"
   },
   "states": {
     "loading": "Loading",
     "errorTitle": "Couldn't load this",
     "retry": "Try again",
-    "offline": "You're offline. Showing what was saved; changes will need internet."
+    "offline": "You're offline. Showing what was saved; changes will need internet.",
+    "notFoundTitle": "This page isn't here",
+    "notFoundBody": "The link may be old or typed wrong.",
+    "goHome": "Go to home",
+    "notOpenTitle": "Not open yet"
   },
   "shop": {
     "open": "Open your shop",
@@ -197,8 +205,7 @@
       "handleAvailable": "Available",
       "handleTaken": "Taken",
       "category": "What do you make?",
-      "create": "Create shop",
-      "step": "Step {{n}} of {{total}}"
+      "create": "Create shop"
     },
     "status": {
       "draft": "Draft: finish your shop and send it for review.",
@@ -243,7 +250,7 @@
       "permissionDenied": "Location permission is off. You can still type your area and pincode.",
       "permissionNeeded": "Location permission is off. Turn it on in your phone's settings to set your pickup point.",
       "notFound": "We couldn't find your location. Turn on Location on your phone, stand near a window and try again.",
-      "noMap": "Map isn't set up on this build. Use your current location instead.",
+      "noMap": "The map isn't available yet. Use your current location instead.",
       "pointSet": "Pickup point set",
       "area": "Area (shown to buyers)",
       "areaPlaceholder": "Woraiyur",
@@ -329,7 +336,6 @@
     "newTitle": "New product",
     "editTitle": "Edit product",
     "close": "Close",
-    "stepOf": "Step {{step}} of 3 · {{name}}",
     "steps": {
       "photos": "Photos",
       "details": "Details",
@@ -386,7 +392,8 @@
         "flavour": "Flavour",
         "weight": "Weight"
       },
-      "optionNameMissing": "Name this option"
+      "optionNameMissing": "Name this option",
+      "priceStock": "Price and stock"
     },
     "review": {
       "title": "Check and publish",
@@ -419,8 +426,8 @@
     },
     "inStock": "{{count}} in stock",
     "soldOut": "Sold out",
-    "madeToOrderDays_one": "Made to order · ready in {{count}} day",
-    "madeToOrderDays_other": "Made to order · ready in {{count}} days",
+    "madeToOrderDays_one": "Made to order, ready in {{count}} day",
+    "madeToOrderDays_other": "Made to order, ready in {{count}} days",
     "from": "from {{price}}",
     "page": {
       "handmadeIn": "Handmade in {{city}}",
@@ -463,7 +470,6 @@
     "share": "Share",
     "shareProductText": "{{title}} by {{maker}}, on {{app}}",
     "shareShopText": "{{name}} on {{app}}",
-    "savedTitle": "Saved",
     "savedEmpty": "Nothing saved yet",
     "savedEmptyBody": "Tap the heart on anything you like to find it here later.",
     "followingTitle": "Following",
@@ -476,6 +482,7 @@
     "reportShop": "Report this shop",
     "reportTitle": "Report",
     "reportIntro": "Tell us what's wrong. The maker won't see who reported.",
+    "reportIntroWords": "Tell us what's wrong. They won't see who reported.",
     "reasons": {
       "counterfeit": "Fake or copied item",
       "prohibited": "Not allowed to be sold",
@@ -497,7 +504,6 @@
   "bag": {
     "title": "Your bag",
     "from": "From {{name}}",
-    "add": "Add to bag",
     "added": "Added to your bag",
     "keepShopping": "Keep looking",
     "view": "View bag",
@@ -507,7 +513,6 @@
     "startNew": "Start new bag",
     "addFailed": "Couldn't add to bag",
     "open": "Open bag",
-    "openWithCount": "Open bag, {{count}} items",
     "quantityOf": "{{title}}, quantity {{count}}",
     "less": "One less",
     "more": "One more",
@@ -522,7 +527,9 @@
     "problemUnavailable": "No longer available. Remove it to check out.",
     "problemStock": "Only {{count}} left. Lower the quantity to check out.",
     "remove": "Remove {{title}}",
-    "removeShort": "Remove"
+    "removeShort": "Remove",
+    "openWithCount_one": "Open bag, {{count}} item",
+    "openWithCount_other": "Open bag, {{count}} items"
   },
   "checkout": {
     "title": "Check out",
@@ -649,7 +656,7 @@
   "chat": {
     "open": "Message {{name}}",
     "openBuyer": "Message the buyer",
-    "title": "Chat · {{code}}",
+    "title": "Chat, {{code}}",
     "titlePlain": "Chat",
     "emptyTitle": "No messages yet",
     "emptyBody": "Ask about sizes, colours or timing here.",
@@ -665,7 +672,6 @@
   },
   "notifications": {
     "title": "Notifications",
-    "rowWithUnread": "Notifications · {{count}} new",
     "offTitle": "Notifications are off",
     "offBody": "Turn them on to hear about new orders and updates straight away.",
     "turnOn": "Turn on notifications",
@@ -676,15 +682,12 @@
   },
   "sellerOrders": {
     "title": "Orders",
-    "rowWithNew_one": "Orders · {{count}} new",
-    "rowWithNew_other": "Orders · {{count}} new",
     "newArrived": "New order received",
     "tabs": {
       "new": "New",
       "active": "In progress",
       "done": "Done"
     },
-    "tabWithCount": "{{tab}} ({{count}})",
     "noneTitle": "No orders here",
     "none": {
       "new": "New paid orders show here. You'll get a notification too.",
@@ -694,7 +697,7 @@
     "replyBy": "Accept or reject by {{time}}"
   },
   "sellerOrderStatus": {
-    "placed": "New · paid",
+    "placed": "New, paid",
     "cancelled_by_buyer": "Cancelled by the buyer",
     "cancelled_by_seller": "Cancelled",
     "refunded": "Refunded",
@@ -731,124 +734,165 @@
       "damaged": "Item got damaged",
       "cannot_make_in_time": "Can't make it in time",
       "other": "Another reason"
+    },
+    "toMake": "To make",
+    "modes": {
+      "pickup": "Buyer collects from you",
+      "local_delivery": "You deliver to the buyer"
     }
   },
   "v": {
     "by": "by {{name}}",
-    "add": "Add",
     "addTitle": "Add {{title}} to bag",
-    "all": "All",
     "seeAll": "See all",
     "cancel": "Cancel",
     "close": "Close",
     "save": "Save",
     "tagline": "Made nearby. Bought with trust.",
     "home": {
-      "hello": "Hello, {{name}}",
-      "helloThere": "Hello there",
-      "locationLabel": "Delivering around",
+      "locationLabel": "Showing makers around",
       "nearYou": "Near you",
       "trichy": "Trichy",
       "categories": "Categories",
       "makersNear": "Makers near you",
-      "fresh": "Handmade picks",
-      "trending": "More to explore",
-      "supportTitle": "Support local makers",
-      "supportBody": "Every order helps a home business near you grow."
+      "nearby": "On sale near you",
+      "allNearby": "See everything nearby",
+      "viewed": "Recently viewed",
+      "makerProducts_one": "{{count}} product",
+      "makerProducts_other": "{{count}} products",
+      "section": {
+        "new": {
+          "title": "Just made",
+          "body": "Put on sale in the last 30 days"
+        },
+        "popular": {
+          "title": "Popular near you",
+          "body": "What people around here order most"
+        },
+        "loved": {
+          "title": "Buyers' favourites",
+          "body": "Highest rated after a completed order"
+        },
+        "personalised": {
+          "title": "Made with a name on it",
+          "body": "Makers who add your name, photo or message"
+        },
+        "budget": {
+          "title": "Under ₹299",
+          "body": "Small things, made by hand"
+        }
+      },
+      "sellTitle": "Do you make something?",
+      "sellBody": "Open your shop and sell to people nearby."
     },
     "hero": {
-      "handmade": {
-        "title": "Handmade with love",
-        "body": "Crafts, clothes and gifts from makers in your city.",
-        "cta": "Explore crafts"
-      },
-      "fresh": {
-        "title": "Fresh from home kitchens",
-        "body": "Snacks, sweets and pickles made this week.",
-        "cta": "Order fresh"
-      },
-      "sell": {
-        "title": "Make something? Sell it here",
-        "body": "Open your shop in minutes. No listing fees.",
-        "cta": "Start selling"
-      }
+      "maker": "Meet the maker",
+      "festival": "Festival orders open",
+      "position": "{{n}} of {{count}}"
     },
     "search": {
-      "placeholder": "Search products or makers"
-    },
-    "discover": {
-      "subtitle": "Find something made nearby",
-      "noMatch": "Nothing matches yet. Try another word or category.",
-      "found_one": "{{count}} product found",
-      "found_other": "{{count}} products found"
+      "placeholder": "Search products, makers, reels",
+      "for": "Search for \"{{q}}\"",
+      "inCategory": "Category",
+      "popular": "Popular this week",
+      "reels": "Reels",
+      "makers": "Makers",
+      "products": "Products"
     },
     "filter": {
-      "near": "Near me",
-      "fast": "Ready fast",
-      "top": "Top rated"
+      "title": "Filters",
+      "titleCount": "Filters ({{count}})",
+      "inStock": "In stock",
+      "verified": "Verified makers",
+      "priceTitle": "Price",
+      "price": {
+        "any": "Any price"
+      },
+      "clear": "Clear filters",
+      "show": "Show products",
+      "category": "Category",
+      "allCategories": "All categories",
+      "from": "From",
+      "to": "To",
+      "priceBetween": "{{from}} to {{to}}",
+      "priceUpTo": "Up to {{price}}",
+      "priceFrom": "{{price}} and up",
+      "distance": "Distance from you",
+      "within": "Within {{km}} km",
+      "making": {
+        "title": "When it is made",
+        "ready": "Ready made",
+        "to_order": "Made to order"
+      },
+      "personalised": {
+        "title": "Your own touch",
+        "yes": "Can be personalised",
+        "no": "As shown"
+      },
+      "rating": "Buyers' rating",
+      "stars_one": "{{count}} star and up",
+      "stars_other": "{{count}} stars and up",
+      "reset": "Reset all",
+      "takeOff": "Remove filter: {{name}}"
     },
     "sort": {
       "title": "Sort by",
-      "popular": "Popular",
-      "nearest": "Nearest",
-      "priceLow": "Price: low to high",
-      "priceHigh": "Price: high to low"
+      "nearest": "Nearest first",
+      "best": "Recommended",
+      "newest": "Newest first",
+      "rating": "Highest rated",
+      "price_low": "Price: low to high",
+      "price_high": "Price: high to low",
+      "popular": "Most ordered"
     },
     "product": {
-      "handmade": "Handmade",
-      "checked": "Maker checked",
-      "noPreservatives": "Made in small batches",
-      "delivery": "Local delivery",
-      "pickup": "Pickup from maker",
-      "topRated": "Top rated",
       "visitStore": "Visit store",
       "quantity": "Quantity",
       "addToBag": "Add to bag",
       "inBag": "{{count}} in bag",
-      "highlights": "Highlights",
       "moreFrom": "More from {{name}}",
-      "inWishlist": "In wishlist",
-      "addWishlist": "Wishlist",
       "buyNow": "Buy now",
       "unavailable": "Not available right now",
       "zoom": "Open photo full screen",
-      "zoomHint": "Pinch or double-tap to zoom"
+      "zoomHint": "Pinch or double-tap to zoom",
+      "browse": "See other products",
+      "madeBy": "Made by",
+      "more": "Read more",
+      "less": "Show less",
+      "similar": "Similar, from other makers",
+      "readyIn_one": "Ready in {{count}} day",
+      "readyIn_other": "Ready in {{count}} days",
+      "fact": {
+        "time": "Made after you order",
+        "madeIn": "Made in"
+      },
+      "mode": {
+        "pickup": "Pick up from the maker",
+        "local_delivery": "Delivered by the maker nearby",
+        "courier": "Courier"
+      }
     },
     "store": {
       "viewBag": "View bag ({{count}})",
-      "emptyBag": "Bag is empty",
       "reviews_one": "{{count}} review",
       "reviews_other": "{{count}} reviews",
-      "away": "away",
-      "years_one": "{{count}} year",
-      "years_other": "{{count}} years",
-      "onApp": "on {{app}}",
-      "homemade": "Homemade",
-      "checked": "Checked maker",
       "tab": {
         "products": "Products",
         "reviews": "Reviews",
         "about": "About"
       },
-      "tabReviewsCount": "Reviews ({{count}})",
-      "allProducts_one": "{{count}} product",
-      "allProducts_other": "All products ({{count}})",
-      "sample1": "Tasted just like home. Packed neatly and ready on time.",
-      "sample2": "Lovely work. The maker replied quickly in chat.",
-      "sample3": "Good quality for the price. Will order again.",
-      "sampleNote": "Sample reviews shown in demo mode.",
       "where": "Where to find us",
       "policies": "Shop policies",
-      "policiesBody": "Orders can be cancelled before the maker accepts them. Refunds follow the app's refund rules."
+      "policiesBody": "Orders can be cancelled before the maker accepts them. Refunds follow the app's refund rules.",
+      "openUntil": "Open now, until {{time}}",
+      "closedNow": "Closed right now. You can still order."
     },
     "bag": {
       "titleCount_one": "My bag ({{count}} item)",
       "titleCount_other": "My bag ({{count}} items)",
-      "subtitle": "Review your items before checkout",
-      "oneMaker": "A bag holds items from one maker, so your order stays fresh and simple.",
-      "delivers": "Delivers nearby",
-      "pickupOnly": "Pickup only",
-      "proceed": "Proceed to checkout"
+      "oneMaker": "A bag holds one maker's items at a time.",
+      "moveToWishlist": "Move to wishlist",
+      "moveToWishlistLabel": "Move {{title}} to wishlist"
     },
     "summary": {
       "title": "Order summary",
@@ -859,17 +903,13 @@
       "totalPaid": "Total paid"
     },
     "checkout": {
-      "secure": "Secure checkout",
-      "pickupShort": "Pickup",
-      "deliveryShort": "Delivery",
       "itemsFrom_one": "{{count}} item from {{name}}",
       "itemsFrom_other": "{{count}} items from {{name}}",
       "payment": "Payment",
-      "upiFirst": "UPI (recommended)",
-      "otherMethods": "Card and net banking are also available",
       "payPlace": "Pay {{amount}} & place order",
       "pickSlotFirst": "Pick a pickup time first",
-      "addAddressFirst": "Add a delivery address first"
+      "addAddressFirst": "Add a delivery address first",
+      "methods": "Pay by UPI, card or net banking. You choose on the next screen."
     },
     "steps": {
       "bag": "Bag",
@@ -891,11 +931,8 @@
       "simulateFail": "Simulate a failed payment"
     },
     "success": {
-      "title": "Order placed!",
-      "body": "Thank you for supporting a local maker.",
+      "title": "Order placed",
       "next": "{{name}} will confirm your order soon.",
-      "supportingTitle": "You're supporting a home business",
-      "supportingBody": "Your order goes straight to the maker who made it.",
       "track": "Track order",
       "continue": "Continue shopping",
       "share": "Share with friends",
@@ -903,8 +940,6 @@
     },
     "order": {
       "title": "Order details",
-      "subtitle": "Order {{code}}",
-      "items": "Items",
       "chat": "Chat with maker",
       "madeForYou": "Made for you",
       "qty": "Qty {{count}}",
@@ -915,37 +950,27 @@
       "payment": "Payment",
       "paid": "Paid",
       "unpaid": "Not paid",
-      "stepDone": "done",
-      "stepNow": "current step",
       "statusHint": {
         "cancelled": "This order was cancelled.",
-        "completed": "Delivered. We hope you love it.",
+        "completed": "You have your order. You can write a review now.",
         "active": "We'll tell you as soon as anything changes."
-      }
-    },
-    "track": {
-      "placed": "Placed",
-      "accepted": "Accepted",
-      "preparing": "Preparing",
-      "ready_for_pickup": "Ready for pickup",
-      "out_for_delivery": "Out for delivery",
-      "completed": "Completed",
-      "cancelled": "Cancelled",
-      "refunded": "Refunded",
-      "partially_refunded": "Partly refunded"
+      },
+      "how": "How you'll get it"
     },
     "orders": {
       "older": "Show older orders",
-      "subtitle": "Track and manage your orders",
       "all": "All",
       "ongoing": "Ongoing",
       "completed": "Completed",
       "cancelled": "Cancelled",
       "filter": "Show {{name}} orders",
-      "order": "Order {{code}}",
       "pay": "Pay now",
       "track": "Track",
-      "details": "Details"
+      "details": "Details",
+      "noneHere": "No orders in this list",
+      "andMore_one": "{{title}} and {{count}} more",
+      "andMore_other": "{{title}} and {{count}} more",
+      "noneHereBody": "Choose All to see your other orders."
     },
     "notifications": {
       "subtitle": "Updates on your orders and makers",
@@ -963,9 +988,7 @@
     },
     "wishlist": {
       "title": "Wishlist",
-      "count_one": "{{count}} saved item",
-      "count_other": "{{count}} saved items",
-      "subtitle": "Things you love and makers you follow"
+      "makers": "Makers you follow"
     },
     "profile": {
       "guest": "Guest",
@@ -988,17 +1011,16 @@
     "addresses": {
       "edit": "Change {{name}}",
       "title": "Saved addresses",
-      "subtitle": "Where makers deliver your orders",
       "none": "No saved addresses",
       "noneBody": "Add one to get local delivery at checkout.",
       "default": "Default",
       "remove": "Remove",
       "removeTitle": "Remove this address?",
-      "note": "Your address is shared only with the maker of each order."
+      "note": "Your address is shared only with the maker of each order.",
+      "change": "Change"
     },
     "settings": {
       "title": "Settings",
-      "subtitle": "Language, look and alerts",
       "appearance": "Appearance",
       "system": "System",
       "light": "Light",
@@ -1007,11 +1029,11 @@
       "orderUpdatesBody": "Get a notification when your order changes.",
       "terms": "Terms of use",
       "privacy": "Privacy policy",
-      "privacyChoices": "Privacy choices"
+      "privacyChoices": "Privacy choices",
+      "legal": "Privacy and terms"
     },
     "help": {
       "title": "Help & support",
-      "subtitle": "Answers to common questions about {{app}}",
       "safetyTitle": "Stay safe",
       "safetyBody": "Pay only inside the app and keep chats here. We never ask for your OTP.",
       "write": "Write to support",
@@ -1029,8 +1051,10 @@
         "pay": "UPI, debit and credit cards, and net banking. Your order is confirmed once the payment is verified.",
         "cancel": "Yes, until the maker accepts it. Paid orders are refunded to the original payment method.",
         "chat": "Yes. Numbers stay hidden on both sides. Keep all talk about an order in the app chat.",
-        "maker": "Tap Sell in the menu bar, add your shop details and first products. We check every shop before it goes live."
-      }
+        "maker": "Open Profile and tap \"Sell what you make\". Add your shop details and first products. We check every shop before it goes live."
+      },
+      "questions": "Common questions",
+      "contact": "Contact us"
     },
     "location": {
       "title": "Find makers near you",
@@ -1042,31 +1066,38 @@
       "skip": "Skip",
       "next": "Next",
       "start": "Get started",
-      "one": {
-        "title": "Made nearby, with love",
-        "ta": "நம்ம ஊரு கைவண்ணம்",
-        "body": "Food, crafts and gifts from home makers in your city."
+      "previous": "Previous",
+      "makers": {
+        "title": "Discover local makers",
+        "body": "Cakes, crochet, terracotta, jewellery and more, made in homes near you."
       },
-      "two": {
-        "title": "Checked makers",
-        "ta": "நம்பிக்கையான விற்பனையாளர்கள்",
-        "body": "Every shop is reviewed before it goes live, and buyers rate every order."
+      "products": {
+        "title": "Explore unique products",
+        "body": "Made by hand, a few at a time. Many makers can add your name or change the design."
       },
-      "three": {
-        "title": "Pickup or local delivery",
-        "ta": "எளிதாக வாங்குங்கள்",
-        "body": "Pay with UPI, chat with the maker and track your order."
+      "local": {
+        "title": "Support local businesses",
+        "body": "Every order goes to a maker in your area. We check each shop before it opens."
+      },
+      "journey": {
+        "title": "Start your {{app}} journey",
+        "body": "Buy something made near you, or open a shop for what you make."
       }
     },
     "welcome": {
-      "body": "Discover food, crafts and gifts made by people near you.",
-      "trust1": "Checked makers",
-      "trust2": "Pay safely with UPI",
-      "trust3": "Real reviews"
+      "trust1": "Our team checks every shop before it opens",
+      "trust2": "Pay inside the app, by UPI or card",
+      "trust3": "Reviews only from people who bought",
+      "title": "Buy from the people who make it",
+      "maker": "Sell what you make"
     },
     "phone": {
       "title": "Enter your phone number",
-      "agree": "I agree to the Terms of use and Privacy policy"
+      "agree": "I agree to the Terms of use and Privacy policy",
+      "read": {
+        "terms": "Read the Terms",
+        "privacy": "Read the Privacy policy"
+      }
     },
     "verify": {
       "title": "Enter the code",
@@ -1081,26 +1112,48 @@
     },
     "maker": {
       "title": "Maker dashboard",
-      "subtitle": "Your shop at a glance",
       "newOrders": "New orders",
       "inProgress": "In progress",
       "liveProducts": "Live products",
-      "quick": "Quick actions",
       "needsReply": "Needs your reply",
-      "payoutsBody": "See what you get for each payout, after deductions.",
       "status": {
         "draft": "Draft",
         "kyc_pending": "Under review",
         "active": "Live",
         "paused": "Paused",
         "suspended": "Suspended"
+      },
+      "tabs": {
+        "home": "Home",
+        "orders": "Orders",
+        "products": "Products",
+        "earnings": "Earnings",
+        "shop": "Shop"
+      },
+      "fromBuyers": "From buyers",
+      "sellMore": "Add and promote",
+      "allOrders": "All orders",
+      "setup": "Get your shop ready",
+      "setupDone": "{{done}} of {{total}} steps done",
+      "stepDone": "done",
+      "stepLeft": "still to do",
+      "shopPage": "Your shop page",
+      "toShopping": "Go back to shopping",
+      "pauseTitle": "Taking a break?",
+      "pauseBody": "While paused, buyers can see your shop but can't order.",
+      "pausedTitle": "Your shop is paused",
+      "pausedBody": "Buyers can see it but can't order. Open it again when you are ready.",
+      "products": {
+        "all": "All",
+        "add": "Add",
+        "none": "Nothing here",
+        "noneBody": "No product matches this filter."
       }
     },
     "sell": {
       "title": "Sell on {{app}}",
       "subtitle": "Turn what you make at home into a business",
       "addBody": "Add a new product with photos and price",
-      "ordersBody": "See and update orders from buyers",
       "b1": "No listing fees",
       "b1Body": "Add as many products as you like.",
       "b2": "Buyers near you",
@@ -1108,7 +1161,8 @@
       "b3": "Payments online",
       "b3Body": "Buyers pay by UPI; payouts go to your bank.",
       "b4": "Your hours, your way",
-      "b4Body": "Set pickup slots and pause any time."
+      "b4Body": "Set pickup slots and pause any time.",
+      "openShop": "Go to my shop"
     },
     "trust": {
       "photos": {
@@ -1305,6 +1359,25 @@
       "cancelled": "Welcome back. Your account deletion was cancelled.",
       "messageRemoved": "Message removed",
       "anonymousBuyer": "A {{app}} buyer"
+    },
+    "explore": {
+      "categories": "Browse by category",
+      "noneYet": "Not near you yet",
+      "makersBody": "See who makes what around you",
+      "makersOf": "Makers of {{name}}",
+      "noneFiltered": "Nothing fits these filters",
+      "noneFilteredBody": "Take a filter off to see more.",
+      "featuredMakers": "Makers to look at"
+    },
+    "languageStep": {
+      "title": "Choose your language",
+      "body": "You can change it later in Settings.",
+      "continue": "Continue",
+      "change": "Change language to Tamil"
+    },
+    "quick": {
+      "details": "View full details",
+      "loading": "Loading the product"
     }
   },
   "fresh": {
@@ -1374,7 +1447,7 @@
     "voiceOnly": "(Voice note)",
     "quotes_one": "{{count}} quote",
     "quotes_other": "{{count}} quotes",
-    "budgetLine": "{{min}}–{{max}} · needed by {{date}}",
+    "budgetLine": "{{min}}–{{max}}, needed by {{date}}",
     "readyBy": "Ready by {{date}}",
     "notNow": "Not now",
     "keep": "Keep it",
@@ -1570,13 +1643,13 @@
     "pickupLabel": "Pickup time for everyone",
     "start": "Start and share link",
     "startFailed": "Couldn't start the group",
-    "startedBy": "Started by {{name}} · {{shop}}",
+    "startedBy": "Started by {{name}}, {{shop}}",
     "status": {
       "open": "Open",
       "closed": "Sent to the maker",
       "cancelled": "Cancelled"
     },
-    "members": "{{count}} joined · {{paid}} paid",
+    "members": "{{count}} joined, {{paid}} paid",
     "pickup": "Pickup",
     "closesAt": "Closes {{time}}",
     "howItWorks": "You pay only for your own items. If you change your mind, cancel before the group closes for a full refund. If you haven't paid when it closes, you're left out and nothing is charged.",
@@ -1599,7 +1672,7 @@
     "checkoutNote": "This order joins the group. You can cancel for a full refund until the group closes.",
     "orderAlone": "Order on my own instead",
     "maker": {
-      "summary": "{{count}} orders · {{total}}",
+      "summary": "{{count}} orders, {{total}}",
       "codes": "Each person has their own 6-digit code at pickup.",
       "makeList": "To make",
       "orders": "Orders in this group",
@@ -1615,6 +1688,7 @@
   },
   "shopChat": {
     "ask": "Ask the seller",
+    "askShort": "Message",
     "openFailed": "Couldn't open the chat",
     "title": "Chat",
     "paymentsNotice": "Pay only through the app. Never send money or share card or UPI details in chat.",
@@ -1646,7 +1720,6 @@
     "aboutReel": "About a reel",
     "inboxTitle": "Messages",
     "shopInboxTitle": "Shop messages",
-    "rowWithUnread": "Messages · {{count}} new",
     "inboxEmptyTitle": "No chats yet",
     "inboxEmptyBuyer": "Tap Ask the seller on a shop or product to start one.",
     "inboxEmptySeller": "Buyers' questions will show here.",
@@ -1704,7 +1777,14 @@
       "postedBody": "Buyers can see it now. If someone reports it, our team checks it.",
       "postedSoon": "We're getting it ready. Buyers will see it in a few minutes.",
       "done": "Done",
-      "another": "Post another reel"
+      "another": "Post another reel",
+      "postedReview": "Our team checks each reel first. We'll tell you when buyers can see it.",
+      "preview": "Preview",
+      "previewHint": "See the reel as buyers will",
+      "previewClose": "Close the preview",
+      "previewTagged": "Buyers tap a product to see it and buy.",
+      "previewPlain": "Tag products so buyers can buy from this reel.",
+      "sent": "Sent for checking"
     },
     "off": "Reels aren't open yet",
     "offBody": "Short videos from makers near you will show here soon.",
@@ -1755,7 +1835,8 @@
         "processing": "Getting ready",
         "live": "Live",
         "held": "Held",
-        "removed": "Removed"
+        "removed": "Removed",
+        "in_review": "Being checked"
       },
       "reason": {
         "auto_hidden_reports": "Hidden after several reports. Our team will review it.",
@@ -1769,14 +1850,47 @@
         "chats": "Chats"
       },
       "stat": {
-        "views": "{{count}} views",
-        "likes": "{{count}} likes",
         "productTaps": "{{count}} product taps",
         "follows": "{{count}} new follows",
-        "chats": "{{count}} chats"
+        "views_one": "{{count}} view",
+        "views_other": "{{count}} views",
+        "likes_one": "{{count}} like",
+        "likes_other": "{{count}} likes",
+        "chats_one": "{{count}} chat",
+        "chats_other": "{{count}} chats"
       },
       "moreFailedRetry": "Couldn't load more reels. Try again."
-    }
+    },
+    "mute": "Turn the sound off",
+    "unmute": "Turn the sound on",
+    "comments": {
+      "open": "Open the comments",
+      "count_one": "{{count}} comment",
+      "count_other": "{{count}} comments",
+      "title_one": "{{count}} comment",
+      "title_other": "{{count}} comments",
+      "loading": "Loading comments",
+      "empty": "No comments yet",
+      "emptyBody": "Ask the maker something, or say what you like about it.",
+      "more": "Show more comments",
+      "someone": "Someone",
+      "maker": "Maker",
+      "placeholder": "Write a comment",
+      "send": "Send comment",
+      "signIn": "Sign in to comment",
+      "delete": "Delete",
+      "deleteTitle": "Delete this comment?",
+      "deleteFailed": "Couldn't delete the comment",
+      "deleteOf": "Delete the comment by {{name}}",
+      "report": "Report this comment",
+      "reportOf": "Report the comment by {{name}}",
+      "heading": "Comments",
+      "yours": "Your comment"
+    },
+    "openReel": "Play the reel with {{name}}, by {{shop}}",
+    "seenIn": "See it in a reel",
+    "homeRow": "Shop from reels",
+    "shopRow": "Watch their work"
   },
   "login": {
     "phone": {
@@ -1863,7 +1977,6 @@
     "estimate": "Estimated price",
     "fee": "Customising",
     "each": "One piece",
-    "times": "{{count}} pieces",
     "estimateNote": "The maker may change the price or the time. You decide before you pay.",
     "review": "Check your request",
     "send": "Send to the maker",
@@ -1957,7 +2070,6 @@
       "title": "Custom requests",
       "subtitle": "Buyers who want your products made their way.",
       "entry": "Custom requests",
-      "entryCount": "Custom requests ({{count}})",
       "none": "No custom requests yet",
       "noneBody": "Open a product and turn on custom orders to get them.",
       "from": "From {{name}}",
@@ -2016,6 +2128,72 @@
         "option": "Give every list a name and every choice a word.",
         "money": "Check the prices."
       }
+    },
+    "requestTitle": "Custom request",
+    "notNow": "Not open right now",
+    "times_one": "{{count}} piece",
+    "times_other": "{{count}} pieces"
+  },
+  "collections": {
+    "see": "See {{name}}, {{price}}",
+    "inPhoto": "In this photo",
+    "gone": "This photo is not here any more",
+    "goneBody": "Its products may be sold out, or the maker took it down.",
+    "home": "Seen together",
+    "category": "Ideas from {{name}}",
+    "shop": "Seen together",
+    "mine": {
+      "entry": "Mark products in a photo",
+      "entryBody": "One photo, and buyers tap each product in it",
+      "title": "Photos with products",
+      "new": "Add a photo",
+      "empty": "No photos yet",
+      "emptyBody": "Take one photo with two or more of your products. Mark each one, and buyers can tap it to see the price.",
+      "unavailable": "This isn't open for your shop yet.",
+      "shopNotActive": "Your shop must be approved before you can add photos.",
+      "full": "You have {{count}} photos, the most a shop can have. Delete one to add another.",
+      "status": {
+        "pending": "Being checked",
+        "live": "Live",
+        "held": "Held",
+        "removed": "Removed"
+      },
+      "hidden_one": "{{count}} product is hidden from buyers now",
+      "hidden_other": "{{count}} products are hidden from buyers now",
+      "edit": "Edit",
+      "delete": "Delete",
+      "keep": "Keep photo",
+      "deleteTitle": "Delete this photo?",
+      "deleteBody": "Buyers won't see it any more. Your products stay as they are. This can't be undone.",
+      "deleteFailed": "Couldn't delete the photo"
+    },
+    "edit": {
+      "newTitle": "Add a photo",
+      "title": "Edit photo",
+      "photo": "Your photo",
+      "photoHint": "A photo with two or more of your products in it",
+      "otherPhoto": "Choose another",
+      "choose": "Choose the products in this photo below",
+      "pressDot": "Press a dot to move it",
+      "tap": "Tap the photo where {{name}} is",
+      "move": "Tap the photo to move {{name}}",
+      "dot": "Dot {{n}}, {{name}}",
+      "takeOut": "Take out",
+      "products": "Products in this photo",
+      "undotted_one": "{{count}} has no dot, so buyers see it only in the list",
+      "undotted_other": "{{count}} have no dot, so buyers see them only in the list",
+      "fewProducts": "You need at least two live products for this.",
+      "name": "Name of the photo",
+      "nameHint": "For example: Gifts for a new home",
+      "nameTa": "Name in Tamil (optional)",
+      "line": "A line about it (optional)",
+      "lineTa": "The line in Tamil (optional)",
+      "needPhoto": "Add a photo first.",
+      "needProducts": "Choose at least two products.",
+      "needTitle": "Give the photo a name of 3 letters or more.",
+      "checked": "Our team checks it before buyers see it.",
+      "send": "Send for checking",
+      "save": "Save changes"
     }
   }
 }

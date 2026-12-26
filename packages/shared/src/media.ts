@@ -17,6 +17,7 @@ export const mediaPurposeSchema = z.enum([
   'chat_photo',
   'reel_video',
   'reel_cover',
+  'collection_photo',
 ]);
 export type MediaPurpose = z.infer<typeof mediaPurposeSchema>;
 

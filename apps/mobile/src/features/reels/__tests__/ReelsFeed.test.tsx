@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { ThemeProvider } from '@xatu/ui';
+import * as Reanimated from 'react-native-reanimated';
 import { ApiRequestError } from '../../../lib/api';
 import i18n from '../../../lib/i18n';
 import { useSession } from '../../../store/session';
@@ -47,11 +48,22 @@ jest.mock('../../social/api', () => ({
   useToggleFollow: () => ({ mutate: jest.fn() }),
 }));
 jest.mock('../../shop/api', () => ({ useMyShop: () => ({ data: null }) }));
-jest.mock('react-native-reanimated', () => {
-  const { View } = jest.requireActual('react-native');
-  return { __esModule: true, default: { View } };
+jest.mock('../../catalog/QuickView', () => {
+  const { Pressable } = jest.requireActual('react-native');
+  return {
+    ProductQuickView: (p: { subject: { id: string }; onClose: () => void }) => (
+      <Pressable testID={`quick-${p.subject.id}`} onPress={p.onClose} />
+    ),
+  };
 });
-jest.mock('../../../components/varor', () => ({ usePop: () => ({ pop: jest.fn(), style: {} }) }));
+jest.mock('../CommentsSheet', () => {
+  const { Pressable } = jest.requireActual('react-native');
+  return {
+    CommentsSheet: (p: { onClose: () => void }) => (
+      <Pressable testID="comments" onPress={p.onClose} />
+    ),
+  };
+});
 
 const mockFeed = jest.fn();
 const mockOne = jest.fn();
@@ -65,6 +77,8 @@ jest.mock('../api', () => ({
   postReelView: (...a: unknown[]) => mockView(...a),
   postProductTap: () => Promise.resolve(),
 }));
+
+const reduced = jest.spyOn(Reanimated, 'useReducedMotion');
 
 const HEIGHT = 800;
 const wrap = (ui: React.ReactElement) => render(<ThemeProvider>{ui}</ThemeProvider>);
@@ -105,6 +119,7 @@ beforeEach(async () => {
   mockFlag.mockReturnValue(true);
   mockOnline.mockReturnValue(true);
   mockFocused.mockReturnValue(true);
+  reduced.mockReturnValue(false);
   await i18n.changeLanguage('en');
   useSession.setState({ status: 'signedIn', user: { id: 'u1', name: 'Ravi' } as never });
 });
@@ -125,6 +140,47 @@ describe('ReelPager', () => {
     }
     expect(players.maxLive).toBeLessThanOrEqual(2);
     expect(screen.getAllByTestId('video-view').length).toBeLessThanOrEqual(2);
+  });
+
+  it('plays nothing by itself when the phone asks for less motion', async () => {
+    reduced.mockReturnValue(true);
+    await wrap(<ReelPager reels={ten} deviceId="device-1234" />);
+    await layout();
+    expect(players.playing()).toEqual([]);
+    await pageTo(1);
+    await waitFor(() => expect(players.of(ten[1]!.videoUrl)).toBeDefined());
+    expect(players.playing()).toEqual([]);
+  });
+
+  it('waits while a product or the comments are open over it, then goes on at the same reel', async () => {
+    const shown = ten.map((r) => ({
+      ...r,
+      products: [
+        {
+          id: `p-${r.id}`,
+          title: `Lamp of ${r.caption}`,
+          titleTa: null,
+          priceFromPaise: '45000',
+          imageUrl: null,
+          rating: { average: null, count: 0 },
+        },
+      ],
+    }));
+    await wrap(<ReelPager reels={shown} deviceId="device-1234" />);
+    await layout();
+    await pageTo(1);
+    await waitFor(() => expect(players.of(shown[1]!.videoUrl)).toBeDefined());
+
+    await fireEvent.press(screen.getByText('Lamp of Reel 2'));
+    const quick = screen.getByTestId(`quick-${shown[1]!.products[0]!.id}`);
+    expect(players.playing()).toEqual([]);
+    await fireEvent.press(quick);
+    expect(players.playing()).toEqual([players.of(shown[1]!.videoUrl)]);
+
+    await fireEvent.press(screen.getAllByLabelText('Open the comments')[1]!);
+    expect(players.playing()).toEqual([]);
+    await fireEvent.press(screen.getByTestId('comments'));
+    expect(players.playing()).toEqual([players.of(shown[1]!.videoUrl)]);
   });
 
   it('moves on to the next reel when the player fails', async () => {

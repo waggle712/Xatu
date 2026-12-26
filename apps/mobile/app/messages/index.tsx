@@ -20,7 +20,14 @@ export default function MessagesScreen() {
       edges={['top', 'bottom']}
       style={{ flex: 1, backgroundColor: theme.colors.surface }}
     >
-      <View style={{ flex: 1, padding: theme.space[4], gap: theme.space[3] }}>
+      <View
+        style={{
+          flex: 1,
+          paddingHorizontal: theme.space[4],
+          paddingBottom: theme.space[4],
+          gap: theme.space[3],
+        }}
+      >
         <ScreenHeader title={t(seller ? 'shopChat.shopInboxTitle' : 'shopChat.inboxTitle')} />
         <OfflineBanner />
         {enabled ? (

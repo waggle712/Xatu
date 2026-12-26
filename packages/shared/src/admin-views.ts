@@ -24,7 +24,9 @@ export interface AdminCounts {
   kyc: Record<string, number> | null;
   products: Record<string, number> | null;
   /** By state; a reel its maker deleted counts only under `deleted`. */
-  reels: (Record<string, number> & { reported: number; deleted: number }) | null;
+  reels: (Record<string, number> & { reported: number; deleted: number; waiting: number }) | null;
+  /** Photos with product dots that wait for a decision. */
+  collections: { waiting: number } | null;
   disputes: Record<string, number>;
   reports: Record<string, number> | null;
   grievances: (Record<string, number> & { late: number }) | null;
@@ -403,8 +405,15 @@ export type AdminKycItem = KycQueueItem & {
   categoryName: string | null;
 };
 
+/** `reelId`: for a comment, the reel it is under (where staff open it). */
+export interface ReportTargetRow {
+  title: string;
+  detail: string | null;
+  photoUrl: string | null;
+  reelId?: string;
+}
 export type AdminReportItem = ReportQueueItem & {
   /** What was reported, to recognise it by; null when it no longer exists. */
-  target: { title: string; detail: string | null; photoUrl: string | null } | null;
+  target: ReportTargetRow | null;
   handledByName: string | null;
 };

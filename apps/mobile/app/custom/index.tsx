@@ -3,10 +3,9 @@ import { Button, Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
-import { BackButton } from '../../src/components/BackButton';
-import { Screen } from '../../src/components/Screen';
+import { SimplePage } from '../../src/components/SimplePage';
 import { EmptyState, ErrorState, LoadingState } from '../../src/components/States';
-import { Card, PageTitle, Press, Tag } from '../../src/components/varor';
+import { Card, Press, Tag } from '../../src/components/varor';
 import { useMyRequests } from '../../src/features/customs/api';
 import { useServerFlag } from '../../src/features/flags/api';
 import { shortDate } from '../../src/lib/dates';
@@ -22,11 +21,9 @@ export default function MyRequests() {
     <Button label={t('custom.new.cta')} onPress={() => router.push('/custom/new' as never)} />
   );
   return (
-    <Screen>
-      <BackButton />
-      <PageTitle title={t('custom.mine.title')} subtitle={t('custom.mine.subtitle')} />
+    <SimplePage title={t('custom.mine.title')} subtitle={t('custom.mine.subtitle')}>
       {!on ? (
-        <Text color="inkMuted">{t('custom.unavailable')}</Text>
+        <EmptyState title={t('states.notOpenTitle')} body={t('custom.unavailable')} />
       ) : list.isPending ? (
         <LoadingState />
       ) : list.isError ? (
@@ -69,6 +66,6 @@ export default function MyRequests() {
           ))}
         </>
       )}
-    </Screen>
+    </SimplePage>
   );
 }

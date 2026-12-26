@@ -104,12 +104,12 @@ export function StatusPill({ status }: { status: ProductStatus }) {
       style={{
         alignSelf: 'flex-start',
         paddingHorizontal: theme.space[2],
-        paddingVertical: 2,
-        borderRadius: theme.radius.pill,
+        paddingVertical: 3,
+        borderRadius: 6,
         backgroundColor: bg,
       }}
     >
-      <Text variant="caption" color={status === 'active' ? 'sage' : 'ink'}>
+      <Text variant="caption" weight={600} color={status === 'active' ? 'sage' : 'ink'}>
         {t(`catalog.status.${status}`)}
       </Text>
     </View>

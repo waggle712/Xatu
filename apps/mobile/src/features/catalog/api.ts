@@ -16,8 +16,9 @@ export const catalogKeys = {
   shop: (handle: string) => ['catalog', 'shop', handle] as const,
 };
 
-export function useMyProducts(archived = false) {
+export function useMyProducts(archived = false, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: catalogKeys.mine(archived),
     queryFn: async () =>
       (

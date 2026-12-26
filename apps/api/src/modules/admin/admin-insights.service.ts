@@ -84,6 +84,7 @@ export class AdminInsightsService {
       settlements,
       issues,
       proposals,
+      collections,
     ] = await Promise.all([
       p.sellerProfile.groupBy({ by: ['status'], _count: { _all: true } }),
       p.order.groupBy({ by: ['status'], _count: { _all: true } }),
@@ -104,6 +105,9 @@ export class AdminInsightsService {
               _count: { _all: true },
             }),
             p.reel.count({ where: { deletedAt: { not: null } } }),
+            p.reel.count({
+              where: { deletedAt: null, moderationStatus: 'pending', needsReview: true },
+            }),
           ])
         : null,
       may('GET /admin/reels')
@@ -139,6 +143,9 @@ export class AdminInsightsService {
       may('GET /admin/commission')
         ? p.commissionRuleProposal.count({ where: { status: 'pending' } })
         : null,
+      may('GET /admin/collections')
+        ? p.collection.count({ where: { deletedAt: null, moderationStatus: 'pending' } })
+        : null,
     ]);
     const status = (r: { status: string }) => r.status;
     const moderation = (r: { moderationStatus: string }) => r.moderationStatus;
@@ -152,8 +159,10 @@ export class AdminInsightsService {
       reels: reels && {
         ...byKey(reels[0], moderation),
         deleted: reels[1],
+        waiting: reels[2],
         reported: reported.length,
       },
+      collections: collections === null ? null : { waiting: collections },
       reports: reports && byKey(reports, status),
       grievances: grievances && { ...byKey(grievances, status), late },
       settlements:

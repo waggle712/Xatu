@@ -1,5 +1,5 @@
 import type { AdminReelItem } from '@xatu/shared';
-import { Eye, Flag, Heart, Play, ShoppingBag, VideoOff } from 'lucide-react';
+import { Eye, Flag, Heart, MessageCircle, Play, ShoppingBag, VideoOff } from 'lucide-react';
 import Link from 'next/link';
 import { when } from '@/lib/client/api';
 import { ago, clock, count, plural } from '@/lib/client/format';
@@ -17,6 +17,11 @@ export function Engagement({ stats }: { stats: AdminReelItem['stats'] }) {
         <Heart size={15} aria-hidden />
         {count(stats.likes)}
         <span className="sr-only"> likes</span>
+      </span>
+      <span title="Comments">
+        <MessageCircle size={15} aria-hidden />
+        {count(stats.comments)}
+        <span className="sr-only"> comments</span>
       </span>
       <span title="Opened a product from it">
         <ShoppingBag size={15} aria-hidden />
@@ -41,6 +46,8 @@ export function ReelCard({ reel: r, onPlay }: { reel: AdminReelItem; onPlay?: ()
         <div className="on tl">
           {r.deleted ? (
             <Badge>Deleted by the maker</Badge>
+          ) : r.needsReview ? (
+            <Badge tone="warn">Waiting for approval</Badge>
           ) : (
             <Status kind="moderation" value={r.status} />
           )}

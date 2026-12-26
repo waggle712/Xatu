@@ -3,10 +3,9 @@ import { Button, Text, useTheme } from '@xatu/ui';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Alert, View } from 'react-native';
-import { BackButton } from '../../src/components/BackButton';
-import { Screen } from '../../src/components/Screen';
+import { SimplePage } from '../../src/components/SimplePage';
 import { EmptyState, ErrorState, LoadingState } from '../../src/components/States';
-import { Card, PageTitle, Tag } from '../../src/components/varor';
+import { Card, Tag } from '../../src/components/varor';
 import { XImage } from '../../src/components/XImage';
 import { useFestival } from '../../src/features/festivals/api';
 import { shortDate } from '../../src/lib/dates';
@@ -54,34 +53,30 @@ export default function FestivalScreen() {
 
   if (festival.isPending) {
     return (
-      <Screen>
-        <BackButton />
+      <SimplePage title={t('festival.title')}>
         <LoadingState />
-      </Screen>
+      </SimplePage>
     );
   }
   if (festival.isError) {
     return (
-      <Screen>
-        <BackButton />
+      <SimplePage title={t('festival.title')}>
         <ErrorState
           message={errorMessage(festival.error, t)}
           onRetry={() => void festival.refetch()}
         />
-      </Screen>
+      </SimplePage>
     );
   }
   const f = festival.data;
   return (
-    <Screen>
-      <BackButton />
-      <PageTitle
-        title={language === 'ta' ? f.nameTa : f.nameEn}
-        subtitle={t('festival.dates', {
-          start: shortDate(f.startsOn, language),
-          end: shortDate(f.endsOn, language),
-        })}
-      />
+    <SimplePage
+      title={language === 'ta' ? f.nameTa : f.nameEn}
+      subtitle={t('festival.dates', {
+        start: shortDate(f.startsOn, language),
+        end: shortDate(f.endsOn, language),
+      })}
+    >
       <Text color="inkMuted">{t('festival.howItWorks')}</Text>
       {f.preorders.length === 0 ? (
         <EmptyState title={t('festival.noPreorders')} body={t('festival.noPreordersBody')} />
@@ -98,14 +93,14 @@ export default function FestivalScreen() {
                       image={p.photo}
                       aspectRatio={1}
                       accessibilityLabel={title}
-                      borderRadius={theme.radius.md}
+                      borderRadius={theme.radius.sm}
                     />
                   </View>
                 ) : null}
                 <View style={{ flex: 1, gap: theme.space[1] }}>
                   <Text variant="heading">{title}</Text>
                   <Text color="inkMuted">{p.shop.businessName}</Text>
-                  <Text>{formatPaise(p.pricePaise)}</Text>
+                  <Text variant="heading">{formatPaise(p.pricePaise)}</Text>
                 </View>
               </View>
               <View style={{ flexDirection: 'row', gap: theme.space[2], flexWrap: 'wrap' }}>
@@ -127,6 +122,6 @@ export default function FestivalScreen() {
           );
         })
       )}
-    </Screen>
+    </SimplePage>
   );
 }

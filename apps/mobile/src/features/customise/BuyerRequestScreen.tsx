@@ -3,8 +3,7 @@ import { Button, Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Alert, RefreshControl } from 'react-native';
-import { BackButton } from '../../components/BackButton';
-import { Screen } from '../../components/Screen';
+import { SimplePage } from '../../components/SimplePage';
 import { ErrorState, LoadingState } from '../../components/States';
 import { Card, PageTitle } from '../../components/varor';
 import { errorMessage } from '../../lib/errors';
@@ -30,8 +29,7 @@ export function BuyerRequestScreen({ id }: { id: string }) {
   const request = useCustomisation('buyer', id);
   const pull = useRefreshByUser(request.refetch);
   return (
-    <Screen edges={['top', 'bottom']} refreshControl={<RefreshControl {...pull} />}>
-      <BackButton />
+    <SimplePage title={t('customise.requestTitle')} refreshControl={<RefreshControl {...pull} />}>
       {request.isPending ? (
         <LoadingState />
       ) : request.isError && !request.data ? (
@@ -42,7 +40,7 @@ export function BuyerRequestScreen({ id }: { id: string }) {
       ) : (
         <Request r={request.data} />
       )}
-    </Screen>
+    </SimplePage>
   );
 }
 

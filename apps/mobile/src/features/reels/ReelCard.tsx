@@ -4,11 +4,16 @@ import { Button, Text, useTheme, VerifiedIcon } from '@xatu/ui';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useVideoPlayer, VideoView } from 'expo-video';
-import { Flag, Heart, Share2 } from 'lucide-react-native';
+import { useVideoPlayer, type VideoPlayer, VideoView } from 'expo-video';
+import { Flag, Heart, MessageCircle, Play, Share2, Volume2, VolumeX } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Platform, Pressable, Share, StyleSheet, View } from 'react-native';
+import Animated from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { useNavSpace } from '../../components/floatingNav';
+import { usePop } from '../../components/varor';
 import { WEB_URL } from '../../lib/config';
 import { errorMessage } from '../../lib/errors';
 import { useSession } from '../../store/session';
@@ -16,14 +21,8 @@ import { AskSellerButton } from '../shopchat/AskSellerButton';
 import { FollowButton } from '../social/SocialButtons';
 import { useReelLike } from './api';
 import { ProductStrip } from './ProductStrip';
+import { useReelSound } from './sound';
 
-/**
- * The video area is black in light and dark mode alike, so text and icons on it are always
- * light, over a dark scrim at the bottom.
- */
-export const VIDEO_BG = '#000000';
-export const ON_VIDEO = '#FFFFFF';
-const SCRIM = 'rgba(0,0,0,0.45)';
 const DOUBLE_TAP_MS = 300;
 
 export type ReelCardProps = {
@@ -32,6 +31,8 @@ export type ReelCardProps = {
   /** Only the focused reel and the next one get a player (at most 2 at once). */
   mountPlayer: boolean;
   playing: boolean;
+  /** The person paused it (not: another page is open): shows a play sign over the video. */
+  paused?: boolean;
   /** The video failed to load or play: shows a message and a retry instead of the player. */
   failed?: boolean;
   deviceId: string | undefined;
@@ -42,14 +43,21 @@ export type ReelCardProps = {
   /** The video reached its end (it loops, so this can come more than once). */
   onCompleted: (reelId: string) => void;
   onRetry?: (reelId: string) => void;
+  onOpenProduct: (product: ReelView['products'][number]) => void;
+  /** Left out while comments are switched off. */
+  onOpenComments?: (() => void) | undefined;
 };
 
-/** One full-screen reel: the video (or its cover), the shop, caption, actions and products. */
+/**
+ * One full-screen reel: the video (or its cover), the shop, caption, actions and products. What
+ * lies over the video is light in light and dark mode alike, over a dark fade at the bottom.
+ */
 export function ReelCard({
   reel,
   height,
   mountPlayer,
   playing,
+  paused = false,
   failed = false,
   deviceId,
   onTogglePause,
@@ -57,11 +65,17 @@ export function ReelCard({
   onPlayingChange,
   onCompleted,
   onRetry,
+  onOpenProduct,
+  onOpenComments,
 }: ReelCardProps) {
   const theme = useTheme();
+  const space = useNavSpace();
   const { t } = useTranslation();
   const signedIn = useSession((s) => s.status === 'signedIn');
   const like = useReelLike(reel.id);
+  const heart = usePop();
+  const { muted, toggle: toggleSound } = useReelSound();
+  const insets = useSafeAreaInsets();
   // Mirrors the cache, so a second double tap never sends a second like before it updates.
   const [liked, setLiked] = useState(reel.liked);
   const [likes, setLikes] = useState(reel.likes);
@@ -78,6 +92,7 @@ export function ReelCard({
     if (on === liked) return;
     setLiked(on);
     setLikes((n) => Math.max(0, n + (on ? 1 : -1)));
+    if (on) heart.pop();
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
     like.mutate(
       { on },
@@ -134,7 +149,7 @@ export function ReelCard({
   };
 
   return (
-    <View style={{ height, backgroundColor: VIDEO_BG }}>
+    <View style={{ height, backgroundColor: theme.colors.photoBlack }}>
       <Image
         source={{ uri: reel.coverUrl }}
         style={StyleSheet.absoluteFill}
@@ -145,11 +160,15 @@ export function ReelCard({
         <ReelVideo
           url={reel.videoUrl}
           playing={playing}
+          muted={muted}
           onError={() => onPlayerError(reel.id)}
           onPlayingChange={(isPlaying) => onPlayingChange?.(reel.id, isPlaying)}
           onCompleted={() => onCompleted(reel.id)}
         />
       ) : null}
+
+      <Fade height={Math.round(height * 0.56) + space} />
+      <Fade top height={insets.top + 48} />
 
       <Pressable
         testID="reel-tap-area"
@@ -159,6 +178,14 @@ export function ReelCard({
         onPress={onTap}
         style={StyleSheet.absoluteFill}
       />
+
+      {paused && !failed ? (
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.centre]}>
+          <View style={[styles.playSign, { backgroundColor: theme.colors.scrim }]}>
+            <Play size={34} color={theme.colors.onPhoto} fill={theme.colors.onPhoto} />
+          </View>
+        </View>
+      ) : null}
 
       {failed ? (
         <View
@@ -172,13 +199,14 @@ export function ReelCard({
             gap: theme.space[3],
             padding: theme.space[4],
             borderRadius: theme.radius.lg,
-            backgroundColor: SCRIM,
+            backgroundColor: theme.colors.scrim,
           }}
         >
           <Text
             variant="label"
             maxFontSizeMultiplier={2}
-            style={[styles.onVideo, { color: ON_VIDEO, textAlign: 'center' }]}
+            color="onPhoto"
+            style={{ textAlign: 'center' }}
           >
             {t('reels.playFailed')}
           </Text>
@@ -190,13 +218,25 @@ export function ReelCard({
         </View>
       ) : null}
 
+      <View
+        style={{ position: 'absolute', top: insets.top + theme.space[2], right: theme.space[2] }}
+      >
+        <OverlayButton label={t(muted ? 'reels.unmute' : 'reels.mute')} onPress={toggleSound}>
+          {muted ? (
+            <VolumeX size={24} strokeWidth={1.9} color={theme.colors.onPhoto} />
+          ) : (
+            <Volume2 size={24} strokeWidth={1.9} color={theme.colors.onPhoto} />
+          )}
+        </OverlayButton>
+      </View>
+
       {/* Actions on the right. */}
       <View
         pointerEvents="box-none"
         style={{
           position: 'absolute',
           right: theme.space[2],
-          bottom: reel.products.length ? 120 : theme.space[8],
+          bottom: (reel.products.length ? 120 : theme.space[8]) + space,
           alignItems: 'center',
           gap: theme.space[3],
         }}
@@ -207,27 +247,33 @@ export function ReelCard({
             selected={liked}
             onPress={() => setLike(!liked)}
           >
-            <Heart
-              size={30}
-              strokeWidth={1.9}
-              color={liked ? theme.colors.coral : ON_VIDEO}
-              fill={liked ? theme.colors.coral : 'transparent'}
-            />
+            <Animated.View style={heart.style}>
+              <Heart
+                size={28}
+                strokeWidth={1.9}
+                color={liked ? theme.colors.coral : theme.colors.onPhoto}
+                fill={liked ? theme.colors.coral : 'transparent'}
+              />
+            </Animated.View>
           </OverlayButton>
-          <Text
-            variant="caption"
-            maxFontSizeMultiplier={1.5}
-            style={[styles.onVideo, { color: ON_VIDEO }]}
-            accessibilityLabel={t('reels.likes', { count: likes })}
-          >
-            {likes}
-          </Text>
+          <Count value={likes} label={t('reels.likes', { count: likes })} />
         </View>
+        {onOpenComments ? (
+          <View style={{ alignItems: 'center' }}>
+            <OverlayButton label={t('reels.comments.open')} onPress={onOpenComments}>
+              <MessageCircle size={26} strokeWidth={1.9} color={theme.colors.onPhoto} />
+            </OverlayButton>
+            <Count
+              value={reel.comments}
+              label={t('reels.comments.count', { count: reel.comments })}
+            />
+          </View>
+        ) : null}
         <OverlayButton label={t('reels.share')} onPress={share}>
-          <Share2 size={28} strokeWidth={1.75} color={ON_VIDEO} />
+          <Share2 size={25} strokeWidth={1.9} color={theme.colors.onPhoto} />
         </OverlayButton>
         <OverlayButton label={t('reels.report')} onPress={report}>
-          <Flag size={26} strokeWidth={1.75} color={ON_VIDEO} />
+          <Flag size={24} strokeWidth={1.9} color={theme.colors.onPhoto} />
         </OverlayButton>
       </View>
 
@@ -239,10 +285,9 @@ export function ReelCard({
           left: 0,
           right: 0,
           bottom: 0,
-          paddingTop: theme.space[6],
-          paddingBottom: theme.space[4],
+          // The floating menu lies over the video; on a page without it this is 0.
+          paddingBottom: space || theme.space[4],
           gap: theme.space[3],
-          backgroundColor: SCRIM,
         }}
       >
         <View
@@ -277,24 +322,22 @@ export function ReelCard({
                 variant="label"
                 numberOfLines={1}
                 maxFontSizeMultiplier={2}
-                style={[styles.onVideo, { color: ON_VIDEO, flexShrink: 1 }]}
+                color="onPhoto"
+                style={{ flexShrink: 1 }}
               >
                 {reel.shop.businessName}
               </Text>
-              {reel.shop.verified ? <VerifiedIcon size={16} color={ON_VIDEO} /> : null}
+              {reel.shop.verified ? <VerifiedIcon size={16} color={theme.colors.onPhoto} /> : null}
             </Pressable>
             <FollowButton
               handle={reel.shop.handle}
               businessName={reel.shop.businessName}
               sourceReelId={reel.id}
+              onPhoto
             />
           </View>
           {reel.caption ? (
-            <Text
-              numberOfLines={3}
-              maxFontSizeMultiplier={2}
-              style={[styles.onVideo, { color: ON_VIDEO }]}
-            >
+            <Text numberOfLines={3} maxFontSizeMultiplier={2} color="onPhoto">
               {reel.caption}
             </Text>
           ) : null}
@@ -302,17 +345,66 @@ export function ReelCard({
             <AskSellerButton
               shopHandle={reel.shop.handle}
               context={{ type: 'reel', id: reel.id }}
+              onPhoto
             />
           </View>
         </View>
-        <ProductStrip reelId={reel.id} products={reel.products} deviceId={deviceId} />
+        <ProductStrip
+          reelId={reel.id}
+          products={reel.products}
+          deviceId={deviceId}
+          onOpen={onOpenProduct}
+        />
       </View>
     </View>
   );
 }
 
+function Count({ value, label }: { value: number; label: string }) {
+  return (
+    <Text
+      variant="caption"
+      weight={600}
+      maxFontSizeMultiplier={1.5}
+      color="onPhoto"
+      accessibilityLabel={label}
+    >
+      {value}
+    </Text>
+  );
+}
+
+/**
+ * Dark at the edge and clear towards the middle, so words can be read and the video still shows.
+ * `top` is the lighter one behind the clock and battery.
+ */
+export function Fade({ height, top = false }: { height: number; top?: boolean }) {
+  const theme = useTheme();
+  const dark = theme.colors.photoBlack;
+  const id = top ? 'reel-fade-top' : 'reel-fade';
+  return (
+    <Svg
+      pointerEvents="none"
+      style={{ position: 'absolute', left: 0, right: 0, ...(top ? { top: 0 } : { bottom: 0 }) }}
+      width="100%"
+      height={height}
+      viewBox="0 0 10 10"
+      preserveAspectRatio="none"
+    >
+      <Defs>
+        <LinearGradient id={id} x1="0" y1={top ? '1' : '0'} x2="0" y2={top ? '0' : '1'}>
+          <Stop offset="0" stopColor={dark} stopOpacity={0} />
+          <Stop offset="0.5" stopColor={dark} stopOpacity={top ? 0.3 : 0.5} />
+          <Stop offset="1" stopColor={dark} stopOpacity={top ? 0.6 : 0.86} />
+        </LinearGradient>
+      </Defs>
+      <Rect width={10} height={10} fill={`url(#${id})`} />
+    </Svg>
+  );
+}
+
 /** A round 48dp button over the video. */
-function OverlayButton({
+export function OverlayButton({
   label,
   selected,
   onPress,
@@ -323,6 +415,7 @@ function OverlayButton({
   onPress: () => void;
   children: React.ReactNode;
 }) {
+  const theme = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
@@ -335,7 +428,7 @@ function OverlayButton({
         borderRadius: 24,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: SCRIM,
+        backgroundColor: theme.colors.scrim,
         opacity: pressed ? 0.7 : 1,
       })}
     >
@@ -344,20 +437,26 @@ function OverlayButton({
   );
 }
 
+const setMuted = (player: VideoPlayer, muted: boolean) => {
+  player.muted = muted;
+};
+
 /**
  * The player for one reel. It loops; reaching the end counts as completed (on Android a looping
  * player never fires playToEnd, so the time is watched too). A load or playback error is passed
  * up so the feed can move on.
  */
-function ReelVideo({
+export function ReelVideo({
   url,
   playing,
+  muted,
   onError,
   onPlayingChange,
   onCompleted,
 }: {
   url: string;
   playing: boolean;
+  muted: boolean;
   onError: () => void;
   onPlayingChange: (isPlaying: boolean) => void;
   onCompleted: () => void;
@@ -394,6 +493,10 @@ function ReelVideo({
     };
   }, [player]);
 
+  useEffect(() => {
+    setMuted(player, muted);
+  }, [player, muted]);
+
   // After the listeners, so the first playingChange is heard.
   useEffect(() => {
     if (playing) player.play();
@@ -412,9 +515,13 @@ function ReelVideo({
 }
 
 const styles = StyleSheet.create({
-  onVideo: {
-    textShadowColor: 'rgba(0,0,0,0.6)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 3,
+  centre: { alignItems: 'center', justifyContent: 'center' },
+  playSign: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    paddingLeft: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

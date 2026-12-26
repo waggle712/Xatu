@@ -4,7 +4,6 @@ import i18n from '../../../lib/i18n';
 import ReportScreen from '../../../../app/report';
 
 jest.mock('lucide-react-native', () => new Proxy({}, { get: () => () => null }));
-jest.mock('../../../components/varor', () => ({ BackIcon: () => null }));
 const mockParams = jest.fn();
 jest.mock('expo-router', () => ({
   router: { back: jest.fn() },
@@ -41,6 +40,19 @@ describe('reporting a reel', () => {
     await fireEvent.press(s.getByText(i18n.t('social.sendReport')));
     expect(mockMutate).toHaveBeenCalledWith(
       { target: { type: 'reel', id: ID }, reason: 'misleading' },
+      expect.anything(),
+    );
+  });
+
+  it('offers only the reasons that fit something a person wrote', async () => {
+    mockParams.mockReturnValue({ commentId: ID });
+    mockServerFlag.mockReturnValue(true);
+    const s = await wrap();
+    expect(s.queryByLabelText(i18n.t('social.reasons.counterfeit'))).toBeNull();
+    await fireEvent.press(s.getByLabelText(i18n.t('social.reasons.offensive')));
+    await fireEvent.press(s.getByText(i18n.t('social.sendReport')));
+    expect(mockMutate).toHaveBeenCalledWith(
+      { target: { type: 'reel_comment', id: ID }, reason: 'offensive' },
       expect.anything(),
     );
   });

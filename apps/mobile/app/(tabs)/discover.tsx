@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Placeholder } from '../../src/components/Placeholder';
-import { SearchScreen } from '../../src/features/discovery/SearchScreen';
+import { ExploreScreen } from '../../src/features/discovery/ExploreScreen';
 import { useFeatureFlag } from '../../src/lib/analytics';
 
 export default function DiscoverScreen() {
@@ -8,6 +8,6 @@ export default function DiscoverScreen() {
   // Search results open product pages, which need `catalog` too.
   const discovery = useFeatureFlag('discovery');
   const catalog = useFeatureFlag('catalog');
-  if (discovery && catalog) return <SearchScreen />;
+  if (discovery && catalog) return <ExploreScreen />;
   return <Placeholder title={t('discover.title')} body={t('discover.comingSoon')} />;
 }

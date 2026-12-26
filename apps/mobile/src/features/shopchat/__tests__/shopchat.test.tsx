@@ -10,15 +10,6 @@ import { Thread } from '../Thread';
 
 jest.mock('lucide-react-native', () => new Proxy({}, { get: () => () => null }));
 jest.mock('../../shop/api', () => ({ useMyShop: () => ({ data: null }) }));
-jest.mock('../../../components/varor', () => {
-  const { Pressable } = jest.requireActual('react-native');
-  return {
-    IconButton: ({ label, onPress }: { label: string; onPress: () => void }) => (
-      <Pressable accessibilityLabel={label} onPress={onPress} />
-    ),
-    BackIcon: () => null,
-  };
-});
 const mockFlag = jest.fn();
 jest.mock('../../flags/api', () => ({ useServerFlag: () => mockFlag() }));
 jest.mock('expo-router', () => ({

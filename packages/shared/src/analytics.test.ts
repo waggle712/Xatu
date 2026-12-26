@@ -15,6 +15,8 @@ describe('analytics events', () => {
         'product_draft_started',
         'product_listed',
         'product_viewed',
+        'quick_view_opened',
+        'reel_commented',
         'search_performed',
         'seller_signed_up',
         'product_saved',

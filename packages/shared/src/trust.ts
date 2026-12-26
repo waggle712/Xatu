@@ -215,13 +215,21 @@ export type GrievanceOfficer = z.infer<typeof grievanceOfficerSchema>;
 export const resolveReportSchema = z.strictObject({
   status: z.enum(['actioned', 'dismissed']),
   resolution: z.string().trim().min(5).max(500),
-  /** For product and review reports: hide the content (held) when actioned. */
+  /** For product, review, reel and comment reports: hide the content (held) when actioned. */
   holdContent: z.boolean().default(false),
 });
 
 export const reportQueueItemSchema = z.object({
   id: z.string().uuid(),
-  targetType: z.enum(['user', 'seller', 'product', 'review', 'conversation', 'reel']),
+  targetType: z.enum([
+    'user',
+    'seller',
+    'product',
+    'review',
+    'conversation',
+    'reel',
+    'reel_comment',
+  ]),
   targetId: z.string().uuid(),
   reason: z.string(),
   details: z.string().nullable(),

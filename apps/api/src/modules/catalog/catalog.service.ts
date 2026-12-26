@@ -427,6 +427,16 @@ export class CatalogService {
     return new Map(rows.map((r) => [r.id, r]));
   }
 
+  /** Which shop each product belongs to. */
+  async sellerIds(ids: string[]): Promise<Map<string, string>> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.prisma.product.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, sellerId: true },
+    });
+    return new Map(rows.map((r) => [r.id, r.sellerId]));
+  }
+
   /**
    * For reels: the products among `ids` that buyers can see (active and live, with a title and a
    * variant), optionally only those of one shop. Anything else is simply missing from the result.
@@ -442,6 +452,7 @@ export class CatalogService {
         title: string;
         titleTa: string | null;
         priceFromPaise: string;
+        hasOptions: boolean;
         imageUrl: string | null;
       }
     >
@@ -471,6 +482,7 @@ export class CatalogService {
             title: row.title!,
             titleTa: row.titleTa,
             priceFromPaise: String(fromPrice(row.variants.map(toVariantView))),
+            hasOptions: row.variants.length > 1,
             imageUrl: (first && images.get(first.mediaId)?.urls.card) ?? null,
           },
         ];

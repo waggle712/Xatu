@@ -1,54 +1,68 @@
-import { Text as RNText, type TextProps as RNTextProps, StyleSheet } from 'react-native';
-import { type ColorToken, type TypeStyleName, typeScale } from '../tokens.ts';
-import { pickFontFamily } from '../theme.ts';
+import { isValidElement, type ReactNode } from 'react';
+import {
+  type StyleProp,
+  StyleSheet,
+  Text as RNText,
+  type TextProps as RNTextProps,
+  type TextStyle,
+} from 'react-native';
+import type { ColorToken, TypeStyleName } from '../tokens.ts';
+import { fontFor, type FontWeight, hasTamil, tamilSize } from '../theme.ts';
 import { useTheme } from '../ThemeProvider.tsx';
 
 export interface TextProps extends RNTextProps {
   variant?: TypeStyleName;
   color?: ColorToken;
+  /** Heavier or lighter than the variant's own weight. */
+  weight?: FontWeight;
 }
 
-/** Brand text. Picks Fraunces / Noto Serif Tamil / Hind Madurai and respects the phone's text size. */
-export function Text({ variant = 'body', color = 'ink', style, children, ...rest }: TextProps) {
+/** The words inside, however they are nested, to tell Tamil from English. */
+function plainText(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(plainText).join('');
+  if (isValidElement<{ children?: ReactNode }>(node)) return plainText(node.props.children);
+  return '';
+}
+
+/** Brand text: Figtree, or Noto Sans Tamil when the words are Tamil. Follows the phone's text size. */
+export function Text({
+  variant = 'body',
+  color = 'ink',
+  weight,
+  style,
+  children,
+  ...rest
+}: TextProps) {
   const theme = useTheme();
   const t = theme.type[variant];
-  const plain = typeof children === 'string' ? children : undefined;
-  const base = [
-    {
-      fontFamily: pickFontFamily(variant, plain),
-      fontSize: t.fontSize,
-      lineHeight: t.lineHeight,
-      color: theme.colors[color],
-    },
-    style,
-  ];
+  const text = plainText(children);
+  const base = {
+    fontFamily: fontFor(weight ?? t.fontWeight, text),
+    fontSize: t.fontSize as number,
+    lineHeight: t.lineHeight as number,
+    letterSpacing: t.letterSpacing as number,
+    color: theme.colors[color],
+  };
+  if (!hasTamil(text)) {
+    return (
+      <RNText {...rest} style={[base, style]}>
+        {children}
+      </RNText>
+    );
+  }
+  const flat = StyleSheet.flatten([base, style] as StyleProp<TextStyle>) ?? base;
   return (
-    <RNText {...rest} style={[base, tamilHeadingFit(variant, plain, base)]}>
+    <RNText
+      {...rest}
+      style={[
+        base,
+        style,
+        tamilSize(flat.fontSize ?? base.fontSize, flat.lineHeight ?? base.lineHeight),
+        { letterSpacing: 0 },
+      ]}
+    >
       {children}
     </RNText>
   );
-}
-
-const TAMIL = /[\u0B80-\u0BFF]/;
-
-/**
- * Tamil words are long and the Tamil serif is wide: at heading sizes a single word can be wider
- * than the line, and the phone then breaks it mid-word. Large Tamil headings are set 20% smaller
- * (with room for the Tamil line height) so each word fits.
- */
-function tamilHeadingFit(
-  variant: TypeStyleName,
-  text: string | undefined,
-  style: RNTextProps['style'],
-): { fontSize: number; lineHeight: number } | null {
-  if (typeScale[variant].family !== 'display' || !text || !TAMIL.test(text)) return null;
-  const flat = StyleSheet.flatten(style) ?? {};
-  const size = typeof flat.fontSize === 'number' ? flat.fontSize : 0;
-  if (size < 22) return null;
-  const fontSize = Math.round(size * 0.8);
-  const lineHeight = typeof flat.lineHeight === 'number' ? flat.lineHeight : size * 1.2;
-  return {
-    fontSize,
-    lineHeight: Math.max(Math.round(lineHeight * 0.9), Math.round(fontSize * 1.4)),
-  };
 }

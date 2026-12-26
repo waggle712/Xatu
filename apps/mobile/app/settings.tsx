@@ -1,28 +1,19 @@
-import type { Language } from '@xatu/shared';
-import { Chip, Text, Toggle, useTheme } from '@xatu/ui';
+import { Chip, useTheme } from '@xatu/ui';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
-import {
-  Bell,
-  FileText,
-  Globe,
-  Moon,
-  ShieldCheck,
-  Smartphone,
-  Sun,
-  UserCog,
-} from 'lucide-react-native';
+import { Moon, Smartphone, Sun } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import { MenuGroup, MenuRow, MenuToggle } from '../src/components/Menu';
 import { SimplePage } from '../src/components/SimplePage';
-import { Card, Divider, IconBubble } from '../src/components/varor';
+import { Block, SectionTitle } from '../src/components/varor';
 import { useBuyerLocation } from '../src/features/discovery/useBuyerLocation';
 import { useAutoFollow, useWeeklyDigest } from '../src/features/engagement/api';
 import { useServerFlag } from '../src/features/flags/api';
+import { LanguageChoice } from '../src/features/onboarding/LanguageChoice';
 import { type PushSetup, registerForPush } from '../src/features/notifications/push';
 import { type AppearanceChoice, useAppearance } from '../src/lib/appearance';
-import { useSession } from '../src/store/session';
 
 /** Language, appearance, notifications and legal pages. */
 export default function SettingsScreen() {
@@ -32,8 +23,6 @@ export default function SettingsScreen() {
   const digest = useWeeklyDigest(location.point);
   const { t } = useTranslation();
   const theme = useTheme();
-  const language = useSession((s) => s.language);
-  const chooseLanguage = useSession((s) => s.chooseLanguage);
   const appearance = useAppearance();
   const [push, setPush] = useState<PushSetup | null>(null);
   useEffect(() => {
@@ -41,27 +30,18 @@ export default function SettingsScreen() {
   }, []);
 
   return (
-    <SimplePage title={t('v.settings.title')} subtitle={t('v.settings.subtitle')}>
-      <Section icon={<Globe size={20} color={theme.colors.brand} />} title={t('profile.language')}>
-        <View style={{ flexDirection: 'row', gap: theme.space[2] }} accessibilityRole="radiogroup">
-          {(['en', 'ta'] as Language[]).map((lang) => (
-            <Chip
-              key={lang}
-              accessibilityRole="radio"
-              style={{ flex: 1, justifyContent: 'center' }}
-              label={t(`language.${lang}`)}
-              selected={lang === language}
-              onPress={() => void chooseLanguage(lang)}
-            />
-          ))}
-        </View>
-      </Section>
+    <SimplePage title={t('v.settings.title')} flush>
+      <Block>
+        <SectionTitle title={t('profile.language')} />
+        <LanguageChoice />
+      </Block>
 
-      <Section
-        icon={<Moon size={20} color={theme.colors.brand} />}
-        title={t('v.settings.appearance')}
-      >
-        <View style={{ flexDirection: 'row', gap: theme.space[2] }} accessibilityRole="radiogroup">
+      <Block>
+        <SectionTitle title={t('v.settings.appearance')} />
+        <View
+          style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}
+          accessibilityRole="radiogroup"
+        >
           {(
             [
               ['system', Smartphone],
@@ -72,7 +52,6 @@ export default function SettingsScreen() {
             <Chip
               key={c}
               accessibilityRole="radio"
-              style={{ flex: 1, justifyContent: 'center' }}
               label={t(`v.settings.${c}`)}
               selected={appearance.choice === c}
               icon={(col) => <Icon size={16} color={col} />}
@@ -80,133 +59,53 @@ export default function SettingsScreen() {
             />
           ))}
         </View>
-      </Section>
+      </Block>
 
-      <Section
-        icon={<Bell size={20} color={theme.colors.brand} />}
-        title={t('notifications.title')}
-      >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
-          <View style={{ flex: 1 }}>
-            <Text variant="label">{t('v.settings.orderUpdates')}</Text>
-            <Text variant="caption" color="inkMuted">
-              {push === 'denied' ? t('notifications.offBody') : t('v.settings.orderUpdatesBody')}
-            </Text>
-          </View>
-          <Toggle
-            value={push === 'registered'}
-            onChange={() =>
-              push === 'denied'
-                ? void Linking.openSettings()
-                : void registerForPush(true).then(setPush)
-            }
-            accessibilityLabel={t('v.settings.orderUpdates')}
-          />
-        </View>
+      <MenuGroup title={t('notifications.title')}>
+        <MenuToggle
+          label={t('v.settings.orderUpdates')}
+          body={push === 'denied' ? t('notifications.offBody') : t('v.settings.orderUpdatesBody')}
+          value={push === 'registered'}
+          onChange={() =>
+            push === 'denied'
+              ? void Linking.openSettings()
+              : void registerForPush(true).then(setPush)
+          }
+        />
         {autoFollow.available ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
-            <View style={{ flex: 1 }}>
-              <Text variant="label">{t('prefs.autoFollow')}</Text>
-              <Text variant="caption" color="inkMuted">
-                {t('prefs.autoFollowBody')}
-              </Text>
-            </View>
-            <Toggle
-              value={autoFollow.enabled}
-              onChange={autoFollow.toggle}
-              accessibilityLabel={t('prefs.autoFollow')}
-            />
-          </View>
+          <MenuToggle
+            label={t('prefs.autoFollow')}
+            body={t('prefs.autoFollowBody')}
+            value={autoFollow.enabled}
+            onChange={autoFollow.toggle}
+          />
         ) : null}
         {digestOn && digest.available ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
-            <View style={{ flex: 1 }}>
-              <Text variant="label">{t('prefs.digest')}</Text>
-              <Text variant="caption" color="inkMuted">
-                {digest.needsLocation ? t('prefs.digestNeedsLocation') : t('prefs.digestBody')}
-              </Text>
-            </View>
-            <Toggle
-              value={digest.enabled}
-              onChange={() =>
-                digest.needsLocation ? router.push('/location' as never) : digest.toggle()
-              }
-              accessibilityLabel={t('prefs.digest')}
-            />
-          </View>
+          <MenuToggle
+            label={t('prefs.digest')}
+            body={digest.needsLocation ? t('prefs.digestNeedsLocation') : t('prefs.digestBody')}
+            value={digest.enabled}
+            onChange={() =>
+              digest.needsLocation ? router.push('/location' as never) : digest.toggle()
+            }
+          />
         ) : null}
-      </Section>
+      </MenuGroup>
 
-      <Card style={{ padding: 0, gap: 0 }}>
-        <LinkRow
-          icon={<FileText size={18} color={theme.colors.brand} />}
-          label={t('v.settings.terms')}
-          onPress={() => router.push('/legal/terms' as never)}
-        />
-        <Divider />
-        <LinkRow
-          icon={<ShieldCheck size={18} color={theme.colors.brand} />}
-          label={t('v.settings.privacy')}
-          onPress={() => router.push('/legal/privacy' as never)}
-        />
-        <Divider />
-        <LinkRow
-          icon={<UserCog size={18} color={theme.colors.brand} />}
+      <MenuGroup title={t('v.settings.legal')}>
+        <MenuRow
           label={t('v.settings.privacyChoices')}
           onPress={() => router.push('/privacy-choices' as never)}
         />
-      </Card>
+        <MenuRow
+          label={t('v.settings.terms')}
+          onPress={() => router.push('/legal/terms' as never)}
+        />
+        <MenuRow
+          label={t('v.settings.privacy')}
+          onPress={() => router.push('/legal/privacy' as never)}
+        />
+      </MenuGroup>
     </SimplePage>
-  );
-}
-
-function Section({
-  icon,
-  title,
-  children,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  children: React.ReactNode;
-}) {
-  const theme = useTheme();
-  return (
-    <Card style={{ gap: theme.space[3] }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
-        {icon}
-        <Text variant="heading">{title}</Text>
-      </View>
-      {children}
-    </Card>
-  );
-}
-
-function LinkRow({
-  icon,
-  label,
-  onPress,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  onPress: () => void;
-}) {
-  const theme = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="link"
-      onPress={onPress}
-      style={{
-        minHeight: 56,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: theme.space[3],
-        paddingHorizontal: theme.space[4],
-      }}
-    >
-      <IconBubble size={36}>{icon}</IconBubble>
-      <Text variant="label" style={{ flex: 1 }}>
-        {label}
-      </Text>
-    </Pressable>
   );
 }

@@ -2883,3 +2883,42 @@ dialog::backdrop {
   padding-left: 1.4rem;
   list-style: decimal;
 }
+
+/* A photo with product dots. The dots sit at a share of the photo, so they stay at every size. */
+.dot-photo {
+  position: relative;
+  max-width: 40rem;
+  border-radius: var(--r-control);
+  overflow: hidden;
+  line-height: 0;
+}
+.dot-photo.placing {
+  cursor: crosshair;
+}
+.dot-photo img {
+  width: 100%;
+  height: auto;
+}
+.dot-photo .dot,
+.dot-no {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 2px solid var(--card);
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--card);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  line-height: 1;
+}
+.dot-photo .dot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+}
+.dot-photo .dot[aria-pressed='true'] {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}

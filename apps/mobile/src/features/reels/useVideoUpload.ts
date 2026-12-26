@@ -99,6 +99,7 @@ export function useVideoUpload(config: ReelsConfig) {
   const [denied, setDenied] = useState(false);
   const [videoId, setVideoId] = useState<string | null>(null);
   const [coverId, setCoverId] = useState<string | null>(null);
+  const [fileUri, setFileUri] = useState<string | null>(null);
   const [covers, setCovers] = useState<string[]>([]);
   const [coverIndex, setCoverIndex] = useState(0);
 
@@ -280,6 +281,7 @@ export function useVideoUpload(config: ReelsConfig) {
     chosenFrame.current = 0;
     setVideoId(null);
     setCoverId(null);
+    setFileUri(null);
     setCovers([]);
     setCoverIndex(0);
     setProgress(0);
@@ -389,6 +391,7 @@ export function useVideoUpload(config: ReelsConfig) {
         if (run.current !== current) return;
         frames.current = shots;
         setCovers(shots);
+        setFileUri(compressed);
         video.current = {
           purpose: 'reel_video',
           uri: compressed,
@@ -439,6 +442,8 @@ export function useVideoUpload(config: ReelsConfig) {
     denied,
     videoId,
     coverId,
+    /** The video on this phone, to watch before it is posted. */
+    fileUri,
     covers,
     coverIndex,
     chooseCover,

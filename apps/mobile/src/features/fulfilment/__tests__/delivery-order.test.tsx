@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react-native';
 import { ThemeProvider } from '@xatu/ui';
 import type { ReactNode } from 'react';
-import SellerOrdersScreen from '../../../../app/shop/orders';
+import SellerOrdersScreen from '../../../../app/shop/(tabs)/orders';
 import i18n from '../../../lib/i18n';
 import { shopKeys } from '../../shop/api';
 import { useSellerAction } from '../api';
@@ -19,9 +19,11 @@ jest.mock('expo-audio', () => ({
 }));
 jest.mock('react-native-safe-area-context', () => {
   const { View } = jest.requireActual('react-native');
-  return { SafeAreaView: View };
+  return {
+    SafeAreaView: View,
+    useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+  };
 });
-jest.mock('../../../components/BackButton', () => ({ BackButton: () => null }));
 jest.mock('../../../components/States', () => ({
   EmptyState: () => null,
   ErrorState: () => null,
@@ -63,6 +65,14 @@ beforeEach(async () => {
 afterEach(() => client.clear());
 
 describe("the maker's order tabs", () => {
+  beforeEach(() => {
+    const shop = { id: 's1', status: 'active', businessName: 'Meena Clay' };
+    client.setQueryData(shopKeys.mine, shop);
+    mockRequest.mockImplementation((path: string) =>
+      Promise.resolve(path === '/sellers/me' ? { shop } : { items: [] }),
+    );
+  });
+
   it('opens the tab it was asked for', async () => {
     mockParams = { tab: 'active' };
     await render(<SellerOrdersScreen />, { wrapper });

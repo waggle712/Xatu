@@ -8,6 +8,8 @@ import {
 import {
   type CreateReel,
   DEFAULT_RADIUS_KM,
+  type ReelCommentPage,
+  type ReelCommentView,
   type ReelFeedPage,
   type ReelSellerPage,
   type ReelLikeState,
@@ -18,10 +20,12 @@ import {
   type UpdateReel,
 } from '@xatu/shared';
 import { useRef } from 'react';
+import { track } from '../../lib/analytics';
 import { ApiRequestError, apiRequest, NetworkError } from '../../lib/api';
 import { uuidv4 } from '../../lib/uuid';
 import { useSession } from '../../store/session';
 import type { Point } from '../discovery/api';
+import { useServerFlag } from '../flags/api';
 
 /**
  * Not under the persisted 'feed' root: the reels feed is personal (followed shops first), so it
@@ -34,6 +38,8 @@ export const reelKeys = {
   feed: (point: Point, signedIn: boolean) =>
     ['reels', 'feed', point?.lat ?? null, point?.lng ?? null, signedIn] as const,
   one: (id: string) => ['reels', 'one', id] as const,
+  comments: (id: string) => ['reels', 'comments', id] as const,
+  find: (by: string) => ['reels', 'find', by] as const,
 };
 
 /** A 4xx is a final answer (feature off, removed reel): don't ask again. */
@@ -121,6 +127,19 @@ export function useReelsFeed(point: Point, deviceId: string | undefined, enabled
   });
 }
 
+/** Reels that show one product, come from one shop, or match a search. None while reels are off. */
+export function useReelsOf(by: { productId: string } | { shop: string } | { q: string }) {
+  const enabled = useServerFlag('reels');
+  const query = new URLSearchParams(by).toString();
+  return useQuery({
+    queryKey: reelKeys.find(query),
+    enabled: enabled && Object.values(by).every((v) => v.trim() !== ''),
+    queryFn: async () => (await apiRequest<{ items: ReelView[] }>(`/reels/find?${query}`)).items,
+    staleTime: 60_000,
+    retry: retryUnless4xx,
+  });
+}
+
 /** One reel (a shared link). 404 reel_not_found when buyers can't see it any more. */
 export function useReel(id: string, enabled = true) {
   return useQuery({
@@ -171,6 +190,83 @@ export function useReelLike(reelId: string) {
       patchReel(qc, reelId, (r) =>
         r.liked !== on ? r : { ...r, liked: !on, likes: Math.max(0, r.likes + (on ? -1 : 1)) },
       ),
+  });
+}
+
+/** What people wrote under a reel, newest first, 20 a page. */
+export function useReelComments(reelId: string) {
+  return useInfiniteQuery({
+    queryKey: reelKeys.comments(reelId),
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) =>
+      apiRequest<ReelCommentPage>(
+        `/reels/${reelId}/comments${pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : ''}`,
+      ),
+    getNextPageParam: (last) => last.nextCursor,
+    retry: retryUnless4xx,
+  });
+}
+
+/** One comment. The same words sent again after a lost answer are not written twice. */
+export function useAddReelComment(reelId: string) {
+  const qc = useQueryClient();
+  const attempt = useRef<{ key: string; body: string } | null>(null);
+  return useMutation({
+    mutationFn: (body: string) => {
+      if (attempt.current?.body !== body) attempt.current = { key: uuidv4(), body };
+      return apiRequest<ReelCommentView>(`/reels/${reelId}/comments`, {
+        method: 'POST',
+        body: { body },
+        headers: { 'Idempotency-Key': attempt.current.key },
+      });
+    },
+    onSuccess: (comment) => {
+      attempt.current = null;
+      track('reel_commented', { reel_id: reelId });
+      qc.setQueryData<InfiniteData<ReelCommentPage>>(reelKeys.comments(reelId), (data) =>
+        data
+          ? {
+              ...data,
+              pages: data.pages.map((p, i) => ({
+                ...p,
+                total: p.total + 1,
+                items: i === 0 ? [comment, ...p.items] : p.items,
+              })),
+            }
+          : data,
+      );
+      patchReel(qc, reelId, (r) => ({ ...r, comments: r.comments + 1 }));
+    },
+    onError: (err) => {
+      if (!keepsIdempotencyKey(err)) attempt.current = null;
+    },
+  });
+}
+
+/** Takes a comment down (your own, or any under your own reel). Gone already counts as done. */
+export function useDeleteReelComment(reelId: string) {
+  const qc = useQueryClient();
+  const drop = (id: string) => {
+    qc.setQueryData<InfiniteData<ReelCommentPage>>(reelKeys.comments(reelId), (data) =>
+      data
+        ? {
+            ...data,
+            pages: data.pages.map((p) => ({
+              ...p,
+              total: Math.max(0, p.total - 1),
+              items: p.items.filter((c) => c.id !== id),
+            })),
+          }
+        : data,
+    );
+    patchReel(qc, reelId, (r) => ({ ...r, comments: Math.max(0, r.comments - 1) }));
+  };
+  return useMutation({
+    mutationFn: (id: string) => apiRequest<void>(`/reels/comments/${id}`, { method: 'DELETE' }),
+    onSuccess: (_d, id) => drop(id),
+    onError: (err, id) => {
+      if (err instanceof ApiRequestError && err.status === 404) drop(id);
+    },
   });
 }
 

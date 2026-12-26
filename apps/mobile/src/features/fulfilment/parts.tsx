@@ -1,8 +1,9 @@
 import type { OrderStatus } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
-import { Check, MapPin, ShoppingBag, Smartphone } from 'lucide-react-native';
+import { Check, MapPin } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { Linking, Platform, Pressable, View } from 'react-native';
+import { Block } from '../../components/varor';
 import { useSession } from '../../store/session';
 import { dayLabel, orderSteps, type Slot, slotsByDay, timeOf, timeRange } from './format';
 
@@ -17,6 +18,20 @@ export function useSlotText() {
       tomorrow: t('fulfil.tomorrow'),
     });
     return `${day}, ${timeRange(start, new Date(slot.end), lang)}`;
+  };
+}
+
+/** One moment, "Today, 2:35 pm", in the app's language. */
+export function useMomentText() {
+  const { t } = useTranslation();
+  const lang = useSession((s) => s.language);
+  return (iso: string) => {
+    const d = new Date(iso);
+    const day = dayLabel(d, new Date(), lang, {
+      today: t('fulfil.today'),
+      tomorrow: t('fulfil.tomorrow'),
+    });
+    return `${day}, ${timeOf(d, lang)}`;
   };
 }
 
@@ -67,9 +82,9 @@ export function SlotPicker({
                     paddingHorizontal: theme.space[4],
                     justifyContent: 'center',
                     alignItems: 'center',
-                    borderRadius: theme.radius.pill,
-                    borderWidth: selected ? 1.5 : 1,
-                    borderColor: selected ? theme.colors.brandFill : theme.colors.line,
+                    borderRadius: theme.radius.md,
+                    borderWidth: 2,
+                    borderColor: selected ? theme.colors.brand : theme.colors.line,
                     backgroundColor: selected ? theme.colors.blush : theme.colors.surfaceRaised,
                   }}
                 >
@@ -108,25 +123,14 @@ export function PickupCodeCard({
       accessibilityLabel={`${title}: ${code.split('').join(' ')}. ${body}`}
       style={{
         backgroundColor: theme.colors.plum,
-        borderRadius: theme.radius.lg,
         padding: theme.space[4],
         gap: theme.space[3],
       }}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
-        <Smartphone size={22} strokeWidth={1.75} color={theme.colors.onPlum} />
-        <Text variant="heading" color="onPlum">
-          {title}
-        </Text>
-      </View>
-      <View
-        style={{
-          flexDirection: 'row',
-          flexWrap: 'wrap',
-          justifyContent: 'center',
-          gap: theme.space[2],
-        }}
-      >
+      <Text variant="title" color="onPlum">
+        {title}
+      </Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
         {code.split('').map((d, i) => (
           <View
             key={i}
@@ -134,7 +138,7 @@ export function PickupCodeCard({
               minWidth: 44,
               paddingVertical: theme.space[2],
               paddingHorizontal: theme.space[2],
-              borderRadius: theme.radius.md,
+              borderRadius: theme.radius.sm,
               backgroundColor: theme.colors.surfaceRaised,
               alignItems: 'center',
             }}
@@ -172,49 +176,26 @@ export function PickupPlaceCard({
     );
   };
   return (
-    <View
-      style={{
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        alignItems: 'center',
-        gap: theme.space[3],
-        padding: theme.space[4],
-        borderRadius: theme.radius.lg,
-        borderWidth: 1,
-        borderColor: theme.colors.line,
-        backgroundColor: theme.colors.surfaceRaised,
-      }}
-    >
-      <View
-        style={{
-          width: 48,
-          height: 48,
-          borderRadius: theme.radius.md,
-          backgroundColor: theme.colors.blush,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <ShoppingBag size={22} strokeWidth={1.75} color={theme.colors.ink} />
-      </View>
-      <View style={{ flex: 1, minWidth: 160, gap: theme.space[1] }}>
+    <Block>
+      <View style={{ gap: theme.space[1] }}>
         <Text variant="heading">{slot ? slotText(slot) : t('checkout.modes.pickup')}</Text>
-        <Text variant="caption" color="inkMuted">
+        <Text color="inkMuted">
           {where ? `${makerName}, ${where}` : t('fulfil.placeAfterAccept')}
         </Text>
       </View>
       {where ? (
         <Button
+          variant="secondary"
           label={t('fulfil.directions')}
-          icon={<MapPin size={20} strokeWidth={2} color={theme.colors.onMarigold} />}
+          icon={<MapPin size={20} strokeWidth={2} color={theme.colors.brand} />}
           onPress={directions}
         />
       ) : null}
-    </View>
+    </Block>
   );
 }
 
-/** Order progress (the Order design): done steps in sage, the current one in marigold. */
+/** Order progress: done steps ticked, the current one filled, the rest open. */
 export function OrderTimeline({
   order,
   makerName,
@@ -231,16 +212,12 @@ export function OrderTimeline({
 }) {
   const { t } = useTranslation();
   const theme = useTheme();
-  const lang = useSession((s) => s.language);
+  const when = useMomentText();
   const steps = orderSteps(order);
   if (steps.length === 0) return null;
-  const when = (iso: string) => {
-    const d = new Date(iso);
-    return `${dayLabel(d, new Date(), lang, { today: t('fulfil.today'), tomorrow: t('fulfil.tomorrow') })}, ${timeOf(d, lang)}`;
-  };
   return (
     <View style={{ gap: theme.space[2] }}>
-      <Text variant="heading" accessibilityRole="header">
+      <Text variant="title" accessibilityRole="header" style={{ marginBottom: theme.space[1] }}>
         {t('fulfil.progress')}
       </Text>
       {steps.map((s, i) => {
@@ -316,7 +293,7 @@ export function OrderTimeline({
   );
 }
 
-/** A note card (warm background). */
+/** Something to know about this order, on a tint so it isn't missed. */
 export function NoteCard({ title, body }: { title: string; body?: string }) {
   const theme = useTheme();
   return (

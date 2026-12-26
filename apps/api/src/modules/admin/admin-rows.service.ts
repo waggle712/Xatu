@@ -8,6 +8,7 @@ import {
   type AdminShopRef,
   type StaffRole,
   staffMay,
+  type ReportTargetRow,
 } from '@xatu/shared';
 import type { AdminAuditLog, OrderStatus, Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -253,10 +254,10 @@ export class AdminRowsService {
   async reportTargets(
     role: StaffRole,
     reports: { targetType: string; targetId: string }[],
-  ): Promise<Map<string, { title: string; detail: string | null; photoUrl: string | null }>> {
+  ): Promise<Map<string, ReportTargetRow>> {
     const ids = (type: string) =>
       uniq(reports.filter((r) => r.targetType === type).map((r) => r.targetId));
-    const [products, shops, reels, reviews, chats, people] = await Promise.all([
+    const [products, shops, reels, reviews, chats, comments, people] = await Promise.all([
       this.products({ where: { id: { in: ids('product') } } }),
       this.shops(ids('seller')),
       this.prisma.reel.findMany({
@@ -277,13 +278,22 @@ export class AdminRowsService {
         where: { id: { in: ids('conversation') } },
         select: { id: true, sellerId: true },
       }),
+      this.prisma.reelComment.findMany({
+        where: { id: { in: ids('reel_comment') } },
+        select: {
+          id: true,
+          body: true,
+          reelId: true,
+          reel: { select: { seller: { select: { businessName: true } } } },
+        },
+      }),
       this.people(role, ids('user')),
     ]);
     const [covers, chatShops] = await Promise.all([
       this.reelCovers(reels.map((r) => r.coverMediaId)),
       this.shops(uniq(chats.map((c) => c.sellerId))),
     ]);
-    return new Map<string, { title: string; detail: string | null; photoUrl: string | null }>([
+    return new Map<string, ReportTargetRow>([
       ...products.map(
         (p) =>
           [
@@ -314,6 +324,18 @@ export class AdminRowsService {
               title: r.body ?? 'Rating without words',
               detail: `${r.rating} of 5 for ${r.seller.businessName}`,
               photoUrl: null,
+            },
+          ] as const,
+      ),
+      ...comments.map(
+        (c) =>
+          [
+            c.id,
+            {
+              title: c.body || 'Comment deleted',
+              detail: `Under a reel by ${c.reel.seller.businessName}`,
+              photoUrl: null,
+              reelId: c.reelId,
             },
           ] as const,
       ),

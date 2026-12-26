@@ -4,10 +4,9 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Pressable, View } from 'react-native';
-import { BackButton } from '../../../src/components/BackButton';
-import { Screen } from '../../../src/components/Screen';
+import { SimplePage } from '../../../src/components/SimplePage';
 import { ErrorState, LoadingState } from '../../../src/components/States';
-import { Card, PageTitle, SectionTitle } from '../../../src/components/varor';
+import { Card, SectionTitle } from '../../../src/components/varor';
 import { OrderStatusPill } from '../../../src/features/orders/parts';
 import { newKey } from '../../../src/features/customs/api';
 import { useSlotText } from '../../../src/features/fulfilment/parts';
@@ -33,18 +32,16 @@ export default function SellerGroupScreen() {
 
   if (group.isPending) {
     return (
-      <Screen>
-        <BackButton />
+      <SimplePage title={t('group.title')}>
         <LoadingState />
-      </Screen>
+      </SimplePage>
     );
   }
   if (group.isError) {
     return (
-      <Screen>
-        <BackButton />
+      <SimplePage title={t('group.title')}>
         <ErrorState message={errorMessage(group.error, t)} onRetry={() => void group.refetch()} />
-      </Screen>
+      </SimplePage>
     );
   }
   const g = group.data;
@@ -64,12 +61,10 @@ export default function SellerGroupScreen() {
     ]);
 
   return (
-    <Screen>
-      <BackButton />
-      <PageTitle
-        title={g.title ?? t('group.title')}
-        subtitle={t('group.maker.summary', { count: g.orders, total: formatPaise(g.totalPaise) })}
-      />
+    <SimplePage
+      title={g.title ?? t('group.title')}
+      subtitle={t('group.maker.summary', { count: g.orders, total: formatPaise(g.totalPaise) })}
+    >
       <Card tone="sage" style={{ gap: theme.space[1] }}>
         <Text variant="label">{t('group.pickup')}</Text>
         <Text variant="heading">{slotText(g.pickupSlot)}</Text>
@@ -82,7 +77,7 @@ export default function SellerGroupScreen() {
             key={`${i.title}-${i.label ?? ''}`}
             style={{ flexDirection: 'row', justifyContent: 'space-between' }}
           >
-            <Text style={{ flex: 1 }}>{i.label ? `${i.title} · ${i.label}` : i.title}</Text>
+            <Text style={{ flex: 1 }}>{i.label ? `${i.title}, ${i.label}` : i.title}</Text>
             <Text variant="heading">× {i.quantity}</Text>
           </View>
         ))}
@@ -133,6 +128,6 @@ export default function SellerGroupScreen() {
           </Card>
         </Pressable>
       ))}
-    </Screen>
+    </SimplePage>
   );
 }

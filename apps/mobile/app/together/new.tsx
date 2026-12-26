@@ -1,16 +1,16 @@
-import { Button, Text, useTheme } from '@xatu/ui';
+import { Button, Chip, Text, useTheme } from '@xatu/ui';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Pressable, Share, View } from 'react-native';
-import { BackButton } from '../../src/components/BackButton';
-import { Screen } from '../../src/components/Screen';
+import { Alert, Share, View } from 'react-native';
+import { SimplePage } from '../../src/components/SimplePage';
 import { TextField } from '../../src/components/TextField';
-import { PageTitle } from '../../src/components/varor';
+import { weekdayTime } from '../../src/features/fulfilment/format';
 import { SlotPicker } from '../../src/features/fulfilment/parts';
 import { newKey } from '../../src/features/customs/api';
 import { useCreateGroup, useGroupSlots } from '../../src/features/groups/api';
 import { errorMessage } from '../../src/lib/errors';
+import { useSession } from '../../src/store/session';
 
 const HOUR = 3_600_000;
 /** Close-time choices: in 1 h, 3 h, or tomorrow at 10:00 IST. Rounded to the next 5 minutes. */
@@ -30,6 +30,7 @@ function closeChoices(now = Date.now()): { key: string; at: string }[] {
 /** Order Together (prompt 29): start a group at this maker and share the link. */
 export default function NewGroupScreen() {
   const { t } = useTranslation();
+  const language = useSession((x) => x.language);
   const theme = useTheme();
   const { handle, name } = useLocalSearchParams<{ handle: string; name?: string }>();
   const choices = useMemo(() => closeChoices(), []);
@@ -58,12 +59,7 @@ export default function NewGroupScreen() {
           void Share.share({
             message: t('group.shareMessage', {
               shop: g.shop.businessName,
-              time: new Date(g.closesAt).toLocaleString('en-IN', {
-                timeZone: 'Asia/Kolkata',
-                weekday: 'short',
-                hour: 'numeric',
-                minute: '2-digit',
-              }),
+              time: weekdayTime(new Date(g.closesAt), language),
               url: g.shareUrl,
             }),
           });
@@ -73,10 +69,14 @@ export default function NewGroupScreen() {
     );
 
   return (
-    <Screen>
-      <BackButton />
-      <PageTitle title={t('group.startTitle')} subtitle={name ?? undefined} />
-      <Text color="inkMuted">{t('group.startBody')}</Text>
+    <SimplePage
+      title={t('group.startTitle')}
+      subtitle={name ?? undefined}
+      footer={
+        <Button label={t('group.start')} disabled={!slot || create.isPending} onPress={submit} />
+      }
+    >
+      <Text>{t('group.startBody')}</Text>
       <TextField
         label={t('group.nameLabel')}
         value={title}
@@ -86,31 +86,18 @@ export default function NewGroupScreen() {
       />
       <Text variant="label">{t('group.closeLabel')}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
-        {choices.map((c) => {
-          const selected = c.key === closeKey;
-          return (
-            <Pressable
-              key={c.key}
-              accessibilityRole="radio"
-              accessibilityState={{ selected }}
-              onPress={() => {
-                setCloseKey(c.key);
-                setSlot(null);
-              }}
-              style={{
-                minHeight: 48,
-                paddingHorizontal: theme.space[4],
-                justifyContent: 'center',
-                borderRadius: theme.radius.pill,
-                borderWidth: selected ? 1.5 : 1,
-                borderColor: selected ? theme.colors.brandFill : theme.colors.line,
-                backgroundColor: selected ? theme.colors.blush : theme.colors.surfaceRaised,
-              }}
-            >
-              <Text variant="label">{t(`group.close.${c.key}`)}</Text>
-            </Pressable>
-          );
-        })}
+        {choices.map((c) => (
+          <Chip
+            key={c.key}
+            accessibilityRole="radio"
+            label={t(`group.close.${c.key}`)}
+            selected={c.key === closeKey}
+            onPress={() => {
+              setCloseKey(c.key);
+              setSlot(null);
+            }}
+          />
+        ))}
       </View>
       <Text variant="label">{t('group.pickupLabel')}</Text>
       {slots.isPending ? (
@@ -120,7 +107,6 @@ export default function NewGroupScreen() {
       ) : (
         <SlotPicker slots={slots.data} value={slot} onChange={setSlot} />
       )}
-      <Button label={t('group.start')} disabled={!slot || create.isPending} onPress={submit} />
-    </Screen>
+    </SimplePage>
   );
 }

@@ -8,8 +8,10 @@ import { FlagsModule } from '../flags/flags.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { MediaModule } from '../media/media.module.js';
 import { ProfilesModule } from '../profiles/profiles.module.js';
+import { SearchModule } from '../search/search.module.js';
 import { ShopChatModule } from '../shopchat/shopchat.module.js';
 import { TrustModule } from '../trust/trust.module.js';
+import { ReelCommentsService } from './reel-comments.service.js';
 import { ReelCounters } from './reel-counters.js';
 import { MediaService } from '../media/media.service.js';
 import { REEL_FILES_SYNC, ReelVisibilityModule } from './reel-visibility.js';
@@ -22,7 +24,7 @@ import { REEL_FILES_DELETE, ReelsService } from './reels.service.js';
 
 /**
  * Seller reels: short shop videos with tagged products. Owns reels, reel_products, reel_likes,
- * reel_views and reel_edits; reaches shops, products, media, reviews and chat only through
+ * reel_comments, reel_views and reel_edits; reaches shops, products, media, reviews and chat only through
  * their modules' services. Documented exception: the feed query (ReelsFeedService) reads
  * seller_profiles and shop_follows in SQL, like the home feed does.
  */
@@ -35,6 +37,7 @@ import { REEL_FILES_DELETE, ReelsService } from './reels.service.js';
     MediaModule,
     ProfilesModule,
     ReelVisibilityModule,
+    SearchModule,
     ShopChatModule,
     TrustModule,
   ],
@@ -43,6 +46,7 @@ import { REEL_FILES_DELETE, ReelsService } from './reels.service.js';
     ReelsService,
     ReelsAdminService,
     ReelsFeedService,
+    ReelCommentsService,
     ReelCounters,
     ReelsJobs,
     RateLimitGuard,

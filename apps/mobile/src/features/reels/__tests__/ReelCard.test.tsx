@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import i18n from '../../../lib/i18n';
 import { useSession } from '../../../store/session';
 import { ReelCard } from '../ReelCard';
+import { useReelSound } from '../sound';
 import { reel } from './reelsTestUtils';
 
 jest.mock('expo-video', () => jest.requireActual('./mockExpoVideo'));
@@ -19,11 +20,9 @@ jest.mock('expo-haptics', () => ({
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), canGoBack: () => true, replace: jest.fn() },
 }));
-jest.mock('react-native-reanimated', () => {
-  const { View } = jest.requireActual('react-native');
-  return { __esModule: true, default: { View } };
-});
-jest.mock('../../../components/varor', () => ({ usePop: () => ({ pop: jest.fn(), style: {} }) }));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
 jest.mock('../../shopchat/AskSellerButton', () => ({ AskSellerButton: () => null }));
 const mockFollow = jest.fn();
 jest.mock('../../social/api', () => ({
@@ -49,6 +48,7 @@ const card = (over: Partial<Parameters<typeof ReelCard>[0]> = {}) => (
       onTogglePause={jest.fn()}
       onPlayerError={jest.fn()}
       onCompleted={jest.fn()}
+      onOpenProduct={jest.fn()}
       {...over}
     />
   </ThemeProvider>
@@ -61,6 +61,24 @@ beforeEach(async () => {
 });
 
 describe('ReelCard', () => {
+  it('the sound switch is shared by every reel', async () => {
+    useReelSound.setState({ muted: false });
+    await render(card());
+    await fireEvent.press(screen.getByLabelText('Turn the sound off'));
+    expect(useReelSound.getState().muted).toBe(true);
+    expect(screen.getByLabelText('Turn the sound on')).toBeTruthy();
+  });
+
+  it('shows comments with their count only while they are switched on', async () => {
+    const onOpenComments = jest.fn();
+    const { rerender } = await render(card());
+    expect(screen.queryByLabelText('Open the comments')).toBeNull();
+    await rerender(card({ onOpenComments }));
+    expect(screen.getByLabelText('2 comments')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Open the comments'));
+    expect(onOpenComments).toHaveBeenCalled();
+  });
+
   it('likes once on a double tap, and a second double tap does not unlike', async () => {
     await render(card());
     const area = screen.getByTestId('reel-tap-area');

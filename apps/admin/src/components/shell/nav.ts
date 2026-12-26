@@ -26,6 +26,7 @@ import {
   Clapperboard,
   Flag,
   HandCoins,
+  Images,
   LayoutDashboard,
   type LucideIcon,
   MessageSquareWarning,
@@ -110,7 +111,14 @@ export const NAV: { title: string; items: NavItem[] }[] = [
         label: 'Reels',
         icon: Clapperboard,
         route: 'GET /admin/reels',
-        waiting: (c) => c.reels?.reported ?? 0,
+        waiting: (c) => (c.reels?.reported ?? 0) + (c.reels?.waiting ?? 0),
+      },
+      {
+        href: '/collections',
+        label: 'Collections',
+        icon: Images,
+        route: 'GET /admin/collections',
+        waiting: (c) => c.collections?.waiting ?? 0,
       },
       {
         href: '/reports',
@@ -352,6 +360,18 @@ export function attention(c: AdminCounts): { href: string; text: string; n: numb
       'makers wait for KYC',
     ],
     [n(c.reels?.reported), '/reels', 'reel was reported', 'reels were reported'],
+    [
+      n(c.reels?.waiting),
+      '/reels?show=waiting',
+      'new reel waits for approval',
+      'new reels wait for approval',
+    ],
+    [
+      n(c.collections?.waiting),
+      '/collections?status=pending',
+      'collection waits for approval',
+      'collections wait for approval',
+    ],
     [
       n(c.reports?.open) + n(c.reports?.reviewing),
       '/reports',

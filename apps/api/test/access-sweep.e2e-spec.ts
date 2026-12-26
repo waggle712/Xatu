@@ -19,13 +19,20 @@ const PUBLIC = new Set([
   'GET /shops/:handle/products',
   'GET /shops/:handle/reviews',
   'GET /feed',
+  'GET /home',
   'GET /search',
+  'GET /search/popular',
+  'GET /makers',
   'GET /fresh',
   'GET /festivals',
   'GET /festivals/:slug',
   'GET /reels/config',
   'GET /reels/feed',
   'GET /reels/:id',
+  'GET /reels/find',
+  'GET /reels/:id/comments',
+  'GET /collections',
+  'GET /collections/:id',
   // Views and taps count for signed-out visitors too (rate limited, one per device).
   'POST /reels/:id/view',
   'POST /reels/:id/product-tap',
@@ -107,11 +114,14 @@ describe('Access sweep: every app route (e2e)', () => {
   });
 
   it("a signed-in stranger with a shop of their own can't read or change anyone else's things", async () => {
+    await f.setFlag('reel_review', false);
     for (const flag of [
       'custom_products',
       'custom_requests',
       'shop_chat',
       'reels',
+      'reel_comments',
+      'collections',
       'group_orders',
       'fresh_today',
     ] as const) {
@@ -184,6 +194,19 @@ describe('Access sweep: every app route (e2e)', () => {
       caption: 'Fresh pots',
       productIds: [p.id],
     });
+    const commentId = await made(buyer, `/reels/${reelId}/comments`, { body: 'Lovely glaze' });
+    const second = await f.product(seller);
+    const marked = {
+      titleEn: 'A shelf of pots',
+      products: [
+        { productId: p.id, x: 0.2, y: 0.4 },
+        { productId: second.id, x: 0.7, y: 0.5 },
+      ],
+    };
+    const collectionId = await made(seller, '/seller/collections', {
+      ...marked,
+      photoId: await readyPhoto(app, seller.token, 'collection_photo'),
+    });
     const photoId = await readyPhoto(app, buyer.token, 'request_photo');
     const note = await prisma.notification.findFirstOrThrow({ where: { userId: buyer.userId } });
 
@@ -212,6 +235,7 @@ describe('Access sweep: every app route (e2e)', () => {
       ['GET', `/conversations/${chatId}/messages`],
       ['POST', `/conversations/${chatId}/messages`, { body: 'Hello' }],
       ['POST', `/conversations/${chatId}/block`, {}],
+      ['DELETE', `/reels/comments/${commentId}`],
       ['GET', `/media/${photoId}`],
       ['POST', `/media/${photoId}/complete`],
       ['POST', '/reviews', { orderItemId: done.orderItemId, rating: 1, body: 'Not mine' }],
@@ -249,6 +273,8 @@ describe('Access sweep: every app route (e2e)', () => {
       ['POST', `/sellers/${seller.id}/resume`, {}],
       ['PATCH', `/seller/reels/${reelId}`, { caption: 'Changed by a stranger' }],
       ['DELETE', `/seller/reels/${reelId}`],
+      ['PUT', `/seller/collections/${collectionId}`, { ...marked, titleEn: 'Changed' }],
+      ['DELETE', `/seller/collections/${collectionId}`],
       ['POST', `/reviews/${reviewId}/reply`, { body: 'Thanks' }],
     ];
 
@@ -266,6 +292,11 @@ describe('Access sweep: every app route (e2e)', () => {
           await prisma.customisation.findUnique({ where: { id: customId } }),
           await prisma.shopMessage.count({ where: { conversationId: chatId } }),
           await prisma.reel.findUnique({ where: { id: reelId } }),
+          await prisma.reelComment.findUnique({ where: { id: commentId } }),
+          await prisma.collection.findUnique({
+            where: { id: collectionId },
+            include: { products: true },
+          }),
           await prisma.review.findUnique({ where: { id: reviewId } }),
           await prisma.dispute.findFirst({ where: { orderId: done.orderId } }),
           await prisma.notification.findUnique({ where: { id: note.id } }),
@@ -315,6 +346,7 @@ describe('Access sweep: every app route (e2e)', () => {
       '/conversations',
       '/seller/products',
       '/seller/reels',
+      '/seller/collections',
       '/seller/disputes',
       '/me/addresses',
       '/me/notifications',

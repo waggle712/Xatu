@@ -5,10 +5,10 @@ import { Camera, Mic, Square, Trash2 } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
-import { BackButton } from '../../src/components/BackButton';
-import { Screen } from '../../src/components/Screen';
+import { SimplePage } from '../../src/components/SimplePage';
+import { EmptyState } from '../../src/components/States';
 import { TextField } from '../../src/components/TextField';
-import { Card, PageTitle } from '../../src/components/varor';
+import { Card } from '../../src/components/varor';
 import { dayFromToday, newKey, useCreateRequest } from '../../src/features/customs/api';
 import { VoiceNotePlayer } from '../../src/features/customs/VoiceNotePlayer';
 import { useBuyerLocation } from '../../src/features/discovery/useBuyerLocation';
@@ -48,11 +48,9 @@ export default function NewCustomRequest() {
 
   if (!on) {
     return (
-      <Screen>
-        <BackButton />
-        <PageTitle title={t('custom.new.title')} />
-        <Text color="inkMuted">{t('custom.unavailable')}</Text>
-      </Screen>
+      <SimplePage title={t('custom.new.title')}>
+        <EmptyState title={t('states.notOpenTitle')} body={t('custom.unavailable')} />
+      </SimplePage>
     );
   }
 
@@ -87,24 +85,37 @@ export default function NewCustomRequest() {
   };
 
   return (
-    <Screen>
-      <BackButton />
-      <PageTitle title={t('custom.new.title')} subtitle={t('custom.new.subtitle')} />
-
-      <Text variant="label">{t('custom.new.category')}</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
-        {(categories.data ?? []).map((c) => (
-          <Chip
-            key={c.id}
-            label={language === 'ta' ? c.nameTa : c.nameEn}
-            selected={categoryId === c.id}
-            onPress={() => setCategoryId(c.id)}
+    <SimplePage
+      title={t('custom.new.title')}
+      subtitle={t('custom.new.subtitle')}
+      footer={
+        <View style={{ gap: theme.space[2] }}>
+          {create.isError ? <Text color="critical">{errorMessage(create.error, t)}</Text> : null}
+          <Button
+            label={t('custom.new.send')}
+            disabled={!canSend}
+            loading={create.isPending}
+            onPress={submit}
           />
-        ))}
-      </View>
+        </View>
+      }
+    >
+      <Card style={{ gap: theme.space[3] }}>
+        <Text variant="heading">{t('custom.new.category')}</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
+          {(categories.data ?? []).map((c) => (
+            <Chip
+              key={c.id}
+              label={language === 'ta' ? c.nameTa : c.nameEn}
+              selected={categoryId === c.id}
+              onPress={() => setCategoryId(c.id)}
+            />
+          ))}
+        </View>
+      </Card>
 
       <Card style={{ gap: theme.space[3] }}>
-        <Text variant="label">{t('custom.new.voiceTitle')}</Text>
+        <Text variant="heading">{t('custom.new.voiceTitle')}</Text>
         <Text variant="caption" color="inkMuted">
           {t('custom.new.voiceBody', { seconds: voice.maxMs / 1000 })}
         </Text>
@@ -153,52 +164,58 @@ export default function NewCustomRequest() {
         ) : null}
       </Card>
 
-      <TextField
-        label={t('custom.new.text')}
-        placeholder={t('custom.new.textHint')}
-        value={text}
-        onChangeText={setText}
-        multiline
-        maxLength={1000}
-      />
-
-      <View style={{ gap: theme.space[2] }}>
-        <Text variant="label">{t('custom.new.photo')}</Text>
-        {photo.state.step === 'ready' ? (
-          <PhotoPreview uri={photo.state.uri} label={t('custom.new.photo')} />
-        ) : null}
-        <Button
-          variant="secondary"
-          label={photoReady ? t('custom.new.photoChange') : t('custom.new.photoAdd')}
-          loading={['preparing', 'uploading', 'processing'].includes(photo.state.step)}
-          icon={<Camera size={18} color={theme.colors.brand} />}
-          onPress={() => void photo.pick('library')}
+      <Card style={{ gap: theme.space[4] }}>
+        <TextField
+          label={t('custom.new.text')}
+          placeholder={t('custom.new.textHint')}
+          value={text}
+          onChangeText={setText}
+          multiline
+          maxLength={1000}
         />
-      </View>
 
-      <Text variant="label">{t('custom.new.budget')}</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
-        {BUDGETS.map(([min, max], i) => (
-          <Chip
-            key={min}
-            label={t('custom.new.range', { min: min / 100, max: max / 100 })}
-            selected={budget === i}
-            onPress={() => setBudget(i)}
+        <View style={{ gap: theme.space[2] }}>
+          <Text variant="label">{t('custom.new.photo')}</Text>
+          {photo.state.step === 'ready' ? (
+            <PhotoPreview uri={photo.state.uri} label={t('custom.new.photo')} />
+          ) : null}
+          <Button
+            variant="secondary"
+            label={photoReady ? t('custom.new.photoChange') : t('custom.new.photoAdd')}
+            loading={['preparing', 'uploading', 'processing'].includes(photo.state.step)}
+            icon={<Camera size={18} color={theme.colors.brand} />}
+            onPress={() => void photo.pick('library')}
           />
-        ))}
-      </View>
+        </View>
+      </Card>
 
-      <Text variant="label">{t('custom.new.neededBy')}</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
-        {NEEDED_IN_DAYS.map((d) => (
-          <Chip
-            key={d}
-            label={t('custom.new.inDays', { count: d })}
-            selected={neededIn === d}
-            onPress={() => setNeededIn(d)}
-          />
-        ))}
-      </View>
+      <Card style={{ gap: theme.space[3] }}>
+        <Text variant="heading">{t('custom.new.budget')}</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
+          {BUDGETS.map(([min, max], i) => (
+            <Chip
+              key={min}
+              label={t('custom.new.range', { min: min / 100, max: max / 100 })}
+              selected={budget === i}
+              onPress={() => setBudget(i)}
+            />
+          ))}
+        </View>
+      </Card>
+
+      <Card style={{ gap: theme.space[3] }}>
+        <Text variant="heading">{t('custom.new.neededBy')}</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
+          {NEEDED_IN_DAYS.map((d) => (
+            <Chip
+              key={d}
+              label={t('custom.new.inDays', { count: d })}
+              selected={neededIn === d}
+              onPress={() => setNeededIn(d)}
+            />
+          ))}
+        </View>
+      </Card>
 
       {!location.point ? (
         <Card style={{ gap: theme.space[2] }}>
@@ -210,16 +227,9 @@ export default function NewCustomRequest() {
           />
         </Card>
       ) : null}
-      {create.isError ? <Text color="critical">{errorMessage(create.error, t)}</Text> : null}
-      <Button
-        label={t('custom.new.send')}
-        disabled={!canSend}
-        loading={create.isPending}
-        onPress={submit}
-      />
       <Text variant="caption" color="inkMuted">
         {t('custom.new.privacy')}
       </Text>
-    </Screen>
+    </SimplePage>
   );
 }

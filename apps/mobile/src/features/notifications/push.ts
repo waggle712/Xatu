@@ -33,7 +33,6 @@ export async function registerForPush(ask: boolean): Promise<PushSetup> {
       await Notifications.setNotificationChannelAsync('orders', {
         name: 'Orders',
         importance: Notifications.AndroidImportance.HIGH,
-        sound: 'default',
       });
     }
     let { status } = await Notifications.getPermissionsAsync();

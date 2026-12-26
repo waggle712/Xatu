@@ -1,11 +1,13 @@
 import { Button, Text, useTheme } from '@xatu/ui';
-import { CloudOff, Leaf, RefreshCw } from 'lucide-react-native';
+import { CloudOff } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, View } from 'react-native';
+import { View } from 'react-native';
 import { useIsOnline } from '../lib/network';
+import { BagArt, type BagArtKind } from './BagArt';
+import { Skeleton } from './varor';
 
-/** Grey blocks shaped like the content, shown while it loads. */
+/** Blocks shaped like a list, shown while it loads. */
 export function LoadingState({ lines = 4 }: { lines?: number }) {
   const theme = useTheme();
   const { t } = useTranslation();
@@ -14,53 +16,33 @@ export function LoadingState({ lines = 4 }: { lines?: number }) {
       accessible
       accessibilityLabel={t('states.loading')}
       accessibilityRole="progressbar"
-      style={{ gap: theme.space[3] }}
+      style={{ gap: theme.space[4] }}
     >
-      <View
-        style={{
-          height: 140,
-          borderRadius: theme.radius.lg,
-          backgroundColor: theme.colors.surfaceWarm,
-        }}
-      />
       {Array.from({ length: lines }, (_, i) => (
-        <View
-          key={i}
-          style={{
-            height: 18,
-            width: `${90 - i * 12}%`,
-            borderRadius: theme.radius.sm,
-            backgroundColor: theme.colors.line,
-          }}
-        />
+        <View key={i} style={{ flexDirection: 'row', gap: theme.space[3], alignItems: 'center' }}>
+          <Skeleton height={64} width={64} />
+          <View style={{ flex: 1, gap: theme.space[2] }}>
+            <Skeleton height={14} width="72%" />
+            <Skeleton height={12} width="44%" />
+          </View>
+        </View>
       ))}
-      <ActivityIndicator color={theme.colors.brand} style={{ marginTop: theme.space[2] }} />
     </View>
   );
 }
 
+/** Something could not be loaded: what happened and one way to go on. */
 export function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
-  const theme = useTheme();
   const { t } = useTranslation();
+  const online = useIsOnline();
   return (
-    <View
-      accessibilityLiveRegion="polite"
-      style={{
-        gap: theme.space[4],
-        padding: theme.space[6],
-        borderRadius: theme.radius.lg,
-        backgroundColor: theme.colors.coralSoft,
-      }}
-    >
-      <Text variant="title">{t('states.errorTitle')}</Text>
-      <Text color="inkMuted">{message}</Text>
-      <Button
-        variant="secondary"
-        label={t('states.retry')}
-        icon={<RefreshCw size={18} strokeWidth={1.75} color={theme.colors.ink} />}
-        onPress={onRetry}
-      />
-    </View>
+    <EmptyState
+      art={online ? 'error' : 'offline'}
+      title={t('states.errorTitle')}
+      body={message}
+      live
+      action={<Button variant="secondary" label={t('states.retry')} onPress={onRetry} />}
+    />
   );
 }
 
@@ -68,45 +50,44 @@ export function EmptyState({
   title,
   body,
   action,
+  art = 'bag',
+  live,
 }: {
   title: string;
   body: string;
   action?: ReactNode;
+  art?: BagArtKind;
+  /** Read aloud when it appears (errors). */
+  live?: boolean;
 }) {
   const theme = useTheme();
   return (
     <View
+      accessibilityLiveRegion={live ? 'polite' : undefined}
       style={{
         alignItems: 'center',
-        gap: theme.space[3],
+        gap: theme.space[2],
         paddingVertical: theme.space[8],
-        paddingHorizontal: theme.space[6],
-        borderRadius: theme.radius.lg,
-        backgroundColor: theme.colors.surfaceRaised,
-        borderWidth: 1,
-        borderColor: theme.colors.line,
+        paddingHorizontal: theme.space[4],
       }}
     >
-      <View
-        style={{
-          width: 72,
-          height: 72,
-          borderRadius: 36,
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: theme.colors.sageSoft,
-        }}
+      <BagArt kind={art} />
+      <Text
+        variant="title"
+        accessibilityRole="header"
+        style={{ textAlign: 'center', marginTop: theme.space[2] }}
       >
-        <Leaf size={32} strokeWidth={1.6} color={theme.colors.brand} />
-      </View>
-      <Text variant="title" style={{ textAlign: 'center' }}>
         {title}
       </Text>
-      <Text color="inkMuted" style={{ textAlign: 'center' }}>
+      <Text color="inkMuted" style={{ textAlign: 'center', maxWidth: 320 }}>
         {body}
       </Text>
       {action ? (
-        <View style={{ alignSelf: 'stretch', marginTop: theme.space[2] }}>{action}</View>
+        <View
+          style={{ alignSelf: 'center', width: '100%', maxWidth: 280, marginTop: theme.space[3] }}
+        >
+          {action}
+        </View>
       ) : null}
     </View>
   );
@@ -125,13 +106,14 @@ export function OfflineBanner() {
         flexDirection: 'row',
         alignItems: 'center',
         gap: theme.space[2],
-        padding: theme.space[3],
-        borderRadius: theme.radius.md,
-        backgroundColor: theme.colors.surfaceWarm,
+        paddingVertical: theme.space[2],
+        paddingHorizontal: theme.space[3],
+        borderRadius: theme.radius.sm,
+        backgroundColor: theme.colors.midnightSoft,
       }}
     >
-      <CloudOff size={18} strokeWidth={1.75} color={theme.colors.inkMuted} />
-      <Text variant="label" color="inkMuted" style={{ flex: 1 }}>
+      <CloudOff size={18} strokeWidth={2} color={theme.colors.midnight} />
+      <Text variant="caption" weight={600} color="midnight" style={{ flex: 1 }}>
         {t('states.offline')}
       </Text>
     </View>

@@ -62,6 +62,7 @@ export const reportTargetSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('conversation'), id: z.string().uuid() }),
   // Seller Reels: a reel (misleading, offensive, scam).
   z.strictObject({ type: z.literal('reel'), id: z.string().uuid() }),
+  z.strictObject({ type: z.literal('reel_comment'), id: z.string().uuid() }),
 ]);
 export type ReportTarget = z.infer<typeof reportTargetSchema>;
 

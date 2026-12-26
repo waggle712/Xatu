@@ -60,6 +60,7 @@ enum MediaPurpose {
   chat_photo
   reel_video
   reel_cover
+  collection_photo
 }
 
 /// Seller KYC (prompt 19): not_started → submitted → in_review → approved / rejected; approved → expired.
@@ -239,6 +240,7 @@ enum ReportTargetType {
   review
   conversation
   reel
+  reel_comment
 }
 
 enum ReportStatus {
@@ -312,6 +314,8 @@ model User {
   groupsOrganised    GroupOrder[]
   groupMemberships   GroupOrderMember[]
   reelLikes          ReelLike[]
+  reelComments       ReelComment[]
+  collections        Collection[]           @relation("CollectionCreator")
 
   @@map("users")
 }
@@ -468,6 +472,7 @@ model SellerProfile {
   customReports   CustomRequestReport[]
   groupOrders     GroupOrder[]
   reels           Reel[]
+  collections     Collection[]
 
   @@index([city, status])
   @@index([pincode])
@@ -508,6 +513,9 @@ model Category {
   position      Int      @default(0)
   /// Food categories: makers must give an FSSAI number in KYC.
   requiresFssai Boolean  @default(false) @map("requires_fssai")
+  /// A sentence or two at the top of the category page. Null: the page shows none.
+  aboutEn       String?  @map("about_en")
+  aboutTa       String?  @map("about_ta")
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
@@ -516,6 +524,7 @@ model Category {
   products       Product[]
   customRequests CustomRequest[]
   sellers        SellerProfile[]
+  collections    Collection[]
 
   @@map("categories")
 }
@@ -558,6 +567,7 @@ model Product {
   reservations InventoryReservation[]
   savedBy      SavedProduct[]
   reelProducts ReelProduct[]
+  collections  CollectionProduct[]
 
   batches         Batch[]
   customFor       User?             @relation("CustomFor", fields: [customForId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "products_custom_for_fkey")
@@ -687,11 +697,12 @@ model MediaAsset {
   createdAt     DateTime     @default(now()) @map("created_at")
   updatedAt     DateTime     @updatedAt @map("updated_at")
 
-  owner      User            @relation(fields: [ownerId], references: [id], onDelete: Restrict)
-  shopCovers SellerProfile[] @relation("ShopCover")
-  productUse ProductMedia?
-  reelVideo  Reel?           @relation("ReelVideo")
-  reelCover  Reel?           @relation("ReelCover")
+  owner       User            @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  shopCovers  SellerProfile[] @relation("ShopCover")
+  productUse  ProductMedia?
+  reelVideo   Reel?           @relation("ReelVideo")
+  reelCover   Reel?           @relation("ReelCover")
+  collections Collection?    @relation("CollectionPhoto")
 
   batches           Batch[]
   requestVoiceNotes CustomRequest[] @relation("RequestVoice")
@@ -785,7 +796,7 @@ model InventoryReservation {
 
 model Order {
   id                    String         @id @default(uuid(7)) @db.Uuid
-  /// Short human code shown to buyers and sellers, e.g. XT-2041.
+  /// Short human code shown to buyers and sellers, e.g. VR-7KQ2MP (XT- before the app was named Varor).
   code                  String         @unique
   buyerId               String         @map("buyer_id") @db.Uuid
   sellerId              String         @map("seller_id") @db.Uuid
@@ -2017,6 +2028,11 @@ model Reel {
   durationMs       Int              @map("duration_ms")
   moderationStatus ModerationStatus @default(live) @map("moderation_status")
   heldReason       String?          @map("held_reason")
+  /// Posted while the reel_review switch is on: stays pending, with its files private, until
+  /// staff decide. False for a reel that is only waiting for its files.
+  needsReview      Boolean          @default(false) @map("needs_review")
+  /// Live comments only; kept in step in the same transaction as every change to one.
+  commentCount     Int              @default(0) @map("comment_count")
   viewCount        Int              @default(0) @map("view_count")
   likeCount        Int              @default(0) @map("like_count")
   productTapCount  Int              @default(0) @map("product_tap_count")
@@ -2029,6 +2045,7 @@ model Reel {
   cover         MediaAsset         @relation("ReelCover", fields: [coverMediaId], references: [id], onDelete: Restrict)
   products      ReelProduct[]
   likes         ReelLike[]
+  comments      ReelComment[]
   watches       ReelWatch[]
   edits         ReelEdit[]
   follows       ShopFollow[]
@@ -2063,6 +2080,75 @@ model ReelLike {
   @@id([userId, reelId])
   @@index([reelId])
   @@map("reel_likes")
+}
+
+/// What a person wrote under a reel. Contact details are masked before it is stored. Deleting one
+/// (by its writer or the reel's maker) empties the text; staff can hold one (hidden, text kept).
+model ReelComment {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  reelId           String           @map("reel_id") @db.Uuid
+  userId           String           @map("user_id") @db.Uuid
+  body             String
+  moderationStatus ModerationStatus @default(live) @map("moderation_status")
+  heldReason       String?          @map("held_reason")
+  deletedAt        DateTime?        @map("deleted_at")
+  createdAt        DateTime         @default(now()) @map("created_at")
+
+  reel Reel @relation(fields: [reelId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([reelId, createdAt])
+  @@index([userId])
+  @@map("reel_comments")
+}
+
+/// One photo with several products in it, each marked by a dot. Made by staff (sellerId null, any
+/// live products) or by a maker (their own products only; waits for staff before buyers see it).
+model Collection {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  sellerId         String?          @map("seller_id") @db.Uuid
+  createdById      String           @map("created_by_id") @db.Uuid
+  titleEn          String           @map("title_en")
+  titleTa          String?          @map("title_ta")
+  bodyEn           String           @default("") @map("body_en")
+  bodyTa           String?          @map("body_ta")
+  categoryId       String?          @map("category_id") @db.Uuid
+  /// One collection per photo, so taking one down always takes its photo down too.
+  photoMediaId     String           @unique @map("photo_media_id") @db.Uuid
+  moderationStatus ModerationStatus @default(pending) @map("moderation_status")
+  heldReason       String?          @map("held_reason")
+  /// Lower comes first on Home; equal ones newest first.
+  position         Int              @default(100)
+  deletedAt        DateTime?        @map("deleted_at")
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+
+  seller    SellerProfile?      @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+  createdBy User                @relation("CollectionCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  category  Category?           @relation(fields: [categoryId], references: [id])
+  photo     MediaAsset          @relation("CollectionPhoto", fields: [photoMediaId], references: [id], onDelete: Restrict)
+  products  CollectionProduct[]
+
+  @@index([moderationStatus, position, createdAt])
+  @@index([sellerId, createdAt])
+  @@map("collections")
+}
+
+/// x and y are where the dot sits, as a share of the photo's width and height (0 to 1), so it is
+/// in the right place at every size. Both null: the product is listed without a dot.
+model CollectionProduct {
+  collectionId String @map("collection_id") @db.Uuid
+  productId    String @map("product_id") @db.Uuid
+  position     Int
+  x            Float?
+  y            Float?
+
+  collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  product    Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([collectionId, productId])
+  @@index([productId])
+  @@map("collection_products")
 }
 
 /// One row per viewer per reel per IST day. viewerKey is 'u:<userId>' or 'd:<deviceId>'.
@@ -2197,7 +2283,7 @@ model Employee {
   birthday         String?
   showBirthday     Boolean         @default(false) @map("show_birthday")
   /// The day they left; empty while they work here.
-  leftOn DateTime? @map("left_on") @db.Date
+  leftOn           DateTime?       @map("left_on") @db.Date
   createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 

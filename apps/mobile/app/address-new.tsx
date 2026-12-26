@@ -5,8 +5,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { ErrorState, LoadingState } from '../src/components/States';
-import { Screen } from '../src/components/Screen';
-import { ScreenHeader } from '../src/components/ScreenHeader';
+import { SimplePage } from '../src/components/SimplePage';
 import { TextField } from '../src/components/TextField';
 import { useAddresses, useSaveAddress } from '../src/features/orders/api';
 import { errorMessage } from '../src/lib/errors';
@@ -20,14 +19,13 @@ export default function AddressScreen() {
   const address = saved.data?.find((a) => a.id === id);
   if (address) return <AddressForm address={address} />;
   return (
-    <Screen edges={['top', 'bottom']}>
-      <ScreenHeader title={t('address.editTitle')} />
+    <SimplePage title={t('address.editTitle')}>
       {saved.isPending ? (
         <LoadingState />
       ) : (
         <ErrorState message={errorMessage(saved.error, t)} onRetry={() => void saved.refetch()} />
       )}
-    </Screen>
+    </SimplePage>
   );
 }
 
@@ -64,12 +62,28 @@ function AddressForm({ address }: { address?: Address }) {
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
 
   return (
-    <Screen edges={['top', 'bottom']}>
-      <ScreenHeader
-        title={t(address ? 'address.editTitle' : 'address.title')}
-        subtitle={t('address.subtitle')}
-      />
-      <View style={{ gap: theme.space[3] }}>
+    <SimplePage
+      title={t(address ? 'address.editTitle' : 'address.title')}
+      subtitle={t('address.subtitle')}
+      footer={
+        <>
+          {save.isError ? (
+            <Text variant="label" color="critical" accessibilityLiveRegion="polite">
+              {errorMessage(save.error, t)}
+            </Text>
+          ) : null}
+          <Button
+            label={t('address.save')}
+            loading={save.isPending}
+            onPress={() => {
+              setShown(true);
+              if (parsed.success) save.mutate(input, { onSuccess: () => router.back() });
+            }}
+          />
+        </>
+      }
+    >
+      <View style={{ gap: theme.space[4] }}>
         <TextField
           label={t('address.name')}
           value={form.name}
@@ -124,19 +138,6 @@ function AddressForm({ address }: { address?: Address }) {
           error={issue('pincode')}
         />
       </View>
-      {save.isError ? (
-        <Text color="critical" accessibilityLiveRegion="polite">
-          {errorMessage(save.error, t)}
-        </Text>
-      ) : null}
-      <Button
-        label={t('address.save')}
-        loading={save.isPending}
-        onPress={() => {
-          setShown(true);
-          if (parsed.success) save.mutate(input, { onSuccess: () => router.back() });
-        }}
-      />
-    </Screen>
+    </SimplePage>
   );
 }

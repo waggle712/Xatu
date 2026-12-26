@@ -16,6 +16,9 @@ export const AUTH_MODE: 'firebase' | 'dev' =
  */
 export const WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL || API_URL).replace(/\/$/, '');
 
+/** Where "Write to support" sends mail. Empty until there is a real mailbox: the row stays hidden. */
+export const SUPPORT_EMAIL = process.env.EXPO_PUBLIC_SUPPORT_EMAIL ?? '';
+
 /**
  * Test switches below work only in development and in staging builds (EXPO_PUBLIC_APP_ENV=staging,
  * the test server). A production build ignores them, whatever is set when it is built.

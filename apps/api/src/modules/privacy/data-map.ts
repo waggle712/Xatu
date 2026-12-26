@@ -246,6 +246,18 @@ export const DATA_MAP: Record<Prisma.ModelName, { action: DataAction; why: strin
     why: "A seller's reels stay as rows but are marked deleted (deletedAt), and the caption and heldReason are cleared, when the shop is wiped; the video and cover files (public or private copy) are deleted with the owner's media. When a wiped person's likes are deleted, likeCount on other sellers' reels drops by one per like (never below 0).",
   },
   ReelProduct: { action: 'delete', why: "The wiped shop's reel-to-listing links are deleted." },
+  ReelComment: {
+    action: 'delete',
+    why: 'What the person wrote under reels; each reel’s count goes down with them.',
+  },
+  Collection: {
+    action: 'anonymise',
+    why: "The wiped shop's photos with product dots are hidden and their words cleared; the photo file goes with the person's other photos.",
+  },
+  CollectionProduct: {
+    action: 'delete',
+    why: "Which of the wiped shop's listings were marked in its photos.",
+  },
   ReelLike: { action: 'delete', why: 'Reels the person liked.' },
   ReelWatch: {
     action: 'delete',

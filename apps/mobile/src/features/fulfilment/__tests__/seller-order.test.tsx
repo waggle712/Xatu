@@ -16,18 +16,12 @@ jest.mock('react-native-safe-area-context', () => {
     useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
   };
 });
-jest.mock('../../../components/ScreenHeader', () => ({ ScreenHeader: () => null }));
-jest.mock('../../../components/Screen', () => {
-  const { View } = jest.requireActual('react-native');
-  return { Screen: View };
-});
 jest.mock('../../../components/States', () => ({
   EmptyState: () => null,
   ErrorState: () => null,
   LoadingState: () => null,
   OfflineBanner: () => null,
 }));
-jest.mock('../../../components/varor', () => ({ Tag: () => null }));
 jest.mock('../../../components/Toast', () => ({ toast: jest.fn() }));
 jest.mock('../../customise/parts', () => ({ AgreedCard: () => null }));
 const mockAct = jest.fn();

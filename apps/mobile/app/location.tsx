@@ -1,65 +1,48 @@
 import { Button, Text, useTheme } from '@xatu/ui';
-import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Navigation } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View } from 'react-native';
-import Animated, { FadeInUp, useReducedMotion, ZoomIn } from 'react-native-reanimated';
+import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Skyline, VarorLogo } from '../src/components/varor';
-import { DEMO_IMAGES } from '../src/demo/images';
+import { BagArt } from '../src/components/BagArt';
+import { BottomBar } from '../src/components/BottomBar';
+import { BrandHeader } from '../src/components/varor';
 import { useBuyerLocation } from '../src/features/discovery/useBuyerLocation';
 
 /** "Find real makers near you": asks for location once; Not now keeps Trichy as the default. */
 export default function LocationScreen() {
   const { t } = useTranslation();
   const theme = useTheme();
-  const reduced = useReducedMotion();
   const location = useBuyerLocation();
   const [asking, setAsking] = useState(false);
   const done = () => (router.canGoBack() ? router.back() : router.replace('/home'));
 
   return (
-    <SafeAreaView
-      edges={['top', 'bottom']}
-      style={{ flex: 1, backgroundColor: theme.colors.surface }}
-    >
-      <View
-        style={{
-          flex: 1,
-          alignItems: 'center',
-          paddingHorizontal: theme.space[6],
-          gap: theme.space[3],
-          paddingTop: theme.space[6],
-        }}
-      >
-        <VarorLogo height={96} />
-        <Text variant="display" style={{ textAlign: 'center' }} accessibilityRole="header">
-          {t('v.location.title')}
-        </Text>
-        <Text color="inkMuted" style={{ textAlign: 'center' }}>
-          {t('v.location.body')}
-        </Text>
-        <Animated.View
-          entering={reduced ? undefined : ZoomIn.springify().damping(14).delay(150)}
-          style={{ flex: 1, width: '100%', justifyContent: 'center' }}
-        >
-          <Image
-            source={DEMO_IMAGES['i-location']}
-            style={{ width: '100%', aspectRatio: 745 / 520 }}
-            contentFit="contain"
-            accessible={false}
-          />
-        </Animated.View>
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.surface }}>
+      <View style={{ paddingHorizontal: theme.space[4] }}>
+        <BrandHeader />
       </View>
-      <Skyline height={70} />
-      <Animated.View
-        entering={reduced ? undefined : FadeInUp.delay(300)}
-        style={{ padding: theme.space[4], gap: theme.space[3] }}
+      <ScrollView
+        contentContainerStyle={{
+          flexGrow: 1,
+          justifyContent: 'center',
+          padding: theme.space[4],
+          gap: theme.space[6],
+        }}
+        alwaysBounceVertical={false}
       >
+        <BagArt kind="pin" size={200} />
+        <View style={{ gap: theme.space[2] }}>
+          <Text variant="display" accessibilityRole="header">
+            {t('v.location.title')}
+          </Text>
+          <Text color="inkMuted">{t('v.location.body')}</Text>
+        </View>
+      </ScrollView>
+      <BottomBar>
         {location.status === 'denied' ? (
-          <Text variant="caption" color="inkMuted" style={{ textAlign: 'center' }}>
+          <Text variant="label" weight={500} color="inkMuted">
             {t('feed.locationDenied')}
           </Text>
         ) : null}
@@ -76,7 +59,7 @@ export default function LocationScreen() {
           }}
         />
         <Button variant="secondary" label={t('v.location.notNow')} onPress={done} />
-      </Animated.View>
+      </BottomBar>
     </SafeAreaView>
   );
 }

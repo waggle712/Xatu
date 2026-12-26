@@ -5,11 +5,10 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Image, View } from 'react-native';
 import { ChoiceSheet } from '../../../src/components/ChoiceSheet';
-import { BackButton } from '../../../src/components/BackButton';
-import { Screen } from '../../../src/components/Screen';
+import { SimplePage } from '../../../src/components/SimplePage';
 import { ErrorState, LoadingState } from '../../../src/components/States';
 import { TextField } from '../../../src/components/TextField';
-import { Card, PageTitle, Tag } from '../../../src/components/varor';
+import { Card, Tag } from '../../../src/components/varor';
 import {
   dayFromToday,
   newKey,
@@ -40,21 +39,19 @@ export default function MakerRequest() {
 
   if (request.isPending) {
     return (
-      <Screen>
-        <BackButton />
+      <SimplePage title={t('custom.maker.one')}>
         <LoadingState />
-      </Screen>
+      </SimplePage>
     );
   }
   if (request.isError) {
     return (
-      <Screen>
-        <BackButton />
+      <SimplePage title={t('custom.maker.one')}>
         <ErrorState
           message={errorMessage(request.error, t)}
           onRetry={() => void request.refetch()}
         />
-      </Screen>
+      </SimplePage>
     );
   }
   const r = request.data;
@@ -62,12 +59,10 @@ export default function MakerRequest() {
   const full = r.quoteCount >= CUSTOM_MAX_QUOTES;
 
   return (
-    <Screen>
-      <BackButton />
-      <PageTitle
-        title={t('custom.maker.one')}
-        trailing={<Tag label={t('custom.maker.km', { count: r.distanceKm })} tone="brand" />}
-      />
+    <SimplePage
+      title={t('custom.maker.one')}
+      right={<Tag label={t('custom.maker.km', { count: r.distanceKm })} tone="brand" />}
+    >
       <Card style={{ gap: theme.space[3] }}>
         {r.voiceNoteUrl ? <VoiceNotePlayer uri={r.voiceNoteUrl} /> : null}
         <Text>{r.text || t('custom.voiceOnly')}</Text>
@@ -75,7 +70,7 @@ export default function MakerRequest() {
           <Image
             source={{ uri: r.photoUrl }}
             accessibilityLabel={t('custom.new.photo')}
-            style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: theme.radius.lg }}
+            style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: theme.radius.sm }}
           />
         ) : null}
         <Text variant="caption" color="inkMuted">
@@ -89,10 +84,10 @@ export default function MakerRequest() {
 
       {r.myQuote ? (
         <Card style={{ gap: theme.space[2] }}>
-          <Text variant="label">{t('custom.maker.yourQuote')}</Text>
+          <Text>{t('custom.maker.yourQuote')}</Text>
           <Text variant="heading">{formatPaise(r.myQuote.pricePaise)}</Text>
           <Text variant="caption" color="inkMuted">
-            {t('custom.readyBy', { date: r.myQuote.readyBy })}
+            {t('custom.readyBy', { date: shortDate(r.myQuote.readyBy, i18n.language) })}
           </Text>
           <Tag label={t(`custom.quoteStatus.${r.myQuote.status}`)} tone="warm" />
         </Card>
@@ -100,7 +95,7 @@ export default function MakerRequest() {
         <Text color="inkMuted">{t('custom.maker.full')}</Text>
       ) : (
         <Card style={{ gap: theme.space[3] }}>
-          <Text variant="label">{t('custom.maker.sendTitle')}</Text>
+          <Text variant="heading">{t('custom.maker.sendTitle')}</Text>
           <TextField
             label={t('custom.maker.price')}
             prefix={<Text>₹</Text>}
@@ -157,6 +152,6 @@ export default function MakerRequest() {
           onClose={() => setReporting(false)}
         />
       ) : null}
-    </Screen>
+    </SimplePage>
   );
 }

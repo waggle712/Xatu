@@ -22,7 +22,7 @@ export function reelActionLabel(current: AdminReelDetail['status'], to: Target):
 const ASK: Record<Target, { title: string; lead: string; done: string }> = {
   live: {
     title: 'Let buyers watch this reel?',
-    lead: "It is shown to buyers. Restoring closes this reel's open reports.",
+    lead: 'It is shown to buyers, and any open reports on it are closed. A maker whose new reel you approve is told.',
     done: 'The reel is live',
   },
   held: {

@@ -171,6 +171,30 @@ export class MediaService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
+  /**
+   * A photo that reached the API itself (the staff console sends it as text): stored like a
+   * phone's upload and put through the same checks and clean-up. Poll `get` until it is ready.
+   */
+  async storeUpload(
+    userId: string,
+    purpose: MediaPurpose,
+    contentType: string,
+    body: Buffer,
+  ): Promise<MediaAsset> {
+    const uploadKey = `uploads/${userId}/${randomUUID()}`;
+    await this.storage.write(uploadKey, body, contentType);
+    const asset = await this.prisma.mediaAsset.create({
+      data: {
+        ownerId: userId,
+        purpose,
+        uploadKey,
+        declaredType: contentType,
+        declaredBytes: body.byteLength,
+      },
+    });
+    return this.complete(userId, asset.id);
+  }
+
   /** Step 2: the phone says the upload finished; queue processing. Safe to call more than once. */
   async complete(userId: string, mediaId: string): Promise<MediaAsset> {
     const asset = await this.loadOwned(userId, mediaId);

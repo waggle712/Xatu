@@ -1,7 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { BackButton } from '../../src/components/BackButton';
-import { Screen } from '../../src/components/Screen';
+import { SimplePage } from '../../src/components/SimplePage';
 import { EmptyState, ErrorState, LoadingState, OfflineBanner } from '../../src/components/States';
 import { usePublicProduct } from '../../src/features/catalog/api';
 import { CustomiseForm } from '../../src/features/customise/CustomiseForm';
@@ -18,8 +17,7 @@ export default function CustomiseScreen() {
   const gone = product.error instanceof ApiRequestError && product.error.status === 404;
   const settings = product.data?.customise;
   return (
-    <Screen edges={['top', 'bottom']}>
-      <BackButton />
+    <SimplePage title={t('customise.title')}>
       <OfflineBanner />
       {product.isPending ? (
         <LoadingState />
@@ -29,7 +27,7 @@ export default function CustomiseScreen() {
           onRetry={() => void product.refetch()}
         />
       ) : !product.data || !settings || !on || !product.data.maker.acceptingOrders ? (
-        <EmptyState title={t('customise.title')} body={t('customise.notAvailable')} />
+        <EmptyState title={t('customise.notNow')} body={t('customise.notAvailable')} />
       ) : (
         <CustomiseForm
           product={product.data}
@@ -37,6 +35,6 @@ export default function CustomiseScreen() {
           onPriceChanged={() => void product.refetch()}
         />
       )}
-    </Screen>
+    </SimplePage>
   );
 }

@@ -1,13 +1,13 @@
 import { canTransitionKyc, type KycView, submitKycSchema } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
-import { BadgeCheck, Lock } from 'lucide-react-native';
+import { Lock } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { SimplePage } from '../../src/components/SimplePage';
 import { ErrorState, LoadingState } from '../../src/components/States';
 import { TextField } from '../../src/components/TextField';
-import { Card, IconBubble, Tag } from '../../src/components/varor';
+import { Card, Tag } from '../../src/components/varor';
 import { useKyc, useSubmitKyc } from '../../src/features/trust/api';
 import { errorMessage } from '../../src/lib/errors';
 
@@ -88,19 +88,13 @@ function KycForm({ kyc }: { kyc: KycView }) {
         ) : undefined
       }
     >
-      <Card
-        tone={kyc.status === 'approved' ? 'sage' : 'warm'}
-        style={{ flexDirection: 'row', gap: theme.space[3] }}
-      >
-        <IconBubble tone={kyc.status === 'approved' ? 'sage' : 'warm'}>
-          <BadgeCheck size={22} color={theme.colors.brand} />
-        </IconBubble>
-        <View style={{ flex: 1, gap: theme.space[1] }}>
+      <Card tone={kyc.status === 'approved' ? 'midnight' : 'raised'}>
+        <View style={{ gap: theme.space[2] }}>
           <Tag
             label={t(`v.trust.kyc.status.${kyc.status}`)}
-            tone={kyc.status === 'approved' ? 'sage' : 'warm'}
+            tone={kyc.status === 'approved' ? 'midnight' : 'warm'}
           />
-          <Text color="inkMuted">{t(`v.trust.kyc.statusBody.${kyc.status}`)}</Text>
+          <Text>{t(`v.trust.kyc.statusBody.${kyc.status}`)}</Text>
           {kyc.rejectionReason ? (
             <Text variant="label">{t('v.trust.kyc.reason', { reason: kyc.rejectionReason })}</Text>
           ) : null}
@@ -113,7 +107,7 @@ function KycForm({ kyc }: { kyc: KycView }) {
       </Card>
 
       {editable ? (
-        <>
+        <Card style={{ gap: theme.space[4] }}>
           <TextField
             label={t('v.trust.kyc.legalName')}
             value={legalName}
@@ -179,7 +173,7 @@ function KycForm({ kyc }: { kyc: KycView }) {
             </Text>
           </View>
           {submit.error ? <Text color="critical">{errorMessage(submit.error, t)}</Text> : null}
-        </>
+        </Card>
       ) : null}
     </SimplePage>
   );

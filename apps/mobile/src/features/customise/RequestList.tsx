@@ -3,10 +3,9 @@ import { Button, Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { RefreshControl, View } from 'react-native';
-import { BackButton } from '../../components/BackButton';
-import { Screen } from '../../components/Screen';
+import { SimplePage } from '../../components/SimplePage';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States';
-import { Card, PageTitle } from '../../components/varor';
+import { Card } from '../../components/varor';
 import { XImage } from '../../components/XImage';
 import { errorMessage } from '../../lib/errors';
 import { useRefreshByUser } from '../../lib/useRefreshByUser';
@@ -24,9 +23,11 @@ export function RequestList({ side }: { side: Side }) {
   const open = (id: string) =>
     router.push(`${side === 'maker' ? '/shop' : ''}/customisation/${id}` as never);
   return (
-    <Screen refreshControl={<RefreshControl {...pull} />}>
-      <BackButton />
-      <PageTitle title={t(`${ns}.title`)} subtitle={t(`${ns}.subtitle`)} />
+    <SimplePage
+      title={t(`${ns}.title`)}
+      subtitle={t(`${ns}.subtitle`)}
+      refreshControl={<RefreshControl {...pull} />}
+    >
       {list.isPending ? (
         <LoadingState />
       ) : list.isError ? (
@@ -71,7 +72,7 @@ export function RequestList({ side }: { side: Side }) {
                   {title}
                 </Text>
                 <Text variant="caption" color="inkMuted" numberOfLines={2}>
-                  {r.lines.map((l) => l.value).join(' · ') || r.note || ''}
+                  {r.lines.map((l) => l.value).join(', ') || r.note || ''}
                 </Text>
                 <Text variant="label">{price}</Text>
               </View>
@@ -79,6 +80,6 @@ export function RequestList({ side }: { side: Side }) {
           );
         })
       )}
-    </Screen>
+    </SimplePage>
   );
 }

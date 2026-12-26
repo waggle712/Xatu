@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { APP_NAME } from '@xatu/config/brand';
-import { Text, useTheme, XatuMark } from '@xatu/ui';
+import { Text, useTheme, VarorMark } from '@xatu/ui';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Screen } from '../../src/components/Screen';
@@ -30,7 +30,7 @@ function Welcome() {
   return (
     <Screen>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
-        <XatuMark size={28} />
+        <VarorMark height={28} />
         <Text variant="title" maxFontSizeMultiplier={1.4}>
           {APP_NAME.toLowerCase()}
         </Text>

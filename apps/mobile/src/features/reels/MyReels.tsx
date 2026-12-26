@@ -5,13 +5,13 @@ import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, FlatList, RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BackButton } from '../../components/BackButton';
-import { Screen } from '../../components/Screen';
+import { SimplePage } from '../../components/SimplePage';
 import { EmptyState, ErrorState, LoadingState, OfflineBanner } from '../../components/States';
-import { Card, PageTitle, Tag } from '../../components/varor';
+import { Block, BrandHeader, Tag } from '../../components/varor';
 import { ApiRequestError } from '../../lib/api';
 import { errorMessage } from '../../lib/errors';
 import { useRefreshByUser } from '../../lib/useRefreshByUser';
+import { useProductTitle } from '../catalog/useProductTitle';
 import { useServerFlag } from '../flags/api';
 import { useMyShop } from '../shop/api';
 import { useDeleteReel, useMyReels, useReelsConfig, useUpdateReel } from './api';
@@ -59,11 +59,7 @@ export function MyReels() {
   );
 
   const shell = (body: React.ReactNode) => (
-    <Screen>
-      <BackButton />
-      <PageTitle title={t('reels.mine.title')} />
-      {body}
-    </Screen>
+    <SimplePage title={t('reels.mine.title')}>{body}</SimplePage>
   );
 
   if (closed) return shell(<Text color="inkMuted">{t('reels.post.unavailable')}</Text>);
@@ -93,18 +89,15 @@ export function MyReels() {
   };
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.surface }}>
+      <View style={{ paddingHorizontal: theme.space[4] }}>
+        <BrandHeader title={t('reels.mine.title')} />
+      </View>
       <FlatList
         data={items}
         keyExtractor={(r) => r.id}
-        contentContainerStyle={{ padding: theme.space[4], gap: theme.space[4], flexGrow: 1 }}
+        contentContainerStyle={{ gap: theme.space[2], paddingBottom: theme.space[6], flexGrow: 1 }}
         refreshControl={<RefreshControl {...pull} />}
-        ListHeaderComponent={
-          <View style={{ gap: theme.space[2] }}>
-            <BackButton />
-            <PageTitle title={t('reels.mine.title')} />
-            <OfflineBanner />
-          </View>
-        }
+        ListHeaderComponent={<OfflineBanner />}
         renderItem={({ item }) => (
           <ReelRow
             reel={item}
@@ -121,12 +114,19 @@ export function MyReels() {
               onRetry={() => void query.refetch()}
             />
           ) : (
-            <EmptyState title={t('reels.mine.empty')} body={t('reels.mine.emptyBody')} />
+            <EmptyState
+              art="photo"
+              title={t('reels.mine.empty')}
+              body={t('reels.mine.emptyBody')}
+            />
           )
         }
         ListFooterComponent={
           items.length > 0 && query.isError ? (
-            <View style={{ gap: theme.space[2] }} accessibilityLiveRegion="polite">
+            <View
+              style={{ gap: theme.space[2], padding: theme.space[4] }}
+              accessibilityLiveRegion="polite"
+            >
               <Text color="critical">{errorMessage(query.error, t)}</Text>
               <Button
                 variant="secondary"
@@ -136,13 +136,15 @@ export function MyReels() {
               />
             </View>
           ) : query.hasNextPage ? (
-            <Button
-              variant="secondary"
-              label={t('reels.mine.loadMore')}
-              accessibilityLabel={t('reels.mine.loadMore')}
-              loading={query.isFetchingNextPage}
-              onPress={() => void query.fetchNextPage()}
-            />
+            <View style={{ padding: theme.space[4] }}>
+              <Button
+                variant="secondary"
+                label={t('reels.mine.loadMore')}
+                accessibilityLabel={t('reels.mine.loadMore')}
+                loading={query.isFetchingNextPage}
+                onPress={() => void query.fetchNextPage()}
+              />
+            </View>
           ) : undefined
         }
         onEndReachedThreshold={0.5}
@@ -179,13 +181,18 @@ function ReelRow({
     ['follows', s.follows],
     ['chats', s.chats],
   ];
-  const tone = reel.status === 'live' ? 'sage' : reel.status === 'processing' ? 'warm' : 'coral';
+  const tone =
+    reel.status === 'live'
+      ? 'sage'
+      : reel.status === 'processing' || reel.status === 'in_review'
+        ? 'warm'
+        : 'coral';
   return (
-    <Card style={{ gap: theme.space[3] }}>
+    <Block>
       <View style={{ flexDirection: 'row', gap: theme.space[3] }}>
         <Image
           source={{ uri: reel.coverUrl }}
-          style={{ width: 72, height: 128, borderRadius: theme.radius.md }}
+          style={{ width: 72, height: 128, borderRadius: theme.radius.sm }}
           contentFit="cover"
           accessible={false}
         />
@@ -231,7 +238,7 @@ function ReelRow({
           onPress={onDelete}
         />
       </View>
-    </Card>
+    </Block>
   );
 }
 
@@ -247,13 +254,16 @@ function EditForm({
   const { t } = useTranslation();
   const theme = useTheme();
   const save = useUpdateReel();
+  const nameOf = useProductTitle();
   const [caption, setCaption] = useState(reel.caption);
   const [chosen, setChosen] = useState(reel.products.map((p) => p.id));
-  const keep = reel.products.map((p) => ({ id: p.id, title: p.title }));
+  const keep = reel.products.map((p) => ({
+    id: p.id,
+    title: nameOf(p),
+    imageUrl: p.imageUrl,
+  }));
   return (
-    <Screen>
-      <BackButton />
-      <PageTitle title={t('reels.mine.editTitle')} />
+    <SimplePage title={t('reels.mine.editTitle')}>
       {reel.status === 'held' ? <Text color="inkMuted">{t('reels.mine.editHeldNote')}</Text> : null}
       <CaptionField value={caption} onChange={setCaption} config={config} />
       <ProductPicker chosen={chosen} onChange={setChosen} config={config} keep={keep} />
@@ -283,6 +293,6 @@ function EditForm({
           onPress={onClose}
         />
       </View>
-    </Screen>
+    </SimplePage>
   );
 }

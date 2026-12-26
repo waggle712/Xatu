@@ -24,11 +24,11 @@ import { count } from '@/lib/client/format';
 
 const TABS = [
   ['', 'All'],
+  ['waiting', 'Waiting for approval'],
   ['reported', 'Reported'],
   ['live', 'Live'],
   ['held', 'On hold'],
   ['removed', 'Removed'],
-  ['pending', 'Pending'],
 ] as const;
 
 export default function Reels() {
@@ -36,10 +36,12 @@ export default function Reels() {
   const { counts } = useCounts();
   const n = counts?.reels;
   const reported = f.show === 'reported';
+  const waiting = f.show === 'waiting';
   const list = useList<AdminReelItem>(
     withQuery('reels', {
-      status: reported ? '' : f.show,
+      status: reported || waiting ? '' : f.show,
       reported: reported ? 'true' : '',
+      waiting: waiting ? 'true' : '',
       shop: f.shop,
     }),
   );
@@ -50,29 +52,35 @@ export default function Reels() {
     : undefined;
   const numbers: Record<string, number | undefined> = {
     '': total,
+    waiting: n?.waiting,
     reported: n?.reported,
     live: n?.live ?? 0,
     held: n?.held ?? 0,
     removed: n?.removed ?? 0,
-    pending: n?.pending ?? 0,
   };
   return (
     <>
       <PageHeader
         title="Reels"
-        lead="Reels go live when the maker posts them. Watch the reported ones first, then hold or remove what breaks the rules."
+        lead="Watch each new reel and approve it before buyers see it. Hold or remove what breaks the rules."
       />
       <div className="stack loose">
         {n && (
-          <div className="kpis">
+          <div className="kpis tight">
             <Kpi
               label="All reels"
               value={count(total ?? 0)}
               note={n.deleted ? `${count(n.deleted)} deleted by the maker` : undefined}
             />
+            <Kpi
+              label="Waiting for approval"
+              value={count(n.waiting)}
+              note={n.waiting ? 'Makers wait for these' : 'Nothing waits'}
+              href="/reels?show=waiting"
+              alert={n.waiting > 0}
+            />
             <Kpi label="Live" value={count(n.live ?? 0)} note="Buyers can watch these" />
             <Kpi label="On hold" value={count(n.held ?? 0)} note="Hidden while staff check" />
-            <Kpi label="Removed" value={count(n.removed ?? 0)} />
             <Kpi
               icon={Flag}
               label="Reported"
@@ -126,11 +134,13 @@ export default function Reels() {
                 title={
                   f.shop
                     ? 'This shop has no reels here'
-                    : reported
-                      ? 'No reel has an open report'
-                      : f.show
-                        ? 'No reels in this state'
-                        : 'No reels yet'
+                    : waiting
+                      ? 'No reel waits for approval'
+                      : reported
+                        ? 'No reel has an open report'
+                        : f.show
+                          ? 'No reels in this state'
+                          : 'No reels yet'
                 }
               >
                 {f.shop

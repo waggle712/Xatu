@@ -1,10 +1,12 @@
 import type { ReelsConfig } from '@xatu/shared';
-import { Button, Chip, Text, useTheme } from '@xatu/ui';
+import { Button, Text, useTheme } from '@xatu/ui';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, View } from 'react-native';
 import { TextField } from '../../components/TextField';
 import { useMyProducts } from '../catalog/api';
+import { ProductTiles, type TileProduct } from '../catalog/ProductTiles';
+import { useProductTitle } from '../catalog/useProductTitle';
 
 /** The caption box with its counter. The limit comes from the reels config, never a constant. */
 export function CaptionField({
@@ -42,7 +44,7 @@ export function CaptionField({
 }
 
 /**
- * The seller's live products as chips, up to config.maxProducts chosen. `keep` lists products
+ * The seller's live products as small photos, up to config.maxProducts chosen. `keep` lists products
  * already tagged that may no longer be live, so they still show and can be untagged.
  */
 export function ProductPicker({
@@ -54,18 +56,23 @@ export function ProductPicker({
   chosen: string[];
   onChange: (ids: string[]) => void;
   config: ReelsConfig;
-  keep?: { id: string; title: string }[];
+  keep?: TileProduct[];
 }) {
   const { t } = useTranslation();
   const theme = useTheme();
   const products = useMyProducts();
+  const nameOf = useProductTitle();
   const options = useMemo(() => {
     const live = (products.data ?? [])
       .filter((p) => p.status === 'active' && p.moderationStatus === 'live')
-      .map((p) => ({ id: p.id, title: p.title ?? t('reels.post.untitled') }));
+      .map((p) => ({
+        id: p.id,
+        title: nameOf(p) || t('reels.post.untitled'),
+        imageUrl: p.photo?.urls.thumb ?? null,
+      }));
     const known = new Set(live.map((p) => p.id));
     return [...keep.filter((k) => !known.has(k.id)), ...live];
-  }, [products.data, keep, t]);
+  }, [products.data, keep, t, nameOf]);
 
   const full = chosen.length >= config.maxProducts;
   const toggle = (id: string) =>
@@ -100,22 +107,7 @@ export function ProductPicker({
           <Text variant="caption" color="inkMuted" accessibilityLiveRegion="polite">
             {t('reels.post.productsCount', { count: chosen.length, max: config.maxProducts })}
           </Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
-            {options.map((p) => {
-              const selected = chosen.includes(p.id);
-              return (
-                <Chip
-                  key={p.id}
-                  label={p.title}
-                  accessibilityLabel={p.title}
-                  selected={selected}
-                  disabled={!selected && full}
-                  style={{ opacity: !selected && full ? 0.5 : 1 }}
-                  onPress={() => toggle(p.id)}
-                />
-              );
-            })}
-          </View>
+          <ProductTiles products={options} chosen={chosen} full={full} onPress={toggle} />
         </>
       )}
     </View>

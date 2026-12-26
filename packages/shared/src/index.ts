@@ -28,6 +28,7 @@ export * from './gifts.ts';
 export * from './groups.ts';
 export * from './shopchat.ts';
 export * from './reels.ts';
+export * from './collections.ts';
 export * from './names.ts';
 export * from './people.ts';
 export * from './people-work.ts';

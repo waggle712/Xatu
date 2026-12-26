@@ -78,7 +78,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   android: {
     package: BUNDLE_ID,
     adaptiveIcon: {
-      backgroundColor: '#FBF3E9',
+      backgroundColor: '#F6E9DA',
       foregroundImage: './assets/images/android-icon-foreground.png',
       monochromeImage: './assets/images/android-icon-monochrome.png',
     },
@@ -137,7 +137,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     // Order updates (prompt 17). Android tints the small icon; the "orders" channel is made in code.
-    ['expo-notifications', { color: '#0B3D24' }],
+    ['expo-notifications', { color: '#0A3323' }],
     // New-order chime; voice notes buyers choose to record for custom requests and gifts.
     [
       'expo-audio',
@@ -162,10 +162,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       'expo-splash-screen',
       {
-        backgroundColor: '#FBF3E9',
+        // The launch moment (AnimatedSplash) starts from this picture: same colour, same width.
+        backgroundColor: '#0A3323',
         image: './assets/images/splash-icon.png',
-        imageWidth: 120,
-        dark: { backgroundColor: '#0F1A13', image: './assets/images/splash-icon.png' },
+        imageWidth: 160,
+        dark: { backgroundColor: '#153A29', image: './assets/images/splash-icon.png' },
       },
     ],
     [
@@ -185,7 +186,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   extra: {
     /** 'firebase' when the native Firebase files are present, otherwise 'dev' (API AUTH_DEV_BYPASS). */
-    authMode: hasFirebase ? 'firebase' : 'dev',
+    // VAROR_LAPTOP_SIGNIN=true uses the second on a laptop that has the files too: any test number
+    // against a local API. No server outside a laptop accepts such a sign-in.
+    authMode: hasFirebase && process.env.VAROR_LAPTOP_SIGNIN !== 'true' ? 'firebase' : 'dev',
     googleMapsConfigured: googleMapsAndroidKey !== '',
     ...(easProjectId ? { eas: { projectId: easProjectId } } : {}),
   },

@@ -13,19 +13,23 @@ import {
 } from '@xatu/shared';
 import { Button, Chip, Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
-import { Camera, ImagePlus, Star, Trash2, X } from 'lucide-react-native';
+import { Camera, ImagePlus, Star, Trash2 } from 'lucide-react-native';
 import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, useWindowDimensions, View } from 'react-native';
-import { SectionRow, ToggleRow } from '../../components/Rows';
+import { MenuGroup, MenuRow } from '../../components/Menu';
+import { ToggleRow } from '../../components/Rows';
+import { SimplePage } from '../../components/SimplePage';
+import { OfflineBanner } from '../../components/States';
 import { TextField } from '../../components/TextField';
+import { Block, SectionTitle } from '../../components/varor';
 import { XImage } from '../../components/XImage';
 import { apiRequest } from '../../lib/api';
 import { errorMessage } from '../../lib/errors';
 import { uuidv4 } from '../../lib/uuid';
 import { useServerFlag } from '../flags/api';
 import { useImageUpload } from '../media/useImageUpload';
-import { useCategories } from '../shop/api';
+import { CategoryChips } from '../shop/CategoryChips';
 import { saveDraft, useApplyProduct, useProductAction, useSetPhotos } from './api';
 import { StatusPill, Stepper, UploadProgress } from './parts';
 import { paiseToRupeesInput, rupeesToPaise } from './price';
@@ -161,21 +165,54 @@ export function ProductEditor({
     setStep(next);
   };
 
+  const saveText =
+    autosave.status === 'idle'
+      ? ''
+      : autosave.status === 'rejected'
+        ? errorMessage(autosave.error, t)
+        : t(`catalog.save.${autosave.status}`);
+  const saveError = autosave.status === 'error' || autosave.status === 'rejected';
+
   return (
-    <View style={{ gap: theme.space[4], flexGrow: 1 }}>
-      <Header
-        title={t(isNew ? 'catalog.newTitle' : 'catalog.editTitle')}
-        step={step}
-        onStep={(s) => void go(s)}
-        saveText={
-          autosave.status === 'idle'
-            ? ''
-            : autosave.status === 'rejected'
-              ? errorMessage(autosave.error, t)
-              : t(`catalog.save.${autosave.status}`)
-        }
-        saveError={autosave.status === 'error' || autosave.status === 'rejected'}
-      />
+    <SimplePage
+      // Each step starts at its top.
+      key={step}
+      title={t(isNew ? 'catalog.newTitle' : 'catalog.editTitle')}
+      flush
+      below={
+        <View style={{ gap: theme.space[1], paddingBottom: theme.space[2] }}>
+          <Steps step={step} onStep={(s) => void go(s)} />
+          <Text
+            variant="caption"
+            color={saveError ? 'critical' : 'inkMuted'}
+            accessibilityLiveRegion="polite"
+          >
+            {saveText || ' '}
+          </Text>
+        </View>
+      }
+      footer={
+        step < 3 ? (
+          <View style={{ flexDirection: 'row', gap: theme.space[2] }}>
+            {step > 1 ? (
+              <Button
+                variant="secondary"
+                label={t('catalog.back')}
+                onPress={() => void go((step - 1) as Step)}
+                style={{ flex: 1 }}
+              />
+            ) : null}
+            <Button
+              label={t('catalog.next')}
+              disabled={step === 1 && product.photos.length === 0}
+              onPress={() => void go((step + 1) as Step)}
+              style={{ flex: 2 }}
+            />
+          </View>
+        ) : undefined
+      }
+    >
+      <OfflineBanner />
       {step === 1 ? <PhotosStep product={product} /> : null}
       {step === 2 ? (
         <DetailsStep
@@ -198,98 +235,38 @@ export function ProductEditor({
           onFix={(s) => void go(s)}
         />
       ) : null}
-
-      {step < 3 ? (
-        <View style={{ marginTop: 'auto', flexDirection: 'row', gap: theme.space[2] }}>
-          {step > 1 ? (
-            <Button
-              variant="secondary"
-              label={t('catalog.back')}
-              onPress={() => void go((step - 1) as Step)}
-              style={{ flex: 1 }}
-            />
-          ) : null}
-          <Button
-            label={t('catalog.next')}
-            disabled={step === 1 && product.photos.length === 0}
-            onPress={() => void go((step + 1) as Step)}
-            style={{ flex: 2 }}
-          />
-        </View>
-      ) : null}
-    </View>
+    </SimplePage>
   );
 }
 
-function Header({
-  title,
-  step,
-  onStep,
-  saveText,
-  saveError,
-}: {
-  title: string;
-  step: Step;
-  onStep: (step: Step) => void;
-  saveText: string;
-  saveError: boolean;
-}) {
+/** Photos, details, review: named, and any of them can be opened. */
+function Steps({ step, onStep }: { step: Step; onStep: (step: Step) => void }) {
   const { t } = useTranslation();
   const theme = useTheme();
+  const c = theme.colors;
   return (
-    <View style={{ gap: theme.space[2] }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
+    <View style={{ flexDirection: 'row', gap: theme.space[2] }} accessibilityRole="tablist">
+      {([1, 2, 3] as const).map((s) => (
         <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('catalog.close')}
-          onPress={() => router.back()}
-          style={{ width: 48, height: 48, justifyContent: 'center', marginLeft: -12 }}
+          key={s}
+          accessibilityRole="tab"
+          accessibilityLabel={t(`catalog.steps.${STEP_NAMES[s]}`)}
+          accessibilityState={{ selected: s === step }}
+          onPress={() => onStep(s)}
+          style={{ flex: 1, minHeight: 48, justifyContent: 'center', gap: 6 }}
         >
-          <X
-            size={26}
-            strokeWidth={1.75}
-            color={theme.colors.ink}
-            style={{ alignSelf: 'center' }}
+          <View
+            style={{ height: 4, borderRadius: 2, backgroundColor: s <= step ? c.brand : c.taupe }}
           />
-        </Pressable>
-        <View style={{ flex: 1 }}>
-          <Text variant="heading" accessibilityRole="header">
-            {title}
-          </Text>
-          <Text variant="caption" color="inkMuted">
-            {t('catalog.stepOf', { step, name: t(`catalog.steps.${STEP_NAMES[step]}`) })}
-          </Text>
-        </View>
-      </View>
-      <View style={{ flexDirection: 'row', gap: theme.space[1] }} accessibilityRole="tablist">
-        {([1, 2, 3] as const).map((s) => (
-          <Pressable
-            key={s}
-            accessibilityRole="tab"
-            accessibilityLabel={t(`catalog.steps.${STEP_NAMES[s]}`)}
-            accessibilityState={{ selected: s === step }}
-            onPress={() => onStep(s)}
-            style={{ flex: 1, height: 24, justifyContent: 'center' }}
+          <Text
+            variant="caption"
+            weight={s === step ? 700 : 500}
+            color={s === step ? 'ink' : 'inkMuted'}
           >
-            <View
-              style={{
-                height: 6,
-                borderRadius: 3,
-                backgroundColor: s <= step ? theme.colors.ink : theme.colors.line,
-              }}
-            />
-          </Pressable>
-        ))}
-      </View>
-      {saveText ? (
-        <Text
-          variant="caption"
-          color={saveError ? 'critical' : 'inkMuted'}
-          accessibilityLiveRegion="polite"
-        >
-          {saveText}
-        </Text>
-      ) : null}
+            {t(`catalog.steps.${STEP_NAMES[s]}`)}
+          </Text>
+        </Pressable>
+      ))}
     </View>
   );
 }
@@ -317,18 +294,15 @@ function PhotosStep({ product }: { product: SellerProduct }) {
   };
 
   return (
-    <View style={{ gap: theme.space[3] }}>
-      <Text variant="heading">{t('catalog.photos.title')}</Text>
-      <Text variant="label" color="inkMuted">
-        {t('catalog.photos.hint')}
-      </Text>
+    <Block>
+      <SectionTitle title={t('catalog.photos.title')} subtitle={t('catalog.photos.hint')} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
         {product.photos.map((photo, i) => (
           <View key={photo.id} style={{ width: tile, gap: theme.space[1] }}>
             <XImage
               image={photo}
               aspectRatio={1}
-              borderRadius={theme.radius.md}
+              borderRadius={theme.radius.sm}
               accessibilityLabel={t('catalog.photos.photo', { n: i + 1, count: ids.length })}
             />
             {i === 0 ? (
@@ -338,7 +312,8 @@ function PhotosStep({ product }: { product: SellerProduct }) {
                   top: 6,
                   left: 6,
                   paddingHorizontal: 8,
-                  borderRadius: theme.radius.pill,
+                  paddingVertical: 2,
+                  borderRadius: 6,
                   backgroundColor: theme.colors.plum,
                 }}
               >
@@ -411,7 +386,7 @@ function PhotosStep({ product }: { product: SellerProduct }) {
           }
         />
       ) : null}
-    </View>
+    </Block>
   );
 }
 
@@ -463,7 +438,6 @@ function DetailsStep({
 }) {
   const { t } = useTranslation();
   const theme = useTheme();
-  const categories = useCategories();
   const customProducts = useServerFlag('custom_products');
   const [categoryId, setCategoryId] = useState(product.categoryId);
   const [madeToOrder, setMadeToOrder] = useState(product.madeToOrder);
@@ -509,220 +483,212 @@ function DetailsStep({
     updateRows(rows.map((r) => (r.key === key ? { ...r, ...change } : r)));
 
   return (
-    <View style={{ gap: theme.space[4] }}>
-      <TextField
-        label={t('catalog.details.nameEn')}
-        defaultValue={product.title ?? ''}
-        onChangeText={text('title')}
-        maxLength={80}
-      />
-      <TextField
-        label={t('catalog.details.nameTa')}
-        defaultValue={product.titleTa ?? ''}
-        onChangeText={text('titleTa')}
-        maxLength={80}
-      />
+    <>
+      <Block style={{ gap: theme.space[4] }}>
+        <TextField
+          label={t('catalog.details.nameEn')}
+          defaultValue={product.title ?? ''}
+          onChangeText={text('title')}
+          maxLength={80}
+        />
+        <TextField
+          label={t('catalog.details.nameTa')}
+          defaultValue={product.titleTa ?? ''}
+          onChangeText={text('titleTa')}
+          maxLength={80}
+        />
+        <CategoryChips
+          label={t('catalog.details.category')}
+          value={categoryId}
+          onChange={(id) => {
+            setCategoryId(id);
+            schedule({ categoryId: id });
+          }}
+        />
+      </Block>
 
-      <Text variant="label" color="inkMuted">
-        {t('catalog.details.category')}
-      </Text>
-      <View
-        style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}
-        accessibilityRole="radiogroup"
-      >
-        {(categories.data ?? []).map((c) => (
-          <Chip
-            key={c.id}
-            label={`${c.nameTa} · ${c.nameEn}`}
-            selected={categoryId === c.id}
-            onPress={() => {
-              setCategoryId(c.id);
-              schedule({ categoryId: c.id });
-            }}
-          />
-        ))}
-      </View>
-
-      {multiple ? (
-        <View style={{ gap: theme.space[2] }}>
-          <Text variant="label" color="inkMuted">
-            {t('catalog.details.optionKind')}
-          </Text>
-          <View
-            style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}
-            accessibilityRole="radiogroup"
-          >
-            {OPTION_KINDS.map((k) => (
-              <Chip
-                key={k}
-                label={t(`catalog.details.kinds.${k}`)}
-                selected={kind === k}
-                onPress={() => {
-                  setKind(k);
-                  updateRows(rows, k);
-                }}
-              />
-            ))}
+      <Block style={{ gap: theme.space[4] }}>
+        <SectionTitle title={t('catalog.details.priceStock')} />
+        {multiple ? (
+          <View style={{ gap: theme.space[2] }}>
+            <Text variant="label">{t('catalog.details.optionKind')}</Text>
+            <View
+              style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}
+              accessibilityRole="radiogroup"
+            >
+              {OPTION_KINDS.map((k) => (
+                <Chip
+                  key={k}
+                  label={t(`catalog.details.kinds.${k}`)}
+                  selected={kind === k}
+                  onPress={() => {
+                    setKind(k);
+                    updateRows(rows, k);
+                  }}
+                />
+              ))}
+            </View>
           </View>
-        </View>
-      ) : null}
-      {rows.map((row, i) => (
-        <View
-          key={row.key}
-          style={{
-            gap: theme.space[3],
-            ...(multiple
-              ? {
-                  padding: theme.space[3],
-                  borderRadius: theme.radius.md,
-                  borderWidth: 1,
-                  borderColor: theme.colors.line,
-                }
-              : {}),
-          }}
-        >
-          {multiple ? (
-            <>
-              <TextField
-                label={t('catalog.details.optionName')}
-                defaultValue={row.label}
-                onChangeText={(label) => patchRow(row.key, { label })}
-                maxLength={40}
-                autoCorrect={false}
-                error={row.label.trim() ? null : t('catalog.details.optionNameMissing')}
-              />
-              <TextField
-                label={t('catalog.details.optionNameTa')}
-                defaultValue={row.labelTa}
-                onChangeText={(labelTa) => patchRow(row.key, { labelTa })}
-                maxLength={40}
-                autoCorrect={false}
-              />
-            </>
-          ) : null}
-          <TextField
-            label={t('catalog.details.price')}
-            defaultValue={row.price}
-            onChangeText={(price) => patchRow(row.key, { price })}
-            keyboardType="decimal-pad"
-            maxLength={10}
-            prefix={<Text color="inkMuted">₹</Text>}
-            error={
-              row.price && rupeesToPaise(row.price) === null
-                ? t('catalog.details.priceInvalid')
-                : null
-            }
-          />
-          <Text variant="caption" color="inkMuted" style={{ marginTop: -theme.space[2] }}>
-            {t('catalog.details.inclGst')}
-          </Text>
-          <Stepper
-            label={t('catalog.details.stock')}
-            value={row.stock}
-            min={0}
-            max={MAX_STOCK}
-            onChange={(stock) => patchRow(row.key, { stock })}
-          />
-          {multiple ? (
-            <Button
-              variant="secondary"
-              label={t('catalog.details.removeOption')}
-              icon={<Trash2 size={18} strokeWidth={1.75} color={theme.colors.critical} />}
-              onPress={() => updateRows(rows.filter((r) => r.key !== row.key))}
-              accessibilityHint={`${i + 1}`}
+        ) : null}
+        {rows.map((row, i) => (
+          <View
+            key={row.key}
+            style={{
+              gap: theme.space[3],
+              ...(multiple
+                ? {
+                    paddingBottom: theme.space[4],
+                    borderBottomWidth: 1,
+                    borderBottomColor: theme.colors.line,
+                  }
+                : {}),
+            }}
+          >
+            {multiple ? (
+              <>
+                <TextField
+                  label={t('catalog.details.optionName')}
+                  defaultValue={row.label}
+                  onChangeText={(label) => patchRow(row.key, { label })}
+                  maxLength={40}
+                  autoCorrect={false}
+                  error={row.label.trim() ? null : t('catalog.details.optionNameMissing')}
+                />
+                <TextField
+                  label={t('catalog.details.optionNameTa')}
+                  defaultValue={row.labelTa}
+                  onChangeText={(labelTa) => patchRow(row.key, { labelTa })}
+                  maxLength={40}
+                  autoCorrect={false}
+                />
+              </>
+            ) : null}
+            <TextField
+              label={t('catalog.details.price')}
+              defaultValue={row.price}
+              onChangeText={(price) => patchRow(row.key, { price })}
+              keyboardType="decimal-pad"
+              maxLength={10}
+              hint={t('catalog.details.inclGst')}
+              prefix={<Text>₹</Text>}
+              error={
+                row.price && rupeesToPaise(row.price) === null
+                  ? t('catalog.details.priceInvalid')
+                  : null
+              }
             />
-          ) : null}
-        </View>
-      ))}
-      <View style={{ gap: theme.space[1] }}>
-        <Button
-          variant="secondary"
-          label={t('catalog.details.addOption')}
-          disabled={rows.length >= 20}
-          onPress={() => updateRows([...rows, newRow(rows[rows.length - 1]?.price ?? '')])}
-        />
-        <Text variant="caption" color="inkMuted">
-          {t('catalog.details.optionsHint')}
-        </Text>
-      </View>
-
-      <TextField
-        label={t('catalog.details.descriptionEn')}
-        defaultValue={product.description ?? ''}
-        onChangeText={text('description')}
-        multiline
-        maxLength={2000}
-        style={{ minHeight: 100, textAlignVertical: 'top' }}
-      />
-      <TextField
-        label={t('catalog.details.descriptionTa')}
-        defaultValue={product.descriptionTa ?? ''}
-        onChangeText={text('descriptionTa')}
-        multiline
-        maxLength={2000}
-        style={{ minHeight: 100, textAlignVertical: 'top' }}
-      />
-
-      <View style={{ gap: theme.space[1] }}>
-        <ToggleRow
-          label={t('catalog.details.madeToOrder')}
-          value={madeToOrder}
-          onChange={(v) => {
-            setMadeToOrder(v);
-            schedule(v ? { madeToOrder: true, leadTimeDays: leadTime } : { madeToOrder: false });
-          }}
-        />
-        <Text variant="caption" color="inkMuted">
-          {t('catalog.details.madeToOrderHint')}
-        </Text>
-      </View>
-      {madeToOrder ? (
-        <Stepper
-          label={t('catalog.details.leadTime')}
-          value={leadTime}
-          min={1}
-          max={MAX_LEAD_TIME_DAYS}
-          onChange={(days) => {
-            setLeadTime(days);
-            schedule({ leadTimeDays: days });
-          }}
-        />
-      ) : null}
-
-      {customProducts ? (
+            <Stepper
+              label={t('catalog.details.stock')}
+              value={row.stock}
+              min={0}
+              max={MAX_STOCK}
+              onChange={(stock) => patchRow(row.key, { stock })}
+            />
+            {multiple ? (
+              <Button
+                variant="secondary"
+                label={t('catalog.details.removeOption')}
+                icon={<Trash2 size={18} strokeWidth={1.75} color={theme.colors.critical} />}
+                onPress={() => updateRows(rows.filter((r) => r.key !== row.key))}
+                accessibilityHint={`${i + 1}`}
+              />
+            ) : null}
+          </View>
+        ))}
         <View style={{ gap: theme.space[1] }}>
-          <SectionRow
-            label={t('customise.set.row')}
-            onPress={() => router.push(`/shop/customise/${product.id}` as never)}
+          <Button
+            variant="secondary"
+            label={t('catalog.details.addOption')}
+            disabled={rows.length >= 20}
+            onPress={() => updateRows([...rows, newRow(rows[rows.length - 1]?.price ?? '')])}
           />
           <Text variant="caption" color="inkMuted">
-            {t(product.customise?.enabled ? 'customise.set.rowOn' : 'customise.set.rowOff')}
+            {t('catalog.details.optionsHint')}
           </Text>
         </View>
-      ) : null}
+      </Block>
 
-      <Text variant="label" color="inkMuted">
-        {t('catalog.details.fulfilment')}
-      </Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
-        {offered.map((mode) => {
-          const selected = modes.includes(mode);
-          return (
-            <Chip
-              key={mode}
-              label={t(`catalog.details.modes.${mode}`)}
-              selected={selected}
-              onPress={() => {
-                const next = selected ? modes.filter((m) => m !== mode) : [...modes, mode];
-                if (next.length === 0) return; // at least one way to get it
-                setModes(next);
-                schedule({ fulfilmentModes: next });
-              }}
-            />
-          );
-        })}
-      </View>
-    </View>
+      <Block style={{ gap: theme.space[4] }}>
+        <SectionTitle title={t('catalog.page.about')} />
+        <TextField
+          label={t('catalog.details.descriptionEn')}
+          defaultValue={product.description ?? ''}
+          onChangeText={text('description')}
+          multiline
+          maxLength={2000}
+          style={{ minHeight: 100, textAlignVertical: 'top' }}
+        />
+        <TextField
+          label={t('catalog.details.descriptionTa')}
+          defaultValue={product.descriptionTa ?? ''}
+          onChangeText={text('descriptionTa')}
+          multiline
+          maxLength={2000}
+          style={{ minHeight: 100, textAlignVertical: 'top' }}
+        />
+      </Block>
+
+      <Block style={{ gap: theme.space[4] }}>
+        <View style={{ gap: theme.space[2] }}>
+          <Text variant="title" accessibilityRole="header">
+            {t('catalog.details.fulfilment')}
+          </Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
+            {offered.map((mode) => {
+              const selected = modes.includes(mode);
+              return (
+                <Chip
+                  key={mode}
+                  label={t(`catalog.details.modes.${mode}`)}
+                  selected={selected}
+                  onPress={() => {
+                    const next = selected ? modes.filter((m) => m !== mode) : [...modes, mode];
+                    if (next.length === 0) return; // at least one way to get it
+                    setModes(next);
+                    schedule({ fulfilmentModes: next });
+                  }}
+                />
+              );
+            })}
+          </View>
+        </View>
+        <View style={{ gap: theme.space[1] }}>
+          <ToggleRow
+            label={t('catalog.details.madeToOrder')}
+            value={madeToOrder}
+            onChange={(v) => {
+              setMadeToOrder(v);
+              schedule(v ? { madeToOrder: true, leadTimeDays: leadTime } : { madeToOrder: false });
+            }}
+          />
+          <Text variant="caption" color="inkMuted">
+            {t('catalog.details.madeToOrderHint')}
+          </Text>
+        </View>
+        {madeToOrder ? (
+          <Stepper
+            label={t('catalog.details.leadTime')}
+            value={leadTime}
+            min={1}
+            max={MAX_LEAD_TIME_DAYS}
+            onChange={(days) => {
+              setLeadTime(days);
+              schedule({ leadTimeDays: days });
+            }}
+          />
+        ) : null}
+      </Block>
+
+      {customProducts ? (
+        <MenuGroup>
+          <MenuRow
+            label={t('customise.set.row')}
+            body={t(product.customise?.enabled ? 'customise.set.rowOn' : 'customise.set.rowOff')}
+            onPress={() => router.push(`/shop/customise/${product.id}` as never)}
+          />
+        </MenuGroup>
+      ) : null}
+    </>
   );
 }
 
@@ -759,141 +725,127 @@ function ReviewStep({
   };
 
   return (
-    <View style={{ gap: theme.space[4], flexGrow: 1 }}>
-      <Text variant="heading">{t('catalog.review.title')}</Text>
-      <View
-        style={{
-          flexDirection: 'row',
-          gap: theme.space[3],
-          padding: theme.space[3],
-          borderRadius: theme.radius.md,
-          borderWidth: 1,
-          borderColor: theme.colors.line,
-          backgroundColor: theme.colors.surfaceRaised,
-        }}
-      >
-        <View style={{ width: 96 }}>
-          <XImage
-            image={product.photos[0] ?? null}
-            aspectRatio={1}
-            borderRadius={theme.radius.sm}
-            accessibilityLabel={title || t('catalog.untitled')}
-          />
-        </View>
-        <View style={{ flex: 1, gap: theme.space[1] }}>
-          <StatusPill status={product.status} />
-          <Text variant="heading" numberOfLines={3}>
-            {title || t('catalog.untitled')}
-          </Text>
-          {prices.length > 0 ? (
-            <Text variant="price">
-              {prices.length > 1
-                ? t('catalog.from', { price: formatPaise(Math.min(...prices)) })
-                : formatPaise(prices[0]!)}
+    <>
+      <Block>
+        <SectionTitle title={t('catalog.review.title')} />
+        <View style={{ flexDirection: 'row', gap: theme.space[3] }}>
+          <View style={{ width: 112 }}>
+            <XImage
+              image={product.photos[0] ?? null}
+              aspectRatio={1}
+              borderRadius={theme.radius.sm}
+              accessibilityLabel={title || t('catalog.untitled')}
+            />
+          </View>
+          <View style={{ flex: 1, gap: theme.space[1] }}>
+            <StatusPill status={product.status} />
+            <Text variant="heading" numberOfLines={3}>
+              {title || t('catalog.untitled')}
             </Text>
-          ) : null}
-          <Text variant="caption" color="inkMuted">
-            {product.madeToOrder && product.leadTimeDays
-              ? t('catalog.madeToOrderDays', { count: product.leadTimeDays })
-              : stock > 0
-                ? t('catalog.inStock', { count: stock })
-                : t('catalog.soldOut')}
-          </Text>
+            {prices.length > 0 ? (
+              <Text variant="price">
+                {prices.length > 1
+                  ? t('catalog.from', { price: formatPaise(Math.min(...prices)) })
+                  : formatPaise(prices[0]!)}
+              </Text>
+            ) : null}
+            {prices.length > 0 ? (
+              <Text variant="caption" color="inkMuted">
+                {product.madeToOrder && product.leadTimeDays
+                  ? t('catalog.madeToOrderDays', { count: product.leadTimeDays })
+                  : stock > 0
+                    ? t('catalog.inStock', { count: stock })
+                    : t('catalog.soldOut')}
+              </Text>
+            ) : null}
+          </View>
         </View>
-      </View>
+      </Block>
 
       {problems.length > 0 ? (
-        <View style={{ gap: theme.space[2] }}>
-          <Text variant="label" color="inkMuted">
-            {t('catalog.review.missing')}
-          </Text>
+        <MenuGroup title={t('catalog.review.missing')}>
           {problems.map((p) => (
-            <Pressable
+            <MenuRow
               key={p}
-              accessibilityRole="button"
+              label={t(`catalog.review.problems.${p}`)}
               onPress={() => onFix(PROBLEM_STEP[p])}
-              style={{
-                minHeight: 48,
-                justifyContent: 'center',
-                paddingHorizontal: theme.space[3],
-                borderRadius: theme.radius.sm,
-                backgroundColor: theme.colors.surfaceWarm,
-              }}
-            >
-              <Text>{t(`catalog.review.problems.${p}`)}</Text>
-            </Pressable>
+            />
           ))}
-        </View>
-      ) : product.status === 'draft' ? (
-        <Text color="sage">
-          {shopReady ? t('catalog.review.ready') : t('catalog.review.shopNotActive')}
-        </Text>
+        </MenuGroup>
       ) : null}
 
-      {product.moderationStatus === 'held' ? (
-        <Text color="critical">{t('catalog.review.held')}</Text>
-      ) : null}
-      {done ? (
-        <View
-          accessibilityLiveRegion="polite"
-          style={{
-            padding: theme.space[4],
-            borderRadius: theme.radius.md,
-            backgroundColor: theme.colors.sageSoft,
-          }}
-        >
-          <Text color="sage">{t('catalog.review.published')}</Text>
-        </View>
-      ) : null}
-      {action.isError ? (
-        <Text variant="label" color="critical" accessibilityLiveRegion="polite">
-          {errorMessage(action.error, t)}
-        </Text>
-      ) : null}
+      <View style={{ padding: theme.space[4], gap: theme.space[3] }}>
+        {problems.length === 0 && product.status === 'draft' ? (
+          <Text color="sage">
+            {shopReady ? t('catalog.review.ready') : t('catalog.review.shopNotActive')}
+          </Text>
+        ) : null}
 
-      <View style={{ marginTop: 'auto', gap: theme.space[2] }}>
-        {product.status === 'draft' ? (
-          <Button
-            label={t('catalog.review.publish')}
-            disabled={problems.length > 0 || !shopReady}
-            loading={action.isPending}
-            onPress={() => void run('publish')}
-          />
+        {product.moderationStatus === 'held' ? (
+          <Text color="critical">{t('catalog.review.held')}</Text>
         ) : null}
-        {product.status === 'paused' ? (
-          <Button
-            label={t('catalog.review.resume')}
-            loading={action.isPending}
-            onPress={() => void run('resume')}
-          />
-        ) : null}
-        {product.status === 'active' ? (
-          <Button
-            variant="secondary"
-            label={t('catalog.review.pause')}
-            loading={action.isPending}
-            onPress={() => void run('pause')}
-          />
-        ) : null}
-        {product.status === 'archived' ? (
-          <Button
-            variant="secondary"
-            label={t('catalog.review.restore')}
-            loading={action.isPending}
-            onPress={() => void run('restore')}
-          />
-        ) : (
-          <Button
-            variant="secondary"
-            label={t('catalog.review.archive')}
-            disabled={action.isPending}
-            onPress={() => void run('archive')}
-          />
-        )}
         {done ? (
-          <Button variant="secondary" label={t('catalog.close')} onPress={() => router.back()} />
+          <View
+            accessibilityLiveRegion="polite"
+            style={{
+              padding: theme.space[4],
+              borderRadius: theme.radius.md,
+              backgroundColor: theme.colors.sageSoft,
+            }}
+          >
+            <Text color="sage">{t('catalog.review.published')}</Text>
+          </View>
         ) : null}
+        {action.isError ? (
+          <Text variant="label" color="critical" accessibilityLiveRegion="polite">
+            {errorMessage(action.error, t)}
+          </Text>
+        ) : null}
+
+        <View style={{ gap: theme.space[2] }}>
+          {product.status === 'draft' ? (
+            <Button
+              label={t('catalog.review.publish')}
+              disabled={problems.length > 0 || !shopReady}
+              loading={action.isPending}
+              onPress={() => void run('publish')}
+            />
+          ) : null}
+          {product.status === 'paused' ? (
+            <Button
+              label={t('catalog.review.resume')}
+              loading={action.isPending}
+              onPress={() => void run('resume')}
+            />
+          ) : null}
+          {product.status === 'active' ? (
+            <Button
+              variant="secondary"
+              label={t('catalog.review.pause')}
+              loading={action.isPending}
+              onPress={() => void run('pause')}
+            />
+          ) : null}
+          {product.status === 'archived' ? (
+            <Button
+              variant="secondary"
+              label={t('catalog.review.restore')}
+              loading={action.isPending}
+              onPress={() => void run('restore')}
+            />
+          ) : (
+            <Button
+              variant="secondary"
+              label={t('catalog.review.archive')}
+              disabled={action.isPending}
+              onPress={() => void run('archive')}
+            />
+          )}
+          {done ? (
+            <Button variant="secondary" label={t('catalog.close')} onPress={() => router.back()} />
+          ) : null}
+        </View>
       </View>
-    </View>
+    </>
   );
 }

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { feedQuerySchema } from './discovery.ts';
+import { feedQuerySchema, MAX_QUERY_LENGTH } from './discovery.ts';
 
 /**
  * Seller Reels: short shop videos with tagged products. Limits come from the API config
@@ -74,11 +74,15 @@ export type ReelView = {
   caption: string;
   likes: number;
   liked: boolean;
+  /** Comments people can read under it. */
+  comments: number;
   products: {
     id: string;
     title: string;
     titleTa: string | null;
     priceFromPaise: string;
+    /** More than one size or kind, so the price is where it starts. */
+    hasOptions?: boolean;
     imageUrl: string | null;
     rating: { average: number | null; count: number };
   }[];
@@ -86,7 +90,8 @@ export type ReelView = {
 };
 
 export type ReelSellerView = ReelView & {
-  status: 'processing' | 'live' | 'held' | 'removed';
+  /** `in_review`: posted, and waiting for staff to approve it before buyers see it. */
+  status: 'processing' | 'in_review' | 'live' | 'held' | 'removed';
   heldReason: string | null;
   stats: { views: number; likes: number; productTaps: number; follows: number; chats: number };
 };
@@ -100,6 +105,50 @@ export type ReelFeedPage = { items: ReelView[]; next: string | null };
 
 /** PUT and DELETE /reels/:id/like */
 export type ReelLikeState = { likes: number; liked: boolean };
+
+/**
+ * GET /reels/find: reels buyers can see, by exactly one of: words (caption, shop, tagged products),
+ * a product shown in them, or a shop. At most REELS_FIND_MAX, best or newest first.
+ */
+export const REELS_FIND_MAX = 20;
+export const reelFindQuerySchema = z
+  .strictObject({
+    q: z.string().trim().min(2).max(MAX_QUERY_LENGTH).optional(),
+    productId: id.optional(),
+    shop: z.string().trim().toLowerCase().min(1).max(40).optional(),
+  })
+  .refine((v) => [v.q, v.productId, v.shop].filter((x) => x !== undefined).length === 1, {
+    message: 'Send one of q, productId or shop.',
+  });
+export type ReelFindQuery = z.infer<typeof reelFindQuerySchema>;
+
+// ───────────────────────────── Comments ─────────────────────────────
+
+export const REEL_COMMENT_MAX = 300;
+
+/** POST /reels/:id/comments. Contact details are masked before the comment is stored. */
+export const createReelCommentSchema = z.strictObject({
+  body: z.string().trim().min(1).max(REEL_COMMENT_MAX),
+});
+
+export type ReelCommentView = {
+  id: string;
+  body: string;
+  /** A buyer's first name, or the shop's name when its maker wrote it. Null: no name given. */
+  author: string | null;
+  /** Written by the maker of this reel. */
+  byMaker: boolean;
+  mine: boolean;
+  /** The writer and the reel's maker can delete it. */
+  canDelete: boolean;
+  createdAt: string;
+};
+/** GET /reels/:id/comments: newest first, 20 a page. */
+export type ReelCommentPage = {
+  items: ReelCommentView[];
+  nextCursor: string | null;
+  total: number;
+};
 
 /** POST /reels/:id/product-tap (counted once per viewer per reel per IST day). */
 export const reelProductTapSchema = z.strictObject({
@@ -126,6 +175,8 @@ export const adminReelsQuerySchema = z.strictObject({
   status: z.enum(['pending', 'live', 'held', 'removed']).optional(),
   shop: z.string().trim().min(1).max(80).optional(),
   reported: z.literal('true').optional(),
+  /** Only reels waiting for staff to approve them. */
+  waiting: z.literal('true').optional(),
   cursor: z.string().max(200).optional(),
 });
 export type AdminReelsQuery = z.infer<typeof adminReelsQuerySchema>;
@@ -135,10 +186,32 @@ export const REEL_AUTOHIDE_REASON = 'auto_hidden_reports';
 /** heldReason when staff held a reel while resolving a report (the staff note stays internal). */
 export const REEL_HELD_AFTER_REPORT = 'held_after_report';
 
+/** POST /admin/reel-comments/:id/moderation */
+export const reelCommentModerationSchema = z.strictObject({
+  status: z.enum(['live', 'held']),
+  reason: z.string().trim().min(5).max(500),
+});
+export type ReelCommentModeration = z.infer<typeof reelCommentModerationSchema>;
+
+export type AdminReelComment = {
+  id: string;
+  body: string;
+  author: string | null;
+  byMaker: boolean;
+  status: 'live' | 'held';
+  heldReason: string | null;
+  openReports: number;
+  createdAt: string;
+};
+/** GET /admin/reels/:id/comments */
+export type AdminReelCommentPage = { items: AdminReelComment[]; nextCursor: string | null };
+
 export type AdminReelItem = {
   id: string;
   status: 'pending' | 'live' | 'held' | 'removed';
   heldReason: string | null;
+  /** Pending because staff have not approved it yet (not because its files are moving). */
+  needsReview: boolean;
   caption: string;
   shop: { id: string; handle: string; businessName: string; photoUrl: string | null };
   openReports: number;
@@ -146,7 +219,7 @@ export type AdminReelItem = {
   createdAt: string;
   coverUrl: string | null;
   durationMs: number;
-  stats: { views: number; likes: number; productTaps: number };
+  stats: { views: number; likes: number; productTaps: number; comments: number };
 };
 export type AdminReelPage = { items: AdminReelItem[]; nextCursor: string | null };
 

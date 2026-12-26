@@ -1,13 +1,4 @@
 /* Demo images (cut from the Varor reference screens). Bundled, so demo mode works offline. */
-import iLocation from '../../assets/demo/i-location.jpg';
-import iShopStall from '../../assets/demo/i-shop-stall.jpg';
-import iShoppingBags from '../../assets/demo/i-shopping-bags.jpg';
-import iSkylineGreen from '../../assets/demo/i-skyline-green.jpg';
-import iSkylineLine from '../../assets/demo/i-skyline-line.jpg';
-import iStillLife1 from '../../assets/demo/i-still-life-1.jpg';
-import iStillLife2 from '../../assets/demo/i-still-life-2.jpg';
-import iStillLife3 from '../../assets/demo/i-still-life-3.jpg';
-import iSupportMakers from '../../assets/demo/i-support-makers.jpg';
 import mKalaLogo from '../../assets/demo/m-kala-logo.jpg';
 import mKalaPortrait from '../../assets/demo/m-kala-portrait.jpg';
 import mPriyaCover from '../../assets/demo/m-priya-cover.jpg';
@@ -33,15 +24,6 @@ import pWalnutBrownies from '../../assets/demo/p-walnut-brownies.jpg';
 import pZariCottonSaree from '../../assets/demo/p-zari-cotton-saree.jpg';
 
 export const DEMO_IMAGES = {
-  'i-location': iLocation,
-  'i-shop-stall': iShopStall,
-  'i-shopping-bags': iShoppingBags,
-  'i-skyline-green': iSkylineGreen,
-  'i-skyline-line': iSkylineLine,
-  'i-still-life-1': iStillLife1,
-  'i-still-life-2': iStillLife2,
-  'i-still-life-3': iStillLife3,
-  'i-support-makers': iSupportMakers,
   'm-kala-logo': mKalaLogo,
   'm-kala-portrait': mKalaPortrait,
   'm-priya-cover': mPriyaCover,

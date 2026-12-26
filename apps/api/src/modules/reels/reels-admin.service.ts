@@ -53,6 +53,7 @@ export class ReelsAdminService {
       ...(reported ? { id: { in: reported.map((r) => r.targetId) } } : {}),
       // A deleted reel is in the full list only: nobody can watch it, whatever its state was.
       ...(query.status ? { moderationStatus: query.status, deletedAt: null } : {}),
+      ...(query.waiting ? { moderationStatus: 'pending', needsReview: true, deletedAt: null } : {}),
       ...(sellerId ? { sellerId } : {}),
       ...(after
         ? {
@@ -137,12 +138,17 @@ export class ReelsAdminService {
       if (locked.length === 0) throw reelNotFound();
       const before = await tx.reel.findUniqueOrThrow({
         where: { id: reelId },
-        select: { moderationStatus: true, heldReason: true },
+        select: {
+          moderationStatus: true,
+          needsReview: true,
+          heldReason: true,
+          seller: { select: { userId: true } },
+        },
       });
       const heldReason = to === 'live' ? null : reason;
       await tx.reel.update({
         where: { id: reelId },
-        data: { moderationStatus: to, heldReason },
+        data: { moderationStatus: to, heldReason, needsReview: false },
       });
       // Held or removed: the files go private (kept for review, Ruling 25); live: public again.
       await queueReelFilesSync(tx, reelId);
@@ -161,10 +167,19 @@ export class ReelsAdminService {
         action: 'reel.moderation',
         targetType: 'reel',
         targetId: reelId,
-        before,
+        before: { moderationStatus: before.moderationStatus, heldReason: before.heldReason },
         after: { moderationStatus: to, heldReason, closedReports },
         reason,
       });
+      if (to !== before.moderationStatus) {
+        await tx.outboxEvent.create({
+          data: {
+            topic: 'reel.reviewed',
+            aggregateId: reelId,
+            payload: { reelId, status: to, recipientId: before.seller.userId },
+          },
+        });
+      }
       return { id: reelId, status: to, heldReason };
     });
   }
@@ -174,6 +189,7 @@ export class ReelsAdminService {
       id: string;
       sellerId: string;
       moderationStatus: AdminReelItem['status'];
+      needsReview: boolean;
       heldReason: string | null;
       caption: string;
       deletedAt: Date | null;
@@ -183,6 +199,7 @@ export class ReelsAdminService {
       viewCount: number;
       likeCount: number;
       productTapCount: number;
+      commentCount: number;
     }[],
   ): Promise<AdminReelItem[]> {
     if (rows.length === 0) return [];
@@ -206,6 +223,7 @@ export class ReelsAdminService {
         id: r.id,
         status: r.moderationStatus,
         heldReason: r.heldReason,
+        needsReview: r.needsReview && r.moderationStatus === 'pending',
         caption: r.caption,
         shop: {
           id: r.sellerId,
@@ -219,7 +237,12 @@ export class ReelsAdminService {
         // A held or removed reel's cover is private: staff get a short-lived link.
         coverUrl: covers.get(r.coverMediaId) ?? null,
         durationMs: r.durationMs,
-        stats: { views: r.viewCount, likes: r.likeCount, productTaps: r.productTapCount },
+        stats: {
+          views: r.viewCount,
+          likes: r.likeCount,
+          productTaps: r.productTapCount,
+          comments: r.commentCount,
+        },
       };
     });
   }

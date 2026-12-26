@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { AccessibilityInfo, Pressable, View } from 'react-native';
 import Animated, { FadeInUp, FadeOutDown, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { NAV_HEIGHT, navBottom } from './floatingNav';
 import { create } from 'zustand';
 
 interface ToastState {
@@ -53,11 +54,16 @@ export function ToastHost() {
   return (
     <View
       pointerEvents="box-none"
-      style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 96 }}
+      style={{
+        position: 'absolute',
+        left: 16,
+        right: 16,
+        bottom: navBottom(insets.bottom) + NAV_HEIGHT + 12,
+      }}
     >
       <Animated.View
         key={key}
-        entering={reduced ? undefined : FadeInUp.springify().damping(16)}
+        entering={reduced ? undefined : FadeInUp.duration(200)}
         exiting={reduced ? undefined : FadeOutDown.duration(180)}
         style={{
           flexDirection: 'row',
@@ -66,14 +72,14 @@ export function ToastHost() {
           paddingLeft: theme.space[4],
           paddingRight: action ? theme.space[2] : theme.space[4],
           minHeight: 56,
-          borderRadius: theme.radius.lg,
-          backgroundColor: theme.scheme === 'dark' ? '#E8EFE0' : '#0B3D24',
+          borderRadius: theme.radius.md,
+          backgroundColor: theme.colors.marigold,
           ...theme.shadowCard,
           shadowOpacity: 0.25,
         }}
       >
-        <Icon size={20} color={theme.scheme === 'dark' ? '#0B3D24' : '#B9D69B'} />
-        <Text style={{ flex: 1, color: theme.scheme === 'dark' ? '#0B2416' : '#FDF6EC' }}>
+        <Icon size={20} color={theme.colors.onMarigold} />
+        <Text color="onMarigold" style={{ flex: 1 }}>
           {message}
         </Text>
         {action ? (
@@ -87,7 +93,9 @@ export function ToastHost() {
           >
             <Text
               variant="label"
-              style={{ color: theme.scheme === 'dark' ? '#0B3D24' : '#B9D69B' }}
+              weight={700}
+              color="onMarigold"
+              style={{ textDecorationLine: 'underline' }}
             >
               {action.label}
             </Text>

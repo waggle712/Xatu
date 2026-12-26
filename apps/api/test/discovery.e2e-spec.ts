@@ -382,4 +382,206 @@ describe('Discovery: feed and search (e2e)', () => {
         .expect(400);
     });
   });
+
+  /** `times` separate completed orders of one product; the first `stars.length` are reviewed. */
+  async function sell(sellerId: string, productId: string, times: number, stars: number[] = []) {
+    const variant = await prisma.productVariant.findFirstOrThrow({ where: { productId } });
+    const buyer = await signInNewUser(app);
+    for (let i = 0; i < times; i++) {
+      n += 1;
+      const order = await prisma.order.create({
+        data: {
+          code: `DH-${Date.now().toString(36)}${n}`,
+          buyerId: buyer.userId,
+          sellerId,
+          status: 'completed',
+          fulfilmentMode: 'pickup',
+          subtotalPaise: variant.pricePaise,
+          totalPaise: variant.pricePaise,
+          sellerSnapshot: {},
+          items: {
+            create: {
+              productId,
+              variantId: variant.id,
+              titleSnapshot: 'x',
+              unitPricePaise: variant.pricePaise,
+              quantity: 1,
+              lineTotalPaise: variant.pricePaise,
+              commissionBps: 0,
+            },
+          },
+        },
+        include: { items: true },
+      });
+      if (stars[i] !== undefined) {
+        await prisma.review.create({
+          data: {
+            orderItemId: order.items[0]!.id,
+            buyerId: buyer.userId,
+            sellerId,
+            productId,
+            rating: stars[i]!,
+          },
+        });
+      }
+    }
+  }
+
+  describe('sort and filters', () => {
+    it('orders by price, newest, nearest and rating, and pages in that order', async () => {
+      const base = area();
+      const near = await shop(base);
+      const far = await shop({ lat: base.lat + 0.05, lng: base.lng });
+      const day = 86_400_000;
+      const cheap = await product(far.id, { price: 9900, publishedAt: new Date(Date.now() - day) });
+      const mid = await product(near.id, {
+        price: 20000,
+        publishedAt: new Date(Date.now() - 9 * day),
+      });
+      const dear = await product(near.id, {
+        price: 90000,
+        publishedAt: new Date(Date.now() - 5 * day),
+      });
+      await sell(near.id, mid.id, 1, [5]);
+      await sell(near.id, dear.id, 1, [3]);
+      const ids = async (sort: string) =>
+        (await feed(base, `&sort=${sort}`).expect(200)).body.items.map((i: Item) => i.id);
+      expect(await ids('price_low')).toEqual([cheap.id, mid.id, dear.id]);
+      expect(await ids('price_high')).toEqual([dear.id, mid.id, cheap.id]);
+      expect(await ids('newest')).toEqual([cheap.id, dear.id, mid.id]);
+      expect((await ids('nearest')).at(-1)).toBe(cheap.id);
+      expect(await ids('rating')).toEqual([mid.id, dear.id, cheap.id]);
+      await feed(base, '&sort=random').expect(400);
+    });
+
+    it('filters by price, stock and verified makers, in the feed and in search', async () => {
+      const base = area();
+      const plain = await shop(base);
+      const checked = await shop(base, { verified: true });
+      const a = await product(plain.id, { title: 'Filter pot small', price: 10000 });
+      const b = await product(checked.id, { title: 'Filter pot big', price: 50000 });
+      const gone = await product(checked.id, { title: 'Filter pot sold', price: 30000 });
+      await prisma.productVariant.updateMany({ where: { productId: gone.id }, data: { stock: 0 } });
+      const both = async (extra: string) => {
+        const f = await feed(base, extra).expect(200);
+        const s = await http()
+          .get(`/search?q=filter pot&lat=${base.lat}&lng=${base.lng}${extra}`)
+          .expect(200);
+        const sorted = (body: { items: Item[] }) => body.items.map((i) => i.id).sort();
+        expect(sorted(s.body)).toEqual(sorted(f.body));
+        return sorted(f.body);
+      };
+      expect(await both('&maxPaise=20000')).toEqual([a.id]);
+      expect(await both('&minPaise=20000')).toEqual([b.id, gone.id].sort());
+      expect(await both('&inStock=true')).toEqual([a.id, b.id].sort());
+      expect(await both('&verified=true')).toEqual([b.id, gone.id].sort());
+    });
+
+    it('offers one-tap Add only when there is nothing to choose first', async () => {
+      const base = area();
+      const s = await shop(base);
+      const simple = await product(s.id);
+      const twoSizes = await product(s.id);
+      await prisma.productVariant.create({
+        data: { productId: twoSizes.id, pricePaise: 60000n, stock: 5, position: 1 },
+      });
+      const toOrder = await product(s.id);
+      await prisma.product.update({ where: { id: toOrder.id }, data: { madeToOrder: true } });
+      const personalised = await product(s.id);
+      await prisma.productCustomise.create({
+        data: { productId: personalised.id, enabled: true, minDays: 2, maxDays: 4 },
+      });
+      const gone = await product(s.id);
+      await prisma.productVariant.updateMany({ where: { productId: gone.id }, data: { stock: 0 } });
+      const { body } = await feed(base).expect(200);
+      const quick = new Map(
+        body.items.map((i: Item & { quickAddVariantId?: string }) => [i.id, i.quickAddVariantId]),
+      );
+      const only = await prisma.productVariant.findFirstOrThrow({
+        where: { productId: simple.id },
+      });
+      expect(quick.get(simple.id)).toBe(only.id);
+      for (const other of [twoSizes, toOrder, personalised, gone]) {
+        expect(quick.has(other.id)).toBe(true);
+        expect(quick.get(other.id)).toBeUndefined();
+      }
+    });
+
+    it('a page link only works with the sort and filters it was made with', async () => {
+      const base = area();
+      const s = await shop(base);
+      for (let i = 0; i < 23; i++) await product(s.id, { price: 1000 + i });
+      const first = (await feed(base, '&sort=price_low').expect(200)).body;
+      const rest = (await feed(base, `&sort=price_low&cursor=${first.nextCursor}`).expect(200))
+        .body;
+      const prices = [...first.items, ...rest.items].map((i) => i.fromPricePaise);
+      expect(prices).toEqual(Array.from({ length: 23 }, (_, i) => 1000 + i));
+      await feed(base, `&cursor=${first.nextCursor}`).expect(400);
+      await feed(base, `&sort=price_low&maxPaise=99999&cursor=${first.nextCursor}`).expect(400);
+    });
+  });
+
+  describe('home', () => {
+    const home = (at: { lat: number; lng: number }) =>
+      http().get(`/home?lat=${at.lat}&lng=${at.lng}`).expect(200);
+
+    it('shows nothing it has no products for', async () => {
+      const { body } = await home(area());
+      expect(body.categories).toEqual([]);
+      expect(body.sections).toEqual([]);
+    });
+
+    it('builds each row from real orders, reviews, dates and prices', async () => {
+      const base = area();
+      const s = await shop(base);
+      const old = new Date(Date.now() - 60 * 86_400_000);
+      const sold = [];
+      for (let i = 0; i < 3; i++) {
+        const p = await product(s.id, { price: 80000, publishedAt: old });
+        await sell(s.id, p.id, 3 + i, [5, 5, 4]);
+        sold.push(p.id);
+      }
+      // One order and one review: neither popular nor loved.
+      const once = await product(s.id, { price: 80000, publishedAt: old, category: 'cakes' });
+      await sell(s.id, once.id, 1, [5]);
+      const fresh = [];
+      for (let i = 0; i < 3; i++) {
+        fresh.push((await product(s.id, { price: 15000 + i })).id);
+      }
+      const { body } = await home(base);
+      const row = (key: string) =>
+        body.sections.find((x: { key: string }) => x.key === key)?.items as
+          (Item & { rating?: { average: number; count: number } })[] | undefined;
+      expect(row('popular')!.map((i) => i.id)).toEqual([...sold].reverse());
+      expect(row('popular')![0]!.rating).toEqual({ average: 4.7, count: 3 });
+      expect(
+        row('loved')!
+          .map((i) => i.id)
+          .sort(),
+      ).toEqual([...sold].sort());
+      expect(row('new')!.map((i) => i.id)).toEqual([...fresh].reverse());
+      expect(row('new')![0]!.rating).toBeUndefined();
+      expect(
+        row('budget')!
+          .map((i) => i.id)
+          .sort(),
+      ).toEqual([...fresh].sort());
+      expect(row('personalised')).toBeUndefined();
+      expect(body.categories.map((c: { slug: string }) => c.slug).sort()).toEqual([
+        'cakes',
+        'terracotta',
+      ]);
+    });
+
+    it('leaves out what cannot be ordered now', async () => {
+      const base = area();
+      const s = await shop(base);
+      const ids = [];
+      for (let i = 0; i < 3; i++) ids.push((await product(s.id, { price: 5000 })).id);
+      await prisma.productVariant.updateMany({ where: { productId: ids[0]! }, data: { stock: 0 } });
+      const { body } = await home(base);
+      expect(body.sections).toEqual([]);
+      expect(body.categories).toEqual([{ slug: 'terracotta', liveProducts: 3, photo: null }]);
+    });
+  });
 });

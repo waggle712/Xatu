@@ -39,11 +39,14 @@ async function rawRequest<T>(
   // UI testing builds: answered by the in-app demo backend (no server, no real money).
   if (DEMO_MODE) {
     try {
-      return (await demoRequest(
+      const answer: unknown = await demoRequest(
         options.method ?? 'GET',
         path,
         options.body as Record<string, unknown> | undefined,
-      )) as T;
+      );
+      // A copy, as over the network: the demo server changes its own objects in place, and a
+      // screen holding the same object would never see the change.
+      return (answer === undefined ? undefined : JSON.parse(JSON.stringify(answer))) as T;
     } catch (err) {
       if (err instanceof DemoError)
         throw new ApiRequestError(err.status, err.code, err.message, err.details);

@@ -25,6 +25,7 @@ export const NOTIFYING_TOPICS = [
   'shop_chat.message',
   'dispute.opened',
   'dispute.decided',
+  'reel.reviewed',
 ] as const;
 
 /**

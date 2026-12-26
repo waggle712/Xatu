@@ -1,12 +1,23 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import {
+  type DiscoverySort,
   type FeedItem,
   type FeedPage,
   type FeedQuery,
   FEED_PAGE_SIZE,
   hasTamil,
+  HOME_BUDGET_PAISE,
+  HOME_SECTION_MAX,
+  HOME_SECTION_MIN,
+  type HomePage,
+  type HomeQuery,
+  type HomeSectionKey,
+  MAKERS_MAX,
+  type MakersPage,
+  type MakersQuery,
   type NearbyMaker,
   normaliseQuery,
+  type RatingSummary,
   roundPoint,
   type SearchPage,
   type SearchQuery,
@@ -17,11 +28,14 @@ import { paiseToNumber } from '../../common/money.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { MediaService } from '../media/media.service.js';
+import { PopularSearches } from './popular-searches.js';
 
 /** Search stays local: products within this distance of the buyer (or Trichy centre). */
 export const SEARCH_RADIUS_KM = 50;
-const MAX_MAKERS = 50;
 const MAX_TERMS = 6;
+/** The home page is built from this many of the nearest products. */
+const HOME_POOL = 400;
+const HOME_RADIUS_KM = 25;
 
 interface Row {
   id: string;
@@ -39,8 +53,17 @@ interface Row {
   min_price: bigint;
   total_stock: number;
   variant_count: number;
+  only_variant_id: string | null;
   media_id: string | null;
   score: bigint;
+}
+
+interface HomeRow extends Omit<Row, 'score'> {
+  category: string | null;
+  personalised: boolean;
+  is_new: boolean;
+  published_at: Date;
+  sold: number;
 }
 
 interface Cursor {
@@ -52,6 +75,8 @@ interface Cursor {
   r: number;
   c: string | null;
   q: string | null;
+  /** The sort and filters the page was made with (missing in links made before they existed). */
+  f?: string;
   s: string;
   id: string;
 }
@@ -70,6 +95,7 @@ export class DiscoveryService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly media: MediaService,
+    private readonly popular: PopularSearches,
   ) {}
 
   async feed(query: FeedQuery): Promise<FeedPage> {
@@ -83,16 +109,19 @@ export class DiscoveryService {
         r: query.radiusKm,
         c: category,
         q: null,
+        f: signature(query),
       });
     }
     const asOf = cursor ? new Date(cursor.asOf) : new Date();
     const radiusM = query.radiusKm * 1000;
     const point = Prisma.sql`ST_SetSRID(ST_MakePoint(${origin.lng}, ${origin.lat}), 4326)::geography`;
-    const categoryFilter = inCategory(category);
+    const categoryFilter = Prisma.sql`${inCategory(category)} ${refine(query)}`;
 
     // 50% nearness (halves at 3 km), 30% freshness (two-week decay), 20% shop reliability
     // (verified for now; orders, reviews and disputes join this in prompts 17-19).
-    const score = Prisma.sql`round(1000000 * (
+    const score = query.sort
+      ? sortScore(query.sort)
+      : Prisma.sql`round(1000000 * (
         0.5 / (1 + meters / 3000.0)
       + 0.3 * exp(-extract(epoch FROM (${asOf}::timestamp - published_at)) / 86400.0 / 14)
       + 0.2 * (CASE WHEN verified THEN 1 ELSE 0.5 END)))::bigint`;
@@ -120,6 +149,7 @@ export class DiscoveryService {
               r: query.radiusKm,
               c: category,
               q: null,
+              f: signature(query),
               s: last.score.toString(),
               id: last.id,
             })
@@ -129,18 +159,20 @@ export class DiscoveryService {
     };
   }
 
-  async search(query: SearchQuery): Promise<SearchPage> {
+  async search(query: SearchQuery, viewer?: string): Promise<SearchPage> {
     const origin = this.origin(query);
     const q = normaliseQuery(query.q);
     const category = query.category ?? null;
+    const radiusKm = query.radiusKm ?? SEARCH_RADIUS_KM;
     const cursor = query.cursor ? decodeCursor(query.cursor) : null;
     if (cursor) {
       this.checkCursor(cursor, {
         kind: 'search',
         ...origin,
-        r: SEARCH_RADIUS_KM,
+        r: radiusKm,
         c: category,
         q,
+        f: signature(query),
       });
     }
     const asOf = cursor ? new Date(cursor.asOf) : new Date();
@@ -149,16 +181,20 @@ export class DiscoveryService {
 
     // A term matches when it is word-similar (pg_trgm, threshold 0.6) to the English or Tamil
     // title or the shop name. Relevance counts 80%, nearness 20%.
-    const rows = await this.prisma.$queryRaw<Row[]>`
-      SELECT * FROM (
-        SELECT c.*, round(1000000 * (
+    const score = query.sort
+      ? sortScore(query.sort)
+      : Prisma.sql`round(1000000 * (
             0.8 * (SELECT max(greatest(
                      word_similarity(t, c.title),
                      word_similarity(t, coalesce(c.title_ta, '')),
                      0.8 * word_similarity(t, c.business_name)))
                    FROM unnest(${terms}::text[]) t)
-          + 0.2 / (1 + c.meters / 3000.0)))::bigint AS score
-        FROM (${this.candidates(point, SEARCH_RADIUS_KM * 1000, asOf, inCategory(category))}) c
+          + 0.2 / (1 + c.meters / 3000.0)))::bigint`;
+    const extra = Prisma.sql`${inCategory(category)} ${refine(query)}`;
+    const rows = await this.prisma.$queryRaw<Row[]>`
+      SELECT * FROM (
+        SELECT c.*, ${score} AS score
+        FROM (${this.candidates(point, radiusKm * 1000, asOf, extra)}) c
         WHERE EXISTS (
           SELECT 1 FROM unnest(${terms}::text[]) t
           WHERE t <% c.title OR t <% coalesce(c.title_ta, '') OR t <% c.business_name)
@@ -169,6 +205,8 @@ export class DiscoveryService {
 
     const page = rows.slice(0, FEED_PAGE_SIZE);
     const last = page[page.length - 1];
+    // Only what someone chose to search for, not every few letters while typing.
+    if (query.submitted && !cursor && page.length > 0) await this.popular.note(q, viewer);
     return {
       items: await this.toItems(page),
       nextCursor:
@@ -179,15 +217,133 @@ export class DiscoveryService {
               asOf: asOf.toISOString(),
               lat: origin.lat,
               lng: origin.lng,
-              r: SEARCH_RADIUS_KM,
+              r: radiusKm,
               c: category,
               q,
+              f: signature(query),
               s: last.score.toString(),
               id: last.id,
             })
           : null,
       terms,
     };
+  }
+
+  /** Makers with something on sale near a point: by words, by category, nearest or featured first. */
+  async findMakers(query: MakersQuery): Promise<MakersPage> {
+    const origin = this.origin(query);
+    const point = Prisma.sql`ST_SetSRID(ST_MakePoint(${origin.lng}, ${origin.lat}), 4326)::geography`;
+    const terms = query.q ? await this.expand(normaliseQuery(query.q)) : null;
+    const extra = Prisma.sql`${inCategory(query.category ?? null)}
+      ${query.verified ? Prisma.sql`AND s.verification_status = 'verified'` : Prisma.empty}
+      ${
+        terms
+          ? Prisma.sql`AND EXISTS (SELECT 1 FROM unnest(${terms}::text[]) t
+              WHERE t <% s.business_name OR t <% coalesce(s.area_name, '') OR t <% s.handle)`
+          : Prisma.empty
+      }`;
+    const items = await this.makers(point, query.radiusKm * 1000, extra);
+    if (query.sort === 'featured') {
+      // Verified first, then stars once three people have rated the shop, then more to choose from.
+      const stars = (m: NearbyMaker) =>
+        m.rating && m.rating.count >= 3 ? (m.rating.average ?? 0) : 0;
+      items.sort(
+        (a, b) =>
+          Number(b.verified) - Number(a.verified) ||
+          stars(b) - stars(a) ||
+          b.liveProducts - a.liveProducts ||
+          a.distanceKm - b.distanceKm,
+      );
+    }
+    return { items: items.slice(0, MAKERS_MAX) };
+  }
+
+  /**
+   * The home page's rows, all from what is really on sale nearby: categories with a photo of one of
+   * their own products, what people bought and reviewed, what is new, what can be personalised and
+   * what costs little. A row without enough products behind it is left out, never padded.
+   */
+  async home(query: HomeQuery): Promise<HomePage> {
+    const origin = this.origin(query);
+    const point = Prisma.sql`ST_SetSRID(ST_MakePoint(${origin.lng}, ${origin.lat}), 4326)::geography`;
+    const rows = await this.prisma.$queryRaw<HomeRow[]>`
+      WITH near AS (
+        SELECT * FROM (${this.candidates(point, HOME_RADIUS_KM * 1000, new Date(), Prisma.empty)}) c
+        ORDER BY c.meters, c.id DESC LIMIT ${HOME_POOL}
+      )
+      SELECT near.*, cat.slug AS category, coalesce(cust.enabled, false) AS personalised,
+             near.published_at > now() - interval '30 days' AS is_new,
+             (SELECT count(DISTINCT o.id) FROM order_items oi JOIN orders o ON o.id = oi.order_id
+              WHERE oi.product_id = near.id AND o.status = 'completed'
+                AND o.created_at > now() - interval '90 days')::int AS sold
+      FROM near
+      JOIN products p ON p.id = near.id
+      LEFT JOIN categories cat ON cat.id = p.category_id
+      LEFT JOIN product_customise cust ON cust.product_id = near.id
+      ORDER BY near.meters, near.id DESC`;
+
+    const ratings = await this.ratings(rows.map((r) => r.id));
+    const available = rows.filter((r) => r.total_stock > 0);
+    const stars = (r: HomeRow) => ratings.get(r.id)?.average ?? 0;
+    const newest = (a: HomeRow, b: HomeRow) => b.published_at.getTime() - a.published_at.getTime();
+    const picks: Record<HomeSectionKey, HomeRow[]> = {
+      // Two separate orders at least: one sale is not "popular".
+      popular: available.filter((r) => r.sold >= 2).sort((a, b) => b.sold - a.sold),
+      new: available.filter((r) => r.is_new).sort(newest),
+      loved: available
+        .filter((r) => stars(r) >= 4.3 && ratings.get(r.id)!.count >= 3)
+        .sort((a, b) => stars(b) - stars(a)),
+      personalised: available.filter((r) => r.personalised),
+      budget: available.filter((r) => r.min_price <= BigInt(HOME_BUDGET_PAISE)),
+    };
+    const chosen = (Object.keys(picks) as HomeSectionKey[])
+      .filter((key) => picks[key].length >= HOME_SECTION_MIN)
+      .map((key) => ({ key, rows: picks[key].slice(0, HOME_SECTION_MAX) }));
+    const items = new Map(
+      (await this.toItems([...new Set(chosen.flatMap((s) => s.rows))], ratings)).map((i) => [
+        i.id,
+        i,
+      ]),
+    );
+
+    const categories = new Map<string, { liveProducts: number; mediaId: string | null }>();
+    for (const r of rows) {
+      if (!r.category) continue;
+      const c = categories.get(r.category) ?? { liveProducts: 0, mediaId: null };
+      categories.set(r.category, {
+        liveProducts: c.liveProducts + 1,
+        mediaId: c.mediaId ?? r.media_id,
+      });
+    }
+    const photos = await this.media.imagesFor(
+      [...categories.values()].flatMap((c) => (c.mediaId ? [c.mediaId] : [])),
+    );
+    return {
+      origin: { lat: origin.lat, lng: origin.lng, approximate: origin.approximate },
+      categories: [...categories].map(([slug, c]) => ({
+        slug,
+        liveProducts: c.liveProducts,
+        photo: (c.mediaId && photos.get(c.mediaId)) || null,
+      })),
+      sections: chosen.map((s) => ({ key: s.key, items: s.rows.map((r) => items.get(r.id)!) })),
+    };
+  }
+
+  /** Average and number of live reviews (only buyers of completed orders can write one). */
+  private async ratings(ids: string[]): Promise<Map<string, RatingSummary>> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.prisma.review.groupBy({
+      by: ['productId'],
+      where: { productId: { in: ids }, moderationStatus: 'live' },
+      _avg: { rating: true },
+      _count: { _all: true },
+    });
+    return new Map(
+      rows.map((r) => [
+        r.productId!,
+        { average: Math.round((r._avg.rating ?? 0) * 10) / 10, count: r._count._all },
+      ]),
+    );
   }
 
   /**
@@ -202,6 +358,9 @@ export class DiscoveryService {
              s.verification_status = 'verified' AS verified, s.area_name, s.city,
              ST_Distance(s.approx_location, ${point}) AS meters,
              v.min_price, v.total_stock, v.variant_count,
+             CASE WHEN v.variant_count = 1 AND NOT p.made_to_order AND NOT EXISTS (
+               SELECT 1 FROM product_customise pc WHERE pc.product_id = p.id AND pc.enabled
+             ) THEN v.any_variant END AS only_variant_id,
              (SELECT pm.media_id FROM product_media pm
               WHERE pm.product_id = p.id ORDER BY pm.position LIMIT 1) AS media_id
       FROM products p
@@ -209,6 +368,7 @@ export class DiscoveryService {
       JOIN LATERAL (
         -- Units someone is paying for right now are not free (as in the catalog's heldUnits).
         SELECT min(pv.price_paise) AS min_price, count(*)::int AS variant_count,
+               (array_agg(pv.id))[1] AS any_variant,
                coalesce(sum(greatest(pv.stock - coalesce(h.held, 0), 0)), 0)::int AS total_stock
         FROM product_variants pv
         LEFT JOIN LATERAL (
@@ -238,18 +398,31 @@ export class DiscoveryService {
         meters: number;
         live_products: number;
         cover_media_id: string | null;
+        seller_id: string;
       }[]
     >`
-      SELECT c.handle, c.business_name, c.verified, c.area_name, c.city, s.cover_media_id,
+      SELECT s.id AS seller_id, c.handle, c.business_name, c.verified, c.area_name, c.city, s.cover_media_id,
              ST_Y(s.approx_location::geometry) AS lat, ST_X(s.approx_location::geometry) AS lng,
              min(c.meters) AS meters, count(*)::int AS live_products
       FROM (${this.candidates(point, radiusM, new Date(), extra)}) c
       JOIN seller_profiles s ON s.handle = c.handle
-      GROUP BY c.handle, c.business_name, c.verified, c.area_name, c.city, s.cover_media_id, s.approx_location
+      GROUP BY s.id, c.handle, c.business_name, c.verified, c.area_name, c.city, s.cover_media_id, s.approx_location
       ORDER BY meters, c.handle
-      LIMIT ${MAX_MAKERS}`;
-    const covers = await this.media.imagesFor(
-      rows.flatMap((r) => (r.cover_media_id ? [r.cover_media_id] : [])),
+      LIMIT ${MAKERS_MAX}`;
+    const [covers, reviews] = await Promise.all([
+      this.media.imagesFor(rows.flatMap((r) => (r.cover_media_id ? [r.cover_media_id] : []))),
+      this.prisma.review.groupBy({
+        by: ['sellerId'],
+        where: { sellerId: { in: rows.map((r) => r.seller_id) }, moderationStatus: 'live' },
+        _avg: { rating: true },
+        _count: { _all: true },
+      }),
+    ]);
+    const ratings = new Map(
+      reviews.map((r) => [
+        r.sellerId,
+        { average: Math.round((r._avg.rating ?? 0) * 10) / 10, count: r._count._all },
+      ]),
     );
     return rows.map((r): NearbyMaker => ({
       handle: r.handle,
@@ -261,11 +434,12 @@ export class DiscoveryService {
       distanceKm: Math.round(r.meters / 100) / 10,
       liveProducts: r.live_products,
       cover: (r.cover_media_id && covers.get(r.cover_media_id)) || null,
+      ...(ratings.has(r.seller_id) ? { rating: ratings.get(r.seller_id)! } : {}),
     }));
   }
 
   /** The query plus Tamil spellings of Latin words (and Latin spellings of Tamil words). */
-  private async expand(q: string): Promise<string[]> {
+  async expand(q: string): Promise<string[]> {
     // Whole words only (padded with spaces), so "sweet potato" never pulls in பானை via "pot".
     const padded = ` ${q} `;
     const rows = hasTamil(q)
@@ -282,10 +456,14 @@ export class DiscoveryService {
     return [...new Set([q, ...rows.map((r) => r.term)])].slice(0, MAX_TERMS);
   }
 
-  private async toItems(rows: Row[]): Promise<FeedItem[]> {
-    const images = await this.media.imagesFor(
-      rows.flatMap((r) => (r.media_id ? [r.media_id] : [])),
-    );
+  private async toItems(
+    rows: Omit<Row, 'score'>[],
+    known?: Map<string, RatingSummary>,
+  ): Promise<FeedItem[]> {
+    const [images, ratings] = await Promise.all([
+      this.media.imagesFor(rows.flatMap((r) => (r.media_id ? [r.media_id] : []))),
+      known ?? this.ratings(rows.map((r) => r.id)),
+    ]);
     return rows.map((r) => ({
       id: r.id,
       title: r.title,
@@ -305,6 +483,8 @@ export class DiscoveryService {
         city: r.city,
       },
       distanceKm: Math.round(r.meters / 100) / 10,
+      ...(ratings.has(r.id) ? { rating: ratings.get(r.id)! } : {}),
+      ...(r.only_variant_id && r.total_stock > 0 ? { quickAddVariantId: r.only_variant_id } : {}),
     }));
   }
 
@@ -314,7 +494,7 @@ export class DiscoveryService {
 
   private checkCursor(
     cursor: Cursor,
-    expected: Pick<Cursor, 'kind' | 'lat' | 'lng' | 'r' | 'c' | 'q'>,
+    expected: Pick<Cursor, 'kind' | 'lat' | 'lng' | 'r' | 'c' | 'q' | 'f'>,
   ): void {
     const same =
       cursor.kind === expected.kind &&
@@ -322,7 +502,8 @@ export class DiscoveryService {
       cursor.lng === expected.lng &&
       cursor.r === expected.r &&
       cursor.c === expected.c &&
-      cursor.q === expected.q;
+      cursor.q === expected.q &&
+      (cursor.f ?? '').replace(/\|+$/, '') === expected.f;
     if (!same) throw invalidCursor();
   }
 }
@@ -367,7 +548,8 @@ function decodeCursor(raw: string): Cursor {
     typeof c.s !== 'string' ||
     !/^\d{1,12}$/.test(c.s) ||
     typeof c.id !== 'string' ||
-    !uuid.test(c.id)
+    !uuid.test(c.id) ||
+    (c.f !== undefined && typeof c.f !== 'string')
   ) {
     throw invalidCursor();
   }
@@ -382,3 +564,86 @@ const inCategory = (slug: string | null): Prisma.Sql =>
   slug
     ? Prisma.sql`AND p.category_id = (SELECT id FROM categories WHERE slug = ${slug})`
     : Prisma.empty;
+
+type Refine = Pick<
+  FeedQuery,
+  | 'sort'
+  | 'minPaise'
+  | 'maxPaise'
+  | 'inStock'
+  | 'verified'
+  | 'making'
+  | 'personalised'
+  | 'delivery'
+  | 'minRating'
+>;
+
+/** The chosen filters, as SQL inside `candidates` (p = product, s = shop, v = its options). */
+const refine = (q: Refine): Prisma.Sql => Prisma.sql`
+  ${q.minPaise === undefined ? Prisma.empty : Prisma.sql`AND v.min_price >= ${BigInt(q.minPaise)}`}
+  ${q.maxPaise === undefined ? Prisma.empty : Prisma.sql`AND v.min_price <= ${BigInt(q.maxPaise)}`}
+  ${q.inStock ? Prisma.sql`AND v.total_stock > 0` : Prisma.empty}
+  ${q.verified ? Prisma.sql`AND s.verification_status = 'verified'` : Prisma.empty}
+  ${q.making ? Prisma.sql`AND p.made_to_order = ${q.making === 'to_order'}` : Prisma.empty}
+  ${
+    q.personalised
+      ? Prisma.sql`AND ${q.personalised === 'no' ? Prisma.sql`NOT` : Prisma.empty} EXISTS (
+          SELECT 1 FROM product_customise pc WHERE pc.product_id = p.id AND pc.enabled)`
+      : Prisma.empty
+  }
+  ${
+    q.delivery
+      ? Prisma.sql`AND ${q.delivery}::"FulfilmentMode" = ANY(p.fulfilment_modes)
+          AND ${q.delivery === 'pickup' ? Prisma.sql`s.pickup_available` : Prisma.sql`s.local_delivery`}`
+      : Prisma.empty
+  }
+  ${
+    q.minRating
+      ? Prisma.sql`AND (SELECT avg(rv.rating) FROM reviews rv
+          WHERE rv.product_id = p.id AND rv.moderation_status = 'live') >= ${q.minRating}`
+      : Prisma.empty
+  }`;
+
+/** Any order as one whole number, highest first, so every list pages the same way. */
+function sortScore(sort: DiscoverySort): Prisma.Sql {
+  switch (sort) {
+    case 'nearest':
+      return Prisma.sql`(1000000000 - round(meters))::bigint`;
+    case 'popular':
+      // Separate completed orders in 90 days, then how many people saved it.
+      return Prisma.sql`(
+        (SELECT count(DISTINCT o.id) FROM order_items oi JOIN orders o ON o.id = oi.order_id
+         WHERE oi.product_id = c.id AND o.status = 'completed'
+           AND o.created_at > now() - interval '90 days') * 10000
+        + (SELECT least(count(*), 9999) FROM saved_products sp WHERE sp.product_id = c.id))::bigint`;
+    case 'newest':
+      return Prisma.sql`extract(epoch FROM published_at)::bigint`;
+    case 'price_low':
+      return Prisma.sql`(99999999999 - min_price)::bigint`;
+    case 'price_high':
+      return Prisma.sql`min_price::bigint`;
+    case 'rating':
+      // Stars first, then how many people agree; products without a review come last.
+      return Prisma.sql`coalesce((
+        SELECT round(avg(rv.rating) * 100) * 10000 + least(count(*), 9999) FROM reviews rv
+        WHERE rv.product_id = c.id AND rv.moderation_status = 'live'), 0)::bigint`;
+  }
+}
+
+/** Ties a page link to the sort and filters it was made with. */
+const signature = (q: Refine): string =>
+  [
+    q.sort,
+    q.minPaise,
+    q.maxPaise,
+    q.inStock ? 1 : undefined,
+    q.verified ? 1 : undefined,
+    q.making,
+    q.personalised,
+    q.delivery,
+    q.minRating,
+  ]
+    .map((v) => v ?? '')
+    .join('|')
+    // Trailing blanks go, so links made before the newer filters existed still work.
+    .replace(/\|+$/, '');

@@ -1,7 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReelView } from '@xatu/shared';
 import { ThemeProvider } from '@xatu/ui';
-import { router } from 'expo-router';
 import i18n from '../../../lib/i18n';
 import { useSession } from '../../../store/session';
 import { ProductStrip } from '../ProductStrip';
@@ -11,7 +10,6 @@ jest.mock('expo-image', () => {
   const { View } = jest.requireActual('react-native');
   return { Image: View };
 });
-jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 const mockTap = jest.fn((..._a: unknown[]) => Promise.resolve());
 jest.mock('../api', () => ({ postProductTap: (...a: unknown[]) => mockTap(...a) }));
 
@@ -25,6 +23,7 @@ const product = (over: Partial<ReelView['products'][number]> = {}) => ({
   rating: { average: 4.6, count: 38 },
   ...over,
 });
+const onOpen = jest.fn();
 const wrap = (ui: React.ReactElement) => render(<ThemeProvider>{ui}</ThemeProvider>);
 
 beforeEach(async () => {
@@ -35,14 +34,16 @@ beforeEach(async () => {
 
 describe('ProductStrip', () => {
   it('is hidden when the reel has no products', async () => {
-    await wrap(<ProductStrip reelId={REEL} products={[]} deviceId="device-1234" />);
+    await wrap(<ProductStrip reelId={REEL} products={[]} deviceId="device-1234" onOpen={onOpen} />);
     expect(screen.queryByTestId('product-strip')).toBeNull();
   });
 
   it('shows the title, price and rating', async () => {
-    await wrap(<ProductStrip reelId={REEL} products={[product()]} deviceId="device-1234" />);
+    await wrap(
+      <ProductStrip reelId={REEL} products={[product()]} deviceId="device-1234" onOpen={onOpen} />,
+    );
     expect(screen.getByText('Clay diya set')).toBeTruthy();
-    expect(screen.getByText('★ 4.6 · 38')).toBeTruthy();
+    expect(screen.getByText('★ 4.6 (38)')).toBeTruthy();
     expect(screen.getByText(/450/)).toBeTruthy();
   });
 
@@ -52,6 +53,7 @@ describe('ProductStrip', () => {
         reelId={REEL}
         products={[product({ rating: { average: null, count: 0 } })]}
         deviceId="device-1234"
+        onOpen={onOpen}
       />,
     );
     expect(screen.queryByText(/★/)).toBeNull();
@@ -60,17 +62,19 @@ describe('ProductStrip', () => {
   it('uses the Tamil title in Tamil', async () => {
     useSession.setState({ language: 'ta' });
     await i18n.changeLanguage('ta');
-    await wrap(<ProductStrip reelId={REEL} products={[product()]} deviceId="device-1234" />);
+    await wrap(
+      <ProductStrip reelId={REEL} products={[product()]} deviceId="device-1234" onOpen={onOpen} />,
+    );
     expect(screen.getByText('களிமண் விளக்கு')).toBeTruthy();
   });
 
   it('posts the tap before opening the product', async () => {
-    await wrap(<ProductStrip reelId={REEL} products={[product()]} deviceId="device-1234" />);
+    await wrap(
+      <ProductStrip reelId={REEL} products={[product()]} deviceId="device-1234" onOpen={onOpen} />,
+    );
     await fireEvent.press(screen.getByText('Clay diya set'));
     expect(mockTap).toHaveBeenCalledWith(REEL, product().id, 'device-1234');
-    expect(router.push).toHaveBeenCalledWith(`/p/${product().id}`);
-    expect(mockTap.mock.invocationCallOrder[0]!).toBeLessThan(
-      (router.push as jest.Mock).mock.invocationCallOrder[0]!,
-    );
+    expect(onOpen).toHaveBeenCalledWith(product());
+    expect(mockTap.mock.invocationCallOrder[0]!).toBeLessThan(onOpen.mock.invocationCallOrder[0]!);
   });
 });

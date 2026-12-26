@@ -710,6 +710,16 @@ describe('Privacy: consent, export, account deletion (e2e)', () => {
       data: [a, b, c].map((r) => ({ userId: buyer.userId, reelId: r.id })),
     });
     await prisma.reelLike.create({ data: { userId: keep.userId, reelId: a.id } });
+    // Comments: two of theirs that are shown, one staff hid (already off the count), one of another's.
+    await prisma.reelComment.createMany({
+      data: [
+        { reelId: a.id, userId: buyer.userId, body: 'Zyxcomment one' },
+        { reelId: a.id, userId: buyer.userId, body: 'Zyxcomment two' },
+        { reelId: a.id, userId: buyer.userId, body: 'Zyxheld', moderationStatus: 'held' },
+        { reelId: a.id, userId: keep.userId, body: 'Someone else' },
+      ],
+    });
+    await prisma.reel.update({ where: { id: a.id }, data: { commentCount: 3 } });
     await prisma.reelWatch.createMany({
       data: [
         {
@@ -731,6 +741,11 @@ describe('Privacy: consent, export, account deletion (e2e)', () => {
       [a.id, b.id, c.id].sort(),
     );
     expect(exp.body.reels).toEqual([]);
+    expect(exp.body.reelComments.map((c: { body: string }) => c.body).sort()).toEqual([
+      'Zyxcomment one',
+      'Zyxcomment two',
+      'Zyxheld',
+    ]);
     // Their own watch history (never another person's) and the reel a follow came from.
     expect(exp.body.reelWatches).toEqual([
       { reelId: a.id, day: '2026-01-02', completed: false, lastSeenAt: expect.any(String) },
@@ -762,6 +777,10 @@ describe('Privacy: consent, export, account deletion (e2e)', () => {
       );
     expect(await counts()).toEqual({ [a.id]: 4, [b.id]: 0, [c.id]: 0, [untouched.id]: 7 });
     expect(await prisma.reelLike.count({ where: { userId: buyer.userId } })).toBe(0);
+    expect(await prisma.reelComment.count({ where: { userId: buyer.userId } })).toBe(0);
+    expect(await prisma.reel.findUniqueOrThrow({ where: { id: a.id } })).toMatchObject({
+      commentCount: 1,
+    });
     expect(await prisma.reelLike.count({ where: { userId: keep.userId } })).toBe(1);
     expect(await prisma.reelWatch.count({ where: { viewerKey: `u:${buyer.userId}` } })).toBe(0);
     expect(await prisma.reelWatch.count({ where: { viewerKey: `u:${keep.userId}` } })).toBe(1);

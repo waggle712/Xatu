@@ -1,13 +1,21 @@
 import { APP_NAME } from '@xatu/config/brand';
 import { productSharePath, shareUrl, shopSharePath } from '@xatu/shared';
-import { Text, useTheme } from '@xatu/ui';
+import { Button, Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
 import { Flag, Heart, Share2 } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
-import { Alert, Platform, Pressable, Share, View } from 'react-native';
+import {
+  Alert,
+  Platform,
+  Pressable,
+  Share,
+  type StyleProp,
+  View,
+  type ViewStyle,
+} from 'react-native';
 import * as Haptics from 'expo-haptics';
 import Animated from 'react-native-reanimated';
-import { usePop } from '../../components/varor';
+import { IconButton, PhotoPill, usePop } from '../../components/varor';
 import { track } from '../../lib/analytics';
 import { WEB_URL } from '../../lib/config';
 import { errorMessage } from '../../lib/errors';
@@ -32,11 +40,14 @@ export function SaveButton({
   title,
   source,
   overlay = false,
+  size = 36,
 }: {
   productId: string;
   title: string;
   source: SaveSource;
   overlay?: boolean;
+  /** Of the round button on a photo. */
+  size?: number;
 }) {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -81,8 +92,8 @@ export function SaveButton({
       <Animated.View
         style={[
           {
-            width: overlay ? 36 : 48,
-            height: overlay ? 36 : 48,
+            width: overlay ? size : 48,
+            height: overlay ? size : 48,
             borderRadius: 24,
             alignItems: 'center',
             justifyContent: 'center',
@@ -94,7 +105,8 @@ export function SaveButton({
         <Heart
           size={overlay ? 20 : 24}
           strokeWidth={1.9}
-          color={saved ? theme.colors.coral : theme.colors.ink}
+          // The outline stays dark, so a saved heart is clear without telling the colours apart.
+          color={theme.colors.ink}
           fill={saved ? theme.colors.coral : 'transparent'}
         />
       </Animated.View>
@@ -103,20 +115,26 @@ export function SaveButton({
 }
 
 /**
- * Follow / Following pill for a shop page or a reel. Hidden on your own shop. `sourceReelId`
+ * Follow / Following button for a shop page or a reel. Hidden on your own shop. `sourceReelId`
  * tells the shop which reel the follow came from. Signed out, it opens sign-in.
  */
 export function FollowButton({
   handle,
   businessName,
   sourceReelId,
+  size,
+  onPhoto,
+  style,
 }: {
   handle: string;
   businessName: string;
   sourceReelId?: string;
+  size?: 'small';
+  /** The small light kind, for on top of a video. */
+  onPhoto?: boolean;
+  style?: StyleProp<ViewStyle>;
 }) {
   const { t } = useTranslation();
-  const theme = useTheme();
   const enabled = useSocialEnabled();
   const signedIn = useSession((s) => s.status === 'signedIn');
   const following = useIsFollowing(handle);
@@ -139,32 +157,23 @@ export function FollowButton({
     );
   };
 
+  const label = t(following ? 'social.following' : 'social.follow');
+  const spoken = t(following ? 'social.unfollowLabel' : 'social.followLabel', {
+    name: businessName,
+  });
+  if (onPhoto) {
+    return <PhotoPill label={label} accessibilityLabel={spoken} on={following} onPress={onPress} />;
+  }
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={t(following ? 'social.unfollowLabel' : 'social.followLabel', {
-        name: businessName,
-      })}
+    <Button
+      size={size}
+      variant={following ? 'secondary' : 'primary'}
+      label={label}
+      accessibilityLabel={spoken}
       accessibilityState={{ selected: following }}
       onPress={onPress}
-      style={({ pressed }) => ({
-        minHeight: 48,
-        maxWidth: '100%',
-        paddingHorizontal: theme.space[6],
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderRadius: theme.radius.pill,
-        borderWidth: 1,
-        borderColor: following ? theme.colors.line : theme.colors.marigold,
-        backgroundColor: following ? theme.colors.surfaceRaised : theme.colors.marigold,
-        opacity: pressed ? 0.85 : 1,
-      })}
-    >
-      {/* Capped at 200% so the one-word Tamil label never splits mid-word. */}
-      <Text variant="label" color={following ? 'ink' : 'onMarigold'} maxFontSizeMultiplier={2}>
-        {t(following ? 'social.following' : 'social.follow')}
-      </Text>
-    </Pressable>
+      style={style}
+    />
   );
 }
 
@@ -173,7 +182,7 @@ export type ShareSubject =
   | { type: 'shop'; handle: string; businessName: string };
 
 /** Opens the system share sheet with the web link (opens the app when installed). */
-export function ShareButton({ subject }: { subject: ShareSubject }) {
+export function ShareButton({ subject, overlay }: { subject: ShareSubject; overlay?: boolean }) {
   const { t } = useTranslation();
   const theme = useTheme();
   const enabled = useSocialEnabled();
@@ -199,20 +208,12 @@ export function ShareButton({ subject }: { subject: ShareSubject }) {
   };
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={t('social.share')}
+    <IconButton
+      overlay={overlay}
+      label={t('social.share')}
+      icon={<Share2 size={overlay ? 20 : 23} strokeWidth={1.9} color={theme.colors.ink} />}
       onPress={onPress}
-      style={({ pressed }) => ({
-        width: 48,
-        height: 48,
-        alignItems: 'center',
-        justifyContent: 'center',
-        opacity: pressed ? 0.7 : 1,
-      })}
-    >
-      <Share2 size={24} strokeWidth={1.75} color={theme.colors.ink} />
-    </Pressable>
+    />
   );
 }
 
