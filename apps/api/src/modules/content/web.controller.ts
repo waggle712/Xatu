@@ -121,6 +121,7 @@ export class WebController {
         webUrl: shareUrl(webBase(), path),
         appPath: `${APP_SCHEME}:/${path}`,
         appStoreUrl: env.APP_STORE_URL,
+        playStoreUrl: env.PLAY_STORE_URL,
       }),
     );
   }
@@ -140,6 +141,7 @@ export class WebController {
         webUrl: shareUrl(webBase(), path),
         appPath: `${APP_SCHEME}:/${path}`,
         appStoreUrl: env.APP_STORE_URL,
+        playStoreUrl: env.PLAY_STORE_URL,
       }),
     );
   }
@@ -163,6 +165,7 @@ export class WebController {
         webUrl: shareUrl(webBase(), path),
         appPath: `${APP_SCHEME}:/${path}`,
         appStoreUrl: env.APP_STORE_URL,
+        playStoreUrl: env.PLAY_STORE_URL,
       }),
     );
   }
@@ -182,6 +185,7 @@ export class WebController {
         webUrl: shareUrl(webBase(), path),
         appPath: `${APP_SCHEME}:/${path}`,
         appStoreUrl: env.APP_STORE_URL,
+        playStoreUrl: env.PLAY_STORE_URL,
       }),
     );
   }

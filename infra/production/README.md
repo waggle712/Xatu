@@ -45,7 +45,7 @@ store reviewers, and that number never gets a staff role.
    | `R2_*`, `MEDIA_PUBLIC_BASE_URL`                                           | the live bucket                                 |
    | `LEGAL_ENTITY_NAME`, `LEGAL_ENTITY_ADDRESS`                               | the person who runs the app; later the company  |
    | `GRIEVANCE_OFFICER_NAME`, `_EMAIL`, `_PHONE`, `_ADDRESS`, `SUPPORT_EMAIL` | shown to everyone on the website and in the app |
-   | `ANDROID_CERT_SHA256`, `APPLE_TEAM_ID`, `APP_STORE_URL`                   | after the store accounts exist (app links)      |
+   | `ANDROID_CERT_SHA256`, `APPLE_TEAM_ID`, `APP_STORE_URL`, `PLAY_STORE_URL` | after the store accounts exist (app links)      |
    | `RAZORPAY_*`                                                              | **leave empty**                                 |
 
 6. `AWS_PROFILE=varor-staging infra/production/release.sh`

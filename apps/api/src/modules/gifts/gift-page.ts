@@ -1,5 +1,5 @@
 import { APP_NAME } from '@xatu/config/brand';
-import { escapeHtml, STYLE } from '../content/web-preview.js';
+import { escapeHtml, STYLE, topBar } from '../content/web-preview.js';
 
 /** The recipient's page (prompt 28): no scripts; one plain form; never the address back. */
 export function giftCsp(mediaOrigins: string[]): string {
@@ -7,6 +7,7 @@ export function giftCsp(mediaOrigins: string[]): string {
   return [
     "default-src 'none'",
     'img-src data:',
+    "font-src 'self'",
     `media-src ${media}`,
     "style-src 'unsafe-inline'",
     "base-uri 'none'",
@@ -18,13 +19,14 @@ export function giftCsp(mediaOrigins: string[]): string {
 const EXTRA = `
   .note { font-size: 1.15rem; white-space: pre-wrap; }
   form { display: grid; gap: 12px; margin-top: 16px; }
-  label { display: grid; gap: 4px; font-weight: 600; }
-  input { font: inherit; padding: 12px; min-height: 48px; border-radius: 10px; border: 1px solid #c9bfb3; }
+  label { font-weight: 600; }
+  input { display: block; width: 100%; margin-top: 4px; font: inherit; padding: 12px; min-height: 48px; border-radius: 10px; border: 1px solid var(--muted); background: var(--raised); color: var(--ink); }
   fieldset { border: 0; padding: 0; display: grid; gap: 8px; }
   .slot { display: flex; align-items: center; gap: 8px; min-height: 48px; font-weight: 400; }
-  button { font: inherit; min-height: 48px; border-radius: 999px; border: 0; padding: 12px 20px; background: #b4532a; color: #fff; font-weight: 700; }
+  .slot input { width: auto; min-height: 0; margin: 0; }
+  button { font: inherit; min-height: 48px; border-radius: 999px; border: 0; padding: 12px 20px; background: var(--action); color: var(--on-action); font-weight: 700; }
   #code { font-size: 2rem; letter-spacing: .3em; font-weight: 700; }
-  .error { color: #b00020; }
+  .error { font-weight: 700; }
 `;
 
 function shell(title: string, body: string): string {
@@ -39,7 +41,7 @@ function shell(title: string, body: string): string {
     <title>${escapeHtml(title)} · ${escapeHtml(APP_NAME)}</title>
     <style>${STYLE}${EXTRA}</style>
   </head>
-  <body><main>${body}</main></body>
+  <body><header class="top">${topBar()}</header><main>${body}</main></body>
 </html>
 `;
 }

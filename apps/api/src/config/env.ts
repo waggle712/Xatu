@@ -122,6 +122,8 @@ const envSchema = z.object({
         .filter(Boolean),
     )
     .pipe(z.array(z.string().regex(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/, 'Bad SHA-256 fingerprint'))),
+  /** Google Play page, once the app is public there. Empty = the website says it is coming. */
+  PLAY_STORE_URL: z.union([z.string().url(), z.literal('')]).default(''),
   /** App Store page for the preview page's download button. Empty = no App Store button. */
   APP_STORE_URL: z.union([z.string().url(), z.literal('')]).default(''),
   /** Razorpay TEST-mode keys. Empty = payments switched off (503 payments_unavailable). */

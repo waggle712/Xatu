@@ -7,6 +7,7 @@ import { IdentityModule } from '../identity/identity.module.js';
 import { ProfilesModule } from '../profiles/profiles.module.js';
 import { ReelVisibilityModule } from '../reels/reel-visibility.js';
 import { ReelsModule } from '../reels/reels.module.js';
+import { SiteAssetsController } from './site-assets.controller.js';
 import { SocialController } from './social.controller.js';
 import { WebController } from './web.controller.js';
 
@@ -25,7 +26,7 @@ import { WebController } from './web.controller.js';
     ReelVisibilityModule,
     ReelsModule,
   ],
-  controllers: [SocialController, WebController],
+  controllers: [SocialController, WebController, SiteAssetsController],
   providers: [RateLimitGuard],
 })
 export class ContentModule {}

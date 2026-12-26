@@ -281,3 +281,18 @@ The rules were added after prompts 1–5. These parts of the existing code don't
   created on AWS.
 - **Store builds** stop when a live setting is missing. Listing and privacy answers rewritten.
 - **Rollback:** nothing is released; revert the branch's commits. No database migration.
+
+## Website pages in the app's look (27 Dec 2026, branch `feat/website-look`)
+
+- **Pages:** front page, support, privacy, terms, account deletion, grievance officer, shared links
+  and the gift page now use the green brand colours, logo and Figtree. The front page shows the
+  stork from the home film, without the offer. Tamil and English, light and dark, no scripts.
+- **One source:** `build-tokens.mjs` also writes `packages/config/src/colors.ts`, and the logo's
+  shape moved to `packages/config/src/logo.ts`; the app and the website read the same files.
+- **Files:** `/site/stork.webp` and `/site/figtree.woff2` only, each named in the code.
+- **Download buttons** appear when `PLAY_STORE_URL` / `APP_STORE_URL` are set; until then the page
+  says the app is coming.
+- **Tests:** API unit 140, API e2e 667, mobile 336. The renewal reminder test counted everyone
+  who was told, so it depended on the order of the files; it now counts per person.
+- **Not checked:** the pages on the test server.
+- **Rollback:** revert the branch's commits. No database migration.

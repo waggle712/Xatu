@@ -48,6 +48,7 @@ const PUBLIC = new Set([
   'GET /legal/info',
   'GET /',
   'GET /support',
+  'GET /site/:file',
   'GET /privacy',
   'GET /terms',
   'GET /account-deletion',

@@ -12,6 +12,9 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit"
   },
+  "dependencies": {
+    "@xatu/config": "workspace:*"
+  },
   "peerDependencies": {
     "react": "*",
     "react-native": "*",
@@ -19,7 +22,6 @@
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
-    "@xatu/config": "workspace:*",
     "eslint": "^10.14.0",
     "typescript": "~6.0.2"
   }
