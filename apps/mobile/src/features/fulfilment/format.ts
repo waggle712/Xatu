@@ -33,6 +33,12 @@ export function timeOf(d: Date, lang: 'ta' | 'en'): string {
   return d.toLocaleTimeString(locale(lang), { hour: 'numeric', minute: '2-digit', timeZone: IST });
 }
 
+/** "Sat, 2:35 pm": for a message that may be read on another day, so never "today". */
+export function weekdayTime(d: Date, lang: 'ta' | 'en'): string {
+  const day = d.toLocaleDateString(locale(lang), { weekday: 'short', timeZone: IST });
+  return `${day}, ${timeOf(d, lang)}`;
+}
+
 /** "4:00 pm – 5:00 pm" in India time. */
 export function timeRange(start: Date, end: Date, lang: 'ta' | 'en'): string {
   return `${timeOf(start, lang)} – ${timeOf(end, lang)}`;

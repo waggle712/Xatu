@@ -21,6 +21,9 @@ import { errorMessage } from '../src/lib/errors';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** What can be wrong with something a person wrote: nothing there is for sale. */
+const WORDS_REASONS: readonly ReportReason[] = ['offensive', 'scam', 'other'];
+
 /**
  * Report a listing (?productId=), a shop (?handle=), a reel (?reelId=), a comment under one
  * (?commentId=) or a shop-chat conversation (?conversationId=). The target comes from route params, so it is checked like an
@@ -81,6 +84,7 @@ export default function ReportScreen() {
     );
   }
 
+  const words = target.type === 'conversation' || target.type === 'reel_comment';
   const apiTarget =
     target.type === 'shop'
       ? { type: 'shop' as const, handle: target.handle }
@@ -131,10 +135,10 @@ export default function ReportScreen() {
                 ? 'reels.report'
                 : 'social.reportShop',
       )}
-      subtitle={t('social.reportIntro')}
+      subtitle={t(words ? 'social.reportIntroWords' : 'social.reportIntro')}
     >
       <View accessibilityRole="radiogroup" style={{ gap: theme.space[2] }}>
-        {REPORT_REASONS.map((r) => {
+        {(words ? WORDS_REASONS : REPORT_REASONS).map((r) => {
           const selected = r === reason;
           return (
             <Pressable

@@ -136,7 +136,6 @@ function PostReelForm({ config, shop }: { config: ReelsConfig; shop: MyShop }) {
               icon={<Eye size={20} color={theme.colors.brand} />}
               disabled={!upload.fileUri}
               onPress={() => setPreview(true)}
-              style={{ flex: 1 }}
             />
             <Button
               label={t('reels.post.submit')}

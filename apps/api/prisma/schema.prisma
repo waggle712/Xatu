@@ -796,7 +796,7 @@ model InventoryReservation {
 
 model Order {
   id                    String         @id @default(uuid(7)) @db.Uuid
-  /// Short human code shown to buyers and sellers, e.g. XT-2041.
+  /// Short human code shown to buyers and sellers, e.g. VR-7KQ2MP (XT- before the app was named Varor).
   code                  String         @unique
   buyerId               String         @map("buyer_id") @db.Uuid
   sellerId              String         @map("seller_id") @db.Uuid

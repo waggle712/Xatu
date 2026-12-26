@@ -29,7 +29,7 @@ export function PhotoPage({
   /** Round overlay buttons, right side. */
   actions?: ReactNode;
   footer?: ReactNode;
-  pull: Pick<RefreshControlProps, 'refreshing' | 'onRefresh'>;
+  pull: RefreshControlProps;
   children: ReactNode;
 }) {
   const theme = useTheme();

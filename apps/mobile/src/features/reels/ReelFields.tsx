@@ -6,6 +6,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { TextField } from '../../components/TextField';
 import { useMyProducts } from '../catalog/api';
 import { ProductTiles, type TileProduct } from '../catalog/ProductTiles';
+import { useProductTitle } from '../catalog/useProductTitle';
 
 /** The caption box with its counter. The limit comes from the reels config, never a constant. */
 export function CaptionField({
@@ -60,17 +61,18 @@ export function ProductPicker({
   const { t } = useTranslation();
   const theme = useTheme();
   const products = useMyProducts();
+  const nameOf = useProductTitle();
   const options = useMemo(() => {
     const live = (products.data ?? [])
       .filter((p) => p.status === 'active' && p.moderationStatus === 'live')
       .map((p) => ({
         id: p.id,
-        title: p.title ?? t('reels.post.untitled'),
+        title: nameOf(p) || t('reels.post.untitled'),
         imageUrl: p.photo?.urls.thumb ?? null,
       }));
     const known = new Set(live.map((p) => p.id));
     return [...keep.filter((k) => !known.has(k.id)), ...live];
-  }, [products.data, keep, t]);
+  }, [products.data, keep, t, nameOf]);
 
   const full = chosen.length >= config.maxProducts;
   const toggle = (id: string) =>

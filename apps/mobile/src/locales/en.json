@@ -250,7 +250,7 @@
       "permissionDenied": "Location permission is off. You can still type your area and pincode.",
       "permissionNeeded": "Location permission is off. Turn it on in your phone's settings to set your pickup point.",
       "notFound": "We couldn't find your location. Turn on Location on your phone, stand near a window and try again.",
-      "noMap": "Map isn't set up on this build. Use your current location instead.",
+      "noMap": "The map isn't available yet. Use your current location instead.",
       "pointSet": "Pickup point set",
       "area": "Area (shown to buyers)",
       "areaPlaceholder": "Woraiyur",
@@ -482,6 +482,7 @@
     "reportShop": "Report this shop",
     "reportTitle": "Report",
     "reportIntro": "Tell us what's wrong. The maker won't see who reported.",
+    "reportIntroWords": "Tell us what's wrong. They won't see who reported.",
     "reasons": {
       "counterfeit": "Fake or copied item",
       "prohibited": "Not allowed to be sold",
@@ -1687,6 +1688,7 @@
   },
   "shopChat": {
     "ask": "Ask the seller",
+    "askShort": "Message",
     "openFailed": "Couldn't open the chat",
     "title": "Chat",
     "paymentsNotice": "Pay only through the app. Never send money or share card or UPI details in chat.",

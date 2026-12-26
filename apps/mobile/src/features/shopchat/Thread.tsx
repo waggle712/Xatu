@@ -6,7 +6,7 @@ import { type ComponentRef, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BackButton } from '../../components/BackButton';
+import { ScreenHeader } from '../../components/ScreenHeader';
 import { EmptyState, ErrorState, LoadingState, OfflineBanner } from '../../components/States';
 import { IconButton } from '../../components/varor';
 import { XImage } from '../../components/XImage';
@@ -144,29 +144,27 @@ function ThreadBody({ conversationId }: { conversationId: string }) {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[1] }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <BackButton />
-            <View style={{ flex: 1 }} />
-            {conv ? (
-              <>
-                <IconButton
-                  label={t(conv.blockedByMe ? 'shopChat.unblock' : 'shopChat.block')}
-                  icon={<Ban size={22} strokeWidth={1.9} color={theme.colors.ink} />}
-                  onPress={toggleBlock}
-                />
-                <IconButton
-                  label={t('shopChat.report')}
-                  icon={<Flag size={22} strokeWidth={1.9} color={theme.colors.ink} />}
-                  onPress={() =>
-                    router.push({ pathname: '/report', params: { conversationId } } as never)
-                  }
-                />
-              </>
-            ) : null}
-          </View>
-          <Text variant="title" accessibilityRole="header">
-            {title}
-          </Text>
+          <ScreenHeader
+            title={title}
+            right={
+              conv ? (
+                <View style={{ flexDirection: 'row' }}>
+                  <IconButton
+                    label={t(conv.blockedByMe ? 'shopChat.unblock' : 'shopChat.block')}
+                    icon={<Ban size={22} strokeWidth={1.9} color={theme.colors.ink} />}
+                    onPress={toggleBlock}
+                  />
+                  <IconButton
+                    label={t('shopChat.report')}
+                    icon={<Flag size={22} strokeWidth={1.9} color={theme.colors.ink} />}
+                    onPress={() =>
+                      router.push({ pathname: '/report', params: { conversationId } } as never)
+                    }
+                  />
+                </View>
+              ) : undefined
+            }
+          />
           <OfflineBanner />
           <Text variant="caption" color="inkMuted">
             {t('shopChat.paymentsNotice')}

@@ -353,7 +353,7 @@ function ProductDetails({
         <ReviewList page={reviews.data} limit={3} />
       </Band>
 
-      <ReelRail title={t('reels.seenIn')} reels={reels.data ?? []} />
+      <ReelRail title={t('reels.seenIn')} reels={reels.data ?? []} about={product.id} />
 
       <More product={product} />
 

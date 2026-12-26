@@ -10,12 +10,23 @@ import { useSession } from '../../store/session';
 import { priceText } from '../catalog/priceText';
 import { Rail } from '../discovery/visuals';
 
-/** One reel as a still: its cover, a play sign, and the first thing tagged in it. */
-export function ReelTile({ reel, width }: { reel: ReelView; width: number }) {
+/**
+ * One reel as a still: its cover, a play sign, and the first thing tagged in it. On a product's
+ * own page (`about`) it names that product, not whichever was tagged first.
+ */
+export function ReelTile({
+  reel,
+  width,
+  about,
+}: {
+  reel: ReelView;
+  width: number;
+  about?: string;
+}) {
   const { t } = useTranslation();
   const theme = useTheme();
   const language = useSession((s) => s.language);
-  const product = reel.products[0];
+  const product = reel.products.find((p) => p.id === about) ?? reel.products[0];
   const name = product
     ? (language === 'ta' && product.titleTa) || product.title
     : reel.caption || reel.shop.businessName;
@@ -77,10 +88,13 @@ export function ReelTile({ reel, width }: { reel: ReelView; width: number }) {
 export function ReelRail({
   title,
   reels,
+  about,
   onAll,
 }: {
   title: string;
   reels: readonly ReelView[];
+  /** The product whose page this is on. */
+  about?: string;
   onAll?: () => void;
 }) {
   const { t } = useTranslation();
@@ -96,7 +110,7 @@ export function ReelRail({
       </View>
       <Rail>
         {reels.map((r) => (
-          <ReelTile key={r.id} reel={r} width={150} />
+          <ReelTile key={r.id} reel={r} width={150} about={about} />
         ))}
       </Rail>
     </Band>
