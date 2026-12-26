@@ -1081,15 +1081,15 @@
       },
       "products": {
         "title": "Explore unique products",
-        "body": "Made by hand, a few at a time. Many makers can add your name or change the design."
+        "body": "Made by hand, a few at a time, by people you can ask about them."
       },
       "local": {
         "title": "Support local businesses",
-        "body": "Every order goes to a maker in your area. We check each shop before it opens."
+        "body": "Everything here is made by someone in your area. We check each shop before it opens."
       },
       "journey": {
         "title": "Start your {{app}} journey",
-        "body": "Buy something made near you, or open a shop for what you make."
+        "body": "Find something made near you, or open a shop for what you make."
       }
     },
     "welcome": {
