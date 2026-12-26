@@ -68,6 +68,8 @@ export function Steps({ current }: { current: 0 | 1 | 2 | 3 }) {
             <Text
               variant="caption"
               maxFontSizeMultiplier={1.3}
+              numberOfLines={1}
+              adjustsFontSizeToFit
               color={on ? 'brand' : 'inkMuted'}
               weight={on ? 700 : 500}
             >

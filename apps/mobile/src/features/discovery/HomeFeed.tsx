@@ -1,12 +1,12 @@
 import type { FeedItem, HomeSectionKey } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
-import { router, useIsFocused } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
+import { router } from 'expo-router';
 import { Bell, ChevronDown, Heart, MapPin, Search, ShoppingBag, Store } from 'lucide-react-native';
 import { type ReactNode, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, RefreshControl, ScrollView, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { LightStatusBar } from '../../components/LightStatusBar';
 import { ErrorState, OfflineBanner } from '../../components/States';
 import { Band, Press, SectionTitle, Skeleton } from '../../components/varor';
 import { errorMessage } from '../../lib/errors';
@@ -43,7 +43,6 @@ const NEARBY_SHOWN = 8;
 export function HomeFeed() {
   const { t } = useTranslation();
   const theme = useTheme();
-  const focused = useIsFocused();
   const { width } = useWindowDimensions();
   const pageWidth = Math.min(width, 720);
   const contentWidth = pageWidth - theme.space[4] * 2;
@@ -96,7 +95,7 @@ export function HomeFeed() {
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.plum }}>
-      {focused ? <StatusBar style="light" /> : null}
+      <LightStatusBar />
       <ScrollView
         stickyHeaderIndices={[1]}
         style={{ backgroundColor: theme.colors.surface }}

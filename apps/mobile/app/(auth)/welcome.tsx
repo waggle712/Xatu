@@ -1,13 +1,13 @@
 import type { Language } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
 import { Check, Languages } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BottomBar } from '../../src/components/BottomBar';
+import { LightStatusBar } from '../../src/components/LightStatusBar';
 import { VarorLogo } from '../../src/components/varor';
 import { Intro } from '../../src/features/onboarding/Intro';
 import { LanguageStep } from '../../src/features/onboarding/LanguageStep';
@@ -49,7 +49,7 @@ function WelcomePage() {
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.plum }}>
-      <StatusBar style="light" />
+      <LightStatusBar />
       <SafeAreaView edges={['top']} style={{ flex: 1 }}>
         <View style={{ alignItems: 'flex-end', paddingHorizontal: theme.space[4] }}>
           <Pressable

@@ -1,7 +1,7 @@
 import { Text, useTheme } from '@xatu/ui';
 import { Check } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, useWindowDimensions, View } from 'react-native';
 
 /**
  * One choice in a list on a white band: what it is, what it means, and a clear mark on the
@@ -29,6 +29,8 @@ export function OptionRow({
 }) {
   const theme = useTheme();
   const c = theme.colors;
+  // Very large text needs the whole width: the price goes under the words, the picture goes.
+  const large = useWindowDimensions().fontScale >= 1.4;
   return (
     <Pressable
       accessibilityRole={role}
@@ -50,7 +52,7 @@ export function OptionRow({
         opacity: pressed ? 0.85 : 1,
       })}
     >
-      {icon}
+      {large ? null : icon}
       <View style={{ flex: 1, gap: 2 }}>
         <Text variant="label">{title}</Text>
         {body ? (
@@ -58,8 +60,9 @@ export function OptionRow({
             {body}
           </Text>
         ) : null}
+        {large && value ? <Text variant="label">{value}</Text> : null}
       </View>
-      {value ? <Text variant="label">{value}</Text> : null}
+      {value && !large ? <Text variant="label">{value}</Text> : null}
       <View
         style={{
           width: 24,

@@ -60,15 +60,18 @@ function RootLayout() {
   const consentRequired = useSession((s) => s.user?.consentRequired ?? false);
   const restore = useSession((s) => s.restore);
 
+  // Light or dark is known before the first page shows, so it never flashes the wrong one.
+  const [lookKnown, setLookKnown] = useState(false);
+
   useEffect(() => {
     void restore();
-    void restoreAppearance();
+    void restoreAppearance().finally(() => setLookKnown(true));
   }, [restore]);
   // The branded launch animation plays once per launch, over the native splash.
   const [intro, setIntro] = useState(true);
   const endIntro = useCallback(() => setIntro(false), []);
 
-  const ready = fontsLoaded && status !== 'loading';
+  const ready = fontsLoaded && lookKnown && status !== 'loading';
   useEffect(() => {
     if (ready) void SplashScreen.hideAsync();
   }, [ready]);

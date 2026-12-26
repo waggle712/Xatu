@@ -166,6 +166,7 @@ export function ReelCard({
       ) : null}
 
       <Fade height={Math.round(height * 0.56)} />
+      <Fade top height={insets.top + 48} />
 
       <Pressable
         testID="reel-tap-area"
@@ -370,27 +371,31 @@ function Count({ value, label }: { value: number; label: string }) {
   );
 }
 
-/** Dark at the bottom and clear at the top, so words can be read and the video still shows. */
-export function Fade({ height }: { height: number }) {
+/**
+ * Dark at the edge and clear towards the middle, so words can be read and the video still shows.
+ * `top` is the lighter one behind the clock and battery.
+ */
+export function Fade({ height, top = false }: { height: number; top?: boolean }) {
   const theme = useTheme();
   const dark = theme.colors.photoBlack;
+  const id = top ? 'reel-fade-top' : 'reel-fade';
   return (
     <Svg
       pointerEvents="none"
-      style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}
+      style={{ position: 'absolute', left: 0, right: 0, ...(top ? { top: 0 } : { bottom: 0 }) }}
       width="100%"
       height={height}
       viewBox="0 0 10 10"
       preserveAspectRatio="none"
     >
       <Defs>
-        <LinearGradient id="reel-fade" x1="0" y1="0" x2="0" y2="1">
+        <LinearGradient id={id} x1="0" y1={top ? '1' : '0'} x2="0" y2={top ? '0' : '1'}>
           <Stop offset="0" stopColor={dark} stopOpacity={0} />
-          <Stop offset="0.5" stopColor={dark} stopOpacity={0.5} />
-          <Stop offset="1" stopColor={dark} stopOpacity={0.86} />
+          <Stop offset="0.5" stopColor={dark} stopOpacity={top ? 0.3 : 0.5} />
+          <Stop offset="1" stopColor={dark} stopOpacity={top ? 0.6 : 0.86} />
         </LinearGradient>
       </Defs>
-      <Rect width={10} height={10} fill="url(#reel-fade)" />
+      <Rect width={10} height={10} fill={`url(#${id})`} />
     </Svg>
   );
 }

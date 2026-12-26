@@ -70,7 +70,7 @@ export function AskSellerButton({
       variant="secondary"
       label={t('shopChat.ask')}
       accessibilityLabel={t('shopChat.ask')}
-      icon={<MessageCircle size={20} strokeWidth={1.9} />}
+      icon={<MessageCircle size={20} strokeWidth={1.9} color={theme.colors.brand} />}
       loading={open.isPending}
       onPress={() => void onPress()}
     />

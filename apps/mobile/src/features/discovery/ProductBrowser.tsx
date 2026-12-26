@@ -34,8 +34,8 @@ export function ProductBrowser({
   q?: string;
   initial?: Refine;
   header?: ReactElement | null;
-  /** Between the header and the sort and filter row. */
-  title?: ReactNode;
+  /** Between the header and the sort and filter row; `narrowed`: filters are on. */
+  title?: ReactNode | ((narrowed: boolean) => ReactNode);
   top?: (filterButton: ReactNode) => ReactNode;
 }) {
   const { t } = useTranslation();
@@ -104,7 +104,7 @@ export function ProductBrowser({
       ListHeaderComponent={
         <View style={{ gap: theme.space[4], paddingTop: header ? 0 : theme.space[3] }}>
           {header}
-          {title}
+          {typeof title === 'function' ? title(narrowed) : title}
           <View
             onLayout={(e) => {
               barAt.current = e.nativeEvent.layout.y;

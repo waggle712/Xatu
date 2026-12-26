@@ -108,7 +108,7 @@ export function CategoryTile({
           {label}
         </Text>
         {detail ? (
-          <Text variant="caption" color="inkMuted" numberOfLines={1}>
+          <Text variant="caption" color="inkMuted" numberOfLines={2}>
             {detail}
           </Text>
         ) : null}

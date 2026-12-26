@@ -102,14 +102,16 @@ export default function CategoryScreen() {
             />
           </View>
         }
-        title={
+        title={(narrowed) =>
           here ? (
             <Text
               variant="title"
               accessibilityRole="header"
               style={{ paddingHorizontal: theme.space[4] }}
             >
-              {t('v.home.makerProducts', { count: here.liveProducts })}
+              {narrowed
+                ? t('v.search.products')
+                : t('v.home.makerProducts', { count: here.liveProducts })}
             </Text>
           ) : null
         }

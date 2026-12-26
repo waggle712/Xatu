@@ -1,5 +1,6 @@
 import { APP_NAME } from '@xatu/config/brand';
 import { useTheme, VAROR_MARK, VAROR_WORD, VarorMark } from '@xatu/ui';
+import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, {
@@ -62,6 +63,7 @@ export function AnimatedSplash({ onDone }: { onDone: () => void }) {
       accessible
       accessibilityLabel={APP_NAME}
     >
+      <StatusBar style="light" />
       <VarorMark height={MARK_H} onDark />
       {/* Outside the centring, so the crane stays exactly where the native splash had it. */}
       <View style={[styles.word, { top: height / 2 + MARK_H / 2 + 20 }]}>

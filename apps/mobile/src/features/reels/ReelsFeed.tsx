@@ -15,6 +15,7 @@ import {
 import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton } from '../../components/BackButton';
+import { LightStatusBar } from '../../components/LightStatusBar';
 import { EmptyState, ErrorState, LoadingState, OfflineBanner } from '../../components/States';
 import { ApiRequestError } from '../../lib/api';
 import { errorMessage } from '../../lib/errors';
@@ -194,6 +195,7 @@ export function ReelPager({
       style={{ flex: 1, backgroundColor: theme.colors.photoBlack }}
       onLayout={onLayout}
     >
+      <LightStatusBar />
       <FlatList
         ref={list}
         testID="reels-pager"
