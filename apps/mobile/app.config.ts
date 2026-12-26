@@ -134,6 +134,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     favicon: './assets/images/favicon.png',
   },
   plugins: [
+    './plugins/with-gradle-memory.js',
     'expo-router',
     'expo-secure-store',
     'expo-localization',
