@@ -294,5 +294,5 @@ The rules were added after prompts 1–5. These parts of the existing code don't
   says the app is coming.
 - **Tests:** API unit 140, API e2e 667, mobile 336. The renewal reminder test counted everyone
   who was told, so it depended on the order of the files; it now counts per person.
-- **Not checked:** the gift and shared-link pages by eye; the pages on the test server.
+- **Not checked:** the pages on the test server.
 - **Rollback:** revert the branch's commits. No database migration.

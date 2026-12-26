@@ -19,10 +19,11 @@ export function giftCsp(mediaOrigins: string[]): string {
 const EXTRA = `
   .note { font-size: 1.15rem; white-space: pre-wrap; }
   form { display: grid; gap: 12px; margin-top: 16px; }
-  label { display: grid; gap: 4px; font-weight: 600; }
-  input { font: inherit; padding: 12px; min-height: 48px; border-radius: 10px; border: 1px solid var(--muted); background: var(--raised); color: var(--ink); }
+  label { font-weight: 600; }
+  input { display: block; width: 100%; margin-top: 4px; font: inherit; padding: 12px; min-height: 48px; border-radius: 10px; border: 1px solid var(--muted); background: var(--raised); color: var(--ink); }
   fieldset { border: 0; padding: 0; display: grid; gap: 8px; }
   .slot { display: flex; align-items: center; gap: 8px; min-height: 48px; font-weight: 400; }
+  .slot input { width: auto; min-height: 0; margin: 0; }
   button { font: inherit; min-height: 48px; border-radius: 999px; border: 0; padding: 12px 20px; background: var(--action); color: var(--on-action); font-weight: 700; }
   #code { font-size: 2rem; letter-spacing: .3em; font-weight: 700; }
   .error { font-weight: 700; }

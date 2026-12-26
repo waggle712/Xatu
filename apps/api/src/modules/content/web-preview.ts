@@ -1,4 +1,4 @@
-import { APP_ID, APP_NAME, APP_SCHEME } from '@xatu/config/brand';
+import { APP_NAME, APP_SCHEME } from '@xatu/config/brand';
 import { darkColors, lightColors } from '@xatu/config/colors';
 import { VAROR_MARK, VAROR_WORD } from '@xatu/config/logo';
 import { formatPaise, type PublicProduct, type PublicShop } from '@xatu/shared';
@@ -85,9 +85,9 @@ export interface PreviewLinks {
   /** The same page inside the app, e.g. varor://p/<id>. */
   appPath: string;
   appStoreUrl: string;
+  /** Empty until the app is public there: no button that leads nowhere. */
+  playStoreUrl: string;
 }
-
-const PLAY_STORE_URL = `https://play.google.com/store/apps/details?id=${APP_ID}`;
 
 /** Content-Security-Policy: no scripts, no frames, no forms; images only from us and our media hosts. */
 export function previewCsp(imageOrigins: string[]): string {
@@ -128,9 +128,8 @@ function page({ title, description, imageUrl, ogType, links, body }: PageInput):
   ]
     .filter(Boolean)
     .join('\n    ');
-  const appStore = links.appStoreUrl
-    ? `<a class="secondary" href="${escapeHtml(links.appStoreUrl)}">App Store</a>`
-    : '';
+  const store = (url: string, label: string) =>
+    url ? `<a class="secondary" href="${escapeHtml(url)}">${label}</a>` : '';
   return `<!doctype html>
 <html lang="en">
   <head>
@@ -146,9 +145,9 @@ function page({ title, description, imageUrl, ogType, links, body }: PageInput):
     <main>
       ${body}
       <div class="actions">
-        <a class="primary" href="${escapeHtml(links.appPath)}">Open in ${escapeHtml(APP_NAME)} · <span lang="ta">${escapeHtml(APP_NAME)}-இல் திறக்கவும்</span></a>
-        <a class="secondary" href="${PLAY_STORE_URL}">Google Play</a>
-        ${appStore}
+        <a class="primary" href="${escapeHtml(links.appPath)}"><span>Open in ${escapeHtml(APP_NAME)} · <span lang="ta">${escapeHtml(APP_NAME)}-இல் திறக்கவும்</span></span></a>
+        ${store(links.playStoreUrl, 'Google Play')}
+        ${store(links.appStoreUrl, 'App Store')}
       </div>
     </main>
   </body>
@@ -282,7 +281,6 @@ export function notFoundHtml(): string {
       <p class="story" lang="ta">இது இப்போது கிடைக்கவில்லை</p>
       <div class="actions">
         <a class="primary" href="${APP_SCHEME}://">Open ${escapeHtml(APP_NAME)}</a>
-        <a class="secondary" href="${PLAY_STORE_URL}">Google Play</a>
       </div>
     </main>
   </body>

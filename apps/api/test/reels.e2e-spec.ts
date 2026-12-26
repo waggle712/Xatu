@@ -1228,6 +1228,7 @@ describe('Seller reels (e2e)', () => {
       expect(res.text).toContain(`<meta property="og:url" content="https://links.test/r/${id}">`);
       expect(res.text).toMatch(/<meta property="og:image" content="http[^"]+">/);
       expect(res.text).toContain('<meta property="og:title"');
+      expect(res.text).not.toContain('Google Play'); // not in the store yet
       expect(res.text).toContain(`${APP_SCHEME}://r/${id}`);
       expect(res.text).toContain('Reel Maker');
     });
