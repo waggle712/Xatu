@@ -18,7 +18,15 @@ patterns+='|(postgres(ql)?|rediss?)://[^:/@ ]+:[^@ ]{12,}@[a-z0-9.-]+\.(amazonaw
 files='(^|/)\.env(\.[^/]*)?$|\.(jks|keystore|p8|p12|pfx|mobileprovision)$|google-services[^/]*\.json$|GoogleService-Info[^/]*\.plist$|adminsdk[^/]*\.json$|\.(pem|key)$|(^|/)id_(rsa|ed25519|ecdsa|dsa)$'
 
 bad=0
+# The app's update certificate is public: every installed app carries it. Only this one path, and
+# only while it is a certificate and nothing else.
+public='apps/mobile/certs/certificate.pem'
+only_certificate() {
+  [ "$(git show ":$public" 2>/dev/null | grep -c -- '-----BEGIN ')" = 1 ] &&
+    git show ":$public" | head -1 | tr -d '\r' | grep -qx -- '-----BEGIN CERTIFICATE-----'
+}
 found=$(git ls-files | grep -E "$files" | grep -vE '\.env\.example$' || true)
+if only_certificate; then found=$(printf '%s' "$found" | grep -vxF "$public" || true); fi
 if [ -n "$found" ]; then
   echo "These files hold secrets and must not be in the repository:"; echo "$found"; bad=1
 fi

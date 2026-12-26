@@ -27,7 +27,20 @@ expect fail "a key added and removed again in the same branch" "$first"
 expect fail "a private key over several lines"
 git rm -q k.txt; echo x >server.pem; commit
 expect fail "a .pem file"
-git rm -q server.pem; commit; before=$(git rev-parse HEAD)
+git rm -q server.pem; commit
+cert() { echo "-----BEGIN CERTIFICATE-----"; echo "MIIB"; echo "-----END CERTIFICATE-----"; }
+mkdir -p apps/mobile/certs; cert >apps/mobile/certs/certificate.pem; commit
+expect pass "the app's public update certificate"
+cert | sed $'s/$/\r/' >apps/mobile/certs/certificate.pem; commit
+expect pass "the same with Windows line ends, as the Expo tool writes it"
+cert >other.pem; commit
+expect fail "a certificate anywhere else"
+git rm -q other.pem
+{ cert; echo "-----BEGIN PRIVATE KEY-----"; echo "MIIE"; echo "-----END PRIVATE KEY-----"; } >apps/mobile/certs/certificate.pem; commit
+expect fail "a private key inside the certificate file"
+echo "MIIEowIBAAKCAQEA" >apps/mobile/certs/certificate.pem; commit
+expect fail "anything else in the certificate file"
+git rm -q apps/mobile/certs/certificate.pem; commit; before=$(git rev-parse HEAD)
 { echo "$KEY"; seq 1 200000; } >big.txt; commit; git rm -q big.txt; commit
 expect fail "a key at the top of a very large commit" "$before"
 before=$(git rev-parse HEAD)
