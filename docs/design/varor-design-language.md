@@ -22,14 +22,14 @@ nothing else is allowed to decorate.
 
 ## Colour: one job each
 
-| Colour | Token | Job |
-| --- | --- | --- |
-| Dark green #0A3323 | `ink`, `brand`, `marigold`, `plum` | Text, the primary button, dark panels |
-| Glimmer #F6E9DA | `surface`, `onPlum` | The page behind the bands |
-| White #FFFFFF | `surfaceRaised` | Bands, sheets, inputs, the maker's tag |
-| Moss #839958 | `brandFill`, `sageSoft` | Progress, switches, "done" |
-| Rosy #D3968C | `coral`, `coralSoft` | Saved hearts, gifts, seasons, counts |
-| Midnight #105666 | `midnight`, `midnightSoft` | Checked facts only: verified maker, delivery, privacy |
+| Colour             | Token                              | Job                                                   |
+| ------------------ | ---------------------------------- | ----------------------------------------------------- |
+| Dark green #0A3323 | `ink`, `brand`, `marigold`, `plum` | Text, the primary button, dark panels                 |
+| Glimmer #F6E9DA    | `surface`, `onPlum`                | The page behind the bands                             |
+| White #FFFFFF      | `surfaceRaised`                    | Bands, sheets, inputs, the maker's tag                |
+| Moss #839958       | `brandFill`, `sageSoft`            | Progress, switches, "done"                            |
+| Rosy #D3968C       | `coral`, `coralSoft`               | Saved hearts, gifts, seasons, counts                  |
+| Midnight #105666   | `midnight`, `midnightSoft`         | Checked facts only: verified maker, delivery, privacy |
 
 Some token names (`plum`, `marigold`, `blush`) are older than these colours. They name the job, not
 the shade. White text on Moss and any text in Rosy fail the contrast check, so neither is used.
@@ -55,25 +55,60 @@ Dark theme has its own values; nothing is inverted automatically.
 ## Motion
 
 Things move only when the person does something: a press settles, a heart fills, a sheet rises, a tab
-line slides. The one exception is the launch, where the name is written under the crane in about a
-second, once per cold start. With reduced motion the end state is simply there. Nothing plays itself.
+line slides, the bag count bumps when something is added. A sheet follows the finger, springs back if
+it is let go early, and closes when it is pulled far or fast enough.
+
+Three things move without a press, and nothing else does:
+
+- The launch: the name is written under the crane in about a second, once per cold start.
+- A reel: it plays while it fills the screen. It stops when a sheet opens over it, when the person
+  leaves the tab, and when the app goes to the background. The next reel is loaded early, never more.
+- The dots on a photo of several products: they appear one after another the first time the photo is
+  seen, then stay still.
+
+With reduced motion the end state is simply there, and a reel waits for the play button.
+
+## Shopping from a picture or a video
+
+- **Reels.** One video fills the screen. The maker, the caption and a row of tagged products sit at
+  the bottom on a soft shade; like, comments, share and sound are on the right.
+- **Quick view.** A tagged product opens in a sheet over the reel or the photo, not on a new page, so
+  the person comes back to the same place. It shows photo, name, maker, price, options, stock, Add to
+  bag, Buy now and the way to the full page. A sold-out or missing product says so there.
+- **Dots.** Only on a photo with two or more products (a collection), never on a product's own photo.
+  A place is saved as a share of the width and height, so it lands on the same thing on every screen.
+  Every dotted product is also in the list under the photo, for people who cannot see or hit a dot.
+- **Who may tag.** Makers tag only their own products. New reels and new or changed photos wait for
+  staff, and the maker is told what happened.
+
+## Finding things
+
+- Filters open in one sheet: a draft that changes nothing until Apply, with the number of choices on
+  each part. What is on shows above the results as chips that come off one at a time.
+- Filtering, sorting and counting happen on the server, over everything, not over the page that
+  happens to be loaded.
 
 ## Two sides, two menus
 
-Buying: Home, Explore, Wishlist, Orders, Profile. Selling: Home, Orders, Products, Earnings, Shop. A
+Buying: Home, Explore, Reels, Orders, Profile (Wishlist takes the place of Reels while reels are
+switched off). Selling: Home, Orders, Products, Earnings, Shop. A
 maker moves between them from Profile and from the Shop tab. Both use the same bar (`BottomNav`).
 
 ## Building a page
 
-| Need | Use |
-| --- | --- |
-| Inner page with a title | `SimplePage` (`flush` for bands, `below` for tabs, `footer` for the button) |
-| A page of the selling side | `MakerPage` |
-| Section on a band | `Block` with `SectionTitle` |
-| Settings-like list | `MenuGroup`, `MenuRow`, `MenuToggle` |
-| Amounts | `Bill` |
-| Choice with a reason to pick | `OptionRow`, `Chip` |
-| Loading, empty, error, offline | `Skeleton`, `EmptyState`, `ErrorState`, `OfflineBanner` |
+| Need                           | Use                                                                         |
+| ------------------------------ | --------------------------------------------------------------------------- |
+| Inner page with a title        | `SimplePage` (`flush` for bands, `below` for tabs, `footer` for the button) |
+| A page of the selling side     | `MakerPage`                                                                 |
+| Section on a band              | `Block` with `SectionTitle`                                                 |
+| Settings-like list             | `MenuGroup`, `MenuRow`, `MenuToggle`                                        |
+| Amounts                        | `Bill`                                                                      |
+| Choice with a reason to pick   | `OptionRow`, `Chip`                                                         |
+| Something over the page        | `Sheet`, `ChoiceSheet`                                                      |
+| A tagged product               | `ProductQuickView`                                                          |
+| Filters with results           | `ProductBrowser`, `FilterSheet`                                             |
+| A photo with several products  | `CollectionPhoto`                                                           |
+| Loading, empty, error, offline | `Skeleton`, `EmptyState`, `ErrorState`, `OfflineBanner`                     |
 
 Every page also needs: Tamil and English text, 48-point touch targets, a spoken label for each
 control, and a layout that still works with text at 200%.

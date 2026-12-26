@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { ThemeProvider } from '@xatu/ui';
+import * as Reanimated from 'react-native-reanimated';
 import { ApiRequestError } from '../../../lib/api';
 import i18n from '../../../lib/i18n';
 import { useSession } from '../../../store/session';
@@ -77,6 +78,8 @@ jest.mock('../api', () => ({
   postProductTap: () => Promise.resolve(),
 }));
 
+const reduced = jest.spyOn(Reanimated, 'useReducedMotion');
+
 const HEIGHT = 800;
 const wrap = (ui: React.ReactElement) => render(<ThemeProvider>{ui}</ThemeProvider>);
 
@@ -116,6 +119,7 @@ beforeEach(async () => {
   mockFlag.mockReturnValue(true);
   mockOnline.mockReturnValue(true);
   mockFocused.mockReturnValue(true);
+  reduced.mockReturnValue(false);
   await i18n.changeLanguage('en');
   useSession.setState({ status: 'signedIn', user: { id: 'u1', name: 'Ravi' } as never });
 });
@@ -136,6 +140,16 @@ describe('ReelPager', () => {
     }
     expect(players.maxLive).toBeLessThanOrEqual(2);
     expect(screen.getAllByTestId('video-view').length).toBeLessThanOrEqual(2);
+  });
+
+  it('plays nothing by itself when the phone asks for less motion', async () => {
+    reduced.mockReturnValue(true);
+    await wrap(<ReelPager reels={ten} deviceId="device-1234" />);
+    await layout();
+    expect(players.playing()).toEqual([]);
+    await pageTo(1);
+    await waitFor(() => expect(players.of(ten[1]!.videoUrl)).toBeDefined());
+    expect(players.playing()).toEqual([]);
   });
 
   it('waits while a product or the comments are open over it, then goes on at the same reel', async () => {

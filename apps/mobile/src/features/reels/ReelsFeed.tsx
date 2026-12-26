@@ -12,6 +12,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton } from '../../components/BackButton';
 import { EmptyState, ErrorState, LoadingState, OfflineBanner } from '../../components/States';
@@ -60,7 +61,9 @@ export function ReelPager({
   // The tab bar and insets are outside this frame, so measure it; the window is a first guess.
   const height = measured || windowHeight;
   const [index, setIndex] = useState(0);
-  const [userPaused, setUserPaused] = useState(false);
+  const reduced = useReducedMotion();
+  // With reduced motion switched on, no video starts by itself.
+  const [userPaused, setUserPaused] = useState(reduced);
   const focused = useIsFocused();
   const appActive = useAppActive();
   const visible = focused && appActive;
@@ -126,10 +129,10 @@ export function ReelPager({
     (i: number) => {
       if (i < 0 || i >= reels.length) return;
       setIndex(i);
-      setUserPaused(false);
+      setUserPaused(reduced);
       list.current?.scrollToIndex({ index: i, animated: true });
     },
-    [reels.length],
+    [reduced, reels.length],
   );
 
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
@@ -170,7 +173,7 @@ export function ReelPager({
     const next = Math.min(Math.max(i, 0), reels.length - 1);
     if (next !== index) {
       setIndex(next);
-      setUserPaused(false);
+      setUserPaused(reduced);
     }
   };
 
