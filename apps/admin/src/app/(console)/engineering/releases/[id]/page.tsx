@@ -114,7 +114,7 @@ export default function Release() {
         <div className="stack loose">
           <Card
             title="Signatures"
-            note="Three different people, for exactly this commit and text. When either changes, they start again."
+            note="Three different people, for exactly this commit, text and list of bugs. When one changes, they start again."
           >
             <ul className="mini-list bare">
               {SIGNOFFS.map((k) => {

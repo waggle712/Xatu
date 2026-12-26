@@ -3115,7 +3115,8 @@ model EngRelease {
   status      String    @default("draft")
   /// The exact commit; signatures count only for this one.
   commit      String?
-  /// Goes up with every change of the commit or the text: what was signed before no longer counts.
+  /// Goes up with every change of the commit, the text or the bugs: what was signed before no
+  /// longer counts.
   revision    Int       @default(1)
   features    String?
   fixes       String?

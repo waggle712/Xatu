@@ -11,6 +11,7 @@ import {
   type BugsView,
   type engLinkSchema,
   holds,
+  standing,
   type TaskLinksView,
 } from '@xatu/shared';
 import type { z } from 'zod';
@@ -20,9 +21,10 @@ import { AdminRowsService } from '../admin/admin-rows.service.js';
 import type { Person } from '../admin/staff.guard.js';
 import { StaffService } from '../admin/staff.service.js';
 import { FilesService } from '../people/files.service.js';
-import { NoticesService } from '../people/notices.service.js';
+import { NoticesService, type Tell } from '../people/notices.service.js';
 import { TasksService } from '../people/tasks.service.js';
 import {
+  askToCheck,
   bugInclude,
   bugRow,
   checkPeople,
@@ -35,6 +37,7 @@ import {
   lock,
   missing,
   notAllowed,
+  signaturesOf,
   type Tx,
   unique,
   userOf,
@@ -211,8 +214,8 @@ export class BugsService {
       if (data.taskId && !(await tx.task.count({ where: { id: data.taskId } })))
         throw missing('task');
       if (data.releaseId !== before.releaseId) {
-        await this.checkRelease(tx, before.releaseId);
-        await this.checkRelease(tx, data.releaseId);
+        await this.changeRelease(tx, tell, by, before.releaseId, `${before.code} was taken out`);
+        await this.changeRelease(tx, tell, by, data.releaseId, `${before.code} was added`);
       }
       const given = !!data.assigneeId && data.assigneeId !== before.assigneeId;
       if (!data.assigneeId && !['reported', 'triaged'].includes(before.status))
@@ -252,14 +255,21 @@ export class BugsService {
     });
   }
 
-  /** What a signed release fixes stays as it was signed. */
-  private async checkRelease(tx: Tx, id: string | null) {
+  /**
+   * The bugs of a release are part of what people sign. An approved one stays as it was signed; in
+   * an open one, signatures from before no longer count.
+   */
+  private async changeRelease(tx: Tx, tell: Tell, by: Person, id: string | null, text: string) {
     if (!id) return;
     await lock(tx, id);
-    const r = await tx.engRelease.findUnique({ where: { id }, select: { status: true } });
+    const r = await tx.engRelease.findUnique({ where: { id }, include: { signatures: true } });
     if (!r) throw missing('release');
     if (r.status !== 'draft' && r.status !== 'candidate')
       throw conflict('release_closed', 'This release is already approved or finished.');
+    await tx.engRelease.update({ where: { id }, data: { revision: { increment: 1 } } });
+    await event(tx, by.userId, id, 'changed', { text });
+    if (Object.keys(standing(signaturesOf(r), r)).length > 0)
+      await askToCheck(tx, this.notices, tell, r);
   }
 
   move(by: Person, id: string, input: z.output<typeof bugMoveSchema>) {

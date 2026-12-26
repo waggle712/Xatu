@@ -227,7 +227,7 @@ export const signSchema = noSecrets(
     kind: z.enum(SIGNOFFS),
     /** The commit on the signer's screen, so nobody signs something that changed meanwhile. */
     commit: commitSchema,
-    /** And its text: goes up with every change. */
+    /** And its text and bugs: goes up with every change. */
     revision: z.int().positive(),
     approve: z.boolean(),
     note: words(2000),
@@ -245,7 +245,7 @@ export interface Signature {
   approve: boolean;
   byId: string;
 }
-/** The signatures that count: for this commit and this text, the newest of each kind. */
+/** The signatures that count: for this commit, text and bugs, the newest of each kind. */
 export function standing<T extends Signature>(
   all: readonly T[],
   release: { commit: string | null; revision: number },

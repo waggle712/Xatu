@@ -12,6 +12,7 @@ import { standing } from '@xatu/shared';
 import { AppError } from '../../common/errors.js';
 import { env } from '../../config/env.js';
 import type { Prisma } from '../../generated/prisma/client.js';
+import type { NoticesService, Tell } from '../people/notices.service.js';
 import { CURRENT, missing, named, type Tx } from '../people/shared.js';
 
 export { conflict, dayDate, isoDay, isoDayOr, missing, named, unique } from '../people/shared.js';
@@ -45,6 +46,24 @@ export const userOf = async (tx: Tx, employeeId: string | null) =>
 /** One change at a time to one bug, release or incident. */
 export const lock = (tx: Tx, id: string) =>
   tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`eng:${id}`}))`;
+
+/** A release has something new to read: QA and the Tech Lead look first. */
+export async function askToCheck(
+  tx: Tx,
+  notices: NoticesService,
+  tell: Tell,
+  r: { id: string; version: string },
+): Promise<void> {
+  for (const [permission, say] of [
+    ['eng.qa.sign', 'is ready to test'],
+    ['eng.tech.sign', 'is ready for the code check'],
+  ] as const)
+    tell(await notices.deciders(tx, permission, null), {
+      kind: 'engineering',
+      title: `Release ${r.version} ${say}`,
+      href: `/engineering/releases/${r.id}`,
+    });
+}
 
 // ───────────── Rows → views ─────────────
 

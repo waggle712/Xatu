@@ -26,6 +26,7 @@ import { StaffService } from '../admin/staff.service.js';
 import { NoticesService } from '../people/notices.service.js';
 import { TasksService } from '../people/tasks.service.js';
 import {
+  askToCheck,
   bugInclude,
   bugRow,
   conflict,
@@ -246,25 +247,9 @@ export class ReleasesService implements OnApplicationBootstrap {
         after: { version: r.version, status, commit: r.commit },
         reason,
       });
-      if (data.commit) await this.askToCheck(tx, tell, r);
+      if (data.commit) await askToCheck(tx, this.notices, tell, r);
       return { id: r.id };
     });
-  }
-
-  private async askToCheck(
-    tx: Tx,
-    tell: Parameters<Parameters<NoticesService['change']>[1]>[1],
-    r: { id: string; version: string },
-  ) {
-    for (const [kind, say] of [
-      ['eng.qa.sign', 'is ready to test'],
-      ['eng.tech.sign', 'is ready for the code check'],
-    ] as const)
-      tell(await this.notices.deciders(tx, kind, null), {
-        kind: 'engineering',
-        title: `Release ${r.version} ${say}`,
-        href: `/engineering/releases/${r.id}`,
-      });
   }
 
   private async open(tx: Tx, id: string) {
@@ -310,7 +295,7 @@ export class ReleasesService implements OnApplicationBootstrap {
         after: { version: after.version, status, commit: after.commit },
         reason,
       });
-      if ((changed && data.commit) || again) await this.askToCheck(tx, tell, after);
+      if ((changed && data.commit) || again) await askToCheck(tx, this.notices, tell, after);
       return { id };
     });
   }

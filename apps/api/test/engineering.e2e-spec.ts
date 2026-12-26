@@ -205,26 +205,28 @@ describe('Engineering (e2e)', () => {
     await c.post('eng/releases', dev.token, release()).expect(403);
     await c.post('eng/releases', lead.token, { ...release(), version: first.version }).expect(409);
     const b = await report();
+    // Its first signatures are for revision 2: a bug joined.
     await give(b.id, { releaseId: r.id }).expect(201);
 
-    await sign(r.id, cto, 'cto', first.commit).expect(403);
-    await sign(r.id, tester, 'tech', first.commit).expect(403);
-    await sign(r.id, tester, 'qa', sha()).expect(409);
+    await sign(r.id, cto, 'cto', first.commit, 2).expect(403);
+    await sign(r.id, tester, 'tech', first.commit, 2).expect(403);
+    await sign(r.id, tester, 'qa', sha(), 2).expect(409);
     // Its bug is not checked yet.
-    await sign(r.id, tester, 'qa', first.commit).expect(409);
+    const early = await sign(r.id, tester, 'qa', first.commit, 2).expect(409);
+    expect(early.body.error.code).toBe('bugs_unchecked');
     for (const to of ['in_progress', 'fixed', 'ready_for_qa'])
       await move(b.id, dev, to).expect(201);
     await move(b.id, tester, 'testing').expect(201);
     await move(b.id, tester, 'verified', 'Works on the phone').expect(201);
-    await sign(r.id, tester, 'qa', first.commit).expect(201);
-    await sign(r.id, lead, 'tech', first.commit).expect(201);
+    await sign(r.id, tester, 'qa', first.commit, 2).expect(201);
+    await sign(r.id, lead, 'tech', first.commit, 2).expect(201);
 
     // Another commit: both have to look again.
     const second = { ...first, commit: sha() };
     await c.post(`eng/releases/${r.id}`, lead.token, second).expect(201);
-    await sign(r.id, cto, 'cto', second.commit, 2).expect(403);
-    await sign(r.id, tester, 'qa', second.commit, 2).expect(201);
-    await sign(r.id, lead, 'tech', second.commit, 2).expect(201);
+    await sign(r.id, cto, 'cto', second.commit, 3).expect(403);
+    await sign(r.id, tester, 'qa', second.commit, 3).expect(201);
+    await sign(r.id, lead, 'tech', second.commit, 3).expect(201);
 
     const live = (commit: string) =>
       c.post('eng/deployments', lead.token, {
@@ -240,7 +242,7 @@ describe('Engineering (e2e)', () => {
         note: 'Put live by hand',
       });
     await live(second.commit).expect(409);
-    const done = await sign(r.id, cto, 'cto', second.commit, 2).expect(201);
+    const done = await sign(r.id, cto, 'cto', second.commit, 3).expect(201);
     expect(done.body).toEqual({ approved: true });
     await live(first.commit).expect(409);
     const finish = () => c.post(`eng/releases/${r.id}/finish`, lead.token, { to: 'released' });
@@ -285,6 +287,27 @@ describe('Engineering (e2e)', () => {
     await sign(r.id, lead, 'tech', input.commit, 4).expect(201);
     const done = await sign(r.id, cto, 'cto', input.commit, 4).expect(201);
     expect(done.body).toEqual({ approved: true });
+  });
+
+  it('asks for new signatures when a bug joins or leaves the release', async () => {
+    const input = release();
+    const { body: r } = await c.post('eng/releases', lead.token, input).expect(201);
+    const signed = async () =>
+      (await c.get(`eng/releases/${r.id}`, dev.token).expect(200)).body.signed as object;
+    const b = await report();
+    await sign(r.id, tester, 'qa', input.commit).expect(201);
+    await give(b.id, { releaseId: r.id }).expect(201);
+    expect(await signed()).toEqual({});
+
+    // The Tech Lead can sign with the bug in it, but not have it slip out afterwards.
+    await sign(r.id, lead, 'tech', input.commit, 2).expect(201);
+    // A change of the bug that leaves it in the release changes nothing for the release.
+    await give(b.id, { releaseId: r.id, severity: 'p2' }).expect(201);
+    expect(await signed()).toEqual({ tech: true });
+    await give(b.id, { releaseId: null }).expect(201);
+    expect(await signed()).toEqual({});
+    await sign(r.id, tester, 'qa', input.commit, 2).expect(409);
+    await sign(r.id, tester, 'qa', input.commit, 3).expect(201);
   });
 
   it('one person never signs twice, not even the owner', async () => {
