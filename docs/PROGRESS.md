@@ -135,7 +135,8 @@ For the engineering team that starts in January 2027. Guides: `docs/engineering/
 - **Settings (all optional):** `GITHUB_TOKEN` (read-only; without it 60 questions an hour), `GITHUB_REPO`, `OWN_DOMAIN`.
 - **Database:** migration `20261226020000_engineering`, only new tables and one nullable column.
 - **Rollback:** go back to the version before; the new tables stay unused. The menu group disappears with the old console.
-- **Tests (26 Dec 2026):** unit tests for the rules, GitHub reading, certificate check and console parts pass. The migration, `engineering.e2e-spec.ts` (13) and the four staff specs (57) pass on a real Postgres 14 with a stand-in for Redis, because the laptop's Docker was down; **the usual run in Docker (Postgres 16, PostGIS, Redis) is still to do**, with every other spec. In a browser: every page opened with data, a bug reported, a bill added that goes over the budget; three pages also in dark and at phone width. The links to the guides open once this branch is merged.
+- **Tests (26 Dec 2026):** unit tests for the rules, GitHub reading, certificate check and console parts pass. All API tests with a database pass in Docker (Postgres 16, PostGIS, Redis): 661 of 661, 44 files; unit tests: API 138, shared 235, console 61, app 317. In a browser: every page opened with data, a bug reported, a bill added that goes over the budget; three pages also in dark and at phone width. The links to the guides open once this branch is merged.
+- **Found by the security check and fixed:** staff with an engineering permission could read the links of any task by its id, and put a task they may not see on a bug, which shows its title. Both now answer 404, like the task itself.
 - **Not tried in a browser:** signing and finishing a release, updating an incident, giving a bug to someone, changing a server entry, the budget form (their rules are covered by the API tests).
 
 ## Gaps against the permanent rules in CLAUDE.md
