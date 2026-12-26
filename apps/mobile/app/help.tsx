@@ -9,6 +9,7 @@ import { Pressable, View } from 'react-native';
 import { MenuGroup, MenuRow } from '../src/components/Menu';
 import { SimplePage } from '../src/components/SimplePage';
 import { Block } from '../src/components/varor';
+import { SUPPORT_EMAIL } from '../src/lib/config';
 
 const FAQ = ['order', 'pickup', 'pay', 'cancel', 'chat', 'maker'] as const;
 
@@ -66,15 +67,17 @@ export default function HelpScreen() {
           label={t('v.trust.grievance.entry')}
           onPress={() => router.push('/grievance' as never)}
         />
-        <MenuRow
-          icon={Mail}
-          label={t('v.help.write')}
-          onPress={() =>
-            void Linking.openURL(
-              `mailto:support@varor.in?subject=${encodeURIComponent(`${APP_NAME} help`)}`,
-            )
-          }
-        />
+        {SUPPORT_EMAIL ? (
+          <MenuRow
+            icon={Mail}
+            label={t('v.help.write')}
+            onPress={() =>
+              void Linking.openURL(
+                `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`${APP_NAME} help`)}`,
+              )
+            }
+          />
+        ) : null}
       </MenuGroup>
     </SimplePage>
   );

@@ -66,7 +66,7 @@ The staff console (`apps/admin`) signs staff in with Firebase phone auth in the 
 
 1. Firebase console → Project settings → Your apps → **Add app → Web**, nickname "Varor staff console". No Hosting.
 2. Copy `apiKey`, `authDomain`, `projectId`, `appId` into the console's environment as `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_APP_ID` (public values, but keep them in `.env.local` / the deploy settings, not in git).
-3. Authentication → Settings → **Authorised domains**: add the console's domain (for example `console.varor.in`). `localhost` is there by default.
+3. Authentication → Settings → **Authorised domains**: add the console's domain (for example `console.varorapp.com`). `localhost` is there by default.
 4. Phone sign-in uses an invisible reCAPTCHA in the browser; nothing else to set.
 
 Until this is done, laptops use `NEXT_PUBLIC_ADMIN_DEV_SIGNIN=true` (any test phone, code 123456). A number that already belongs to a real Firebase user can't use that shortcut (the API refuses it), so use a fresh test number for staff on a laptop.
