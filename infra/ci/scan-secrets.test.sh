@@ -31,6 +31,8 @@ git rm -q server.pem; commit
 cert() { echo "-----BEGIN CERTIFICATE-----"; echo "MIIB"; echo "-----END CERTIFICATE-----"; }
 mkdir -p apps/mobile/certs; cert >apps/mobile/certs/certificate.pem; commit
 expect pass "the app's public update certificate"
+cert | sed $'s/$/\r/' >apps/mobile/certs/certificate.pem; commit
+expect pass "the same with Windows line ends, as the Expo tool writes it"
 cert >other.pem; commit
 expect fail "a certificate anywhere else"
 git rm -q other.pem

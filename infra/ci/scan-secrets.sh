@@ -23,7 +23,7 @@ bad=0
 public='apps/mobile/certs/certificate.pem'
 only_certificate() {
   [ "$(git show ":$public" 2>/dev/null | grep -c -- '-----BEGIN ')" = 1 ] &&
-    git show ":$public" | head -1 | grep -qx -- '-----BEGIN CERTIFICATE-----'
+    git show ":$public" | head -1 | tr -d '\r' | grep -qx -- '-----BEGIN CERTIFICATE-----'
 }
 found=$(git ls-files | grep -E "$files" | grep -vE '\.env\.example$' || true)
 if only_certificate; then found=$(printf '%s' "$found" | grep -vxF "$public" || true); fi
