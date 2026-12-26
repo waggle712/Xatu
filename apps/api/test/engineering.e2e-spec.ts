@@ -66,7 +66,7 @@ describe('Engineering (e2e)', () => {
       id: string;
       code: string;
     };
-  const give = (id: string, over: object = {}, by = lead) =>
+  const give = (id: string, over: object = {}, by: { token: string } = lead) =>
     c.post(`eng/bugs/${id}`, by.token, {
       severity: 'p1',
       assigneeId: dev.id,
@@ -282,6 +282,56 @@ describe('Engineering (e2e)', () => {
     const { body } = await c.get(`eng/bugs/${b.id}`, dev.token).expect(200);
     expect(body.links[0].url).toMatch(new RegExp(`^https://github.com/.+/commit/${commit}$`));
     expect(body.deployments).toHaveLength(1);
+  });
+
+  it('shows and links a task only for someone who may see it', async () => {
+    const owner = await c.staff();
+    const departmentId = await c.department('Operations');
+    const task = async (assigneeId: string): Promise<string> =>
+      (
+        await c
+          .post('tasks', owner.token, {
+            title: 'A private matter',
+            about: null,
+            acceptance: null,
+            departmentId,
+            assigneeId,
+            priority: 'medium',
+            difficulty: 'intermediate',
+            estimateHours: null,
+            points: null,
+            startOn: null,
+            dueOn: null,
+            dependsOnIds: [],
+            fileIds: [],
+            draft: false,
+          })
+          .expect(201)
+      ).body.id;
+    const link = (taskId: string) => ({
+      bugId: null,
+      releaseId: null,
+      taskId,
+      kind: 'commit',
+      ref: sha(),
+    });
+    const [hidden, own] = [await task(outsider.id), await task(dev.id)];
+    const b = await report();
+    for (const by of [dev, lead]) {
+      await c.get(`eng/tasks/${hidden}/links`, by.token).expect(404);
+      await c.post('eng/links', by.token, link(hidden)).expect(404);
+    }
+    await give(b.id, { taskId: hidden }).expect(404);
+    expect((await c.get(`eng/bugs/${b.id}`, dev.token).expect(200)).body.task).toBeNull();
+
+    const { body: added } = await c.post('eng/links', dev.token, link(own)).expect(201);
+    const { body } = await c.get(`eng/tasks/${own}/links`, dev.token).expect(200);
+    expect(body).toMatchObject({ mayAdd: true, items: [{ id: added.id }] });
+    await c.post(`eng/links/${added.id}/remove`, lead.token, {}).expect(404);
+
+    // Once someone who sees the task put it on the bug, others can change the bug and keep it.
+    await give(b.id, { taskId: own }, owner).expect(201);
+    await give(b.id, { taskId: own, severity: 'p2' }).expect(201);
   });
 
   it('ends an incident with what fixed it', async () => {

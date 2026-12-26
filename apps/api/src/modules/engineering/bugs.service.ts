@@ -21,6 +21,7 @@ import type { Person } from '../admin/staff.guard.js';
 import { StaffService } from '../admin/staff.service.js';
 import { FilesService } from '../people/files.service.js';
 import { NoticesService } from '../people/notices.service.js';
+import { TasksService } from '../people/tasks.service.js';
 import {
   bugInclude,
   bugRow,
@@ -54,7 +55,13 @@ export class BugsService {
     private readonly files: FilesService,
     private readonly staff: StaffService,
     private readonly rows: AdminRowsService,
+    private readonly tasks: TasksService,
   ) {}
+
+  /** A task someone may not open does not exist for them here either. */
+  private async seesTask(by: Person, id: string): Promise<void> {
+    if (!(await this.tasks.visible(by, id))) throw missing('task');
+  }
 
   private where(by: Person, show: z.output<typeof bugSearchSchema>['show']) {
     // Without an employee record nothing can be given to someone.
@@ -189,7 +196,12 @@ export class BugsService {
   }
 
   /** How bad it is, who fixes it and who checks it. */
-  change(by: Person, id: string, input: z.output<typeof bugChangeSchema>) {
+  async change(by: Person, id: string, input: z.output<typeof bugChangeSchema>) {
+    if (input.taskId) {
+      // Whoever sees the task may show it to engineering. Others can only leave it where it is.
+      const now = await this.prisma.engBug.findUnique({ where: { id }, select: { taskId: true } });
+      if (now?.taskId !== input.taskId) await this.seesTask(by, input.taskId);
+    }
     return this.notices.change(by.userId, async (tx, tell) => {
       const before = await this.open(tx, id);
       const { reason, ...data } = input;
@@ -327,6 +339,7 @@ export class BugsService {
     (!!by.employeeId && t.assigneeId === by.employeeId);
 
   async taskLinks(by: Person, id: string): Promise<TaskLinksView> {
+    await this.seesTask(by, id);
     const t = await this.prisma.task.findUnique({
       where: { id },
       include: { engLinks: { orderBy: { id: 'asc' } } },
@@ -358,7 +371,8 @@ export class BugsService {
     if (!may) throw notAllowed('Only the person working on it can link it.');
   }
 
-  link(by: Person, input: z.output<typeof engLinkSchema>) {
+  async link(by: Person, input: z.output<typeof engLinkSchema>) {
+    if (input.taskId) await this.seesTask(by, input.taskId);
     return this.notices.change(by.userId, async (tx) => {
       await this.mayLink(tx, by, input);
       const l = await unique(
@@ -371,7 +385,9 @@ export class BugsService {
     });
   }
 
-  unlink(by: Person, id: string) {
+  async unlink(by: Person, id: string) {
+    const of = await this.prisma.engLink.findUnique({ where: { id } });
+    if (of?.taskId && of.byId !== by.userId) await this.seesTask(by, of.taskId);
     return this.notices.change(by.userId, async (tx) => {
       const l = await tx.engLink.findUnique({ where: { id } });
       if (!l) throw missing('link');

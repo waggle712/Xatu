@@ -51,6 +51,6 @@ import { WorkController } from './work.controller.js';
     RateLimitGuard,
     IdempotencyInterceptor,
   ],
-  exports: [FilesService, NoticesService],
+  exports: [FilesService, NoticesService, TasksService],
 })
 export class PeopleModule {}
