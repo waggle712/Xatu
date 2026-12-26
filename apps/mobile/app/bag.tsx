@@ -113,7 +113,9 @@ export default function BagScreen() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[4] }}>
             <View accessible>
               <Text variant="caption" color="inkMuted">
-                {data.options.length > 1 ? t('v.summary.from') : t('v.summary.total')}
+                {data.options.some((o) => o.totalPaise !== cheapest?.totalPaise)
+                  ? t('v.summary.from')
+                  : t('v.summary.total')}
               </Text>
               <Text variant="title" maxFontSizeMultiplier={1.4}>
                 {formatPaise(cheapest?.totalPaise ?? data.subtotalPaise)}

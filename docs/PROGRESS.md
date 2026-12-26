@@ -2,7 +2,7 @@
 
 Updated after every prompt or feature. Prompts 1–7 come from the Xatu kit's `START-HERE.md`; prompts 8–30 from "Xatu Claude Code prompts 8–30" (10 Nov 2026).
 
-_Last updated: 24 Dec 2026 (People and culture, branch `feat/people`)_
+_Last updated: 26 Dec 2026 (app redesign and shopping from reels, branch `feat/mobile-redesign`)_
 
 ## Prompts
 
@@ -104,6 +104,22 @@ Known and left as is: the nightly completeness check reads every payment ever ma
 - The staff console now tells browsers to use HTTPS only (HSTS), like the API.
 
 **Rollback:** redeploy the version before. The migration only adds two empty columns, which that version ignores; but it would list a failed refund again that was already tried again, so don't act on that list until this version is back.
+
+## App redesign and shopping from reels (26 Dec 2026, outside the numbered prompts)
+
+Branch `feat/mobile-redesign`. Every app screen, for buyers and makers, on one design system (`docs/design/varor-design-language.md`), plus new ways to shop.
+
+- **Look:** new colours, type, spacing, cards, sheets and menus from `packages/ui` tokens. Buyers have Home, Explore, Reels, Orders and Profile; makers have their own bottom menu. Light and dark, Tamil and English, reduced motion.
+- **Shopping from a reel:** a tagged product opens in a sheet over the paused video: photos, options, quantity, add to bag, buy now or the full page. Closing it carries on from the same reel. Comments (`reel_comments` switch), sound switch, and reels on Home, product and shop pages.
+- **Reels are checked first:** a new reel waits for staff (`reel_review` switch, on by default). Changing the caption or products of an approved reel does not send it back.
+- **Collections:** staff or makers put numbered dots on a photo of 2 to 8 products; a dot shows name and price and opens the same sheet. A maker can only use their own products, and every change by a maker waits for staff again.
+- **Finding things:** filters for category, price, distance, verified makers, rating, ready or made to order, personalised and delivery, all worked out on the server; search over products, makers and reels with suggestions, recent and popular searches; category pages and a makers list.
+- **Bugs found in the old app and fixed:** lists stopped at 20 products (Discover, search, shop, wishlist); filters only looked at products already loaded; "Maker checked" showed for makers who were not verified; "Add" on a card only opened the page; checkout showed UPI already chosen; a maker with a shop was asked to open one again.
+- **Not built, and why:** crossed-out prices and discounts (owner's decision); subcategories (the catalogue has none); dots on a moving video (they are for photos); several makers in one bag (owner's decision).
+
+Migrations `20261226000000_reel_shopping` and `20261226010000_collection_photo_once` only add.
+
+**Rollback:** turn off `reel_comments` and `collections` in the console, or redeploy the version before. First decide the reels waiting for approval (the older version leaves them on "processing", and could put one live later without a check) and close the reports on comments (it can't read that kind); the other new tables and columns are ignored. With `reel_review` off, new reels go live at once as before. Release the API before the app: the new app calls new routes.
 
 ## Gaps against the permanent rules in CLAUDE.md
 
