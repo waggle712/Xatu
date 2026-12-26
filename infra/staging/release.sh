@@ -42,5 +42,10 @@ while :; do
   state=$(aws ssm get-command-invocation --command-id "$id" --instance-id "$SERVER" --query Status --output text 2>/dev/null || echo Pending)
   case $state in Pending | InProgress | Delayed) ;; *) break ;; esac
 done
-aws ssm get-command-invocation --command-id "$id" --instance-id "$SERVER" --query '[StandardOutputContent,StandardErrorContent]' --output text
+# GitHub's logs are public, and the server's words can hold log lines: there, only the result.
+if [ -n "${GITHUB_ACTIONS:-}" ]; then
+  echo "Release $TAG: $state. Details: AWS console > Systems Manager > Run Command > $id"
+else
+  aws ssm get-command-invocation --command-id "$id" --instance-id "$SERVER" --query '[StandardOutputContent,StandardErrorContent]' --output text
+fi
 [ "$state" = Success ]

@@ -23,6 +23,15 @@ expect fail "an AWS key"
 git rm -q b.txt; commit
 expect pass "after it is removed"
 expect fail "a key added and removed again in the same branch" "$first"
+{ echo "-----BEGIN RSA PRIVATE KEY-----"; echo "MIIEowIBAAKCAQEA"; echo "-----END RSA PRIVATE KEY-----"; } >k.txt; commit
+expect fail "a private key over several lines"
+git rm -q k.txt; echo x >server.pem; commit
+expect fail "a .pem file"
+git rm -q server.pem; commit; before=$(git rev-parse HEAD)
+{ echo "$KEY"; seq 1 200000; } >big.txt; commit; git rm -q big.txt; commit
+expect fail "a key at the top of a very large commit" "$before"
+if "$here/scan-secrets.sh" no-such-commit >/dev/null 2>&1; then echo "FAIL: a wrong base must not pass"; exit 1; fi
+echo "ok: a wrong base stops the check"
 echo "A=1" >.env; commit
 expect fail "a .env file"
 git rm -q .env; echo '{}' >google-services.json; commit

@@ -33,7 +33,7 @@ Off until this is done; nothing breaks before.
 
 To stop: delete `STAGING_DEPLOY`. To take the access away: delete the AWS stack.
 
-**Test builds of the app**: after `eas init` ([release.md](../release.md)), add the secret `EXPO_TOKEN` to the environment and the repository variable `EAS_BUILD` = `on`. Builds count against the Expo plan.
+**Test builds of the app**: after `eas init` ([release.md](../release.md)), connect the repository on expo.dev (project → GitHub) and let it build `develop` with the `preview` profile. Then no Expo key is stored in GitHub. Builds count against the Expo plan. Not set up or tried yet.
 
 ## 3. Production, later
 
