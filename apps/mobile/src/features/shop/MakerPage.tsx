@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useNavScroll, useNavSpace } from '../../components/floatingNav';
 import { EmptyState, ErrorState, OfflineBanner } from '../../components/States';
 import { Block, BrandHeader, Skeleton } from '../../components/varor';
 import { errorMessage } from '../../lib/errors';
@@ -24,6 +25,8 @@ export function MakerPage({
 }) {
   const { t } = useTranslation();
   const theme = useTheme();
+  const space = useNavSpace();
+  const navScroll = useNavScroll();
   const query = useMyShop();
   const pull = useRefreshByUser(() => Promise.all([query.refetch(), onRefresh?.()]));
   const shop = query.data;
@@ -37,7 +40,13 @@ export function MakerPage({
         {shop && header ? header(shop) : <BrandHeader />}
       </View>
       <ScrollView
-        contentContainerStyle={{ flexGrow: 1, gap: theme.space[2], paddingBottom: theme.space[6] }}
+        contentContainerStyle={{
+          flexGrow: 1,
+          gap: theme.space[2],
+          // Without a shop there is no menu to stay clear of.
+          paddingBottom: theme.space[6] + (shop ? space : 0),
+        }}
+        {...navScroll}
         refreshControl={<RefreshControl {...pull} />}
       >
         <OfflineBanner />

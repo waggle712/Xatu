@@ -2,6 +2,7 @@ import { useTheme } from '@xatu/ui';
 import type { ReactElement, ReactNode } from 'react';
 import { type RefreshControlProps, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useNavScroll, useNavSpace } from './floatingNav';
 import { PageInset } from './varor';
 
 /** Page shell: safe area, 16px side margin, keyboard-aware scrolling. */
@@ -16,10 +17,16 @@ export function Screen({
   refreshControl?: ReactElement<RefreshControlProps>;
 }) {
   const theme = useTheme();
+  const space = useNavSpace();
+  const navScroll = useNavScroll();
   return (
     <SafeAreaView edges={edges} style={[styles.flex, { backgroundColor: theme.colors.surface }]}>
       <ScrollView
-        contentContainerStyle={[styles.content, { padding: theme.space[4], gap: theme.space[6] }]}
+        contentContainerStyle={[
+          styles.content,
+          { padding: theme.space[4], paddingBottom: theme.space[4] + space, gap: theme.space[6] },
+        ]}
+        {...navScroll}
         // iOS: also scrolls the focused box above the keyboard, even one that has just appeared.
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="always"

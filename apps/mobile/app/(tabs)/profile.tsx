@@ -24,6 +24,7 @@ import {
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, ScrollView, View } from 'react-native';
+import { useNavScroll, useNavSpace } from '../../src/components/floatingNav';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MakerAvatar } from '../../src/components/MakerAvatar';
 import { MenuGroup, MenuRow } from '../../src/components/Menu';
@@ -42,6 +43,8 @@ import { useSession } from '../../src/store/session';
 export default function ProfileScreen() {
   const { t } = useTranslation();
   const theme = useTheme();
+  const space = useNavSpace();
+  const navScroll = useNavScroll();
   const user = useSession((s) => s.user);
   const language = useSession((s) => s.language);
   const [signingOut, setSigningOut] = useState(false);
@@ -66,7 +69,10 @@ export default function ProfileScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.surface }}>
-      <ScrollView contentContainerStyle={{ gap: theme.space[2], paddingBottom: theme.space[6] }}>
+      <ScrollView
+        contentContainerStyle={{ gap: theme.space[2], paddingBottom: theme.space[6] + space }}
+        {...navScroll}
+      >
         <View
           style={{
             flexDirection: 'row',

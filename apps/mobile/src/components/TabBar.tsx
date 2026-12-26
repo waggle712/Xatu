@@ -44,6 +44,7 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
         fills: FILLS.has(name),
       }))}
       current={state.routes[state.index]?.name}
+      onDark={state.routes[state.index]?.name === 'reels'}
       onSelect={(name, focused) => {
         const route = state.routes.find((r) => r.name === name)!;
         const event = emitter.emit({

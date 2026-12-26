@@ -13,6 +13,7 @@ import { EmptyState, ErrorState } from '../../components/States';
 import { errorMessage } from '../../lib/errors';
 import { useRefreshByUser } from '../../lib/useRefreshByUser';
 import { type Refine, useFeed, useSearch } from './api';
+import { useNavScroll, useNavSpace } from '../../components/floatingNav';
 import { gridSize, ProductTile, TileSkeletons } from './ProductTile';
 import { FilterButton, RefineBar } from './RefineBar';
 import { useBuyerLocation } from './useBuyerLocation';
@@ -40,6 +41,8 @@ export function ProductBrowser({
 }) {
   const { t } = useTranslation();
   const theme = useTheme();
+  const space = useNavSpace();
+  const navScroll = useNavScroll();
   const { width } = useWindowDimensions();
   const contentWidth = Math.min(width, 720) - theme.space[4] * 2;
   const { columns, tile, gap } = gridSize(contentWidth);
@@ -80,10 +83,11 @@ export function ProductBrowser({
   const products = (
     <FlatList
       ref={listRef}
+      {...navScroll}
       onScroll={(e) => {
         scrolled.current = e.nativeEvent.contentOffset.y;
+        navScroll.onScroll(e);
       }}
-      scrollEventThrottle={64}
       key={columns}
       data={items}
       numColumns={columns}
@@ -92,7 +96,7 @@ export function ProductBrowser({
         <ProductTile item={item} width={tile} position={index} source={q ? 'search' : 'feed'} />
       )}
       style={{ alignSelf: 'center', width: '100%', maxWidth: 720 }}
-      contentContainerStyle={{ gap: theme.space[5], paddingBottom: theme.space[8] }}
+      contentContainerStyle={{ gap: theme.space[5], paddingBottom: theme.space[8] + space }}
       columnWrapperStyle={{ gap, paddingHorizontal: theme.space[4] }}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"

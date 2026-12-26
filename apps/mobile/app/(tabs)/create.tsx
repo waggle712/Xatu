@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { BadgeCheck, CalendarClock, type LucideIcon, MapPin, Wallet } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, View } from 'react-native';
+import { useNavScroll, useNavSpace } from '../../src/components/floatingNav';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BottomBar } from '../../src/components/BottomBar';
 import { ErrorState } from '../../src/components/States';
@@ -19,6 +20,8 @@ import { errorMessage } from '../../src/lib/errors';
 export default function SellScreen() {
   const { t } = useTranslation();
   const theme = useTheme();
+  const space = useNavSpace();
+  const navScroll = useNavScroll();
   const canOpen = useFeatureFlag('seller_onboarding');
   const query = useMyShop();
   const shop = query.data;
@@ -29,7 +32,12 @@ export default function SellScreen() {
         <BrandHeader title={t('v.sell.title', { app: APP_NAME })} />
       </View>
       <ScrollView
-        contentContainerStyle={{ flexGrow: 1, gap: theme.space[2], paddingBottom: theme.space[6] }}
+        contentContainerStyle={{
+          flexGrow: 1,
+          gap: theme.space[2],
+          paddingBottom: theme.space[6] + space,
+        }}
+        {...navScroll}
       >
         {query.isPending ? (
           <Block>

@@ -12,6 +12,7 @@ import { Alert, Platform, Pressable, Share, StyleSheet, View } from 'react-nativ
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { useNavSpace } from '../../components/floatingNav';
 import { usePop } from '../../components/varor';
 import { WEB_URL } from '../../lib/config';
 import { errorMessage } from '../../lib/errors';
@@ -68,6 +69,7 @@ export function ReelCard({
   onOpenComments,
 }: ReelCardProps) {
   const theme = useTheme();
+  const space = useNavSpace();
   const { t } = useTranslation();
   const signedIn = useSession((s) => s.status === 'signedIn');
   const like = useReelLike(reel.id);
@@ -165,7 +167,7 @@ export function ReelCard({
         />
       ) : null}
 
-      <Fade height={Math.round(height * 0.56)} />
+      <Fade height={Math.round(height * 0.56) + space} />
       <Fade top height={insets.top + 48} />
 
       <Pressable
@@ -234,7 +236,7 @@ export function ReelCard({
         style={{
           position: 'absolute',
           right: theme.space[2],
-          bottom: reel.products.length ? 120 : theme.space[8],
+          bottom: (reel.products.length ? 120 : theme.space[8]) + space,
           alignItems: 'center',
           gap: theme.space[3],
         }}
@@ -283,7 +285,8 @@ export function ReelCard({
           left: 0,
           right: 0,
           bottom: 0,
-          paddingBottom: theme.space[4],
+          // The floating menu lies over the video; on a page without it this is 0.
+          paddingBottom: space || theme.space[4],
           gap: theme.space[3],
         }}
       >

@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RefreshControl, ScrollView, useWindowDimensions, View } from 'react-native';
+import { useNavScroll, useNavSpace } from '../../src/components/floatingNav';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { EmptyState, ErrorState, OfflineBanner } from '../../src/components/States';
 import { Tabs } from '../../src/components/Tabs';
@@ -18,6 +19,8 @@ import { useRefreshByUser } from '../../src/lib/useRefreshByUser';
 export default function WishlistScreen() {
   const { t } = useTranslation();
   const theme = useTheme();
+  const space = useNavSpace();
+  const navScroll = useNavScroll();
   const { width } = useWindowDimensions();
   const contentWidth = Math.min(width, 720) - theme.space[4] * 2;
   const enabled = useSocialEnabled();
@@ -46,10 +49,11 @@ export default function WishlistScreen() {
         key={tab}
         contentContainerStyle={{
           padding: theme.space[4],
-          paddingBottom: theme.space[8],
+          paddingBottom: theme.space[8] + space,
           gap: theme.space[4],
           flexGrow: 1,
         }}
+        {...navScroll}
         refreshControl={<RefreshControl {...pull} />}
       >
         <OfflineBanner />

@@ -49,3 +49,10 @@ jest.mock('react-native-reanimated', () => {
     withTiming: settle,
   };
 });
+
+// The glass has a native side only; tests see the plain shape.
+jest.mock('expo-glass-effect', () => ({
+  GlassView: require('react-native').View,
+  isGlassEffectAPIAvailable: () => false,
+  isLiquidGlassAvailable: () => false,
+}));
