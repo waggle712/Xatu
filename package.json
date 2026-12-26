@@ -22,8 +22,8 @@
     "db:seed": "pnpm --filter api db:seed"
   },
   "devDependencies": {
-    "prettier": "^3.9.10",
-    "turbo": "^2.11.10",
+    "prettier": "^3.10.3",
+    "turbo": "^2.11.17",
     "typescript": "~6.0.2"
   }
 }
