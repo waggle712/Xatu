@@ -12,7 +12,7 @@ import {
 } from '@xatu/shared';
 import { Plus, Rocket } from 'lucide-react';
 import { useState } from 'react';
-import { APPS, DeploymentLine, Out, Sha, WHERE } from '@/components/engineering/bits';
+import { APPS, DeploymentLine, Out, Sha, WHERE, TopNotice } from '@/components/engineering/bits';
 import { ListView } from '@/components/list-view';
 import { orNull, TextField } from '@/components/people/bits';
 import { useMay } from '@/components/staff-context';
@@ -25,7 +25,6 @@ import {
   ErrorState,
   Loading,
   MoreLink,
-  Notice,
   PageHeader,
   Status,
   Tabs,
@@ -56,15 +55,15 @@ export default function Deployments() {
         }
       />
       {data.running ? (
-        <Notice>
-          This server is {WHERE[data.running.environment]} and has run commit{' '}
+        <TopNotice>
+          You are looking at {WHERE[data.running.environment]}. Its API has run commit{' '}
           <span className="num">{data.running.commit.slice(0, 7)}</span> since{' '}
           {ago(data.running.since)}.
-        </Notice>
+        </TopNotice>
       ) : (
-        <Notice tone="warn">
+        <TopNotice tone="warn">
           This server does not know its commit. Images made by the release script do.
-        </Notice>
+        </TopNotice>
       )}
       <Tabs
         label="Show"
@@ -165,14 +164,14 @@ function EnvironmentCard(props: {
               : 'No deployment is written down.'}
           </p>
         ) : (
-          <ul className="mini-list">
+          <ul className="mini-list bare">
             {latest.map((d) => (
               <DeploymentLine key={d.id} d={d} />
             ))}
           </ul>
         )}
         {parts.length > 0 && (
-          <ul className="mini-list">
+          <ul className="mini-list bare">
             {parts.map((a) => (
               <li key={a.id}>
                 <div>

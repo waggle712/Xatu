@@ -90,7 +90,7 @@ export default function Docs() {
       {tab === 'architecture' && (
         <div className="grid cols-2">
           <Card title="Our own parts">
-            <ul className="mini-list">
+            <ul className="mini-list bare">
               {PARTS.map(([name, path, about]) => (
                 <li key={name}>
                   <div>
@@ -106,7 +106,7 @@ export default function Docs() {
             title="What we use from others"
             note="Which of them are switched on here is under DevOps settings."
           >
-            <ul className="mini-list">
+            <ul className="mini-list bare">
               {OUTSIDE.map(([name, about]) => (
                 <li key={name}>
                   <div>
@@ -144,7 +144,7 @@ export default function Docs() {
               docs/engineering of the code.
             </Notice>
           )}
-          <ul className="mini-list">
+          <ul className="mini-list bare">
             {GUIDES.map(([name, path, about]) => (
               <li key={path}>
                 <div>

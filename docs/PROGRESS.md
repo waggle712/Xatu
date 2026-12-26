@@ -134,7 +134,8 @@ For the engineering team that starts in January 2027. Guides: `docs/engineering/
 - **Settings (all optional):** `GITHUB_TOKEN` (read-only; without it 60 questions an hour), `GITHUB_REPO`, `OWN_DOMAIN`.
 - **Database:** migration `20261226020000_engineering`, only new tables and one nullable column.
 - **Rollback:** go back to the version before; the new tables stay unused. The menu group disappears with the old console.
-- **Tests:** unit tests for the rules, GitHub reading, certificate check and console parts pass. `test/engineering.e2e-spec.ts` is written but **has not run yet**: the laptop's Docker database was down. The pages were built and type-checked, not yet opened in a browser with data.
+- **Tests (26 Dec 2026):** unit tests for the rules, GitHub reading, certificate check and console parts pass. The migration, `engineering.e2e-spec.ts` (13) and the four staff specs (57) pass on a real Postgres 14 with a stand-in for Redis, because the laptop's Docker was down; **the usual run in Docker (Postgres 16, PostGIS, Redis) is still to do**, with every other spec. In a browser: every page opened with data, a bug reported, a bill added that goes over the budget, light and dark, at phone width.
+- **Not tried in a browser:** signing and finishing a release, updating an incident, giving a bug to someone, changing a server entry, the budget form (their rules are covered by the API tests).
 
 ## Gaps against the permanent rules in CLAUDE.md
 

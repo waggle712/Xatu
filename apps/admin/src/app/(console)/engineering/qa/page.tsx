@@ -50,7 +50,7 @@ export default function Qa() {
           {bugs.data.items.length === 0 ? (
             <Empty small icon={FlaskConical} title="Nothing waits for a check" />
           ) : (
-            <ul className="mini-list">
+            <ul className="mini-list bare">
               {bugs.data.items.map((b) => (
                 <li key={b.id}>
                   <div>
@@ -74,7 +74,7 @@ export default function Qa() {
           {waiting.length === 0 ? (
             <p className="muted">No release waits for a check.</p>
           ) : (
-            <ul className="mini-list">
+            <ul className="mini-list bare">
               {waiting.map((r) => (
                 <li key={r.id}>
                   <Link className="row-link strong" href={`/engineering/releases/${r.id}`}>
@@ -99,7 +99,7 @@ export default function Qa() {
         >
           {code.data?.problem && <Notice tone="warn">{code.data.problem}</Notice>}
           {code.error && <p className="muted">{code.error}</p>}
-          <ul className="mini-list">
+          <ul className="mini-list bare">
             {code.data?.runs.slice(0, 10).map((r) => (
               <li key={r.id}>
                 <div>

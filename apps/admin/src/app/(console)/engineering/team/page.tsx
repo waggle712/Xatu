@@ -2,9 +2,10 @@
 
 import { type EngTeamView, PERMISSIONS } from '@xatu/shared';
 import { UsersRound } from 'lucide-react';
+import { TopNotice } from '@/components/engineering/bits';
 import { ListView } from '@/components/list-view';
 import { Person } from '@/components/people/bits';
-import { Badge, Notice, PageHeader } from '@/components/ui/primitives';
+import { Badge, PageHeader } from '@/components/ui/primitives';
 import { useData } from '@/components/use-list';
 
 type Row = EngTeamView['people'][number];
@@ -17,10 +18,10 @@ export default function Team() {
         title="Engineering team"
         lead="Who may do what here, and how much each person has now."
       />
-      <Notice>
+      <TopNotice>
         What someone may do is a permission a super admin gives on the person’s page. A title gives
         nothing by itself.
-      </Notice>
+      </TopNotice>
       <ListView<Row>
         items={data?.people ?? []}
         state={error ? 'error' : data ? 'ready' : 'loading'}

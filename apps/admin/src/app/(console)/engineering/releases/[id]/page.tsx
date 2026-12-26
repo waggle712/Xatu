@@ -117,7 +117,7 @@ export default function Release() {
             title="Signatures"
             note="Three different people, for exactly this commit. With another commit they start again."
           >
-            <ul className="mini-list">
+            <ul className="mini-list bare">
               {SIGNOFFS.map((k) => {
                 const s = now[k];
                 return (
@@ -132,7 +132,7 @@ export default function Release() {
                         <p className="muted small">{r.whyNot[k]}</p>
                       )}
                     </div>
-                    <div className="end stack tight">
+                    <div className="end stack tight ends">
                       <Badge tone={s ? (s.approve ? 'good' : 'bad') : 'neutral'}>
                         {s ? (s.approve ? 'Yes' : 'No') : 'Not signed'}
                       </Badge>
@@ -173,7 +173,7 @@ export default function Release() {
             {r.bugsFixed.length === 0 ? (
               <p className="muted">No bug is linked. Choose this release on a bug’s page.</p>
             ) : (
-              <ul className="mini-list">
+              <ul className="mini-list bare">
                 {r.bugsFixed.map((b) => (
                   <li key={b.id}>
                     <div>
@@ -210,7 +210,7 @@ export default function Release() {
           </Card>
           {r.tasks.length > 0 && (
             <Card title="Tasks in it" note="They share a branch, pull request or commit with it.">
-              <ul className="mini-list">
+              <ul className="mini-list bare">
                 {r.tasks.map((t) => (
                   <li key={t.id}>
                     <Link href={`/people/tasks/${t.id}`}>
@@ -252,7 +252,7 @@ export default function Release() {
             {r.deployments.length === 0 ? (
               <p className="muted small">Not on any server as far as we know.</p>
             ) : (
-              <ul className="mini-list">
+              <ul className="mini-list bare">
                 {r.deployments.map((d) => (
                   <DeploymentLine key={d.id} d={d} />
                 ))}

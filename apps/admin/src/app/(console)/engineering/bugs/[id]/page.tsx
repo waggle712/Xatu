@@ -233,7 +233,7 @@ export default function BugPage() {
             {b.deployments.length === 0 ? (
               <p className="muted small">None of its commits is known on a server yet.</p>
             ) : (
-              <ul className="mini-list">
+              <ul className="mini-list bare">
                 {b.deployments.map((d) => (
                   <DeploymentLine key={d.id} d={d} />
                 ))}

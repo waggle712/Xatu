@@ -110,7 +110,7 @@ export default function Engineering() {
             title="On the servers"
             action={<MoreLink href="/engineering/deployments">All deployments</MoreLink>}
           >
-            <ul className="mini-list">
+            <ul className="mini-list bare">
               {o.staging ? (
                 <DeploymentLine d={o.staging} />
               ) : (
@@ -153,7 +153,7 @@ export default function Engineering() {
                 {code.fetchedAt ? 'No check ever ran.' : 'GitHub was not read.'}
               </p>
             ) : (
-              <ul className="mini-list">
+              <ul className="mini-list bare">
                 {code.runs.map((r) => (
                   <li key={r.id}>
                     <div>
@@ -175,7 +175,7 @@ export default function Engineering() {
             {code.recent.length === 0 ? (
               <p className="muted">GitHub was not read.</p>
             ) : (
-              <ul className="mini-list">
+              <ul className="mini-list bare">
                 {code.recent.map((c) => (
                   <li key={c.sha}>
                     <div>
@@ -196,7 +196,7 @@ export default function Engineering() {
             {o.workload.length === 0 ? (
               <p className="muted">Nobody has an open bug or task.</p>
             ) : (
-              <ul className="mini-list">
+              <ul className="mini-list bare">
                 {o.workload.map((w) => (
                   <li key={w.person.id}>
                     <span>{w.person.name}</span>
@@ -227,7 +227,7 @@ export default function Engineering() {
             {o.renewals.length === 0 ? (
               <p className="muted small">Nothing with a known date renews in the next 60 days.</p>
             ) : (
-              <ul className="mini-list">
+              <ul className="mini-list bare">
                 {o.renewals.map((r) => (
                   <li key={r.id}>
                     <span>{r.name}</span>

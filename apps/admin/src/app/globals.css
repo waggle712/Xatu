@@ -266,6 +266,9 @@ button {
 .stack.tight {
   gap: 0.5rem;
 }
+.stack.ends {
+  align-items: flex-end;
+}
 .stack.loose {
   gap: 1.5rem;
 }
@@ -1565,6 +1568,13 @@ a.kpi:hover {
 }
 .mini-list > li + li {
   border-top: 1px solid var(--line-soft);
+}
+/* In a card with its own padding the rows line up with the title. */
+.mini-list.bare > li {
+  padding-inline: 0;
+}
+.mini-list.bare > li:has(.row-link):hover {
+  background: none;
 }
 .mini-list .end {
   flex: none;
@@ -2875,6 +2885,9 @@ dialog::backdrop {
   margin-top: 1.25rem;
   padding-top: 1rem;
   border-top: 1px solid var(--line-soft);
+}
+.comment > button {
+  margin-top: 0.6rem;
 }
 .numbered {
   display: grid;

@@ -86,7 +86,7 @@ export default function Costs() {
           )
         }
       />
-      <div className="month-nav">
+      <div className="month-nav" style={{ marginBottom: '1rem' }}>
         <Button size="sm" icon={ChevronLeft} onClick={() => go(step(month, -1))}>
           <span className="sr-only">Month before</span>
         </Button>
@@ -201,7 +201,7 @@ export default function Costs() {
             {c.renewals.length === 0 ? (
               <p className="muted">None with a known date.</p>
             ) : (
-              <ul className="mini-list">
+              <ul className="mini-list bare">
                 {c.renewals.map((r) => (
                   <li key={r.id}>
                     <span>{r.name}</span>

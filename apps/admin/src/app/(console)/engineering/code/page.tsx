@@ -2,7 +2,7 @@
 
 import type { CodeView } from '@xatu/shared';
 import { GitBranch, GitPullRequest, ListChecks } from 'lucide-react';
-import { Out, Sha, Unknown } from '@/components/engineering/bits';
+import { Out, Sha, Unknown, TopNotice } from '@/components/engineering/bits';
 import { ListView } from '@/components/list-view';
 import { useFilters } from '@/components/ui/filters';
 import {
@@ -11,7 +11,6 @@ import {
   ErrorState,
   Facts,
   Loading,
-  Notice,
   PageHeader,
   Status,
   Tabs,
@@ -51,7 +50,7 @@ export default function Code() {
             : 'Read from GitHub. Changes are made there, not here.'
         }
       />
-      {c.problem && <Notice tone="warn">{c.problem}</Notice>}
+      {c.problem && <TopNotice tone="warn">{c.problem}</TopNotice>}
       <Tabs
         label="Show"
         value={tab}
@@ -96,7 +95,7 @@ export default function Code() {
             )}
           </Card>
           <Card title="Newest changes on the main branch">
-            <ul className="mini-list">
+            <ul className="mini-list bare">
               {c.commits.map((x) => (
                 <li key={x.sha}>
                   <div>
@@ -116,7 +115,7 @@ export default function Code() {
                 {c.fetchedAt ? 'None was ever published there.' : 'Not known.'}
               </p>
             ) : (
-              <ul className="mini-list">
+              <ul className="mini-list bare">
                 {c.releases.map((r) => (
                   <li key={r.url}>
                     <Out href={r.url}>{r.name}</Out>

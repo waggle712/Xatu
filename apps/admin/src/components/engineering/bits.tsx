@@ -11,7 +11,7 @@ import {
   todayIst,
 } from '@xatu/shared';
 import { ExternalLink, Plus, X } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ComponentProps, type ReactNode, useState } from 'react';
 import { when } from '@/lib/client/api';
 import { ago, money } from '@/lib/client/format';
 import { statusLabel, type StatusKind } from '@/lib/client/labels';
@@ -20,7 +20,7 @@ import { useData } from '../use-list';
 import { TextField, usePost } from '../people/bits';
 import { ConfirmAction } from '../ui/confirm';
 import { SelectField } from '../ui/filters';
-import { Badge, Button, Card, Status, Timeline } from '../ui/primitives';
+import { Badge, Button, Card, Notice, Status, Timeline } from '../ui/primitives';
 
 export const APPS = { api: 'API', console: 'Staff console', mobile: 'Phone app' } as const;
 export const PLACES = {
@@ -67,7 +67,8 @@ export const monthName = (month: string) =>
 export function Out({ href, children }: { href: string; children: ReactNode }) {
   return (
     <a href={href} target="_blank" rel="noreferrer noopener">
-      {children} <ExternalLink size={13} aria-hidden />
+      {children}
+      <ExternalLink size={13} aria-hidden style={{ marginLeft: '0.25rem' }} />
       <span className="sr-only"> (opens in a new tab)</span>
     </a>
   );
@@ -78,6 +79,13 @@ export const Sha = ({ commit, url }: { commit: string; url?: string | null | und
 };
 export const Unknown = ({ children = 'Not known' }: { children?: ReactNode }) => (
   <span className="muted">{children}</span>
+);
+
+/** Between a page's title and its tabs or list. */
+export const TopNotice = (props: ComponentProps<typeof Notice>) => (
+  <div style={{ marginBottom: '1rem' }}>
+    <Notice {...props} />
+  </div>
 );
 
 /** What was put where, when and by whom. */
@@ -99,7 +107,7 @@ export function DeploymentLine({ d }: { d: DeploymentView }) {
         </p>
         {d.note && <p className="small pre">{d.note}</p>}
       </div>
-      <div className="end stack tight">
+      <div className="end stack tight ends">
         <Status kind="deploy" value={d.status} />
         {d.healthy === null ? (
           <Badge>Nobody looked yet</Badge>
@@ -179,7 +187,7 @@ export function LinksCard(props: {
           No branch, pull request or commit yet. Linked commits show here when they reach a server.
         </p>
       ) : (
-        <ul className="mini-list">
+        <ul className="mini-list bare">
           {props.items.map((l) => (
             <li key={l.id}>
               <div>

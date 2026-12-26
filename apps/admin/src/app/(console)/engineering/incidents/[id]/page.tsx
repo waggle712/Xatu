@@ -79,7 +79,7 @@ export default function Incident() {
           </Card>
           <Card title="Deployment behind it">
             {i.deployment ? (
-              <ul className="mini-list">
+              <ul className="mini-list bare">
                 <DeploymentLine d={i.deployment} />
               </ul>
             ) : (
