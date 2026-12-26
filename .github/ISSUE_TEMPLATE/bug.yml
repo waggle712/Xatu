@@ -1,0 +1,40 @@
+name: Bug
+description: Something doesn't work
+title: 'Bug: '
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This page is public.** No names, phone numbers, addresses, order details or keys. Staff: use Bugs in the staff console instead. Security problem? Don't write it here; tell the owner.
+  - type: textarea
+    id: steps
+    attributes: { label: Steps to see it, placeholder: "1. Open the bag\n2. …" }
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes: { label: What should happen }
+    validations: { required: true }
+  - type: textarea
+    id: actual
+    attributes: { label: What happens instead }
+    validations: { required: true }
+  - type: dropdown
+    id: severity
+    attributes:
+      label: How bad is it?
+      options:
+        - 'P0: money, sign-in or data is wrong, or nobody can use it'
+        - 'P1: an important thing is broken and there is no way around it'
+        - 'P2: broken, but there is a way around it'
+        - 'P3: small or cosmetic'
+    validations: { required: true }
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options: [App on Android, App on iPhone, Staff console, API]
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: Version and phone, placeholder: 'App 0.1.0, Android 16, Pixel 9' }

@@ -2,7 +2,7 @@
 
 Mobile shopping app where small makers in India sell through photos, and buyers purchase with trust. Pilot city: Trichy.
 
-One Expo app for Android and iOS, one NestJS API, PostgreSQL. Project rules for contributors and Claude Code are in [CLAUDE.md](CLAUDE.md); the brand kit is in [docs/brand-kit](docs/brand-kit/README.md) and the screen designs in [docs/screens](docs/screens).
+One Expo app for Android and iOS, one NestJS API, PostgreSQL. New here? Start with the [engineering handbook](docs/engineering/README.md). Project rules for contributors and Claude Code are in [CLAUDE.md](CLAUDE.md); the brand kit is in [docs/brand-kit](docs/brand-kit/README.md) and the screen designs in [docs/screens](docs/screens).
 
 ## Layout
 
@@ -10,7 +10,7 @@ One Expo app for Android and iOS, one NestJS API, PostgreSQL. Project rules for 
 apps/
   mobile/    Expo app (Android + iOS)
   api/       NestJS API
-  admin/     Next.js admin panel (later)
+  admin/     Next.js staff console
 packages/
   shared/    zod schemas and types used by app and API
   ui/        design tokens and shared React Native components

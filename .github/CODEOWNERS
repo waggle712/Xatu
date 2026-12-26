@@ -1,0 +1,10 @@
+# Who is asked to review. The last matching line wins. Add a Tech Lead here when one joins.
+*                                      @waggle712
+
+# Money, sign-in and the database always need the owner.
+/apps/api/src/modules/payments/        @waggle712
+/apps/api/src/modules/ledger/          @waggle712
+/apps/api/src/modules/auth/            @waggle712
+/apps/api/prisma/                      @waggle712
+/infra/                                @waggle712
+/.github/                              @waggle712

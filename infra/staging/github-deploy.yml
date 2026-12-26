@@ -1,0 +1,88 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Lets the GitHub environment "staging" of the Varor repository release to the test server, with a
+  sign-in that lasts one job. No AWS key is stored in GitHub. Costs nothing. Delete the stack to
+  take the access away at once.
+
+Parameters:
+  GithubSubject:
+    Type: String
+    Description: >-
+      Who may use the role. The numbers stop someone who later takes over the same repository name.
+      From "gh api repos/waggle712/Xatu/actions/oidc/customization/sub".
+    Default: repo:waggle712@353471518/Xatu@1451740273:environment:staging
+  ServerId:
+    Type: String
+    Description: The ServerId output of the xatu-staging stack
+  RepositoryArn:
+    Type: String
+    Description: The address (ARN) of the image store varor-staging
+  CreateProvider:
+    Type: String
+    AllowedValues: ['yes', 'no']
+    Default: 'yes'
+    Description: Say no when this AWS account already trusts GitHub
+
+Conditions:
+  NewProvider: !Equals [!Ref CreateProvider, 'yes']
+
+Resources:
+  GithubProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: NewProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: GitHub releases to the Varor test server
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: sts:AssumeRoleWithWebIdentity
+            Principal:
+              Federated: !If
+                - NewProvider
+                - !Ref GithubProvider
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Ref GithubSubject
+      Policies:
+        - PolicyName: release-to-staging
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: cloudformation:DescribeStacks
+                Resource: !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/xatu-staging/*
+              - { Effect: Allow, Action: ecr:GetAuthorizationToken, Resource: '*' }
+              - Effect: Allow
+                Action:
+                  - ecr:DescribeImages
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:GetDownloadUrlForLayer
+                  - ecr:InitiateLayerUpload
+                  - ecr:UploadLayerPart
+                  - ecr:CompleteLayerUpload
+                  - ecr:PutImage
+                Resource: !Ref RepositoryArn
+              # A command on this one server can do anything there. That is what a release is, so
+              # only the "staging" environment, limited to the develop branch, may use this role.
+              - Effect: Allow
+                Action: ssm:SendCommand
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${ServerId}
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}::document/AWS-RunShellScript
+              - { Effect: Allow, Action: ssm:GetCommandInvocation, Resource: '*' }
+
+Outputs:
+  RoleArn:
+    Description: Goes into the GitHub variable AWS_DEPLOY_ROLE
+    Value: !GetAtt DeployRole.Arn

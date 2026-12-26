@@ -728,6 +728,7 @@ export const NOTICE_KINDS = {
   hr: 'HR requests',
   review: 'Performance reviews',
   thanks: 'Thanks from colleagues',
+  engineering: 'Bugs, releases and incidents',
 } as const;
 export type NoticeKind = keyof typeof NOTICE_KINDS;
 export const noticesReadSchema = z.object({ ids: z.array(uuid).max(100).nullable() });

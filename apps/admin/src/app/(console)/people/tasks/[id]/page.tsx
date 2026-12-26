@@ -16,6 +16,7 @@ import {
 } from '@/components/people/bits';
 import { Due, taskPoints } from '@/components/people/task-bits';
 import { TaskForm } from '@/components/people/task-form';
+import { TaskLinks } from '@/components/engineering/bits';
 import { useCrumb } from '@/components/shell/topbar';
 import { ConfirmAction } from '@/components/ui/confirm';
 import { SelectField } from '@/components/ui/filters';
@@ -233,6 +234,7 @@ export default function Task() {
               </div>
             )}
           </Card>
+          <TaskLinks id={t.id} />
         </div>
       </div>
       {move && (

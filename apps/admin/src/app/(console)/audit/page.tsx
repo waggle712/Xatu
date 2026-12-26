@@ -40,6 +40,7 @@ const GROUPS = [
   ['staff.', 'Staff and sign-ins'],
   ['user.', 'Customer pages opened'],
   ['order.', 'Order pages opened'],
+  ['eng_', 'Engineering and DevOps'],
 ] as const;
 
 const page: Record<string, (id: string) => string> = {

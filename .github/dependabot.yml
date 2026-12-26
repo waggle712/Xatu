@@ -1,0 +1,22 @@
+# Weekly updates, in few pull requests. Expo and React Native move together with `expo install`.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday, time: '09:00', timezone: Asia/Kolkata }
+    groups:
+      actions: { patterns: ['*'] }
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly, day: monday, time: '09:00', timezone: Asia/Kolkata }
+    open-pull-requests-limit: 3
+    groups:
+      small-updates: { update-types: [minor, patch] }
+    ignore:
+      - dependency-name: 'expo*'
+      - dependency-name: 'react-native*'
+      - dependency-name: '@react-native*'
+      - dependency-name: 'react'
+      - dependency-name: 'react-dom'
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']

@@ -1,0 +1,54 @@
+# Puts `develop` on the test server after its checks pass. Off until the owner sets the repository
+# variable STAGING_DEPLOY to "on": see docs/engineering/github-setup.md.
+name: Staging
+
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+concurrency:
+  group: staging
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  server:
+    name: API and staff console
+    needs: checks
+    if: vars.STAGING_DEPLOY == 'on' && github.ref == 'refs/heads/develop'
+    # Same processor as the server, so nothing is emulated.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    environment:
+      name: staging
+      url: https://${{ vars.API_DOMAIN }}/health
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # A short-lived AWS sign-in for this one job. No AWS key is stored in GitHub.
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
+          aws-region: ap-south-1
+          mask-aws-account-id: true
+      - name: Release
+        env:
+          # Public Firebase web app values for the console's sign-in page.
+          ADMIN_FIREBASE_API_KEY: ${{ vars.ADMIN_FIREBASE_API_KEY }}
+          ADMIN_FIREBASE_APP_ID: ${{ vars.ADMIN_FIREBASE_APP_ID }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+        run: infra/staging/release.sh
+      - name: Is it healthy?
+        env:
+          API_DOMAIN: ${{ vars.API_DOMAIN }}
+        run: curl -fsS --retry 6 --retry-delay 5 --retry-all-errors "https://$API_DOMAIN/health"

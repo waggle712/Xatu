@@ -702,7 +702,7 @@ model MediaAsset {
   productUse  ProductMedia?
   reelVideo   Reel?           @relation("ReelVideo")
   reelCover   Reel?           @relation("ReelCover")
-  collections Collection?    @relation("CollectionPhoto")
+  collections Collection?     @relation("CollectionPhoto")
 
   batches           Batch[]
   requestVoiceNotes CustomRequest[] @relation("RequestVoice")
@@ -2314,6 +2314,10 @@ model Employee {
   reviews           PerformanceReview[]   @relation("ReviewOf")
   reviewing         PerformanceReview[]   @relation("ReviewBy")
   milestones        Milestone[]
+  bugsToFix         EngBug[]              @relation("BugFixer")
+  bugsToCheck       EngBug[]              @relation("BugTester")
+  incidents         EngIncident[]
+  engAssets         EngAsset[]
 
   @@index([departmentId])
   @@index([designationId])
@@ -2515,6 +2519,8 @@ model Task {
   events       TaskEvent[]
   files        PeopleFile[]
   pointEntries PointEntry[]
+  bugs         EngBug[]
+  engLinks     EngLink[]
 
   @@unique([repeatId, startOn])
   @@index([assigneeId, status])
@@ -2690,13 +2696,17 @@ model PeopleFile {
   uploadedById String   @map("uploaded_by_id") @db.Uuid
   taskId       String?  @map("task_id") @db.Uuid
   leaveId      String?  @unique @map("leave_id") @db.Uuid
+  bugId        String?  @map("bug_id") @db.Uuid
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   task    Task?         @relation(fields: [taskId], references: [id], onDelete: Restrict)
   leave   LeaveRequest? @relation(fields: [leaveId], references: [id], onDelete: Restrict)
   photoOf Employee?     @relation("EmployeePhoto")
+  bug     EngBug?       @relation(fields: [bugId], references: [id], onDelete: Restrict)
+  cost    EngCost?
 
   @@index([taskId])
+  @@index([bugId])
   @@index([createdAt])
   @@map("people_files")
 }
@@ -3052,4 +3062,258 @@ model Milestone {
 
   @@index([ownerId])
   @@map("milestones")
+}
+
+// ───────────────────────────── Engineering ─────────────────────────────
+//
+// Bugs, releases, deployments, incidents, what we run on and what it costs. Statuses are text
+// with a database check, so a new one needs no enum change. `*_by_id` is the user who did it.
+
+model EngBug {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  /// VAR-BUG-0001, from eng_bug_code_seq.
+  code         String   @unique
+  title        String
+  steps        String
+  expected     String
+  actual       String
+  severity     String
+  status       String   @default("reported")
+  environment  String
+  place        String
+  device       String?
+  /// What the tester saw.
+  verification String?
+  reportedById String   @map("reported_by_id") @db.Uuid
+  assigneeId   String?  @map("assignee_id") @db.Uuid
+  qaId         String?  @map("qa_id") @db.Uuid
+  taskId       String?  @map("task_id") @db.Uuid
+  releaseId    String?  @map("release_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  assignee Employee?    @relation("BugFixer", fields: [assigneeId], references: [id], onDelete: Restrict)
+  qa       Employee?    @relation("BugTester", fields: [qaId], references: [id], onDelete: Restrict)
+  task     Task?        @relation(fields: [taskId], references: [id], onDelete: Restrict)
+  release  EngRelease?  @relation(fields: [releaseId], references: [id], onDelete: Restrict)
+  files    PeopleFile[]
+  links    EngLink[]
+
+  @@index([status, severity])
+  @@index([assigneeId])
+  @@index([qaId])
+  @@index([taskId])
+  @@index([releaseId])
+  @@map("eng_bugs")
+}
+
+model EngRelease {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  version     String    @unique
+  kind        String
+  apps        String[]
+  status      String    @default("draft")
+  /// The exact commit; signatures count only for this one.
+  commit      String?
+  /// Goes up with every change of the commit, the text or the bugs: what was signed before no
+  /// longer counts.
+  revision    Int       @default(1)
+  features    String?
+  fixes       String?
+  knownIssues String?   @map("known_issues")
+  rollback    String?
+  createdById String    @map("created_by_id") @db.Uuid
+  releasedAt  DateTime? @map("released_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  signatures  EngSignature[]
+  bugs        EngBug[]
+  links       EngLink[]
+  deployments EngDeployment[]
+
+  @@index([status])
+  @@map("eng_releases")
+}
+
+/// Append-only: a changed mind is a new signature.
+model EngSignature {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  releaseId String   @map("release_id") @db.Uuid
+  kind      String
+  commit    String
+  /// The release's revision that this person read.
+  revision  Int      @default(1)
+  approve   Boolean
+  byId      String   @map("by_id") @db.Uuid
+  note      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  release EngRelease @relation(fields: [releaseId], references: [id], onDelete: Restrict)
+
+  @@index([releaseId])
+  @@map("eng_signatures")
+}
+
+/// Connects a bug, task or release with what is on GitHub.
+model EngLink {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  bugId     String?  @map("bug_id") @db.Uuid
+  releaseId String?  @map("release_id") @db.Uuid
+  taskId    String?  @map("task_id") @db.Uuid
+  kind      String
+  ref       String
+  byId      String   @map("by_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  bug     EngBug?     @relation(fields: [bugId], references: [id], onDelete: Restrict)
+  release EngRelease? @relation(fields: [releaseId], references: [id], onDelete: Restrict)
+  task    Task?       @relation(fields: [taskId], references: [id], onDelete: Restrict)
+
+  @@unique([bugId, kind, ref])
+  @@unique([releaseId, kind, ref])
+  @@unique([taskId, kind, ref])
+  @@map("eng_links")
+}
+
+/// Append-only. `server` rows are written by the API itself when it starts with a new commit.
+model EngDeployment {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  app         String
+  environment String
+  version     String?
+  commit      String
+  branch      String?
+  status      String
+  healthy     Boolean?
+  source      String
+  byId        String?  @map("by_id") @db.Uuid
+  releaseId   String?  @map("release_id") @db.Uuid
+  url         String?
+  note        String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  release   EngRelease?   @relation(fields: [releaseId], references: [id], onDelete: Restrict)
+  incidents EngIncident[]
+
+  @@index([environment, app, createdAt])
+  @@index([commit])
+  @@index([releaseId])
+  @@map("eng_deployments")
+}
+
+model EngIncident {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  /// VAR-INC-0001, from eng_incident_code_seq.
+  code         String    @unique
+  title        String
+  severity     String
+  status       String    @default("detected")
+  service      String
+  environment  String
+  impact       String
+  cause        String?
+  resolution   String?
+  postmortem   String?
+  ownerId      String?   @map("owner_id") @db.Uuid
+  deploymentId String?   @map("deployment_id") @db.Uuid
+  createdById  String    @map("created_by_id") @db.Uuid
+  startedAt    DateTime  @map("started_at") @db.Timestamptz(3)
+  resolvedAt   DateTime? @map("resolved_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner      Employee?      @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  deployment EngDeployment? @relation(fields: [deploymentId], references: [id], onDelete: Restrict)
+
+  @@index([status, startedAt])
+  @@index([ownerId])
+  @@index([deploymentId])
+  @@map("eng_incidents")
+}
+
+/// Append-only history of bugs, releases and incidents.
+model EngEvent {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  /// The bug, release or incident.
+  targetId  String   @map("target_id") @db.Uuid
+  kind      String
+  from      String?
+  to        String?
+  text      String?
+  byId      String   @map("by_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([targetId, createdAt])
+  @@map("eng_events")
+}
+
+/// Servers, domains and services. Never a key: only the name of the place it is kept.
+model EngAsset {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  kind             String
+  name             String
+  provider         String?
+  purpose          String?
+  environment      String
+  status           String
+  verifiedOn       DateTime? @map("verified_on") @db.Date
+  ownerId          String?   @map("owner_id") @db.Uuid
+  renewsOn         DateTime? @map("renews_on") @db.Date
+  autoRenew        Boolean?  @map("auto_renew")
+  url              String?
+  secretRef        String?   @map("secret_ref")
+  details          String?
+  checkedAt        DateTime? @map("checked_at") @db.Timestamptz(3)
+  checkOk          Boolean?  @map("check_ok")
+  checkNote        String?   @map("check_note")
+  certificateUntil DateTime? @map("certificate_until") @db.Timestamptz(3)
+  removedAt        DateTime? @map("removed_at") @db.Timestamptz(3)
+  createdById      String    @map("created_by_id") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner Employee? @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  costs EngCost[]
+
+  @@index([ownerId])
+  @@index([renewsOn])
+  @@map("eng_assets")
+}
+
+/// A bill or an estimate. A wrong one is crossed out, never changed or deleted.
+model EngCost {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  kind        String
+  category    String
+  label       String
+  assetId     String?   @map("asset_id") @db.Uuid
+  every       String
+  /// Paise or cents.
+  amountMinor BigInt    @map("amount_minor")
+  currency    String
+  /// First day of the month it is for.
+  month       DateTime  @db.Date
+  source      String
+  fileId      String?   @unique @map("file_id") @db.Uuid
+  byId        String    @map("by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  voidedAt    DateTime? @map("voided_at") @db.Timestamptz(3)
+  voidedById  String?   @map("voided_by_id") @db.Uuid
+  voidReason  String?   @map("void_reason")
+
+  asset EngAsset?   @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  file  PeopleFile? @relation(fields: [fileId], references: [id], onDelete: Restrict)
+
+  @@index([month])
+  @@index([assetId])
+  @@map("eng_costs")
+}
+
+model EngBudget {
+  currency     String   @id
+  monthlyMinor BigInt   @map("monthly_minor")
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("eng_budgets")
 }

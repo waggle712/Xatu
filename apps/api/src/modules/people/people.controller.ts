@@ -1,5 +1,6 @@
 import { Param, ParseIntPipe, ParseUUIDPipe, Sse } from '@nestjs/common';
 import {
+  holds,
   birthdayInputSchema,
   departmentInputSchema,
   designationInputSchema,
@@ -260,7 +261,11 @@ export class PeopleController {
         ? await this.tasks.visible(by, f.taskId)
         : f.leaveId
           ? await this.time.mayOpen(by, f.leaveId)
-          : f.uploadedById === by.userId;
+          : f.bugId
+            ? holds(by, 'eng.view')
+            : f.cost
+              ? holds(by, 'eng.costs.view')
+              : f.uploadedById === by.userId;
     if (!may) throw missing('file');
     return { url: await this.files.url(f.key), name: f.name };
   }

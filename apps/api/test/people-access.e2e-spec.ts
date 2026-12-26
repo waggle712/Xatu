@@ -66,22 +66,32 @@ describe('People routes: who may call what (e2e)', () => {
     }
   });
 
-  it('opens a permission route only to its holder', async () => {
-    const wanted = new Set(
+  /** Who may change something in engineering may also read it; costs stay apart. */
+  const comesWith = (need: string, p: Permission) =>
+    (need === 'eng.view' && p.startsWith('eng.') && !p.startsWith('eng.costs')) ||
+    (need === 'eng.costs.view' && p === 'eng.costs.manage');
+
+  // One test for each permission: together they are thousands of calls, too many for one time limit.
+  const wanted = [
+    ...new Set(
       Object.values(PEOPLE_ROUTES)
         .filter((n) => n !== 'team' && n !== 'super_admin')
         .map((n) => n.replace('lead or ', '')),
-    ) as Set<Permission>;
-    expect(wanted.size).toBeGreaterThan(10);
-    for (const p of wanted) {
-      const holder = await c.employee({ grants: [{ permission: p, departmentId: null }] });
-      for (const [route, need] of Object.entries(PEOPLE_ROUTES)) {
-        await clearRateLimits(app);
-        const { status } = await call(route, holder.token);
-        if (need === p || need === `lead or ${p}` || need === 'team')
-          expect([401, 403], `${route} with ${p}`).not.toContain(status);
-        else expect(status, `${route} with ${p}`).toBe(403);
-      }
+    ),
+  ] as Permission[];
+
+  it('knows the permissions that open a route', () => {
+    expect(wanted.length).toBeGreaterThan(10);
+  });
+
+  it.each(wanted)('opens a permission route only to its holder: %s', async (p) => {
+    const holder = await c.employee({ grants: [{ permission: p, departmentId: null }] });
+    for (const [route, need] of Object.entries(PEOPLE_ROUTES)) {
+      await clearRateLimits(app);
+      const { status } = await call(route, holder.token);
+      if (need === p || need === `lead or ${p}` || need === 'team' || comesWith(need, p))
+        expect([401, 403], `${route} with ${p}`).not.toContain(status);
+      else expect(status, `${route} with ${p}`).toBe(403);
     }
   });
 

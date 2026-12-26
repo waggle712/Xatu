@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Run on the owner's Mac: builds the current commit, pushes it, and deploys it to the test server.
+# Builds the current commit, pushes it, and deploys it to the test server. Runs on the owner's Mac,
+# or in GitHub (.github/workflows/staging.yml), where a short-lived role is already signed in.
 # infra/production/release.sh runs this same script for the live site (STAGE=production).
 set -euo pipefail
-: "${AWS_PROFILE:?set AWS_PROFILE}"
+[ -n "${GITHUB_ACTIONS:-}" ] || : "${AWS_PROFILE:?set AWS_PROFILE}"
 export AWS_REGION=ap-south-1 AWS_PAGER=""
 STAGE=${STAGE:-staging}
 cd "$(git rev-parse --show-toplevel)"
@@ -15,11 +16,13 @@ out() { aws cloudformation describe-stacks --stack-name "xatu-$STAGE" --query "S
 REPO=$(out RepositoryUri); SERVER=$(out ServerId)
 if ! aws ecr describe-images --repository-name "varor-$STAGE" --image-ids "imageTag=migrate-$TAG" >/dev/null 2>&1; then
   aws ecr get-login-password | docker login --username AWS --password-stdin "${REPO%%/*}" >/dev/null
-  docker build --platform linux/arm64 -f apps/api/Dockerfile --target runtime -t "$REPO:$TAG" .
+  docker build --platform linux/arm64 -f apps/api/Dockerfile --target runtime --build-arg GIT_SHA="$SHA" -t "$REPO:$TAG" .
   docker build --platform linux/arm64 -f apps/api/Dockerfile --target migrate -t "$REPO:migrate-$TAG" .
-  # Public Firebase Web app values for the staff console's sign-in page.
-  app=$(aws secretsmanager get-secret-value --secret-id "xatu/$STAGE/app" --query SecretString --output text)
-  val() { jq -er --arg k "$1" '.[$k] | select(. != null and . != "")' <<<"$app" || { echo "Missing $1 in xatu/$STAGE/app" >&2; return 1; }; }
+  # Public Firebase Web app values for the staff console's sign-in page. GitHub passes them in, so
+  # its role never needs to read the settings file with the secrets.
+  app='{}'
+  [ -n "${GITHUB_ACTIONS:-}" ] || app=$(aws secretsmanager get-secret-value --secret-id "xatu/$STAGE/app" --query SecretString --output text)
+  val() { jq -er --arg k "$1" '(env[$k] // .[$k]) | select(. != null and . != "")' <<<"$app" || { echo "Missing $1 in xatu/$STAGE/app" >&2; return 1; }; }
   key=$(val ADMIN_FIREBASE_API_KEY); appid=$(val ADMIN_FIREBASE_APP_ID); project=$(val FIREBASE_PROJECT_ID)
   docker build --platform linux/arm64 -f apps/admin/Dockerfile -t "$REPO:admin-$TAG" \
     --build-arg NEXT_PUBLIC_FIREBASE_API_KEY="$key" --build-arg NEXT_PUBLIC_FIREBASE_APP_ID="$appid" \
@@ -41,5 +44,10 @@ while :; do
   state=$(aws ssm get-command-invocation --command-id "$id" --instance-id "$SERVER" --query Status --output text 2>/dev/null || echo Pending)
   case $state in Pending | InProgress | Delayed) ;; *) break ;; esac
 done
-aws ssm get-command-invocation --command-id "$id" --instance-id "$SERVER" --query '[StandardOutputContent,StandardErrorContent]' --output text
+# GitHub's logs are public, and the server's words can hold log lines: there, only the result.
+if [ -n "${GITHUB_ACTIONS:-}" ]; then
+  echo "Release $TAG: $state. Details: AWS console > Systems Manager > Run Command > $id"
+else
+  aws ssm get-command-invocation --command-id "$id" --instance-id "$SERVER" --query '[StandardOutputContent,StandardErrorContent]' --output text
+fi
 [ "$state" = Success ]
