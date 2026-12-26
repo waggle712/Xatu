@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { existsSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { resolve } from 'path';
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 import { APP_ID, APP_NAME, APP_SCHEME } from '@xatu/config/brand';
@@ -9,6 +9,13 @@ import { APP_ID, APP_NAME, APP_SCHEME } from '@xatu/config/brand';
 const androidFirebase = resolve(__dirname, 'google-services.json');
 const iosFirebase = resolve(__dirname, 'GoogleService-Info.plist');
 const hasFirebase = existsSync(androidFirebase) && existsSync(iosFirebase);
+// Store builds must sign in through the live project: the test project has fixed login codes.
+const LIVE_FIREBASE_PROJECT = 'varor-live';
+const isLiveFirebase = () =>
+  readFileSync(androidFirebase, 'utf8').includes(`"project_id": "${LIVE_FIREBASE_PROJECT}"`) &&
+  new RegExp(`<key>PROJECT_ID</key>\\s*<string>${LIVE_FIREBASE_PROJECT}</string>`).test(
+    readFileSync(iosFirebase, 'utf8'),
+  );
 
 const BUNDLE_ID = APP_ID;
 
@@ -56,6 +63,9 @@ if (process.env.EAS_BUILD_PROFILE === 'production') {
     !easProjectId && 'EAS_PROJECT_ID is missing (notifications and updates)',
     !hasUpdatesCert && 'certs/certificate.pem is missing (signed updates, docs/release.md)',
     !hasFirebase && 'the live Firebase files are missing (sign-in)',
+    hasFirebase &&
+      !isLiveFirebase() &&
+      `the Firebase files are not from the live project (${LIVE_FIREBASE_PROJECT})`,
     process.env.VAROR_LAPTOP_SIGNIN === 'true' && 'VAROR_LAPTOP_SIGNIN must be off',
     process.env.EXPO_PUBLIC_DEMO_MODE === 'true' && 'EXPO_PUBLIC_DEMO_MODE must be off',
   ].filter((p): p is string => !!p);

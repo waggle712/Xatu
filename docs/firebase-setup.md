@@ -2,7 +2,7 @@
 
 The app signs in with Firebase phone OTP. The API never sees the OTP: it verifies the Firebase ID token (`POST /auth/session`) and issues its own access token (15 minutes) and refresh token (30 days, rotated on every use).
 
-Do this once for a **dev** project and again later for **prod**. The dev project exists: **Varor** (ID `varor-edc6e`, phone sign-in on, India-only SMS, Android and iOS apps `in.varor.app`, test number `+91 90000 00099` / `123456`). A prod project is still to do.
+Do this once for a **dev** project and again later for **prod**. The dev project exists: **Varor** (ID `varor-edc6e`, phone sign-in on, India-only SMS, Android and iOS apps `in.varor.app`, test number `+91 90000 00099` / `123456`). The live project is **varor-live** (Blaze, India-only SMS, Android and iPhone apps `in.varor.app`, **no test numbers**). Its phone sign-in, app fingerprints and Apple push key are still to do.
 
 ## 1. Project and phone sign-in
 
