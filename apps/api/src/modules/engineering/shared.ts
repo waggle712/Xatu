@@ -133,7 +133,7 @@ export const releaseRow = (r: ReleaseWith): ReleaseRow => ({
   commit: r.commit,
   commitUrl: r.commit && `${github}/commit/${r.commit}`,
   signed: Object.fromEntries(
-    Object.entries(standing(signaturesOf(r), r.commit)).map(([k, s]) => [k, s.approve]),
+    Object.entries(standing(signaturesOf(r), r)).map(([k, s]) => [k, s.approve]),
   ),
   bugs: r._count.bugs,
   createdAt: r.createdAt.toISOString(),

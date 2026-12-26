@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import {
   type deploymentInputSchema,
@@ -23,6 +24,7 @@ import { AdminRowsService } from '../admin/admin-rows.service.js';
 import type { Person } from '../admin/staff.guard.js';
 import { StaffService } from '../admin/staff.service.js';
 import { NoticesService } from '../people/notices.service.js';
+import { TasksService } from '../people/tasks.service.js';
 import {
   bugInclude,
   bugRow,
@@ -48,6 +50,23 @@ const STARTED = new Date();
 /** A bug that may go out with a release. */
 const CHECKED = ['verified', 'closed', 'not_a_bug'];
 
+/** What people sign, as it comes in from the form. */
+const contents = (
+  r: Omit<z.output<typeof releaseInputSchema>, 'reason' | 'kind' | 'apps'> & {
+    kind: string;
+    apps: string[];
+  },
+) => ({
+  version: r.version,
+  kind: r.kind,
+  apps: r.apps,
+  commit: r.commit,
+  features: r.features,
+  fixes: r.fixes,
+  knownIssues: r.knownIssues,
+  rollback: r.rollback,
+});
+
 /**
  * Releases with their three signatures, and what was put on which server. A production deployment
  * can only be recorded for a release that all three signed, for exactly that commit.
@@ -60,6 +79,7 @@ export class ReleasesService implements OnApplicationBootstrap {
     private readonly notices: NoticesService,
     private readonly staff: StaffService,
     private readonly rows: AdminRowsService,
+    private readonly tasks: TasksService,
   ) {}
 
   /** The server writes down itself that it runs a new commit: nobody has to remember it. */
@@ -129,7 +149,7 @@ export class ReleasesService implements OnApplicationBootstrap {
       },
     });
     if (!r) throw missing('release');
-    const [events, tasks] = await Promise.all([
+    const [events, matching] = await Promise.all([
       this.prisma.engEvent.findMany({
         where: { targetId: id },
         orderBy: { id: 'desc' },
@@ -144,6 +164,9 @@ export class ReleasesService implements OnApplicationBootstrap {
         take: 50,
       }),
     ]);
+    // The same commit does not make a task public: only those the reader may open are named.
+    const tasks: typeof matching = [];
+    for (const t of matching) if (await this.tasks.visible(by, t.id)) tasks.push(t);
     const names = await this.rows.staffNames([
       r.createdById,
       ...events.map((e) => e.byId),
@@ -153,10 +176,16 @@ export class ReleasesService implements OnApplicationBootstrap {
     ]);
     const mayManage = holds(by, 'eng.releases.manage');
     const signatures = signaturesOf(r);
-    const now = new Set(Object.values(standing(signatures, r.commit)).map((s) => s.id));
-    const state = { status: r.status as ReleaseStatus, commit: r.commit, signatures };
+    const now = new Set(Object.values(standing(signatures, r)).map((s) => s.id));
+    const state = {
+      status: r.status as ReleaseStatus,
+      commit: r.commit,
+      revision: r.revision,
+      signatures,
+    };
     return {
       ...releaseRow(r),
+      revision: r.revision,
       features: r.features,
       fixes: r.fixes,
       knownIssues: r.knownIssues,
@@ -245,7 +274,7 @@ export class ReleasesService implements OnApplicationBootstrap {
     return { ...r, status: r.status as ReleaseStatus };
   }
 
-  /** Another commit is another release to check: the old signatures stay, but no longer count. */
+  /** Another commit or text is something else to check: old signatures stay, but no longer count. */
   update(by: Person, id: string, input: z.output<typeof releaseInputSchema>) {
     return this.notices.change(by.userId, async (tx, tell) => {
       const before = await this.open(tx, id);
@@ -257,8 +286,14 @@ export class ReleasesService implements OnApplicationBootstrap {
       // What was signed is what goes out: its version and contents stay as they were read.
       if (before.status === 'approved' && !changed)
         throw conflict('release_signed', 'All three signed it. Change it only with a new commit.');
+      const same = isDeepStrictEqual(data, contents(before));
+      const again =
+        !same && Object.keys(standing(signaturesOf(before), before)).length > 0 && !!data.commit;
       const after = await unique(
-        tx.engRelease.update({ where: { id }, data: { ...data, status } }),
+        tx.engRelease.update({
+          where: { id },
+          data: { ...data, status, ...(same ? {} : { revision: { increment: 1 } }) },
+        }),
         'There is already a release with this version.',
       );
       await event(tx, by.userId, id, status === before.status ? 'changed' : 'moved', {
@@ -275,7 +310,7 @@ export class ReleasesService implements OnApplicationBootstrap {
         after: { version: after.version, status, commit: after.commit },
         reason,
       });
-      if (changed && data.commit) await this.askToCheck(tx, tell, after);
+      if ((changed && data.commit) || again) await this.askToCheck(tx, tell, after);
       return { id };
     });
   }
@@ -283,9 +318,14 @@ export class ReleasesService implements OnApplicationBootstrap {
   sign(by: Person, id: string, input: z.output<typeof signSchema>) {
     return this.notices.change(by.userId, async (tx, tell) => {
       const r = await this.open(tx, id);
-      const state = { status: r.status, commit: r.commit, signatures: signaturesOf(r) };
-      if (r.commit !== input.commit)
-        throw conflict('changed', 'The release has another commit now. Load the page again.');
+      const state = {
+        status: r.status,
+        commit: r.commit,
+        revision: r.revision,
+        signatures: signaturesOf(r),
+      };
+      if (r.commit !== input.commit || r.revision !== input.revision)
+        throw conflict('changed', 'Someone changed the release. Load the page again and read it.');
       const why = whyNotSign(by, input.kind, state);
       if (why) throw notAllowed(why);
       // Again at the last signature: a bug may have been added after QA signed.
@@ -306,12 +346,13 @@ export class ReleasesService implements OnApplicationBootstrap {
           releaseId: id,
           kind: input.kind,
           commit: input.commit,
+          revision: input.revision,
           approve: input.approve,
           note: input.note,
           byId: by.userId,
         },
       });
-      const now = standing([...state.signatures, { ...s, kind: input.kind }], r.commit);
+      const now = standing([...state.signatures, { ...s, kind: input.kind }], r);
       const all = SIGNOFFS.every((k: SignoffKind) => now[k]?.approve);
       await event(tx, by.userId, id, 'signed', {
         from: input.kind,

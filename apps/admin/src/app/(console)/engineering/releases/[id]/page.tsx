@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReleaseDetail, SIGNOFFS, type SignoffKind, standing } from '@xatu/shared';
+import { type ReleaseDetail, SIGNOFFS, type SignoffKind } from '@xatu/shared';
 import { Pencil } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -67,9 +67,8 @@ export default function Release() {
   useCrumb(r?.version);
   if (error) return <ErrorState message={error} retry={reload} />;
   if (!r) return <Loading tall />;
-  const now = standing(
-    [...r.signatures].reverse().map((s) => ({ ...s, byId: s.by ?? '' })),
-    r.commit,
+  const now: Partial<Record<SignoffKind, ReleaseDetail['signatures'][number]>> = Object.fromEntries(
+    r.signatures.filter((s) => s.counts).map((s) => [s.kind, s]),
   );
   const early = ['draft', 'candidate', 'approved'].includes(r.status);
   const steps: Finish[] = r.mayManage
@@ -115,7 +114,7 @@ export default function Release() {
         <div className="stack loose">
           <Card
             title="Signatures"
-            note="Three different people, for exactly this commit. With another commit they start again."
+            note="Three different people, for exactly this commit and text. When either changes, they start again."
           >
             <ul className="mini-list bare">
               {SIGNOFFS.map((k) => {
@@ -272,7 +271,7 @@ export default function Release() {
           danger={!sign.approve}
           minReason={0}
           path={`people/eng/releases/${id}/sign`}
-          body={() => ({ ...sign, commit: r.commit, note })}
+          body={() => ({ ...sign, commit: r.commit, revision: r.revision, note })}
           done={(x) => (x.approved ? 'All three signed. It may go out.' : 'Written down')}
           onClose={() => setSign(null)}
           onDone={reload}

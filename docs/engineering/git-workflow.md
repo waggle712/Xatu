@@ -41,7 +41,7 @@ Money, sign-in, database and `infra` changes always need the owner too ([CODEOWN
 5. Pull request into `main`; merge; release; look at health for 30 minutes.
 6. Mark it as released in the console. Merge `main` back into `develop`.
 
-A new commit after signing means signing again: the signatures belong to one commit.
+A new commit or a changed text after signing means signing again: the signatures belong to what people read.
 
 **Version numbers.** 1.**0**.0 → 1.**1**.0 new features; 1.1.0 → 1.1.**1** only fixes; **2**.0.0 when older apps stop working.
 

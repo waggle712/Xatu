@@ -227,6 +227,8 @@ export const signSchema = noSecrets(
     kind: z.enum(SIGNOFFS),
     /** The commit on the signer's screen, so nobody signs something that changed meanwhile. */
     commit: commitSchema,
+    /** And its text: goes up with every change. */
+    revision: z.int().positive(),
     approve: z.boolean(),
     note: words(2000),
   }),
@@ -239,25 +241,35 @@ export const releaseFinishSchema = z.object({
 export interface Signature {
   kind: SignoffKind;
   commit: string;
+  revision: number;
   approve: boolean;
   byId: string;
 }
-/** The signatures that count: for this commit, the newest of each kind. */
-export function standing<T extends Signature>(all: readonly T[], commit: string | null) {
+/** The signatures that count: for this commit and this text, the newest of each kind. */
+export function standing<T extends Signature>(
+  all: readonly T[],
+  release: { commit: string | null; revision: number },
+) {
   const out: Partial<Record<SignoffKind, T>> = {};
-  for (const s of all) if (s.commit === commit) out[s.kind] = s;
+  for (const s of all)
+    if (s.commit === release.commit && s.revision === release.revision) out[s.kind] = s;
   return out;
 }
 /** Why this person can't sign now, or null. Every signature needs a different person. */
 export function whyNotSign(
   a: Access & { userId: string },
   kind: SignoffKind,
-  release: { status: ReleaseStatus; commit: string | null; signatures: readonly Signature[] },
+  release: {
+    status: ReleaseStatus;
+    commit: string | null;
+    revision: number;
+    signatures: readonly Signature[];
+  },
 ): string | null {
   if (!holds(a, SIGNOFF_PERMISSION[kind])) return "You don't have the permission for this.";
   if (release.status !== 'candidate' || !release.commit)
     return 'Only a release that is ready to check can be signed.';
-  const now = standing(release.signatures, release.commit);
+  const now = standing(release.signatures, release);
   if (Object.values(now).some((s) => s.byId === a.userId && s.kind !== kind))
     return 'You already signed this release in another role. Someone else has to sign here.';
   if (kind === 'cto' && !(now.qa?.approve && now.tech?.approve))
@@ -526,6 +538,8 @@ export interface ReleaseRow {
   releasedAt: string | null;
 }
 export interface ReleaseDetail extends ReleaseRow {
+  /** Goes up with every change; a signature is for one of them. */
+  revision: number;
   features: string | null;
   fixes: string | null;
   knownIssues: string | null;
@@ -539,7 +553,7 @@ export interface ReleaseDetail extends ReleaseRow {
     by: string | null;
     note: string;
     at: string;
-    /** For the commit that is in the release now. */
+    /** For the commit and the text that are in the release now. */
     counts: boolean;
   }[];
   /** Why the signed-in person can't sign; null when they can. */

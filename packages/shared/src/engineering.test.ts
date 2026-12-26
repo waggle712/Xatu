@@ -90,10 +90,12 @@ describe('a release', () => {
     byId: string,
     approve = true,
     commit = COMMIT,
-  ): Signature => ({ kind, byId, approve, commit });
+    revision = 1,
+  ): Signature => ({ kind, byId, approve, commit, revision });
   const release = (...signatures: Signature[]) => ({
     status: 'candidate' as const,
     commit: COMMIT,
+    revision: 1,
     signatures,
   });
   const cto = as(person('c', 'eng.release.approve'), 'cto');
@@ -116,10 +118,16 @@ describe('a release', () => {
   });
   it('forgets signatures for another commit, and takes the newest', () => {
     const all = [sig('qa', 'q', true, OTHER), sig('tech', 't', false), sig('tech', 't', true)];
-    const now = standing(all, COMMIT);
+    const now = standing(all, release());
     expect(now.qa).toBeUndefined();
     expect(now.tech?.approve).toBe(true);
     expect(whyNotSign(cto, 'cto', release(...all))).toMatch(/first/);
+  });
+  it('forgets signatures for an earlier text of the same commit', () => {
+    const all = [sig('qa', 'q'), sig('tech', 't'), sig('qa', 'q', true, COMMIT, 2)];
+    const changed = { ...release(...all), revision: 2 };
+    expect(Object.keys(standing(all, changed))).toEqual(['qa']);
+    expect(whyNotSign(cto, 'cto', changed)).toMatch(/first/);
   });
   it('can only be signed while it waits, and with the permission', () => {
     expect(whyNotSign(cto, 'qa', release())).toMatch(/permission/);

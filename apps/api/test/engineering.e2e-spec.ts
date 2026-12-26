@@ -88,8 +88,21 @@ describe('Engineering (e2e)', () => {
     rollback: 'Put the previous image back',
     ...over,
   });
-  const sign = (id: string, by: Someone, kind: string, commit: string, approve = true) =>
-    c.post(`eng/releases/${id}/sign`, by.token, { kind, commit, approve, note: 'I checked it' });
+  const sign = (
+    id: string,
+    by: Someone,
+    kind: string,
+    commit: string,
+    revision = 1,
+    approve = true,
+  ) =>
+    c.post(`eng/releases/${id}/sign`, by.token, {
+      kind,
+      commit,
+      revision,
+      approve,
+      note: 'I checked it',
+    });
 
   it('takes a bug from the report to the end, back once when the check fails', async () => {
     const b = await report();
@@ -209,9 +222,9 @@ describe('Engineering (e2e)', () => {
     // Another commit: both have to look again.
     const second = { ...first, commit: sha() };
     await c.post(`eng/releases/${r.id}`, lead.token, second).expect(201);
-    await sign(r.id, cto, 'cto', second.commit).expect(403);
-    await sign(r.id, tester, 'qa', second.commit).expect(201);
-    await sign(r.id, lead, 'tech', second.commit).expect(201);
+    await sign(r.id, cto, 'cto', second.commit, 2).expect(403);
+    await sign(r.id, tester, 'qa', second.commit, 2).expect(201);
+    await sign(r.id, lead, 'tech', second.commit, 2).expect(201);
 
     const live = (commit: string) =>
       c.post('eng/deployments', lead.token, {
@@ -227,7 +240,7 @@ describe('Engineering (e2e)', () => {
         note: 'Put live by hand',
       });
     await live(second.commit).expect(409);
-    const done = await sign(r.id, cto, 'cto', second.commit).expect(201);
+    const done = await sign(r.id, cto, 'cto', second.commit, 2).expect(201);
     expect(done.body).toEqual({ approved: true });
     await live(first.commit).expect(409);
     const finish = () => c.post(`eng/releases/${r.id}/finish`, lead.token, { to: 'released' });
@@ -242,6 +255,36 @@ describe('Engineering (e2e)', () => {
     expect(body.signatures.filter((s: { counts: boolean }) => s.counts)).toHaveLength(3);
     expect(body.signatures).toHaveLength(5);
     expect(body.deployments).toHaveLength(1);
+  });
+
+  it('asks for new signatures when the text of the same commit changes', async () => {
+    const input = release();
+    const { body: r } = await c.post('eng/releases', lead.token, input).expect(201);
+    const save = (change: object) =>
+      c.post(`eng/releases/${r.id}`, lead.token, { ...input, ...change }).expect(201);
+    const signed = async () =>
+      (await c.get(`eng/releases/${r.id}`, dev.token).expect(200)).body.signed as object;
+    await sign(r.id, tester, 'qa', input.commit).expect(201);
+    await sign(r.id, lead, 'tech', input.commit).expect(201);
+
+    // Saved without a change: what was signed is still what is there.
+    await save({});
+    expect(await signed()).toEqual({ qa: true, tech: true });
+
+    await save({ rollback: 'There is no way back' });
+    expect(await signed()).toEqual({});
+    await sign(r.id, cto, 'cto', input.commit, 2).expect(403);
+    // The page of someone who still sees the old text.
+    await sign(r.id, tester, 'qa', input.commit, 1).expect(409);
+
+    // Another commit and back again does not bring the old signatures back.
+    await save({ commit: sha() });
+    await save({});
+    expect(await signed()).toEqual({});
+    await sign(r.id, tester, 'qa', input.commit, 4).expect(201);
+    await sign(r.id, lead, 'tech', input.commit, 4).expect(201);
+    const done = await sign(r.id, cto, 'cto', input.commit, 4).expect(201);
+    expect(done.body).toEqual({ approved: true });
   });
 
   it('one person never signs twice, not even the owner', async () => {
@@ -325,6 +368,17 @@ describe('Engineering (e2e)', () => {
     expect((await c.get(`eng/bugs/${b.id}`, dev.token).expect(200)).body.task).toBeNull();
 
     const { body: added } = await c.post('eng/links', dev.token, link(own)).expect(201);
+    // A release with the same commit names the task only to those who may see it.
+    const { body: r } = await c.post('eng/releases', lead.token, release()).expect(201);
+    const { ref } = await c.prisma.engLink.findUniqueOrThrow({ where: { id: added.id } });
+    await c
+      .post('eng/links', lead.token, { ...link(own), taskId: null, releaseId: r.id, ref })
+      .expect(201);
+    const tasks = async (by: Someone) =>
+      (await c.get(`eng/releases/${r.id}`, by.token).expect(200)).body.tasks as { id: string }[];
+    expect((await tasks(dev)).map((t) => t.id)).toEqual([own]);
+    expect(await tasks(lead)).toEqual([]);
+
     const { body } = await c.get(`eng/tasks/${own}/links`, dev.token).expect(200);
     expect(body).toMatchObject({ mayAdd: true, items: [{ id: added.id }] });
     await c.post(`eng/links/${added.id}/remove`, lead.token, {}).expect(404);

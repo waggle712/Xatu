@@ -14,7 +14,7 @@ const KINDS = {
   hotfix: 'Hotfix: one urgent repair',
 } as const;
 
-/** Also changes one: another commit means it has to be signed again. */
+/** Also changes one: any change means it has to be signed again. */
 export function ReleaseForm(props: {
   release?: ReleaseDetail;
   onClose: () => void;
@@ -35,7 +35,7 @@ export function ReleaseForm(props: {
       title={r ? `Change release ${r.version}` : 'New release'}
       lead={
         r?.commit
-          ? 'Another commit has to be signed again by all three.'
+          ? 'After any change all three have to sign again.'
           : 'With a commit it is ready to check. Without one it stays a draft.'
       }
       label={r ? 'Save' : 'Create'}
