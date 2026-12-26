@@ -105,6 +105,7 @@ export const deploymentView = (d: DeploymentRow, names: Names): DeploymentView =
   environment: d.environment as DeploymentView['environment'],
   version: d.version,
   commit: d.commit,
+  commitUrl: `${github}/commit/${d.commit}`,
   branch: d.branch,
   status: d.status as DeploymentView['status'],
   healthy: d.healthy,
@@ -130,6 +131,7 @@ export const releaseRow = (r: ReleaseWith): ReleaseRow => ({
   apps: r.apps as ReleaseRow['apps'],
   status: r.status as ReleaseRow['status'],
   commit: r.commit,
+  commitUrl: r.commit && `${github}/commit/${r.commit}`,
   signed: Object.fromEntries(
     Object.entries(standing(signaturesOf(r), r.commit)).map(([k, s]) => [k, s.approve]),
   ),

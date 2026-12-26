@@ -21,4 +21,4 @@
 - No real customer data outside production. Not even "just to test".
 - `AUTH_DEV_BYPASS` is for laptops only. The API refuses live Razorpay keys today.
 - Settings are listed, with no values, in each `.env.example`. The API checks them at start and stops with a clear message when one is missing.
-- To see what a place runs, open **Engineering → Deployments** in the console.
+- To see what a place runs, open **Engineering and DevOps → Deployments** in the console.

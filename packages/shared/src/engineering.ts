@@ -495,6 +495,7 @@ export interface DeploymentView {
   environment: Environment;
   version: string | null;
   commit: string;
+  commitUrl: string;
   branch: string | null;
   status: DeployStatus;
   healthy: boolean | null;
@@ -518,6 +519,7 @@ export interface ReleaseRow {
   apps: EngApp[];
   status: ReleaseStatus;
   commit: string | null;
+  commitUrl: string | null;
   signed: Partial<Record<SignoffKind, boolean>>;
   bugs: number;
   createdAt: string;

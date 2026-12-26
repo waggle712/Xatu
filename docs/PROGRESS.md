@@ -2,7 +2,7 @@
 
 Updated after every prompt or feature. Prompts 1–7 come from the Xatu kit's `START-HERE.md`; prompts 8–30 from "Xatu Claude Code prompts 8–30" (10 Nov 2026).
 
-_Last updated: 26 Dec 2026 (app redesign and shopping from reels, branch `feat/mobile-redesign`)_
+_Last updated: 26 Dec 2026 (Engineering and DevOps in the staff console, branch `feat/engineering`, on top of `feat/mobile-redesign`)_
 
 ## Prompts
 
@@ -120,6 +120,21 @@ Branch `feat/mobile-redesign`. Every app screen, for buyers and makers, on one d
 Migrations `20261226000000_reel_shopping` and `20261226010000_collection_photo_once` only add.
 
 **Rollback:** turn off `reel_comments` and `collections` in the console, or redeploy the version before. First decide the reels waiting for approval (the older version leaves them on "processing", and could put one live later without a check) and close the reports on comments (it can't read that kind); the other new tables and columns are ignored. With `reel_review` off, new reels go live at once as before. Release the API before the app: the new app calls new routes.
+
+## Engineering and DevOps (26 Dec 2026, outside the numbered prompts)
+
+For the engineering team that starts in January 2027. Guides: `docs/engineering/`.
+
+- **On GitHub (files only; nothing is switched on yet):** checks run side by side and end in one "All checks" job, a secret scan with its own tests, pull request and issue templates, CODEOWNERS, Dependabot. `staging.yml` can release to the test server after a merge, but only when the owner sets `STAGING_DEPLOY=on` and creates the AWS role from `infra/staging/github-deploy.yml`.
+- **API:** `modules/engineering`, all under `/admin/people/eng/*` with ten permissions a super admin gives per person (`eng.view`, `eng.bugs.manage`, `eng.releases.manage`, `eng.qa.sign`, `eng.tech.sign`, `eng.release.approve`, `eng.incidents.manage`, `eng.inventory.manage`, `eng.costs.view`, `eng.costs.manage`). A designation gives nothing.
+- **Console:** menu group "Engineering and DevOps": overview, code and checks, bugs, testing, releases, deployments (with environments), incidents, servers and services (with domains), costs, architecture and guides, team, log, settings. A task's page shows its branch, pull request and commits.
+- **Rules the server keeps:** a bug is checked by someone other than its fixer; a release needs QA, Tech Lead and technical head, three different people, for one exact commit (another commit starts again); a production deployment can only be written down for such a release; bills are never edited, only crossed out; rupees and dollars are never added together; text that looks like a key is refused.
+- **Nothing is made up:** GitHub is only read. When it can't be read, the page says so and shows the age of the older answer. The API writes down its own commit when it starts (image built with `GIT_SHA`); everything else is entered by a person and marked so.
+- **Not possible from the console, on purpose:** deploying, merging, changing DNS or settings, seeing a secret.
+- **Settings (all optional):** `GITHUB_TOKEN` (read-only; without it 60 questions an hour), `GITHUB_REPO`, `OWN_DOMAIN`.
+- **Database:** migration `20261226020000_engineering`, only new tables and one nullable column.
+- **Rollback:** go back to the version before; the new tables stay unused. The menu group disappears with the old console.
+- **Tests:** unit tests for the rules, GitHub reading, certificate check and console parts pass. `test/engineering.e2e-spec.ts` is written but **has not run yet**: the laptop's Docker database was down. The pages were built and type-checked, not yet opened in a browser with data.
 
 ## Gaps against the permanent rules in CLAUDE.md
 

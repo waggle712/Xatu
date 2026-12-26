@@ -4,7 +4,7 @@
 
 New → Triaged → Assigned → In progress → Fixed → Ready for QA → Testing → Verified → Closed
 
-When the check fails: Testing → **Rejected** → In progress again. Bugs live in the staff console under **Engineering → Bugs**, not on GitHub, because this repository is public.
+When the check fails: Testing → **Rejected** → In progress again. Bugs live in the staff console under **Engineering and DevOps → Bugs**, not on GitHub, because this repository is public.
 
 |        | Means                                                 | Start              |
 | ------ | ----------------------------------------------------- | ------------------ |

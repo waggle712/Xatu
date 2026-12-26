@@ -24,7 +24,7 @@ Older branches are called `feat/…` and `fix/…`; leave them.
 7. Someone else reviews. Fix or answer every comment.
 8. Merge with a merge commit. The test server updates itself; QA checks it there.
 
-Add the branch and pull request to the task or bug in the console (**Engineering → Bugs → Links**), so anyone can follow a release back to who did what and why.
+Add the branch and pull request to the task or bug in the console (the card **On GitHub** on its page), so anyone can follow a release back to who did what and why.
 
 ## Reviewing
 
@@ -35,7 +35,7 @@ Money, sign-in, database and `infra` changes always need the owner too ([CODEOWN
 ## A release
 
 1. `release/v1.2.0` from `develop`. Only fixes go in now.
-2. In the console, **Engineering → Releases → New release**: version, what changed, known problems, the exact commit.
+2. In the console, **Engineering and DevOps → Releases → New release**: version, what changed, known problems, the exact commit.
 3. QA tests that commit on the test server and signs.
 4. The Tech Lead signs. Then the CTO.
 5. Pull request into `main`; merge; release; look at health for 30 minutes.
