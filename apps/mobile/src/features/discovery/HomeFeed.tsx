@@ -1,4 +1,4 @@
-import type { FeedItem, HomeSectionKey } from '@xatu/shared';
+import type { FeedItem, HomeSectionKey, Image } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
 import { Bell, ChevronDown, Heart, MapPin, Search, ShoppingBag, Store } from 'lucide-react-native';
@@ -35,6 +35,9 @@ import { ProductRow, ProductTile, TileGrid, TileSkeletons, type TileProduct } fr
 import { useRecentlyViewed } from './recentlyViewed';
 import { useBuyerLocation } from './useBuyerLocation';
 import { CategoryTile, MakerCard, Rail } from './visuals';
+
+/** Categories in one line of the screen, the cut one included. */
+const FULL_ROW = 5;
 
 /** How far the page's sheet reaches up over the green top. */
 const SHEET_OVER = 24;
@@ -100,11 +103,17 @@ export function HomeFeed() {
   );
   const shelves = (home.data?.categories ?? []).filter((c) => names.has(c.slug));
   const section = (key: HomeSectionKey) => home.data?.sections.find((s) => s.key === key)?.items;
-  // Every category there is: with a photo of something on sale in it, else its own symbol.
-  const tiles =
-    shelves.length > 0
+  // First what is on sale, each with a photo of something in it. While that is less than a row,
+  // the other categories follow with their own symbols.
+  const tiles: { slug: string; photo: Image | null }[] =
+    shelves.length >= FULL_ROW
       ? shelves
-      : (categories.data ?? []).map((c) => ({ slug: c.slug, photo: null }));
+      : [
+          ...shelves,
+          ...(categories.data ?? [])
+            .filter((c) => !shelves.some((s) => s.slug === c.slug))
+            .map((c) => ({ slug: c.slug, photo: null })),
+        ];
   // Four and a half to a row: the cut one says that there are more. Larger text gets larger tiles.
   const tileWidth = Math.round(
     Math.min(88, (pageWidth - theme.space[4] - 4 * 14) / 4.5) *

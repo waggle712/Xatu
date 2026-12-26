@@ -128,7 +128,7 @@ Migrations `20261226000000_reel_shopping` and `20261226010000_collection_photo_o
 Branch `feat/home-animation`. App only, no API change.
 
 - The stork film (18 seconds, no sound, English and Tamil) sits on the green top of Home from edge to edge, behind the app flag `home-animation`, **off by default**. It says "Up to 20% off for all new customers" and the app has no discount, so it must stay off for buyers until that offer is real or the words change.
-- A white sheet with round corners and a soft shadow lies over the film's lower edge. Categories come first, in one line of round tiles (with photos from `/home`, else all categories with their symbols). The large photos are cards, and tinted rows fade into the white.
+- A white sheet with round corners and a soft shadow lies over the film's lower edge. Categories come first, in one line of round tiles (those with products first, with a photo; while they are fewer than five, the other categories follow with their symbols). The large photos are cards, and tinted rows fade into the white.
 - Without the flag Home has the same layout, without the film.
 - Seen on the Android emulator only: English and Tamil, light and dark, normal and 200% text, flag on and off. Not checked: iPhone, a real phone, tablets, a screen reader.
 - Rollback: turn the flag off for the film; revert the branch for the layout.
