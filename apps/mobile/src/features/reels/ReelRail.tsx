@@ -1,4 +1,4 @@
-import { formatPaise, type ReelView } from '@xatu/shared';
+import type { ReelView } from '@xatu/shared';
 import { Text, useTheme } from '@xatu/ui';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Band, Press, SectionTitle } from '../../components/varor';
 import { useSession } from '../../store/session';
+import { priceText } from '../catalog/priceText';
 import { Rail } from '../discovery/visuals';
 
 /** One reel as a still: its cover, a play sign, and the first thing tagged in it. */
@@ -61,7 +62,7 @@ export function ReelTile({ reel, width }: { reel: ReelView; width: number }) {
       <View>
         {product ? (
           <Text variant="label" weight={700}>
-            {t('reels.priceFrom', { price: formatPaise(Number(product.priceFromPaise)) })}
+            {priceText(product, t)}
           </Text>
         ) : null}
         <Text variant="caption" numberOfLines={2}>

@@ -182,6 +182,7 @@ describe('Seller reels (e2e)', () => {
     });
     expect(res.body.products.map((p: { id: string }) => p.id)).toEqual([a.id, b.id]);
     expect(res.body.products[0].priceFromPaise).toBe('45000');
+    expect(res.body.products[0].hasOptions).toBe(false);
     expect(res.body.shop.handle).toBe(s.handle);
     expect(res.body.videoUrl).toMatch(
       /\/media\/local\/file\/media\/reels\/[0-9a-f-]{36}-[A-Za-z0-9_-]+\.mp4$/,

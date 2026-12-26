@@ -119,6 +119,20 @@ describe('ProductQuickView', () => {
     expect(lastCall()[0]).toMatchObject({ replaceCart: true, quantity: 1 });
   });
 
+  it('keeps one sheet from loading to the product (an iPhone drops a second one)', async () => {
+    mockQuery.mockReturnValue({ data: undefined });
+    const { rerender } = await open();
+    const sheet = screen.getByTestId('quick-view');
+    mockQuery.mockReturnValue({ data: product });
+    await rerender(
+      <ThemeProvider>
+        <ProductQuickView subject={subject} source="reel" onClose={onClose} />
+      </ThemeProvider>,
+    );
+    expect(screen.getByRole('button', { name: 'Add to bag' })).toBeTruthy();
+    expect(screen.getByTestId('quick-view')).toBe(sheet);
+  });
+
   it('closes first, then opens the full page, the bag or sign-in', async () => {
     const { unmount } = await open();
     await fireEvent.press(screen.getByText('View full details'));

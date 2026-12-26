@@ -1,4 +1,4 @@
-import { type CollectionView, formatPaise } from '@xatu/shared';
+import type { CollectionView } from '@xatu/shared';
 import { Text, useTheme } from '@xatu/ui';
 import { Image } from 'expo-image';
 import { ChevronRight } from 'lucide-react-native';
@@ -14,6 +14,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { XImage } from '../../components/XImage';
 import { useSession } from '../../store/session';
+import { priceText } from '../catalog/priceText';
 
 type Product = CollectionView['products'][number];
 type Placed = Product & { x: number; y: number };
@@ -73,7 +74,7 @@ export function CollectionPhoto({
           top={p.y * height}
           open={open === p.id}
           name={(language === 'ta' && p.titleTa) || p.title}
-          price={formatPaise(Number(p.priceFromPaise))}
+          price={priceText(p, t)}
           onPress={() => setOpen(open === p.id ? null : p.id)}
         />
       ))}
@@ -194,7 +195,7 @@ function Label({
   const x = product.x * width;
   const room = (toRight ? width - x : x) - 18 - 8;
   const name = (language === 'ta' && product.titleTa) || product.title;
-  const price = formatPaise(Number(product.priceFromPaise));
+  const price = priceText(product, t);
   const top = Math.max(
     8,
     Math.min(height - LABEL_HEIGHT - 8, product.y * height - LABEL_HEIGHT / 2),

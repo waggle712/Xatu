@@ -13,7 +13,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { Handle, Sheet, useCloseSheet } from '../../components/Sheet';
+import { Handle, SheetBody, SheetFrame, useCloseSheet } from '../../components/Sheet';
 import { EmptyState, ErrorState } from '../../components/States';
 import { IconButton, RatingPill, Skeleton, useAnnounce } from '../../components/varor';
 import { XImage } from '../../components/XImage';
@@ -26,6 +26,7 @@ import { type Buy, useBuy } from '../orders/useBuy';
 import { SaveButton } from '../social/SocialButtons';
 import { useProductReviews } from '../trust/api';
 import { usePublicProduct } from './api';
+import { priceText } from './priceText';
 import { VariantPicker } from './VariantPicker';
 
 /** What the reel or photo already knows about the product, shown at once while the rest loads. */
@@ -35,6 +36,7 @@ export interface QuickViewSubject {
   titleTa: string | null;
   imageUrl: string | null;
   priceFromPaise: string;
+  hasOptions?: boolean | undefined;
 }
 
 /**
@@ -54,14 +56,14 @@ export function ProductQuickView({
   useEffect(() => {
     track('quick_view_opened', { product_id: subject.id, source });
   }, [subject.id, source]);
-  return query.data ? (
-    <Loaded product={query.data} onClose={onClose} />
-  ) : (
-    <Waiting subject={subject} query={query} onClose={onClose} />
+  return (
+    <SheetFrame testID="quick-view" tall onClose={onClose}>
+      {query.data ? <Loaded product={query.data} /> : <Waiting subject={subject} query={query} />}
+    </SheetFrame>
   );
 }
 
-function Loaded({ product, onClose }: { product: PublicProduct; onClose: () => void }) {
+function Loaded({ product }: { product: PublicProduct }) {
   const { t } = useTranslation();
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
@@ -73,10 +75,8 @@ function Loaded({ product, onClose }: { product: PublicProduct; onClose: () => v
   const { maker } = product;
   const title = (language === 'ta' && product.titleTa) || product.title;
   return (
-    <Sheet
-      testID="quick-view"
+    <SheetBody
       title={title}
-      onClose={onClose}
       hero={
         <Photos product={product} title={title}>
           <SaveButton overlay productId={product.id} title={title} source="product" />
@@ -136,7 +136,7 @@ function Loaded({ product, onClose }: { product: PublicProduct; onClose: () => v
         </View>
       ) : null}
       <DetailsLink id={product.id} />
-    </Sheet>
+    </SheetBody>
   );
 }
 
@@ -144,11 +144,9 @@ function Loaded({ product, onClose }: { product: PublicProduct; onClose: () => v
 function Waiting({
   subject,
   query,
-  onClose,
 }: {
   subject: QuickViewSubject;
   query: ReturnType<typeof usePublicProduct>;
-  onClose: () => void;
 }) {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -156,7 +154,7 @@ function Waiting({
   const title = (language === 'ta' && subject.titleTa) || subject.title;
   const gone = query.error instanceof ApiRequestError && query.error.status === 404;
   return (
-    <Sheet testID="quick-view" title={title} onClose={onClose}>
+    <SheetBody title={title}>
       {gone ? (
         <EmptyState
           title={t('catalog.page.notAvailable')}
@@ -174,7 +172,7 @@ function Waiting({
               />
             ) : null}
             <Text variant="heading" style={{ flex: 1 }}>
-              {t('reels.priceFrom', { price: formatPaise(Number(subject.priceFromPaise)) })}
+              {priceText(subject, t)}
             </Text>
           </View>
           {query.isError ? (
@@ -191,7 +189,7 @@ function Waiting({
           )}
         </>
       )}
-    </Sheet>
+    </SheetBody>
   );
 }
 

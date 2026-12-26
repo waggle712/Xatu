@@ -1,4 +1,4 @@
-import { type CollectionView, formatPaise } from '@xatu/shared';
+import type { CollectionView } from '@xatu/shared';
 import { Text, useTheme, VerifiedIcon } from '@xatu/ui';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -9,6 +9,7 @@ import { Pressable, RefreshControl, ScrollView, useWindowDimensions, View } from
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { EmptyState, ErrorState, OfflineBanner } from '../../src/components/States';
 import { BrandHeader, Skeleton } from '../../src/components/varor';
+import { priceText } from '../../src/features/catalog/priceText';
 import { ProductQuickView } from '../../src/features/catalog/QuickView';
 import { useCollection } from '../../src/features/collections/api';
 import { CollectionPhoto, collectionTitle } from '../../src/features/collections/CollectionPhoto';
@@ -114,7 +115,7 @@ function ProductLine({
   const { t } = useTranslation();
   const language = useSession((s) => s.language);
   const name = (language === 'ta' && product.titleTa) || product.title;
-  const price = formatPaise(Number(product.priceFromPaise));
+  const price = priceText(product, t);
   return (
     <Pressable
       accessibilityRole="button"

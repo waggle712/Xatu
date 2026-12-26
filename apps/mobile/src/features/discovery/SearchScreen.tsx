@@ -288,7 +288,7 @@ function Results({ q, onFound }: { q: string; onFound: () => void }) {
         makers.length > 0 || others.length > 0 || reels.data?.length ? (
           <View style={{ gap: theme.space[4] }}>
             {makers.length > 0 ? (
-              <View style={{ paddingHorizontal: theme.space[4] }}>
+              <View style={{ paddingHorizontal: theme.space[4], paddingTop: theme.space[4] }}>
                 <Text variant="title" accessibilityRole="header">
                   {t('v.search.makers')}
                 </Text>

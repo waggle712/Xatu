@@ -127,6 +127,7 @@ export function ReelPreview({
               title: p.title ?? t('reels.post.untitled'),
               titleTa: p.titleTa,
               priceFromPaise: String(p.fromPricePaise),
+              hasOptions: p.hasOptions,
               imageUrl: p.photo?.urls.thumb ?? null,
               rating: { average: null, count: 0 },
             }))}

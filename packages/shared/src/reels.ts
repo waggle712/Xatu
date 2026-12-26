@@ -81,6 +81,8 @@ export type ReelView = {
     title: string;
     titleTa: string | null;
     priceFromPaise: string;
+    /** More than one size or kind, so the price is where it starts. */
+    hasOptions?: boolean;
     imageUrl: string | null;
     rating: { average: number | null; count: number };
   }[];

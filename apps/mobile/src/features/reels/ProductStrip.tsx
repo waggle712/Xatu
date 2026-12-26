@@ -1,9 +1,10 @@
-import { formatPaise, type ReelView } from '@xatu/shared';
+import type { ReelView } from '@xatu/shared';
 import { Text, useTheme } from '@xatu/ui';
 import { Image } from 'expo-image';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useSession } from '../../store/session';
+import { priceText } from '../catalog/priceText';
 import { postProductTap } from './api';
 
 type Product = ReelView['products'][number];
@@ -51,7 +52,7 @@ export function ProductStrip({
     >
       {products.map((p) => {
         const title = (language === 'ta' && p.titleTa) || p.title;
-        const price = formatPaise(Number(p.priceFromPaise));
+        const price = priceText(p, t);
         const rating = ratingText(p.rating);
         return (
           <Pressable
@@ -99,7 +100,7 @@ export function ProductStrip({
               </Text>
               <View style={{ flexDirection: 'row', gap: theme.space[2], flexWrap: 'wrap' }}>
                 <Text variant="caption" maxFontSizeMultiplier={2}>
-                  {t('reels.priceFrom', { price })}
+                  {price}
                 </Text>
                 {rating ? (
                   <Text variant="caption" color="goldText" maxFontSizeMultiplier={2}>

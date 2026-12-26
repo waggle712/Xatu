@@ -39,29 +39,19 @@ const SPRING = { damping: 30, stiffness: 320, mass: 0.9 };
 const CLOSE_SHARE = 0.28;
 const CLOSE_SPEED = 900;
 
+type Scroll = {
+  gesture: ReturnType<typeof Gesture.Native>;
+  onScroll: ReturnType<typeof useAnimatedScrollHandler>;
+};
+const SheetScroll = createContext<Scroll | null>(null);
+
 const CloseSheet = createContext<(then?: () => void) => void>((then) => then?.());
 /** Slides the sheet around this away, then runs `then` (for example opening the next page). */
 export const useCloseSheet = () => useContext(CloseSheet);
 
-/**
- * A panel from the bottom of the screen, over whatever the person was looking at. It follows the
- * finger down and closes with a pull, the back key, the X or a tap outside. With reduced motion
- * it appears and goes at once.
- */
-export function Sheet({
-  title,
-  body,
-  onClose,
-  onBack,
-  action,
-  hero,
-  footer,
-  children,
-  testID,
-}: {
+interface BodyProps {
   title: string;
   body?: string;
-  onClose: () => void;
   /** Shows a back arrow: a page inside the sheet goes back to the sheet's first page. */
   onBack?: () => void;
   /** One small thing to do from the header, such as Reset. */
@@ -70,11 +60,44 @@ export function Sheet({
   hero?: ReactNode;
   footer?: ReactNode;
   children: ReactNode;
+}
+
+/**
+ * A panel from the bottom of the screen, over whatever the person was looking at. It follows the
+ * finger down and closes with a pull, the back key, the X or a tap outside. With reduced motion
+ * it appears and goes at once.
+ */
+export function Sheet({
+  onClose,
+  testID,
+  ...body
+}: BodyProps & { onClose: () => void; testID?: string }) {
+  return (
+    <SheetFrame onClose={onClose} testID={testID} tall={!!body.hero}>
+      <SheetBody {...body} />
+    </SheetFrame>
+  );
+}
+
+/**
+ * The panel by itself, for a sheet whose content is swapped while it is open (loading, then the
+ * product). Swap the `SheetBody` inside one frame, never the whole sheet: an iPhone refuses to open
+ * a second one while the first is still opening, and nothing would show.
+ */
+export function SheetFrame({
+  onClose,
+  tall = false,
+  children,
+  testID,
+}: {
+  onClose: () => void;
+  /** A little more height, for a sheet that starts with a photo. */
+  tall?: boolean;
+  children: ReactNode;
   testID?: string;
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { t } = useTranslation();
   const { height: windowHeight } = useWindowDimensions();
   const reduced = useReducedMotion();
 
@@ -144,6 +167,8 @@ export function Sheet({
     return { scroll, pan };
   }, [dismiss, from, panel, scrolled, y]);
 
+  const scroll = useMemo(() => ({ gesture: drag.scroll, onScroll }), [drag.scroll, onScroll]);
+
   const panelStyle = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
   const backdrop = useAnimatedStyle(() => ({
     opacity: interpolate(y.value, [0, Math.max(1, panel.value)], [1, 0], 'clamp'),
@@ -185,7 +210,7 @@ export function Sheet({
                 }}
                 style={[
                   {
-                    maxHeight: hero ? '92%' : '88%',
+                    maxHeight: tall ? '92%' : '88%',
                     overflow: 'hidden',
                     backgroundColor: theme.colors.surfaceRaised,
                     borderTopLeftRadius: theme.radius.xl,
@@ -195,65 +220,79 @@ export function Sheet({
                   panelStyle,
                 ]}
               >
-                {hero ? null : (
-                  <View style={{ paddingHorizontal: theme.space[4] }}>
-                    <Handle />
-                    <View
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        minHeight: 52,
-                        marginRight: -12,
-                        marginLeft: onBack ? -12 : 0,
-                      }}
-                    >
-                      {onBack ? (
-                        <IconButton
-                          label={t('a11y.back')}
-                          icon={<ChevronLeft size={26} strokeWidth={2} color={theme.colors.ink} />}
-                          onPress={onBack}
-                        />
-                      ) : null}
-                      <Text variant="title" accessibilityRole="header" style={{ flex: 1 }}>
-                        {title}
-                      </Text>
-                      {action}
-                      <IconButton
-                        label={t('v.close')}
-                        icon={<X size={24} strokeWidth={2} color={theme.colors.ink} />}
-                        onPress={dismiss}
-                      />
-                    </View>
-                  </View>
-                )}
-                <GestureDetector gesture={drag.scroll}>
-                  <Animated.ScrollView
-                    style={{ flexGrow: 0, flexShrink: 1 }}
-                    contentContainerStyle={{ paddingBottom: theme.space[4] }}
-                    bounces={false}
-                    overScrollMode="never"
-                    onScroll={onScroll}
-                    scrollEventThrottle={16}
-                    keyboardShouldPersistTaps="handled"
-                  >
-                    {hero}
-                    <View style={{ gap: theme.space[3], paddingHorizontal: theme.space[4] }}>
-                      {body ? <Text color="inkMuted">{body}</Text> : null}
-                      {children}
-                    </View>
-                  </Animated.ScrollView>
-                </GestureDetector>
-                {footer ? (
-                  <View style={{ paddingHorizontal: theme.space[4], paddingTop: theme.space[2] }}>
-                    {footer}
-                  </View>
-                ) : null}
+                <SheetScroll.Provider value={scroll}>{children}</SheetScroll.Provider>
               </Animated.View>
             </GestureDetector>
           </KeyboardAvoidingView>
         </CloseSheet.Provider>
       </GestureHandlerRootView>
     </Modal>
+  );
+}
+
+/** What a sheet holds: its header or photo, the part that scrolls, and the buttons under it. */
+export function SheetBody({ title, body, onBack, action, hero, footer, children }: BodyProps) {
+  const theme = useTheme();
+  const { t } = useTranslation();
+  const close = useCloseSheet();
+  const scroll = useContext(SheetScroll);
+  if (!scroll) throw new Error('SheetBody belongs inside a SheetFrame');
+  return (
+    <>
+      {hero ? null : (
+        <View style={{ paddingHorizontal: theme.space[4] }}>
+          <Handle />
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              minHeight: 52,
+              marginRight: -12,
+              marginLeft: onBack ? -12 : 0,
+            }}
+          >
+            {onBack ? (
+              <IconButton
+                label={t('a11y.back')}
+                icon={<ChevronLeft size={26} strokeWidth={2} color={theme.colors.ink} />}
+                onPress={onBack}
+              />
+            ) : null}
+            <Text variant="title" accessibilityRole="header" style={{ flex: 1 }}>
+              {title}
+            </Text>
+            {action}
+            <IconButton
+              label={t('v.close')}
+              icon={<X size={24} strokeWidth={2} color={theme.colors.ink} />}
+              onPress={() => close()}
+            />
+          </View>
+        </View>
+      )}
+      <GestureDetector gesture={scroll.gesture}>
+        <Animated.ScrollView
+          style={{ flexGrow: 0, flexShrink: 1 }}
+          contentContainerStyle={{ paddingBottom: theme.space[4] }}
+          bounces={false}
+          overScrollMode="never"
+          onScroll={scroll.onScroll}
+          scrollEventThrottle={16}
+          keyboardShouldPersistTaps="handled"
+        >
+          {hero}
+          <View style={{ gap: theme.space[3], paddingHorizontal: theme.space[4] }}>
+            {body ? <Text color="inkMuted">{body}</Text> : null}
+            {children}
+          </View>
+        </Animated.ScrollView>
+      </GestureDetector>
+      {footer ? (
+        <View style={{ paddingHorizontal: theme.space[4], paddingTop: theme.space[2] }}>
+          {footer}
+        </View>
+      ) : null}
+    </>
   );
 }
 

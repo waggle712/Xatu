@@ -63,6 +63,8 @@ export const collectionProductSchema = z.object({
   title: z.string(),
   titleTa: z.string().nullable(),
   priceFromPaise: z.string(),
+  /** More than one size or kind, so the price is where it starts. */
+  hasOptions: z.boolean().optional(),
   imageUrl: z.string().nullable(),
   shopName: z.string(),
   x: z.number().nullable(),

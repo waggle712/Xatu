@@ -14,6 +14,7 @@ const product = (id: string, title: string, x: number | null) => ({
   title,
   titleTa: null,
   priceFromPaise: '35000',
+  hasOptions: false,
   imageUrl: null,
   shopName: 'Kala Crafts',
   x,

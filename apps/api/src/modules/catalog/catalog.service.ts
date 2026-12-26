@@ -452,6 +452,7 @@ export class CatalogService {
         title: string;
         titleTa: string | null;
         priceFromPaise: string;
+        hasOptions: boolean;
         imageUrl: string | null;
       }
     >
@@ -481,6 +482,7 @@ export class CatalogService {
             title: row.title!,
             titleTa: row.titleTa,
             priceFromPaise: String(fromPrice(row.variants.map(toVariantView))),
+            hasOptions: row.variants.length > 1,
             imageUrl: (first && images.get(first.mediaId)?.urls.card) ?? null,
           },
         ];
