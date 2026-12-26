@@ -2,7 +2,7 @@ import type { FeedItem, HomeSectionKey } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
 import { Bell, ChevronDown, Heart, MapPin, Search, ShoppingBag, Store } from 'lucide-react-native';
-import { type ReactNode, useMemo } from 'react';
+import { type ReactNode, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, RefreshControl, ScrollView, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -19,6 +19,7 @@ import { CollectionShelf } from '../collections/CollectionShelf';
 import { useFestivals } from '../festivals/api';
 import { useServerFlag } from '../flags/api';
 import { FreshRail } from '../fresh/FreshRail';
+import { HomeAnimation, type HomeAnimationHandle } from '../homeAnimation/HomeAnimation';
 import { useNotifications } from '../notifications/api';
 import { useBagCount, useCheckoutEnabled } from '../orders/api';
 import { OrderAgainRow } from '../orders/OrderAgainRow';
@@ -46,6 +47,8 @@ export function HomeFeed() {
   const theme = useTheme();
   const space = useNavSpace();
   const navScroll = useNavScroll();
+  const animation = useRef<HomeAnimationHandle>(null);
+  const animationOn = useFeatureFlag('home_animation');
   const { width } = useWindowDimensions();
   const pageWidth = Math.min(width, 720);
   const contentWidth = pageWidth - theme.space[4] * 2;
@@ -104,6 +107,10 @@ export function HomeFeed() {
         style={{ backgroundColor: theme.colors.surface }}
         contentContainerStyle={{ paddingBottom: space }}
         {...navScroll}
+        onScroll={(e) => {
+          navScroll.onScroll(e);
+          animation.current?.scrolled(e.nativeEvent.contentOffset.y);
+        }}
         refreshControl={<RefreshControl {...pull} />}
       >
         <HomeTop located={!!location.point} />
@@ -134,6 +141,7 @@ export function HomeFeed() {
             />
           ) : (
             <>
+              {animationOn ? <HomeAnimation ref={animation} width={contentWidth} /> : null}
               {/* Other slides (fresh data, another language) start again from the first one. */}
               <Hero key={slides.map((s) => s.key).join()} slides={slides} width={pageWidth} />
 

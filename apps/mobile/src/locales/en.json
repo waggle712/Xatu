@@ -751,6 +751,7 @@
     "tagline": "Made nearby. Bought with trust.",
     "home": {
       "locationLabel": "Showing makers around",
+      "animation": "{{app}}. Discover unique products from local makers. Up to 20% off for all new customers.",
       "nearYou": "Near you",
       "trichy": "Trichy",
       "categories": "Categories",

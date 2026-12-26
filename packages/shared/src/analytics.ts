@@ -266,6 +266,12 @@ export const FEATURE_FLAGS = {
     description:
       "Maker's order list and actions, order chat, notifications inbox and push. Needs `checkout` on too.",
   },
+  home_animation: {
+    key: 'home-animation',
+    default: false,
+    description:
+      'The stork film at the top of Home. Keep off for buyers while the app has no discount: the film says 20% off.',
+  },
   catalog: {
     key: 'catalog',
     default: false,
