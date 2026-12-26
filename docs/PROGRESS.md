@@ -115,6 +115,7 @@ Branch `feat/mobile-redesign`. Every app screen, for buyers and makers, on one d
 - **Collections:** staff or makers put numbered dots on a photo of 2 to 8 products; a dot shows name and price and opens the same sheet. A maker can only use their own products, and every change by a maker waits for staff again.
 - **Finding things:** filters for category, price, distance, verified makers, rating, ready or made to order, personalised and delivery, all worked out on the server; search over products, makers and reels with suggestions, recent and popular searches; category pages and a makers list.
 - **Bugs found in the old app and fixed:** lists stopped at 20 products (Discover, search, shop, wishlist); filters only looked at products already loaded; "Maker checked" showed for makers who were not verified; "Add" on a card only opened the page; checkout showed UPI already chosen; a maker with a shop was asked to open one again.
+- **Order numbers:** new orders start with `VR-`; orders made before keep `XT-` (the app's former name).
 - **Not built, and why:** crossed-out prices and discounts (owner's decision); subcategories (the catalogue has none); dots on a moving video (they are for photos); several makers in one bag (owner's decision).
 
 Migrations `20261226000000_reel_shopping` and `20261226010000_collection_photo_once` only add.

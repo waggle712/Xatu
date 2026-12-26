@@ -372,7 +372,7 @@ describe('Cart, stock holds and orders (e2e)', () => {
         expectedTotalPaise: 139_000,
       }).expect(201);
       expect(res.body).toMatchObject({
-        code: expect.stringMatching(/^XT-[A-Z0-9]{6}$/),
+        code: expect.stringMatching(/^VR-[A-Z0-9]{6}$/),
         status: 'awaiting_payment',
         fulfilmentMode: 'local_delivery',
         subtotalPaise: 135_000,

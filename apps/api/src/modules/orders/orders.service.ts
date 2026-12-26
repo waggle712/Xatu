@@ -1695,7 +1695,7 @@ function invalidStatus(): AppError {
 }
 
 function newOrderCode(): string {
-  let s = 'XT-';
+  let s = 'VR-';
   for (let i = 0; i < 6; i++) s += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)];
   return s;
 }

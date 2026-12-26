@@ -408,7 +408,7 @@ describe('Ledger, refunds, settlements and reconciliation (e2e)', () => {
         expect.objectContaining({
           id: first.id,
           attempts: 40,
-          orderCode: expect.stringMatching(/^XT-/),
+          orderCode: expect.stringMatching(/^[A-Z]{2}-/),
           failureReason: expect.stringContaining('does not have enough balance'),
         }),
       );
