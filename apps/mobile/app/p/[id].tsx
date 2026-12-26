@@ -41,7 +41,7 @@ import { BagButton, QuantityStepper } from '../../src/features/orders/parts';
 import { useBuy } from '../../src/features/orders/useBuy';
 import { useReelsOf } from '../../src/features/reels/api';
 import { ReelRail } from '../../src/features/reels/ReelRail';
-import { AskSellerButton } from '../../src/features/shopchat/AskSellerButton';
+import { AskSellerButton, useCanAsk } from '../../src/features/shopchat/AskSellerButton';
 import { ReportLink, SaveButton, ShareButton } from '../../src/features/social/SocialButtons';
 import { track, useFeatureFlag } from '../../src/lib/analytics';
 import { ApiRequestError } from '../../src/lib/api';
@@ -138,6 +138,7 @@ function ProductDetails({
   const buy = useBuy(product);
   const { variant, qty, setQty, maxQty, inBag, soldOut, canBuy, canCustomise, availability } = buy;
   const maker = product.maker;
+  const canAsk = useCanAsk(maker.handle);
   const title = language === 'ta' ? product.titleTa || product.title : product.title;
   const description =
     language === 'ta'
@@ -211,32 +212,43 @@ function ProductDetails({
         </>
       }
       footer={
-        <BottomBar row={!largeText}>
-          {canBuy ? (
-            <>
+        // Without ordering there is nothing to buy: asking the maker is the page's one action.
+        buy.ordering ? (
+          <BottomBar row={!largeText}>
+            {canBuy ? (
+              <>
+                <Button
+                  style={largeText ? undefined : { flex: 1 }}
+                  variant="secondary"
+                  label={t('v.product.addToBag')}
+                  loading={buy.adding}
+                  onPress={addToBag}
+                />
+                <Button
+                  style={largeText ? undefined : { flex: 1 }}
+                  label={t('v.product.buyNow')}
+                  disabled={buy.adding}
+                  onPress={() => buy.add(() => router.push('/bag'))}
+                />
+              </>
+            ) : (
               <Button
                 style={largeText ? undefined : { flex: 1 }}
-                variant="secondary"
-                label={t('v.product.addToBag')}
-                loading={buy.adding}
-                onPress={addToBag}
+                label={soldOut ? t('catalog.soldOut') : t('v.product.unavailable')}
+                disabled
+                onPress={() => undefined}
               />
-              <Button
-                style={largeText ? undefined : { flex: 1 }}
-                label={t('v.product.buyNow')}
-                disabled={buy.adding}
-                onPress={() => buy.add(() => router.push('/bag'))}
-              />
-            </>
-          ) : (
-            <Button
-              style={largeText ? undefined : { flex: 1 }}
-              label={soldOut ? t('catalog.soldOut') : t('v.product.unavailable')}
-              disabled
-              onPress={() => undefined}
+            )}
+          </BottomBar>
+        ) : canAsk ? (
+          <BottomBar>
+            <AskSellerButton
+              primary
+              shopHandle={maker.handle}
+              context={{ type: 'product', id: product.id }}
             />
-          )}
-        </BottomBar>
+          </BottomBar>
+        ) : undefined
       }
     >
       <Band style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>
@@ -290,7 +302,7 @@ function ProductDetails({
           </View>
         ) : null}
 
-        {!maker.acceptingOrders ? (
+        {buy.ordering && !maker.acceptingOrders ? (
           <Notice>
             <Text>{t('catalog.page.notAccepting')}</Text>
           </Notice>
@@ -335,7 +347,12 @@ function ProductDetails({
             <ChevronRight size={22} color={theme.colors.ink} />
           </SwingTag>
         </Press>
-        <AskSellerButton shopHandle={maker.handle} context={{ type: 'product', id: product.id }} />
+        {buy.ordering ? (
+          <AskSellerButton
+            shopHandle={maker.handle}
+            context={{ type: 'product', id: product.id }}
+          />
+        ) : null}
       </Band>
 
       <Band style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>

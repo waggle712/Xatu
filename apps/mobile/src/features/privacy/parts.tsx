@@ -1,3 +1,4 @@
+import { useCheckoutEnabled } from '../orders/api';
 import type { ConsentPurpose } from '@xatu/shared';
 import { Text, Toggle, useTheme } from '@xatu/ui';
 import { useTranslation } from 'react-i18next';
@@ -16,6 +17,7 @@ export function OptionalRow({
   onChange: (v: boolean) => void;
   divider?: boolean;
 }) {
+  const ordering = useCheckoutEnabled();
   const { t } = useTranslation();
   const theme = useTheme();
   return (
@@ -25,7 +27,11 @@ export function OptionalRow({
         <View style={{ flex: 1 }}>
           <Text variant="label">{t(`v.privacy.consent.${purpose}`)}</Text>
           <Text variant="caption" color="inkMuted">
-            {t(`v.privacy.consent.${purpose}Body`)}
+            {t(
+              !ordering && purpose !== 'location'
+                ? `v.privacy.consent.${purpose}BodySoon`
+                : `v.privacy.consent.${purpose}Body`,
+            )}
           </Text>
         </View>
         <Toggle

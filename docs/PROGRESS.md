@@ -2,7 +2,7 @@
 
 Updated after every prompt or feature. Prompts 1–7 come from the Xatu kit's `START-HERE.md`; prompts 8–30 from "Xatu Claude Code prompts 8–30" (10 Nov 2026).
 
-_Last updated: 26 Dec 2026 (app redesign and shopping from reels, branch `feat/mobile-redesign`)_
+_Last updated: 27 Dec 2026 (first store version without payment, branch `feat/launch-v1`)_
 
 ## Prompts
 
@@ -123,6 +123,16 @@ Migrations `20261226000000_reel_shopping` and `20261226010000_collection_photo_o
 
 **Rollback:** turn off `reel_comments` and `collections` in the console, or redeploy the version before. First decide the reels waiting for approval (the older version leaves them on "processing", and could put one live later without a check) and close the reports on comments (it can't read that kind); the other new tables and columns are ignored. With `reel_review` off, new reels go live at once as before. Release the API before the app: the new app calls new routes.
 
+## Home: the stork film and a new top (27 Dec 2026, outside the numbered prompts)
+
+Branch `feat/home-animation`. App only, no API change.
+
+- The stork film (18 seconds, no sound, English and Tamil) sits on the green top of Home from edge to edge, behind the app flag `home-animation`, **off by default**. It says "Up to 20% off for all new customers" and the app has no discount, so it must stay off for buyers until that offer is real or the words change.
+- A white sheet with round corners and a soft shadow lies over the film's lower edge. Categories come first, in one line of round tiles (those with products first, with a photo; while they are fewer than five, the other categories follow with their symbols). The large photos are cards, and tinted rows fade into the white.
+- Without the flag Home has the same layout, without the film.
+- Seen on the Android emulator only: English and Tamil, light and dark, normal and 200% text, flag on and off. Not checked: iPhone, a real phone, tablets, a screen reader.
+- Rollback: turn the flag off for the film; revert the branch for the layout.
+
 ## Gaps against the permanent rules in CLAUDE.md
 
 The rules were added after prompts 1–5. These parts of the existing code don't meet them yet. Each is fixed in the prompt where it belongs (bigint money with prompt 11, the order state machine and `idempotency_records` with prompt 14), and always before real money:
@@ -242,3 +252,15 @@ The rules were added after prompts 1–5. These parts of the existing code don't
 - Push notifications arriving on a real phone (needs the EAS project id; simulators can't receive remote push)
 - The app on a physical Android phone or iPhone
 - Tamil strings checked by a native speaker
+
+## First store version (27 Dec 2026, branch `feat/launch-v1`)
+
+- **No ordering or payment.** Bag, checkout, orders, addresses, earnings and PAN/bank are hidden;
+  "Ask the seller" is the product page's action. Staff open ordering later with the server switch
+  `online_orders`, in apps already installed. It can't be on while there is no payment key.
+- **Home film with 20% off** (owner's decision): shows with the line "The 20% offer starts when
+  ordering opens". The discount isn't built yet and must be before `online_orders` goes on.
+- **Live server files** (`infra/production`), a website front page and support page. Nothing is
+  created on AWS.
+- **Store builds** stop when a live setting is missing. Listing and privacy answers rewritten.
+- **Rollback:** nothing is released; revert the branch's commits. No database migration.

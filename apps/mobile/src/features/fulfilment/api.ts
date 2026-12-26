@@ -5,6 +5,7 @@ import { useFeatureFlag } from '../../lib/analytics';
 import { ApiRequestError, apiRequest } from '../../lib/api';
 import { uuidv4 } from '../../lib/uuid';
 import { useSession } from '../../store/session';
+import { useServerFlag } from '../flags/api';
 import { useCheckoutEnabled } from '../orders/api';
 import { shopKeys } from '../shop/api';
 
@@ -17,10 +18,11 @@ export const sellerOrderKeys = {
   one: (id: string) => ['orders', 'seller', 'one', id] as const,
 };
 
-/** The maker's order list, chat and notifications: `fulfilment` on top of `checkout`. */
+/** The maker's order list, order chat and earnings: opened together with ordering. */
 export function useFulfilmentEnabled(): boolean {
   const fulfilment = useFeatureFlag('fulfilment');
-  return useCheckoutEnabled() && fulfilment;
+  const online = useServerFlag('online_orders');
+  return useCheckoutEnabled() && (fulfilment || online);
 }
 
 export function useSellerOrders(filter: SellerInboxFilter) {

@@ -36,12 +36,24 @@ export const FSSAI_REGEX = /^\d{14}$/;
 
 export const submitKycSchema = z.strictObject({
   legalName: z.string().trim().min(3).max(100),
-  pan: z.string().trim().toUpperCase().regex(PAN_REGEX, 'Enter a valid PAN, like ABCDE1234F'),
+  /** PAN and bank account: asked for only when payouts are possible (`payoutDetailsRequired`). */
+  pan: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(PAN_REGEX, 'Enter a valid PAN, like ABCDE1234F')
+    .optional(),
   bankAccountNumber: z
     .string()
     .trim()
-    .regex(/^\d{9,18}$/, 'Enter the account number (9 to 18 digits)'),
-  ifsc: z.string().trim().toUpperCase().regex(IFSC_REGEX, 'Enter a valid IFSC, like SBIN0001234'),
+    .regex(/^\d{9,18}$/, 'Enter the account number (9 to 18 digits)')
+    .optional(),
+  ifsc: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(IFSC_REGEX, 'Enter a valid IFSC, like SBIN0001234')
+    .optional(),
   /** Required for food makers (their category says so). */
   fssaiNumber: z.string().trim().regex(FSSAI_REGEX, 'Enter the 14-digit FSSAI number').optional(),
   fssaiValidUntil: z.iso.date().optional(),
@@ -57,6 +69,8 @@ export const kycViewSchema = z.object({
   bankLast4: z.string().nullable(),
   bankIfsc: z.string().nullable(),
   fssaiRequired: z.boolean(),
+  /** False while the server takes no payments: PAN and bank account are neither asked nor kept. */
+  payoutDetailsRequired: z.boolean(),
   fssaiNumber: z.string().nullable(),
   fssaiValidUntil: z.string().nullable(),
   rejectionReason: z.string().nullable(),

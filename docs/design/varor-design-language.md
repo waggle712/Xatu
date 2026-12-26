@@ -18,6 +18,10 @@ nothing else is allowed to decorate.
   sheets 24. Corners say what a thing is, so do not give everything the same one.
 - Lines separate rows inside a band. Shadows are only for things that float over the page.
 - One primary button per screen, at the bottom, where the thumb is (`BottomBar`).
+- Home is the one page with a stage: the green top (place, search, and the film when it is on) runs
+  from edge to edge, and a white sheet with round corners (24) and a soft shadow lies over its lower
+  edge. On the sheet the rows follow each other without strips; a tinted row fades in and out of the
+  white (`Blend`). Categories come first, as round tiles in one line.
 - A section without data is not shown. An empty page says what to do next.
 
 ## Colour: one job each
@@ -58,15 +62,19 @@ Things move only when the person does something: a press settles, a heart fills,
 line slides, the bag count bumps when something is added. A sheet follows the finger, springs back if
 it is let go early, and closes when it is pulled far or fast enough.
 
-Three things move without a press, and nothing else does:
+Four things move without a press, and nothing else does:
 
 - The launch: the name is written under the crane in about a second, once per cold start.
 - A reel: it plays while it fills the screen. It stops when a sheet opens over it, when the person
   leaves the tab, and when the app goes to the background. The next reel is loaded early, never more.
 - The dots on a photo of several products: they appear one after another the first time the photo is
   seen, then stay still.
+- The film at the top of Home (flag `home-animation`, off by default): 18 seconds, no sound, over and
+  over. It rests when it is scrolled away, when another page is open and when the app is in the
+  background.
 
-With reduced motion the end state is simply there, and a reel waits for the play button.
+With reduced motion the end state is simply there, the film is one still picture, and a reel waits
+for the play button.
 
 ## Shopping from a picture or a video
 

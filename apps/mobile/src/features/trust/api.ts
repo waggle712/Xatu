@@ -6,6 +6,7 @@ import type {
   KycView,
   RatingSummary,
   ReviewView,
+  SubmitKyc,
 } from '@xatu/shared';
 import { useRef } from 'react';
 import { ApiRequestError, apiRequest } from '../../lib/api';
@@ -71,14 +72,7 @@ export function useKyc() {
 export function useSubmitKyc() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: {
-      legalName: string;
-      pan: string;
-      bankAccountNumber: string;
-      ifsc: string;
-      fssaiNumber?: string;
-      fssaiValidUntil?: string;
-    }) => apiRequest<KycView>('/seller/kyc', { method: 'PUT', body }),
+    mutationFn: (body: SubmitKyc) => apiRequest<KycView>('/seller/kyc', { method: 'PUT', body }),
     onSuccess: (kyc) => qc.setQueryData(trustKeys.kyc, kyc),
   });
 }

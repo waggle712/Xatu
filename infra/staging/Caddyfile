@@ -1,4 +1,5 @@
-{$API_DOMAIN} {
+# The API's address and, on the live site, the website (share links, privacy, support).
+{$SITE_DOMAINS} {
 	encode gzip
 	reverse_proxy api:3000
 }

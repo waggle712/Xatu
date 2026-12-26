@@ -96,6 +96,8 @@ export function useBuy(product: PublicProduct) {
     maxQty,
     inBag,
     soldOut,
+    /** False until ordering opens for everyone: say that, not "unavailable". */
+    ordering: checkout,
     canBuy: open && !soldOut,
     // Made after asking, so it works even when the ready pieces are sold out.
     canCustomise: open && customProducts && !!product.customise,

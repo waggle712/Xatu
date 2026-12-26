@@ -8,6 +8,7 @@ import { env } from '../../config/env.js';
 import { previewCsp } from '../content/web-preview.js';
 import { GrievancesService } from '../trust/grievances.service.js';
 import { legalPageHtml } from './legal-page.js';
+import { type SitePage, sitePageHtml } from './site-page.js';
 
 /** Legal settings for the app's screens, and the same texts as public web pages. */
 @ApiTags('privacy')
@@ -24,6 +25,22 @@ export class LegalController {
       address: env.LEGAL_ENTITY_ADDRESS.trim(),
       retentionYears: env.RETENTION_YEARS,
     };
+  }
+
+  /** The website's front page (varorapp.com). */
+  @Get()
+  @ApiExcludeEndpoint()
+  @RateLimit({ name: 'web:legal', limit: 300, windowSeconds: 60 })
+  home(@Query('lang') lang: string | undefined, @Res() res: Response): void {
+    this.site(res, 'home', lang);
+  }
+
+  /** The support address both stores ask for. */
+  @Get('support')
+  @ApiExcludeEndpoint()
+  @RateLimit({ name: 'web:legal', limit: 300, windowSeconds: 60 })
+  support(@Query('lang') lang: string | undefined, @Res() res: Response): void {
+    this.site(res, 'support', lang);
   }
 
   @Get('privacy')
@@ -57,6 +74,15 @@ export class LegalController {
       address: info.address,
       years: info.retentionYears,
     });
+    this.send(res, legalPageHtml(page, language, text, this.grievances.officer()));
+  }
+
+  private site(res: Response, page: SitePage, lang: string | undefined): void {
+    const language: LegalLanguage = lang === 'en' ? 'en' : 'ta';
+    this.send(res, sitePageHtml(page, language, env.SUPPORT_EMAIL, this.grievances.officer()));
+  }
+
+  private send(res: Response, html: string): void {
     res
       .type('text/html; charset=utf-8')
       .set({
@@ -65,6 +91,6 @@ export class LegalController {
         'Referrer-Policy': 'no-referrer',
         'Cache-Control': 'public, max-age=300',
       })
-      .send(legalPageHtml(page, language, text, this.grievances.officer()));
+      .send(html);
   }
 }

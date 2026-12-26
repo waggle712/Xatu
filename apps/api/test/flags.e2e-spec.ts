@@ -1,5 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { FLAG_KEYS } from '@xatu/shared';
+import { env } from '../src/config/env.js';
 import { bucket } from '../src/modules/flags/flags.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { clearRateLimits, createTestApp } from './support/app.js';
@@ -119,6 +120,29 @@ describe('Feature flags and kill switches (e2e)', () => {
     await expect(f.unpaidOrder(seller)).rejects.toThrow(/503/);
     await f.setFlag('checkout', true);
     await f.unpaidOrder(seller);
+  });
+
+  it('online orders: off until staff open them, and never open without payment keys', async () => {
+    const e = env as { RAZORPAY_KEY_ID: string; NODE_ENV: string };
+    const before = { key: e.RAZORPAY_KEY_ID, node: e.NODE_ENV };
+    const u = await f.user();
+    const seen = async () =>
+      (await f.http().get('/me/flags').set(f.auth(u.token)).expect(200)).body.online_orders;
+    const seller = await f.shop();
+    try {
+      e.RAZORPAY_KEY_ID = 'rzp_test_flags';
+      expect(await seen()).toBe(false);
+      await f.setFlag('online_orders', true);
+      expect(await seen()).toBe(true);
+      // The live site before payments: staff can't open ordering by mistake, and an order is refused.
+      e.RAZORPAY_KEY_ID = '';
+      e.NODE_ENV = 'production';
+      expect(await seen()).toBe(false);
+      await expect(f.unpaidOrder(seller)).rejects.toThrow(/503/);
+    } finally {
+      e.RAZORPAY_KEY_ID = before.key;
+      e.NODE_ENV = before.node;
+    }
   });
 
   it('the seller-signup kill switch stops new shops (503); existing shops are untouched', async () => {

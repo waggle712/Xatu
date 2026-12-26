@@ -12,11 +12,13 @@ import { useBuyerLocation } from '../src/features/discovery/useBuyerLocation';
 import { useAutoFollow, useWeeklyDigest } from '../src/features/engagement/api';
 import { useServerFlag } from '../src/features/flags/api';
 import { LanguageChoice } from '../src/features/onboarding/LanguageChoice';
+import { useCheckoutEnabled } from '../src/features/orders/api';
 import { type PushSetup, registerForPush } from '../src/features/notifications/push';
 import { type AppearanceChoice, useAppearance } from '../src/lib/appearance';
 
 /** Language, appearance, notifications and legal pages. */
 export default function SettingsScreen() {
+  const ordering = useCheckoutEnabled();
   const autoFollow = useAutoFollow();
   const digestOn = useServerFlag('weekly_digest');
   const location = useBuyerLocation();
@@ -63,8 +65,12 @@ export default function SettingsScreen() {
 
       <MenuGroup title={t('notifications.title')}>
         <MenuToggle
-          label={t('v.settings.orderUpdates')}
-          body={push === 'denied' ? t('notifications.offBody') : t('v.settings.orderUpdatesBody')}
+          label={t(ordering ? 'v.settings.orderUpdates' : 'v.settings.messageUpdates')}
+          body={
+            push === 'denied'
+              ? t('notifications.offBody')
+              : t(ordering ? 'v.settings.orderUpdatesBody' : 'v.settings.messageUpdatesBody')
+          }
           value={push === 'registered'}
           onChange={() =>
             push === 'denied'
@@ -72,7 +78,7 @@ export default function SettingsScreen() {
               : void registerForPush(true).then(setPush)
           }
         />
-        {autoFollow.available ? (
+        {ordering && autoFollow.available ? (
           <MenuToggle
             label={t('prefs.autoFollow')}
             body={t('prefs.autoFollowBody')}

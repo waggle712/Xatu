@@ -1,33 +1,35 @@
 #!/usr/bin/env bash
-# Run on the owner's Mac: builds the current commit, pushes it, and deploys it to staging.
+# Run on the owner's Mac: builds the current commit, pushes it, and deploys it to the test server.
+# infra/production/release.sh runs this same script for the live site (STAGE=production).
 set -euo pipefail
 : "${AWS_PROFILE:?set AWS_PROFILE}"
 export AWS_REGION=ap-south-1 AWS_PAGER=""
+STAGE=${STAGE:-staging}
 cd "$(git rev-parse --show-toplevel)"
 [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "Commit your changes first" >&2; exit 1; }
 SHA=$(git rev-parse HEAD); TAG=$(git rev-parse --short=12 HEAD)
 git fetch -q origin
 [ -n "$(git branch -r --contains "$SHA")" ] || { echo "Push this commit first: the server downloads its files from GitHub" >&2; exit 1; }
 
-out() { aws cloudformation describe-stacks --stack-name xatu-staging --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
+out() { aws cloudformation describe-stacks --stack-name "xatu-$STAGE" --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
 REPO=$(out RepositoryUri); SERVER=$(out ServerId)
-if ! aws ecr describe-images --repository-name varor-staging --image-ids "imageTag=migrate-$TAG" >/dev/null 2>&1; then
+if ! aws ecr describe-images --repository-name "varor-$STAGE" --image-ids "imageTag=migrate-$TAG" >/dev/null 2>&1; then
   aws ecr get-login-password | docker login --username AWS --password-stdin "${REPO%%/*}" >/dev/null
   docker build --platform linux/arm64 -f apps/api/Dockerfile --target runtime -t "$REPO:$TAG" .
   docker build --platform linux/arm64 -f apps/api/Dockerfile --target migrate -t "$REPO:migrate-$TAG" .
   # Public Firebase Web app values for the staff console's sign-in page.
-  app=$(aws secretsmanager get-secret-value --secret-id xatu/staging/app --query SecretString --output text)
-  val() { jq -er --arg k "$1" '.[$k] | select(. != null and . != "")' <<<"$app" || { echo "Missing $1 in xatu/staging/app" >&2; return 1; }; }
+  app=$(aws secretsmanager get-secret-value --secret-id "xatu/$STAGE/app" --query SecretString --output text)
+  val() { jq -er --arg k "$1" '.[$k] | select(. != null and . != "")' <<<"$app" || { echo "Missing $1 in xatu/$STAGE/app" >&2; return 1; }; }
   key=$(val ADMIN_FIREBASE_API_KEY); appid=$(val ADMIN_FIREBASE_APP_ID); project=$(val FIREBASE_PROJECT_ID)
   docker build --platform linux/arm64 -f apps/admin/Dockerfile -t "$REPO:admin-$TAG" \
     --build-arg NEXT_PUBLIC_FIREBASE_API_KEY="$key" --build-arg NEXT_PUBLIC_FIREBASE_APP_ID="$appid" \
     --build-arg NEXT_PUBLIC_FIREBASE_PROJECT_ID="$project" --build-arg NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN="$project.firebaseapp.com" .
-  aws ecr describe-images --repository-name varor-staging --image-ids "imageTag=$TAG" >/dev/null 2>&1 || docker push -q "$REPO:$TAG"
+  aws ecr describe-images --repository-name "varor-$STAGE" --image-ids "imageTag=$TAG" >/dev/null 2>&1 || docker push -q "$REPO:$TAG"
   docker push -q "$REPO:admin-$TAG"
   docker push -q "$REPO:migrate-$TAG"
 fi
 
-script="set -euo pipefail; test -f /etc/varor/ready; set -a; . /etc/varor/server.env; set +a
+script="set -euo pipefail; test -f /etc/varor/ready; set -a; . /etc/varor/server.env; set +a; export STAGE=$STAGE
 mkdir -p /opt/varor/$TAG; curl -fsSL https://codeload.github.com/waggle712/Xatu/tar.gz/$SHA | tar xz -C /opt/varor/$TAG --strip-components=3 Xatu-$SHA/infra/staging
 curl -fsSL https://truststore.pki.rds.amazonaws.com/ap-south-1/ap-south-1-bundle.pem -o /opt/varor/db-ca.pem
 mkdir -p /run/varor; install -m 644 /opt/varor/db-ca.pem /run/varor/db-ca.pem

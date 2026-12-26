@@ -9,25 +9,29 @@ import { Pressable, View } from 'react-native';
 import { MenuGroup, MenuRow } from '../src/components/Menu';
 import { SimplePage } from '../src/components/SimplePage';
 import { Block } from '../src/components/varor';
+import { useCheckoutEnabled } from '../src/features/orders/api';
 import { SUPPORT_EMAIL } from '../src/lib/config';
 
 const FAQ = ['order', 'pickup', 'pay', 'cancel', 'chat', 'maker'] as const;
+/** Before ordering opens: nothing about bags, pickup codes or payment. */
+const FAQ_BROWSE = ['orderSoon', 'chat', 'maker'] as const;
 
 /** Help: common questions, safety tips and a way to write to support. */
 export default function HelpScreen() {
   const { t } = useTranslation();
   const theme = useTheme();
   const { topic } = useLocalSearchParams<{ topic?: string }>();
-  const [open, setOpen] = useState<string | null>(topic === 'safety' ? 'safety' : 'order');
+  const [open, setOpen] = useState<string | null>(topic === 'safety' ? 'safety' : null);
+  const ordering = useCheckoutEnabled();
 
   return (
     <SimplePage title={t('v.help.title')} flush>
       <Block tone="moss" style={{ gap: theme.space[1] }}>
         <Text variant="heading">{t('v.help.safetyTitle')}</Text>
-        <Text>{t('v.help.safetyBody')}</Text>
+        <Text>{t(ordering ? 'v.help.safetyBody' : 'v.help.safetyBodySoon')}</Text>
       </Block>
       <MenuGroup title={t('v.help.questions')}>
-        {FAQ.map((q) => (
+        {(ordering ? FAQ : FAQ_BROWSE).map((q) => (
           <View key={q}>
             <Pressable
               accessibilityRole="button"

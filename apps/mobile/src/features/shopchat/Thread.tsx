@@ -12,6 +12,7 @@ import { IconButton } from '../../components/varor';
 import { XImage } from '../../components/XImage';
 import { ApiRequestError } from '../../lib/api';
 import { errorMessage } from '../../lib/errors';
+import { useCheckoutEnabled } from '../orders/api';
 import { useSession } from '../../store/session';
 import { timeOf } from '../fulfilment/format';
 import { useImageUpload } from '../media/useImageUpload';
@@ -36,6 +37,7 @@ export function Thread({ conversationId }: { conversationId: string }) {
 function ThreadBody({ conversationId }: { conversationId: string }) {
   const { t } = useTranslation();
   const theme = useTheme();
+  const ordering = useCheckoutEnabled();
   const lang = useSession((s) => s.language);
   const thread = useThread(conversationId);
   const send = useSendShopMessage(conversationId);
@@ -167,7 +169,7 @@ function ThreadBody({ conversationId }: { conversationId: string }) {
           />
           <OfflineBanner />
           <Text variant="caption" color="inkMuted">
-            {t('shopChat.paymentsNotice')}
+            {t(ordering ? 'shopChat.paymentsNotice' : 'shopChat.paymentsNoticeSoon')}
           </Text>
           {block.isError ? (
             <Text variant="caption" color="critical" accessibilityLiveRegion="polite">

@@ -11,11 +11,14 @@ describe('analytics without a PostHog key', () => {
     expect(() => track('buyer_signed_up', { language: 'ta', method: 'sms' })).not.toThrow();
   });
 
-  it('feature flags stay off', async () => {
+  it('shows the first release and keeps ordering off', async () => {
     const { result } = await renderHook(() => [
-      useFeatureFlag('checkout'),
+      useFeatureFlag('catalog'),
       useFeatureFlag('seller_onboarding'),
+      useFeatureFlag('checkout'),
+      useFeatureFlag('fulfilment'),
+      useFeatureFlag('home_animation'),
     ]);
-    expect(result.current).toEqual([false, false]);
+    expect(result.current).toEqual([true, true, false, false, false]);
   });
 });

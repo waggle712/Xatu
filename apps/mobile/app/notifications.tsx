@@ -24,6 +24,7 @@ import {
   useMarkRead,
   useNotifications,
 } from '../src/features/notifications/api';
+import { useCheckoutEnabled } from '../src/features/orders/api';
 import { type PushSetup, registerForPush } from '../src/features/notifications/push';
 import { errorMessage } from '../src/lib/errors';
 import { useRefreshByUser } from '../src/lib/useRefreshByUser';
@@ -40,6 +41,7 @@ const kind = (n: NotificationView): Exclude<Filter, 'all'> =>
 /** The in-app inbox, grouped by day, with filter chips. */
 export default function NotificationsScreen() {
   const { t } = useTranslation();
+  const ordering = useCheckoutEnabled();
   const theme = useTheme();
   const inbox = useNotifications();
   const pull = useRefreshByUser(inbox.refetch);
@@ -121,7 +123,7 @@ export default function NotificationsScreen() {
         <EmptyState
           art="bell"
           title={t('notifications.noneTitle')}
-          body={t('notifications.noneBody')}
+          body={t(ordering ? 'notifications.noneBody' : 'notifications.noneBodySoon')}
         />
       ) : (
         groups.map((g, gi) => (

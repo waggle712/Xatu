@@ -158,9 +158,11 @@ const envSchema = z.object({
   OTP_CODE_SECRET: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(32).optional()),
   /**
    * PAN / bank verification for seller KYC (prompt 19). No provider chosen yet: 'fake' accepts
-   * any well-formed PAN and account, so it is refused in production.
+   * any well-formed PAN and account, so it is refused in production. 'manual' is for a live site
+   * that takes no payments: makers give their legal name and FSSAI number, staff check them, and
+   * PAN and bank account are never collected. It can't run together with payment keys.
    */
-  VERIFICATION_PROVIDER: z.enum(['fake']).default('fake'),
+  VERIFICATION_PROVIDER: z.enum(['fake', 'manual']).default('fake'),
   /** Staging only: lets a production-mode server use the fake verifier. Never on the real site. */
   ALLOW_FAKE_KYC: z
     .enum(['true', 'false'])
@@ -181,6 +183,8 @@ const envSchema = z.object({
   /** Legal entity shown in the privacy policy and terms (set before launch). */
   LEGAL_ENTITY_NAME: z.string().default(''),
   LEGAL_ENTITY_ADDRESS: z.string().default(''),
+  /** Public support mailbox, shown on the website's support page. Empty = not shown. */
+  SUPPORT_EMAIL: z.union([z.email(), z.literal('')]).default(''),
   GRIEVANCE_OFFICER_NAME: z.string().default(''),
   GRIEVANCE_OFFICER_DESIGNATION: z.string().default('Grievance Officer'),
   GRIEVANCE_OFFICER_EMAIL: z.string().default(''),
@@ -245,6 +249,12 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (d.NODE_ENV === 'production' && d.VERIFICATION_PROVIDER === 'fake' && !d.ALLOW_FAKE_KYC) {
     throw new Error(
       'Invalid environment: the fake KYC verification provider is not allowed in production',
+    );
+  }
+  // Manual checks collect no bank account, so a paid order could never be paid out to the maker.
+  if (d.VERIFICATION_PROVIDER === 'manual' && d.RAZORPAY_KEY_ID) {
+    throw new Error(
+      'Invalid environment: VERIFICATION_PROVIDER=manual cannot be used with payments; choose a KYC provider first',
     );
   }
   // Its own secret in production: rotating JWT_SECRET must never change outstanding pickup codes.

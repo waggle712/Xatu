@@ -7,6 +7,7 @@ import {
   type FlagsView,
   type KillSwitchKey,
 } from '@xatu/shared';
+import { env } from '../../config/env.js';
 import { AppError } from '../../common/errors.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 
@@ -27,6 +28,8 @@ export class FlagsService {
 
   /** Whether `key` is on for this person (or for everyone, without a person). */
   async isOn(key: FlagKey, userId?: string | null): Promise<boolean> {
+    // Without payment keys nobody could pay: the bag and checkout stay hidden, whatever staff set.
+    if (key === 'online_orders' && !env.RAZORPAY_KEY_ID) return false;
     return evaluate(key, (await this.rows()).get(key), userId);
   }
 
@@ -47,6 +50,21 @@ export class FlagsService {
       select: { key: true, enabled: true, rolloutPercent: true },
     });
     return evaluate(key, row ?? undefined, null);
+  }
+
+  /**
+   * Placing or paying for an order: the checkout switch is on and, on a live-mode server, there
+   * are payment keys. Without them an order could only hold stock and expire unpaid.
+   */
+  async requireOrdering(): Promise<void> {
+    if (env.NODE_ENV === 'production' && !env.RAZORPAY_KEY_ID) {
+      throw new AppError(
+        'payments_unavailable',
+        "Online payment isn't available right now.",
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+    await this.requireNotKilled('checkout');
   }
 
   async requireNotKilled(key: KillSwitchKey): Promise<void> {

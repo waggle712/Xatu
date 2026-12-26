@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reads the staging secrets with the server's own role and writes them to /run (memory only,
+# Reads the site's secrets with the server's own role and writes them to /run (memory only,
 # root only). Prints names of missing settings, never values.
 set -euo pipefail
 : "${APP_SECRET_ID:?}" "${DB_SECRET_ID:?}" "${DB_HOST:?}"
@@ -16,10 +16,10 @@ missing=$(jq -r '. as $s | ["API_DOMAIN","ADMIN_DOMAIN","APP_DB_PASSWORD","FIREB
 # Everything except what is only used to build other values. One setting per line, as typed.
 jq -r --arg host "$DB_HOST" '
   . as $s
-  | del(.APP_DB_PASSWORD, .API_DOMAIN, .ADMIN_DOMAIN, .ADMIN_FIREBASE_API_KEY, .ADMIN_FIREBASE_APP_ID)
+  | del(.APP_DB_PASSWORD, .API_DOMAIN, .ADMIN_DOMAIN, .ADMIN_FIREBASE_API_KEY, .ADMIN_FIREBASE_APP_ID, .WEB_DOMAIN)
   | .DATABASE_URL = "postgresql://xatu_api:\($s.APP_DB_PASSWORD | @uri)@\($host):5432/xatu?schema=public&sslmode=verify-full"
   | .PUBLIC_API_URL = "https://\($s.API_DOMAIN)"
-  | .PUBLIC_WEB_URL = (.PUBLIC_WEB_URL // "https://\($s.API_DOMAIN)")
+  | .PUBLIC_WEB_URL = (.PUBLIC_WEB_URL // "https://\(if ($s.WEB_DOMAIN // "") == "" then $s.API_DOMAIN else $s.WEB_DOMAIN end)")
   | to_entries[] | select(.value != "") | "\(.key)=\(.value)"' <<<"$app" >"$ENV_DIR/app.env"
 
 jq -r --arg host "$DB_HOST" '"DATABASE_URL=postgresql://\(.username | @uri):\(.password | @uri)@\($host):5432/xatu?schema=public&sslmode=require&sslaccept=strict"' <<<"$db" >"$ENV_DIR/migrate.env"
@@ -27,4 +27,4 @@ jq -r --arg host "$DB_HOST" '"DATABASE_URL=postgresql://\(.username | @uri):\(.p
 # For ensure-app-role: libpq settings as the owner, and the app user's password.
 jq -r --arg host "$DB_HOST" '"PGHOST=\($host)\nPGUSER=\(.username)\nPGPASSWORD=\(.password)\nPGDATABASE=xatu\nPGSSLMODE=verify-full\nPGSSLROOTCERT=/certs/db-ca.pem"' <<<"$db" >"$ENV_DIR/owner.env"
 jq -r '"APP_DB_PASSWORD=\(.APP_DB_PASSWORD)"' <<<"$app" >>"$ENV_DIR/owner.env"
-jq -r '"API_DOMAIN=\(.API_DOMAIN)\nADMIN_DOMAIN=\(.ADMIN_DOMAIN)"' <<<"$app" >"$ENV_DIR/site.env"
+jq -r '"API_DOMAIN=\(.API_DOMAIN)\nADMIN_DOMAIN=\(.ADMIN_DOMAIN)\nWEB_DOMAIN=\(.WEB_DOMAIN // "")"' <<<"$app" >"$ENV_DIR/site.env"
