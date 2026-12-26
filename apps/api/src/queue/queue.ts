@@ -50,4 +50,5 @@ export const QUEUES = {
   reelJobs: 'reel-jobs',
   otpJobs: 'otp-jobs',
   people: 'people',
+  engineering: 'engineering',
 } as const;

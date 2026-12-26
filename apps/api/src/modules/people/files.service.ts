@@ -15,6 +15,8 @@ import { MEDIA_STORAGE, type MediaStorage } from '../media/storage.js';
 import { card, type CardRow, missing, type Tx } from './shared.js';
 
 const LINK_SECONDS = 600;
+/** Belongs to nothing yet. */
+const UNUSED = { taskId: null, leaveId: null, bugId: null, photoOf: null, cost: null };
 const refused = (message: string) => new AppError('bad_file', message, HttpStatus.BAD_REQUEST);
 
 /** Private files of the team. Read only through a short-lived link, after an access check. */
@@ -61,9 +63,7 @@ export class FilesService {
       where: {
         id: { in: ids },
         uploadedById: userId,
-        taskId: null,
-        leaveId: null,
-        photoOf: null,
+        ...UNUSED,
         ...(images ? { contentType: { startsWith: 'image/' } } : {}),
       },
     });
@@ -73,7 +73,7 @@ export class FilesService {
   async find(id: string) {
     const f = await this.prisma.peopleFile.findUnique({
       where: { id },
-      include: { photoOf: { select: { id: true } } },
+      include: { photoOf: { select: { id: true } }, cost: { select: { id: true } } },
     });
     if (!f) throw missing('file');
     return f;
@@ -95,16 +95,14 @@ export class FilesService {
     const old = await this.prisma.peopleFile.findMany({
       where: {
         createdAt: { lt: new Date(now.getTime() - 86_400_000) },
-        taskId: null,
-        leaveId: null,
-        photoOf: null,
+        ...UNUSED,
       },
       take: 200,
     });
     for (const f of old) {
       await this.storage.delete(f.key);
       await this.prisma.peopleFile.deleteMany({
-        where: { id: f.id, taskId: null, leaveId: null, photoOf: null },
+        where: { id: f.id, ...UNUSED },
       });
     }
     return old.length;

@@ -126,6 +126,66 @@ export const PERMISSIONS = {
     scoped: false,
     inUse: false,
   },
+  'eng.view': {
+    label: 'See engineering',
+    about: 'Code, releases, bugs, servers and incidents. Included in the others, except costs',
+    scoped: false,
+    inUse: true,
+  },
+  'eng.bugs.manage': {
+    label: 'Sort and give out bugs',
+    about: 'Severity, who fixes it, who checks it',
+    scoped: false,
+    inUse: true,
+  },
+  'eng.releases.manage': {
+    label: 'Prepare releases',
+    about: 'Write release records and record deployments',
+    scoped: false,
+    inUse: true,
+  },
+  'eng.qa.sign': {
+    label: 'Sign a release as QA',
+    about: 'Also says whether a bug is really fixed',
+    scoped: false,
+    inUse: true,
+  },
+  'eng.tech.sign': {
+    label: 'Sign a release as Tech Lead',
+    about: 'Says the code was reviewed',
+    scoped: false,
+    inUse: true,
+  },
+  'eng.release.approve': {
+    label: 'Approve production releases',
+    about: 'The last signature. For the technical head only',
+    scoped: false,
+    inUse: true,
+  },
+  'eng.incidents.manage': {
+    label: 'Lead incidents',
+    about: 'Open them, change their state, write what was learned',
+    scoped: false,
+    inUse: true,
+  },
+  'eng.inventory.manage': {
+    label: 'Keep the infrastructure list',
+    about: 'Servers, domains and services, and what this server has set up',
+    scoped: false,
+    inUse: true,
+  },
+  'eng.costs.view': {
+    label: 'See engineering costs',
+    about: 'Bills, estimates and the budget',
+    scoped: false,
+    inUse: true,
+  },
+  'eng.costs.manage': {
+    label: 'Record engineering costs',
+    about: 'Enter bills, attach invoices, set the budget',
+    scoped: false,
+    inUse: true,
+  },
 } as const satisfies Record<
   string,
   { label: string; about: string; scoped: boolean; inUse: boolean }
@@ -275,6 +335,42 @@ export const PEOPLE_ROUTES = {
   'POST /admin/people/milestones/:id': 'people.org.manage',
   'GET /admin/people/reports/:kind': 'people.reports.view',
   'GET /admin/people/reports/:kind/csv': 'people.reports.view',
+
+  'GET /admin/people/eng/overview': 'eng.view',
+  'GET /admin/people/eng/code': 'eng.view',
+  'GET /admin/people/eng/bugs': 'eng.view',
+  'GET /admin/people/eng/bugs/:id': 'eng.view',
+  'POST /admin/people/eng/bugs': 'eng.view',
+  'POST /admin/people/eng/bugs/:id': 'eng.bugs.manage',
+  'POST /admin/people/eng/bugs/:id/move': 'eng.view',
+  'POST /admin/people/eng/bugs/:id/comments': 'eng.view',
+  'GET /admin/people/eng/releases': 'eng.view',
+  'GET /admin/people/eng/releases/:id': 'eng.view',
+  'POST /admin/people/eng/releases': 'eng.releases.manage',
+  'POST /admin/people/eng/releases/:id': 'eng.releases.manage',
+  'POST /admin/people/eng/releases/:id/sign': 'eng.view',
+  'POST /admin/people/eng/releases/:id/finish': 'eng.releases.manage',
+  'GET /admin/people/eng/tasks/:id/links': 'eng.view',
+  'POST /admin/people/eng/links': 'eng.view',
+  'POST /admin/people/eng/links/:id/remove': 'eng.view',
+  'GET /admin/people/eng/deployments': 'eng.view',
+  'POST /admin/people/eng/deployments': 'eng.releases.manage',
+  'GET /admin/people/eng/incidents': 'eng.view',
+  'GET /admin/people/eng/incidents/:id': 'eng.view',
+  'POST /admin/people/eng/incidents': 'eng.view',
+  'POST /admin/people/eng/incidents/:id': 'eng.incidents.manage',
+  'GET /admin/people/eng/assets': 'eng.view',
+  'POST /admin/people/eng/assets': 'eng.inventory.manage',
+  'POST /admin/people/eng/assets/:id': 'eng.inventory.manage',
+  'POST /admin/people/eng/assets/:id/check': 'eng.inventory.manage',
+  'POST /admin/people/eng/assets/:id/remove': 'eng.inventory.manage',
+  'GET /admin/people/eng/setup': 'eng.inventory.manage',
+  'GET /admin/people/eng/costs': 'eng.costs.view',
+  'POST /admin/people/eng/costs': 'eng.costs.manage',
+  'POST /admin/people/eng/costs/:id/void': 'eng.costs.manage',
+  'POST /admin/people/eng/budget': 'eng.costs.manage',
+  'GET /admin/people/eng/team': 'eng.view',
+  'GET /admin/people/eng/log': 'eng.view',
 } as const satisfies Record<string, Rule>;
 export type PeopleRoute = keyof typeof PEOPLE_ROUTES;
 
@@ -288,9 +384,15 @@ export interface Access {
   grants: Grant[];
 }
 
+/** Reading comes with doing: who may record costs sees them, and so on. */
+const INCLUDED: Partial<Record<Permission, (have: Permission) => boolean>> = {
+  'eng.view': (have) => have.startsWith('eng.') && !have.startsWith('eng.costs'),
+  'eng.costs.view': (have) => have === 'eng.costs.manage',
+};
 /** Does this person hold it anywhere (whole company or at least one department)? */
 export const holds = (a: Access, p: Permission) =>
-  a.role === 'super_admin' || a.grants.some((g) => g.permission === p);
+  a.role === 'super_admin' ||
+  a.grants.some((g) => g.permission === p || !!INCLUDED[p]?.(g.permission));
 
 export function mayPeople(a: Access, route: PeopleRoute): boolean {
   const need = PEOPLE_ROUTES[route];

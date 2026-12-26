@@ -61,6 +61,22 @@ const envSchema = z.object({
   SENTRY_DSN: z.union([z.string().url(), z.literal('')]).default(''),
   /** e.g. development, staging, production. Shown on every Sentry event. */
   SENTRY_ENVIRONMENT: z.string().default('development'),
+  /** The commit this image was built from; the Dockerfile sets it. Empty on a laptop. */
+  GIT_SHA: z
+    .string()
+    .regex(/^([0-9a-f]{40})?$/)
+    .catch(''),
+  /** Read by the console's engineering pages. The key is optional and read-only. */
+  GITHUB_REPO: z
+    .string()
+    .regex(/^[\w.-]+\/[\w.-]+$/)
+    .default('waggle712/Xatu'),
+  GITHUB_TOKEN: z.string().default(''),
+  /** Our own domain. The console may look only at addresses in it. */
+  OWN_DOMAIN: z
+    .string()
+    .regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/)
+    .default('varorapp.com'),
   /** PostHog project API key. Leave empty to disable analytics. */
   POSTHOG_API_KEY: z.string().default(''),
   POSTHOG_HOST: z.string().url().default('https://eu.i.posthog.com'),
