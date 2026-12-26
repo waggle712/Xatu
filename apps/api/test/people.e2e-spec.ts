@@ -93,7 +93,8 @@ describe('Employees and the organisation (e2e)', () => {
     expect((await view(other.id, head.token)).private).toBeNull();
     // Permissions are nobody else's business, not even the head's.
     expect((await view(target.id, head.token)).access).toBeNull();
-    const rows = (await c.get('employees', mate.token).expect(200)).body.items as EmployeeRow[];
+    const rows = (await c.get(`employees?departmentId=${ops}`, mate.token).expect(200)).body
+      .items as EmployeeRow[];
     expect(rows.filter((r) => r.private).map((r) => r.id)).toEqual([mate.id]);
     // Typing a phone number finds nobody for a colleague.
     const found = await c.get(`employees?q=${target.phone.slice(3)}`, mate.token).expect(200);

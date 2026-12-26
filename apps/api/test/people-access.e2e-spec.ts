@@ -66,6 +66,11 @@ describe('People routes: who may call what (e2e)', () => {
     }
   });
 
+  /** Who may change something in engineering may also read it; costs stay apart. */
+  const comesWith = (need: string, p: Permission) =>
+    (need === 'eng.view' && p.startsWith('eng.') && !p.startsWith('eng.costs')) ||
+    (need === 'eng.costs.view' && p === 'eng.costs.manage');
+
   it('opens a permission route only to its holder', async () => {
     const wanted = new Set(
       Object.values(PEOPLE_ROUTES)
@@ -78,7 +83,7 @@ describe('People routes: who may call what (e2e)', () => {
       for (const [route, need] of Object.entries(PEOPLE_ROUTES)) {
         await clearRateLimits(app);
         const { status } = await call(route, holder.token);
-        if (need === p || need === `lead or ${p}` || need === 'team')
+        if (need === p || need === `lead or ${p}` || need === 'team' || comesWith(need, p))
           expect([401, 403], `${route} with ${p}`).not.toContain(status);
         else expect(status, `${route} with ${p}`).toBe(403);
       }
