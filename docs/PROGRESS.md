@@ -296,3 +296,12 @@ The rules were added after prompts 1–5. These parts of the existing code don't
   who was told, so it depended on the order of the files; it now counts per person.
 - **Not checked:** the pages on the test server.
 - **Rollback:** revert the branch's commits. No database migration.
+
+## Expo account (27 Dec 2026, branch `feat/expo-setup`)
+
+- The app belongs to the Expo project `@varor/varor` (id in `app.config.ts`). Push tokens and
+  over-the-air updates need it.
+- The public update certificate is in `apps/mobile/certs`. The private key is only on the owner's
+  Mac, outside the repo.
+- **Not checked:** a build with these settings, a real push and a real update.
+- **Rollback:** revert the branch. No database change.

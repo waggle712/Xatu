@@ -13,9 +13,8 @@ changes native code, so an update can never land on a build that lacks what it n
 
 ## One-time setup
 
-1. `cd apps/mobile && npx eas-cli login` (the owner's Expo account), then `npx eas-cli init`.
-   Put the project id in the EAS environment and in `apps/mobile/.env` as `EAS_PROJECT_ID`. That
-   turns on updates and push tokens.
+1. **Done 27 Dec 2026:** Expo project `@varor/varor`, its id is in `apps/mobile/app.config.ts`.
+   On a new machine only `npx eas-cli login` is needed.
 2. EAS environment variables (production and preview): `EXPO_PUBLIC_API_URL`,
    `EXPO_PUBLIC_WEB_URL`, `EXPO_PUBLIC_SENTRY_DSN`, `EXPO_PUBLIC_POSTHOG_KEY`,
    `GOOGLE_MAPS_ANDROID_API_KEY`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`, and the
@@ -23,7 +22,7 @@ changes native code, so an update can never land on a build that lacks what it n
 3. Play Console: create the app (`in.varor.app`), upload the first AAB by hand once, then make a
    service-account key for `eas submit`. App Store Connect: create the app; `eas submit` asks
    for an API key.
-4. **Update signing** (so phones accept only updates we signed):
+4. **Update signing, done 27 Dec 2026** (so phones accept only updates we signed):
    `npx expo-updates codesigning:generate --key-output-directory ../../../varor-keys --certificate-output-directory certs --certificate-validity-duration-years 10 --certificate-common-name "Varor"`.
    Commit `apps/mobile/certs/certificate.pem` (public). Keep the private key **outside the repo**
    (password manager / the release machine only). Every `eas update` then needs

@@ -29,10 +29,9 @@ const linkHost = (() => {
   }
 })();
 
-// EAS (prompt 30): the project id from `eas init`, set in the EAS environment and in .env.
-// Without it, over-the-air updates are off and the app runs the JavaScript it was built with.
+// EAS (prompt 30): the owner's Expo project (@varor/varor). Not a secret: every app carries it.
 const easProjectId = (() => {
-  const id = process.env.EAS_PROJECT_ID ?? '';
+  const id = process.env.EAS_PROJECT_ID || 'dcfc8a6e-145b-4198-9ddd-d92f525ab6a4';
   if (id && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) {
     throw new Error('EAS_PROJECT_ID must be the project UUID from `eas init`.');
   }
@@ -67,6 +66,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: APP_NAME,
   slug: 'varor',
+  owner: 'varor',
   version: '1.0.0',
   orientation: 'portrait',
   icon: './assets/images/icon.png',
