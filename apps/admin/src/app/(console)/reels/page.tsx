@@ -66,7 +66,7 @@ export default function Reels() {
       />
       <div className="stack loose">
         {n && (
-          <div className="kpis">
+          <div className="kpis tight">
             <Kpi
               label="All reels"
               value={count(total ?? 0)}

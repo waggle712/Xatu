@@ -1781,7 +1781,8 @@
       "previewHint": "See the reel as buyers will",
       "previewClose": "Close the preview",
       "previewTagged": "Buyers tap a product to see it and buy.",
-      "previewPlain": "Tag products so buyers can buy from this reel."
+      "previewPlain": "Tag products so buyers can buy from this reel.",
+      "sent": "Sent for checking"
     },
     "off": "Reels aren't open yet",
     "offBody": "Short videos from makers near you will show here soon.",

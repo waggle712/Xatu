@@ -95,7 +95,7 @@ function PostReelForm({ config, shop }: { config: ReelsConfig; shop: MyShop }) {
         <Card tone="sage" style={{ gap: theme.space[3] }}>
           <CheckCircle2 size={28} color={theme.colors.brand} />
           <Text variant="heading" accessibilityRole="alert">
-            {t('reels.post.posted')}
+            {t(post.data?.status === 'in_review' ? 'reels.post.sent' : 'reels.post.posted')}
           </Text>
           <Text color="inkMuted">
             {t(
