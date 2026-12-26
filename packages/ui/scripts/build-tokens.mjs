@@ -58,3 +58,15 @@ export type TypeStyleName = keyof typeof typeScale;
 
 writeFileSync(resolve(here, '../src/tokens.ts'), out);
 console.log('Wrote src/tokens.ts');
+
+// The website is served by the API, which can't load the React Native package.
+writeFileSync(
+  resolve(here, '../../config/src/colors.ts'),
+  `// GENERATED from docs/brand-kit/tokens.json by packages/ui/scripts/build-tokens.mjs. Do not edit by hand.
+
+export const lightColors = ${JSON.stringify(light, null, 2)} as const;
+
+export const darkColors = ${JSON.stringify(dark, null, 2)} as const;
+`,
+);
+console.log('Wrote packages/config/src/colors.ts');

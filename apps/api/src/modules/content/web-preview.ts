@@ -1,4 +1,6 @@
 import { APP_ID, APP_NAME, APP_SCHEME } from '@xatu/config/brand';
+import { darkColors, lightColors } from '@xatu/config/colors';
+import { VAROR_MARK, VAROR_WORD } from '@xatu/config/logo';
 import { formatPaise, type PublicProduct, type PublicShop } from '@xatu/shared';
 
 /**
@@ -6,6 +8,59 @@ import { formatPaise, type PublicProduct, type PublicShop } from '@xatu/shared';
  * (or before universal links / App Links are verified). No scripts at all; every value a seller
  * wrote is HTML-escaped, including inside attributes. No "money held" or Protected Pay wording.
  */
+
+const vars = (c: typeof lightColors | typeof darkColors) =>
+  `--surface:${c.surface};--raised:${c.surfaceRaised};--ink:${c.ink};--muted:${c.inkMuted};--line:${c.line};--action:${c.brand};--on-action:${c.onBrand};--soft:${c.sageSoft};--focus:${c.focusRing}`;
+
+/**
+ * The look of every web page, from the brand tokens (light and dark). The green top is the same
+ * in both. Tap targets are at least 48px; text scales with the browser.
+ */
+export const STYLE = `
+@font-face{font-family:Figtree;src:url(/site/figtree.woff2) format("woff2");font-weight:300 900;font-display:swap}
+:root{--top:${lightColors.plum};--on-top:${lightColors.onPlum};${vars(lightColors)}}
+@media (prefers-color-scheme:dark){:root{${vars(darkColors)}}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface);color:var(--ink);font:1rem/1.6 Figtree,system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Tamil",sans-serif;overflow-wrap:anywhere}
+a{color:var(--action);text-underline-offset:.2em}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px;border-radius:6px}
+.top{background:var(--top);color:var(--on-top)}
+.top :focus-visible{outline-color:var(--on-top)}
+.bar{display:flex;flex-wrap:wrap;gap:0 1rem;align-items:center;justify-content:space-between;max-width:68rem;margin:0 auto;padding:.5rem 1.25rem}
+.bar a{display:inline-flex;align-items:center;min-height:48px;color:inherit;font-weight:600}
+.logo{gap:.6rem;text-decoration:none}
+.logo svg{display:block}
+main{max-width:40rem;margin:0 auto;padding:1.5rem 1.25rem 3rem}
+.photo{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover;border-radius:16px;background:var(--line)}
+.photo.wide{aspect-ratio:16/9}
+h1{font-size:1.9rem;font-weight:800;line-height:1.2;letter-spacing:-.01em;text-wrap:balance;margin:1rem 0 .5rem;overflow-wrap:anywhere}
+h2{font-size:1.2rem;font-weight:700;line-height:1.35;margin:2rem 0 .25rem}
+:lang(ta){letter-spacing:0}
+h1:lang(ta){font-size:1.6rem;line-height:1.4}
+.ta{margin:0;color:var(--muted)}
+.price{font-size:1.4rem;font-weight:700;margin:.5rem 0}
+.maker{color:var(--muted);margin:.25rem 0}
+.story{margin:.75rem 0;overflow-wrap:anywhere}
+.actions{display:flex;flex-direction:column;gap:.75rem;margin-top:1.5rem}
+.actions a{display:flex;align-items:center;justify-content:center;min-height:48px;padding:.75rem 1.25rem;border-radius:999px;text-decoration:none;font-weight:600;text-align:center}
+.primary{background:var(--action);color:var(--on-action)}
+.secondary{border:1px solid var(--line);background:var(--raised);color:var(--ink)}
+.foot{border-top:1px solid var(--line)}
+.foot nav{display:flex;flex-wrap:wrap;gap:0 1.75rem;max-width:68rem;margin:0 auto;padding:1rem 1.25rem 2rem}
+.foot a{display:inline-flex;align-items:center;min-height:48px;color:var(--ink)}
+`;
+
+/** The green strip with the logo that every page starts with. */
+export function topBar(extra = '', home = '/'): string {
+  const { ring, belly, body, eye, bag } = VAROR_MARK;
+  return `<div class="bar">
+        <a class="logo" href="${home}" aria-label="${escapeHtml(APP_NAME)}">
+          <svg width="49" height="40" viewBox="${VAROR_MARK.viewBox}" aria-hidden="true"><path fill="${lightColors.brandFill}" d="${ring}${belly}"/><path fill="${lightColors.onPlum}" d="${body}${eye}"/><rect fill="${lightColors.coral}" x="${bag.x}" y="${bag.y}" width="${bag.width}" height="${bag.height}" rx="${bag.rx}"/></svg>
+          <svg width="90" height="20" viewBox="${VAROR_WORD.viewBox}" aria-hidden="true"><path fill="none" stroke="${lightColors.onPlum}" stroke-width="${VAROR_WORD.strokeWidth}" stroke-linecap="round" stroke-linejoin="round" d="${VAROR_WORD.path}"/></svg>
+        </a>
+        ${extra}
+      </div>`;
+}
 
 const ESCAPES: Record<string, string> = {
   '&': '&amp;',
@@ -34,13 +89,14 @@ export interface PreviewLinks {
 
 const PLAY_STORE_URL = `https://play.google.com/store/apps/details?id=${APP_ID}`;
 
-/** Content-Security-Policy: no scripts, no frames, no forms; images only from our media hosts. */
+/** Content-Security-Policy: no scripts, no frames, no forms; images only from us and our media hosts. */
 export function previewCsp(imageOrigins: string[]): string {
-  const img = ['data:', ...imageOrigins].join(' ');
+  const img = ["'self'", 'data:', ...imageOrigins].join(' ');
   return [
     "default-src 'none'",
     `img-src ${img}`,
     "style-src 'unsafe-inline'",
+    "font-src 'self'",
     "base-uri 'none'",
     "form-action 'none'",
     "frame-ancestors 'none'",
@@ -86,6 +142,7 @@ function page({ title, description, imageUrl, ogType, links, body }: PageInput):
     <style>${STYLE}</style>
   </head>
   <body>
+    <header class="top">${topBar()}</header>
     <main>
       ${body}
       <div class="actions">
@@ -219,6 +276,7 @@ export function notFoundHtml(): string {
     <style>${STYLE}</style>
   </head>
   <body>
+    <header class="top">${topBar()}</header>
     <main>
       <h1>This isn't available any more</h1>
       <p class="story" lang="ta">இது இப்போது கிடைக்கவில்லை</p>
@@ -231,26 +289,6 @@ export function notFoundHtml(): string {
 </html>
 `;
 }
-
-// Brand tokens (light and dark). Tap targets are at least 48px; text scales with the browser.
-export const STYLE = `
-:root{--surface:#FCF8F1;--raised:#FFFFFF;--ink:#3A2230;--muted:#6E5A64;--line:#E8DCD3;--action:#E3A62F;--on-action:#3A2230}
-@media (prefers-color-scheme:dark){:root{--surface:#1E1218;--raised:#2B1B24;--ink:#FCF8F1;--muted:#CDBBC3;--line:#3F2C36}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--surface);color:var(--ink);font:1rem/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Tamil",sans-serif}
-main{max-width:34rem;margin:0 auto;padding:1rem 1rem 2rem}
-.photo{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover;border-radius:16px;background:var(--line)}
-.photo.wide{aspect-ratio:16/9}
-h1{font-family:Georgia,"Noto Serif Tamil",serif;font-size:1.6rem;line-height:1.25;margin:1rem 0 .25rem;overflow-wrap:anywhere}
-.ta{margin:0;color:var(--muted)}
-.price{font-size:1.4rem;font-weight:600;margin:.5rem 0}
-.maker{color:var(--muted);margin:.25rem 0}
-.story{margin:.75rem 0;overflow-wrap:anywhere}
-.actions{display:flex;flex-direction:column;gap:.75rem;margin-top:1.5rem}
-.actions a{display:flex;align-items:center;justify-content:center;min-height:48px;padding:.75rem 1rem;border-radius:999px;text-decoration:none;font-weight:600;text-align:center}
-.primary{background:var(--action);color:var(--on-action)}
-.secondary{border:1px solid var(--line);background:var(--raised);color:var(--ink)}
-`;
 
 /**
  * The grievance officer page (Consumer Protection (E-Commerce) Rules 2020, prompt 19). Script
@@ -285,6 +323,7 @@ export function grievanceOfficerHtml(o: {
     <style>${STYLE}</style>
   </head>
   <body>
+    <header class="top">${topBar()}</header>
     <main>
       <h1>Grievance officer</h1>
       <p class="story" lang="ta">குறை தீர்க்கும் அலுவலர்</p>

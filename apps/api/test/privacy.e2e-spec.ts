@@ -1,3 +1,4 @@
+import { homePageHtml } from '../src/modules/privacy/site-page.js';
 import type { INestApplication } from '@nestjs/common';
 import { DELETION_COOLING_OFF_DAYS, LEGAL_VERSIONS } from '@xatu/shared';
 import { PrivacyService } from '../src/modules/privacy/privacy.service.js';
@@ -160,6 +161,24 @@ describe('Privacy: consent, export, account deletion (e2e)', () => {
       expect(english.text).toContain('href="/account-deletion?lang=en"');
       expect((await f.http().get(path).expect(200)).text).toContain(ta);
     }
+    // Not in the stores yet: no download button that leads nowhere.
+    const home = await f.http().get('/?lang=en').expect(200);
+    expect(home.text).toContain('coming to Google Play');
+    expect(home.text).not.toContain('play.google.com');
+    expect(home.headers['content-security-policy']).toContain("font-src 'self'");
+    for (const src of ['/site/stork.webp', '/site/figtree.woff2']) {
+      expect(home.text).toContain(src);
+      await f.http().get(src).expect(200);
+    }
+    await f.http().get('/site/..%2F..%2F..%2Fpackage.json').expect(404);
+    await f.http().get('/site/none.webp').expect(404);
+  });
+
+  it('website: download buttons once the store addresses are set', () => {
+    const html = homePageHtml('en', { play: 'https://play.google.com/x', apple: '' });
+    expect(html).toContain('href="https://play.google.com/x"');
+    expect(html).not.toContain('coming to Google Play');
+    expect(html).not.toContain('>App Store</a>');
   });
 
   it('legal: privacy, terms and account deletion as web pages in Tamil and English', async () => {

@@ -617,6 +617,9 @@ importers:
 
   packages/ui:
     dependencies:
+      '@xatu/config':
+        specifier: workspace:*
+        version: link:../config
       react:
         specifier: '*'
         version: 19.3.0
@@ -630,9 +633,6 @@ importers:
       '@types/react':
         specifier: ~19.3.0
         version: 19.3.0
-      '@xatu/config':
-        specifier: workspace:*
-        version: link:../config
       eslint:
         specifier: ^10.14.0
         version: 10.14.0(jiti@2.7.0)(supports-color@8.1.1)

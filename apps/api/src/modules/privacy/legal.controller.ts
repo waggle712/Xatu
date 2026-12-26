@@ -8,7 +8,9 @@ import { env } from '../../config/env.js';
 import { previewCsp } from '../content/web-preview.js';
 import { GrievancesService } from '../trust/grievances.service.js';
 import { legalPageHtml } from './legal-page.js';
-import { type SitePage, sitePageHtml } from './site-page.js';
+import { homePageHtml, supportPageHtml } from './site-page.js';
+
+const language = (lang: string | undefined): LegalLanguage => (lang === 'en' ? 'en' : 'ta');
 
 /** Legal settings for the app's screens, and the same texts as public web pages. */
 @ApiTags('privacy')
@@ -32,7 +34,8 @@ export class LegalController {
   @ApiExcludeEndpoint()
   @RateLimit({ name: 'web:legal', limit: 300, windowSeconds: 60 })
   home(@Query('lang') lang: string | undefined, @Res() res: Response): void {
-    this.site(res, 'home', lang);
+    const stores = { play: env.PLAY_STORE_URL, apple: env.APP_STORE_URL };
+    this.send(res, homePageHtml(language(lang), stores));
   }
 
   /** The support address both stores ask for. */
@@ -40,7 +43,7 @@ export class LegalController {
   @ApiExcludeEndpoint()
   @RateLimit({ name: 'web:legal', limit: 300, windowSeconds: 60 })
   support(@Query('lang') lang: string | undefined, @Res() res: Response): void {
-    this.site(res, 'support', lang);
+    this.send(res, supportPageHtml(language(lang), env.SUPPORT_EMAIL, this.grievances.officer()));
   }
 
   @Get('privacy')
@@ -66,20 +69,14 @@ export class LegalController {
   }
 
   private page(res: Response, page: LegalPage, lang: string | undefined): void {
-    const language: LegalLanguage = lang === 'en' ? 'en' : 'ta';
     const info = this.info();
-    const text = legalText(page, language, {
+    const text = legalText(page, language(lang), {
       app: APP_NAME,
       entity: info.entity,
       address: info.address,
       years: info.retentionYears,
     });
-    this.send(res, legalPageHtml(page, language, text, this.grievances.officer()));
-  }
-
-  private site(res: Response, page: SitePage, lang: string | undefined): void {
-    const language: LegalLanguage = lang === 'en' ? 'en' : 'ta';
-    this.send(res, sitePageHtml(page, language, env.SUPPORT_EMAIL, this.grievances.officer()));
+    this.send(res, legalPageHtml(page, language(lang), text, this.grievances.officer()));
   }
 
   private send(res: Response, html: string): void {

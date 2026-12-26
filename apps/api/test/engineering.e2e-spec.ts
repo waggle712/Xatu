@@ -495,11 +495,19 @@ describe('Engineering (e2e)', () => {
     await c
       .post('eng/assets', lead.token, asset({ kind: 'service', name, renewsOn: '2031-05-20' }))
       .expect(201);
-    const said = () => c.prisma.peopleNotice.count({ where: { title: { startsWith: name } } });
+    // Everyone who looks after the inventory hears it, so count per person.
+    const said = () =>
+      c.prisma.peopleNotice.groupBy({
+        by: ['userId'],
+        where: { title: { startsWith: name } },
+        _count: true,
+      });
     await assets.daily(new Date('2031-05-12T04:00:00Z'));
-    expect(await said()).toBe(0);
+    expect(await said()).toEqual([]);
     await assets.daily(new Date('2031-05-13T04:00:00Z'));
-    expect(await said()).toBe(1);
+    const told = await said();
+    expect(told.length).toBeGreaterThan(0);
+    expect(told.every((t) => t._count === 1)).toBe(true);
     vi.restoreAllMocks();
   });
 

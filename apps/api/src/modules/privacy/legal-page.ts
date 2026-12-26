@@ -1,6 +1,7 @@
 import { APP_NAME } from '@xatu/config/brand';
 import type { GrievanceOfficer, LegalLanguage, LegalPage, LegalText } from '@xatu/shared';
-import { escapeHtml, STYLE } from '../content/web-preview.js';
+import { escapeHtml, STYLE, topBar } from '../content/web-preview.js';
+import { languageLink, siteFooter } from './site-page.js';
 
 const PATHS: Record<LegalPage, string> = {
   privacy: '/privacy',
@@ -19,7 +20,6 @@ export function legalPageHtml(
   text: LegalText,
   officer: GrievanceOfficer,
 ): string {
-  const other: LegalLanguage = lang === 'ta' ? 'en' : 'ta';
   const officerLines = officer.configured
     ? [`${officer.name}, ${officer.designation}`, officer.email, officer.phone, officer.address]
     : [
@@ -40,17 +40,18 @@ export function legalPageHtml(
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
     <title>${escapeHtml(text.title)} · ${escapeHtml(APP_NAME)}</title>
-    <style>${STYLE} h2{font-size:1.1rem;margin-top:1.5rem} .draft{border:1px solid currentColor;padding:.75rem;border-radius:.5rem}</style>
+    <style>${STYLE} .draft{background:var(--soft);padding:.9rem 1rem;border-radius:12px}</style>
   </head>
   <body>
+    <header class="top">${topBar(languageLink(PATHS[page], lang), `/?lang=${lang}`)}</header>
     <main>
-      <p><a href="${PATHS[page]}?lang=${other}">${other === 'ta' ? 'தமிழ்' : 'English'}</a></p>
       <h1>${escapeHtml(text.title)}</h1>
       ${text.draftNotice ? `<p class="draft">${escapeHtml(text.draftNotice)}</p>` : ''}
       ${sections}
       <h2>${lang === 'ta' ? 'குறைதீர்ப்பு அலுவலர்' : 'Grievance officer'}</h2>
       ${officerLines.map((l) => `<p>${escapeHtml(l)}</p>`).join('\n      ')}
     </main>
+    ${siteFooter(lang)}
   </body>
 </html>`;
 }
