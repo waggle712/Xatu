@@ -4,61 +4,112 @@ on:
   pull_request:
   push:
     branches: [main]
+  # The staging release (staging.yml, on `develop`) runs the same checks first.
+  workflow_call:
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
-  checks:
-    name: Lint, typecheck, unit and integration tests
+  code:
+    name: Format, lint and types
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-
       # Uses the pnpm version from package.json "packageManager".
       - uses: pnpm/action-setup@v6
-
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm typecheck
 
-      - name: Install
-        run: pnpm install --frozen-lockfile
-
-      - name: Format
-        run: pnpm format:check
-
-      - name: Lint
-        run: pnpm lint
-
-      - name: Typecheck
-        run: pnpm typecheck
-
-      - name: Unit tests
-        run: pnpm test
-
-      - name: Test server's 5-minute check
-        run: infra/staging/server/watch.test.sh
-
-      # The staff console: a production build catches server/client and shared-code problems.
-      - name: Build admin console
-        run: pnpm --filter admin build
-
-      # Testcontainers starts throwaway Postgres (PostGIS) and Redis; the runner has Docker.
-      - name: Integration tests
-        run: pnpm test:e2e
-
-  api-image:
-    name: API Docker image builds
+  unit:
+    name: Unit tests and console build
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - name: Build
-        run: docker build -f apps/api/Dockerfile -t xatu-api:ci .
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - name: Test server's 5-minute check
+        run: infra/staging/server/watch.test.sh
+      # A production build catches server/client and shared-code problems.
+      - name: Build the staff console
+        run: pnpm --filter admin build
+
+  # Testcontainers starts throwaway Postgres (PostGIS) and Redis; the runner has Docker.
+  integration:
+    name: Integration tests (${{ matrix.part }} of 3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter api test:e2e --shard=${{ matrix.part }}/3
+
+  api-image:
+    name: API image builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -f apps/api/Dockerfile -t xatu-api:ci .
+
+  security:
+    name: Security
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Keys and passwords
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          infra/ci/scan-secrets.test.sh
+          infra/ci/scan-secrets.sh "$BASE"
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      # A new critical warning stops the merge. The ones we checked are in pnpm-workspace.yaml.
+      - name: Known problems in packages
+        run: pnpm audit --prod --audit-level critical
+
+  # The only check that branch protection needs to name, so jobs above can change freely.
+  all:
+    name: All checks
+    if: always()
+    needs: [code, unit, integration, api-image, security]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done

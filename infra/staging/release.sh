@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Run on the owner's Mac: builds the current commit, pushes it, and deploys it to staging.
+# Builds the current commit, pushes it, and deploys it to staging. Runs on the owner's Mac, or in
+# GitHub (.github/workflows/staging.yml), where a short-lived role is already signed in.
 set -euo pipefail
-: "${AWS_PROFILE:?set AWS_PROFILE}"
+[ -n "${GITHUB_ACTIONS:-}" ] || : "${AWS_PROFILE:?set AWS_PROFILE}"
 export AWS_REGION=ap-south-1 AWS_PAGER=""
 cd "$(git rev-parse --show-toplevel)"
 [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "Commit your changes first" >&2; exit 1; }
@@ -13,11 +14,13 @@ out() { aws cloudformation describe-stacks --stack-name xatu-staging --query "St
 REPO=$(out RepositoryUri); SERVER=$(out ServerId)
 if ! aws ecr describe-images --repository-name varor-staging --image-ids "imageTag=migrate-$TAG" >/dev/null 2>&1; then
   aws ecr get-login-password | docker login --username AWS --password-stdin "${REPO%%/*}" >/dev/null
-  docker build --platform linux/arm64 -f apps/api/Dockerfile --target runtime -t "$REPO:$TAG" .
+  docker build --platform linux/arm64 -f apps/api/Dockerfile --target runtime --build-arg GIT_SHA="$SHA" -t "$REPO:$TAG" .
   docker build --platform linux/arm64 -f apps/api/Dockerfile --target migrate -t "$REPO:migrate-$TAG" .
-  # Public Firebase Web app values for the staff console's sign-in page.
-  app=$(aws secretsmanager get-secret-value --secret-id xatu/staging/app --query SecretString --output text)
-  val() { jq -er --arg k "$1" '.[$k] | select(. != null and . != "")' <<<"$app" || { echo "Missing $1 in xatu/staging/app" >&2; return 1; }; }
+  # Public Firebase Web app values for the staff console's sign-in page. GitHub passes them in, so
+  # its role never needs to read the settings file with the secrets.
+  app='{}'
+  [ -n "${GITHUB_ACTIONS:-}" ] || app=$(aws secretsmanager get-secret-value --secret-id xatu/staging/app --query SecretString --output text)
+  val() { jq -er --arg k "$1" '(env[$k] // .[$k]) | select(. != null and . != "")' <<<"$app" || { echo "Missing $1" >&2; return 1; }; }
   key=$(val ADMIN_FIREBASE_API_KEY); appid=$(val ADMIN_FIREBASE_APP_ID); project=$(val FIREBASE_PROJECT_ID)
   docker build --platform linux/arm64 -f apps/admin/Dockerfile -t "$REPO:admin-$TAG" \
     --build-arg NEXT_PUBLIC_FIREBASE_API_KEY="$key" --build-arg NEXT_PUBLIC_FIREBASE_APP_ID="$appid" \

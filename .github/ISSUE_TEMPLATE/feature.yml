@@ -1,0 +1,18 @@
+name: Idea or feature
+description: Something new or better
+title: 'Idea: '
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes: { value: '**This page is public.** No business plans or personal details.' }
+  - type: textarea
+    id: problem
+    attributes: { label: Who needs it and why }
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes: { label: What should it do }
+    validations: { required: true }
+  - type: textarea
+    id: done
+    attributes: { label: How do we know it is finished }

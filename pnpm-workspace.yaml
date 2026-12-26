@@ -41,3 +41,11 @@ allowBuilds:
   ssh2: false
   '@sentry/cli': true
   msgpackr-extract: false
+
+# Known critical warnings that can't reach us. Look again whenever Expo or Firebase is updated.
+auditConfig:
+  ignoreGhsas:
+    # cross-spawn: only on Windows. Our servers and builds run on Linux and macOS.
+    - GHSA-ghv9-86vm-4v8m
+    # websocket-driver: only in Firebase Realtime Database, which nothing here uses (sign-in only).
+    - GHSA-v36f-rjg3-3v46

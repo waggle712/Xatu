@@ -47,6 +47,9 @@ COPY packages/shared/src packages/shared/src
 COPY apps/api/package.json apps/api/
 COPY --from=build /repo/apps/api/dist apps/api/dist
 WORKDIR /repo/apps/api
+# The commit this image was built from. Last, so it doesn't spoil the layers above.
+ARG GIT_SHA=
+ENV GIT_SHA=$GIT_SHA
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
