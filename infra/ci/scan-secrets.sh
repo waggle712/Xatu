@@ -24,17 +24,24 @@ if [ -n "$found" ]; then
 fi
 # Lines that are fine: made-up test keys, and a key's first line quoted with nothing after it.
 fine='rzp_test_Fake|secret-scan: made up'
-found=$(git grep -nIE -e "$patterns" -- ':!infra/ci/scan-secrets*' | grep -vE "$fine" | cut -d: -f1,2 || true)
+# Bytes, not letters: a file with odd characters in it is searched like any other (-a, LC_ALL=C).
+export LC_ALL=C
+# grep answers 1 for "nothing found", which is fine; anything above that is a failed search.
+search() { grep -a "$@" || [ $? -eq 1 ]; }
+found=$(git grep -naE -e "$patterns" -- ':!infra/ci/scan-secrets*' || [ $? -eq 1 ])
+found=$(printf '%s' "$found" | search -vE "$fine" | cut -d: -f1,2)
 if [ -n "$found" ]; then
   echo "Looks like a key or password (file:line):"; echo "$found"; bad=1
 fi
 if [ -n "$base" ]; then
-  # Into variables and counted to the end: a pipe that stops early would hide a find, and a wrong
-  # base must stop the check, not pass it.
+  # Step by step and read to the end: a wrong base, a failed command or an early stop must never
+  # look like "nothing found".
   commits=$(git rev-list --no-merges "$base..HEAD")
+  changes=$(mktemp); trap 'rm -f "$changes"' EXIT
   for sha in $commits; do
-    n=$(git show --format= --unified=0 "$sha" -- ':!infra/ci/scan-secrets*' | grep -E '^\+' | grep -vE "$fine" | grep -cE -e "$patterns" || true)
-    if [ "${n:-0}" -gt 0 ]; then
+    git show --text --format= --unified=0 "$sha" -- ':!infra/ci/scan-secrets*' >"$changes"
+    n=$(search -E '^\+' "$changes" | search -vE "$fine" | search -cE -e "$patterns")
+    if [ "$n" -gt 0 ]; then
       echo "Commit ${sha:0:12} adds something that looks like a key or password"; bad=1
     fi
   done

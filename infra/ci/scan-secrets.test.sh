@@ -30,6 +30,11 @@ expect fail "a .pem file"
 git rm -q server.pem; commit; before=$(git rev-parse HEAD)
 { echo "$KEY"; seq 1 200000; } >big.txt; commit; git rm -q big.txt; commit
 expect fail "a key at the top of a very large commit" "$before"
+before=$(git rev-parse HEAD)
+printf 'caf\351 \000\377\n%s\n' "$KEY" >odd.txt; commit
+expect fail "a key after characters that are not text"
+git rm -q odd.txt; commit
+expect fail "the same, already removed again" "$before"
 if "$here/scan-secrets.sh" no-such-commit >/dev/null 2>&1; then echo "FAIL: a wrong base must not pass"; exit 1; fi
 echo "ok: a wrong base stops the check"
 echo "A=1" >.env; commit
