@@ -305,3 +305,16 @@ The rules were added after prompts 1–5. These parts of the existing code don't
   Mac, outside the repo.
 - **Not checked:** a build with these settings, a real push and a real update.
 - **Rollback:** revert the branch. No database change.
+
+## Live Firebase (27 Dec 2026, branch `fix/live-firebase-check`)
+
+- The live project `varor-live` exists: phone sign-in on, SMS to India only, the Android, iPhone and
+  staff console apps added.
+- A `production` build stops if the Firebase files come from any other project. The test project has
+  fixed sign-in codes.
+- Expo cloud builds read the two files from `GOOGLE_SERVICES_JSON` and `GOOGLE_SERVICE_INFO_PLIST`.
+  Before this a cloud build could not have found them, because they are not in git.
+- **Tests:** the production settings were read with no files, test files, one of each and live files;
+  only the live files pass.
+- **Not checked:** a real cloud build, a real SMS sign-in.
+- **Rollback:** revert the branch. No database change.

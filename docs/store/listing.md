@@ -20,9 +20,9 @@ lawyer), delivery times, or a buyer guarantee.
 | Price                | Free, no in-app purchases                                                                                                      |
 | Countries            | India only for the pilot                                                                                                       |
 | Default language     | Tamil (ta-IN); English (en-IN) as the second listing                                                                           |
-| Privacy policy URL   | `https://<domain>/privacy` (Tamil; `?lang=en` for English); terms at `/terms`                                                  |
-| Account deletion URL | `https://<domain>/account-deletion` (Play requires it)                                                                         |
-| Support email        | `support@<domain>` (to be created)                                                                                             |
+| Privacy policy URL   | `https://varorapp.com/privacy` (Tamil; `?lang=en` for English); terms at `/terms`                                              |
+| Account deletion URL | `https://varorapp.com/account-deletion` (Play requires it)                                                                     |
+| Support email        | `support@varorapp.com` (forwards to the owner)                                                                                 |
 
 ## English (en-IN)
 

@@ -6,8 +6,12 @@ import { APP_ID, APP_NAME, APP_SCHEME } from '@xatu/config/brand';
 
 // Firebase native config files are git-ignored; each developer downloads their own
 // (docs/firebase-setup.md). Without them the app builds in development login mode.
-const androidFirebase = resolve(__dirname, 'google-services.json');
-const iosFirebase = resolve(__dirname, 'GoogleService-Info.plist');
+// An Expo cloud build gets no git-ignored files: there the two come from EAS file variables,
+// which hold the path of the file on the build machine (docs/release.md).
+const androidFirebase =
+  process.env.GOOGLE_SERVICES_JSON || resolve(__dirname, 'google-services.json');
+const iosFirebase =
+  process.env.GOOGLE_SERVICE_INFO_PLIST || resolve(__dirname, 'GoogleService-Info.plist');
 const hasFirebase = existsSync(androidFirebase) && existsSync(iosFirebase);
 // Store builds must sign in through the live project: the test project has fixed login codes.
 const LIVE_FIREBASE_PROJECT = 'varor-live';
@@ -104,7 +108,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // Only standard HTTPS and the phone's own encryption: no export papers to file with Apple.
     config: { usesNonExemptEncryption: false },
     ...(linkHost ? { associatedDomains: [`applinks:${linkHost}`] } : {}),
-    ...(hasFirebase ? { googleServicesFile: './GoogleService-Info.plist' } : {}),
+    ...(hasFirebase ? { googleServicesFile: iosFirebase } : {}),
   },
   android: {
     package: BUNDLE_ID,
@@ -138,7 +142,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         }
       : {}),
     ...(googleMapsAndroidKey ? { config: { googleMaps: { apiKey: googleMapsAndroidKey } } } : {}),
-    ...(hasFirebase ? { googleServicesFile: './google-services.json' } : {}),
+    ...(hasFirebase ? { googleServicesFile: androidFirebase } : {}),
   },
   web: {
     favicon: './assets/images/favicon.png',
