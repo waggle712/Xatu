@@ -9,17 +9,11 @@ import { Pressable, View } from 'react-native';
 import { Divider } from '../../components/varor';
 import { XImage } from '../../components/XImage';
 import { uuidv4 } from '../../lib/uuid';
-import { useSession } from '../../store/session';
 import { StatusPill } from './parts';
+import { useProductTitle } from './useProductTitle';
 
 export function startNewProduct() {
   router.push(`/shop/product/${uuidv4()}?new=1`);
-}
-
-function useTitle() {
-  const language = useSession((s) => s.language);
-  return (p: { title: string | null; titleTa: string | null }) =>
-    (language === 'ta' ? p.titleTa || p.title : p.title || p.titleTa) ?? '';
 }
 
 function priceLine(p: Pick<ProductCard, 'fromPricePaise' | 'hasOptions'>, t: TFunction) {
@@ -30,7 +24,7 @@ function priceLine(p: Pick<ProductCard, 'fromPricePaise' | 'hasOptions'>, t: TFu
 
 /** The maker's products as rows: photo, name, price and whether buyers can see and buy it. */
 export function SellerProductList({ products }: { products: SellerProductCard[] }) {
-  const title = useTitle();
+  const title = useProductTitle();
   return products.map((p, i) => (
     <Fragment key={p.id}>
       {i > 0 ? <Divider /> : null}
@@ -44,12 +38,15 @@ function SellerRow({ product, title }: { product: SellerProductCard; title: stri
   const theme = useTheme();
   const label = title || t('catalog.untitled');
   const price = priceLine(product, t);
-  const none = !product.madeToOrder && product.totalStock === 0;
+  // A draft without a price has no stock yet either: that is not "sold out".
+  const none = !!price && !product.madeToOrder && product.totalStock === 0;
   const stock = product.madeToOrder
     ? t('catalog.status.custom')
     : none
       ? t('catalog.soldOut')
-      : t('catalog.inStock', { count: product.totalStock });
+      : price
+        ? t('catalog.inStock', { count: product.totalStock })
+        : null;
   return (
     <Pressable
       accessibilityRole="button"
@@ -89,9 +86,11 @@ function SellerRow({ product, title }: { product: SellerProductCard; title: stri
           }}
         >
           <StatusPill status={product.status} />
-          <Text variant="caption" color={none ? 'critical' : 'inkMuted'}>
-            {stock}
-          </Text>
+          {stock ? (
+            <Text variant="caption" color={none ? 'critical' : 'inkMuted'}>
+              {stock}
+            </Text>
+          ) : null}
         </View>
       </View>
       <ChevronRight size={20} color={theme.colors.inkMuted} />

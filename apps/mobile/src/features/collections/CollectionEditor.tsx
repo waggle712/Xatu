@@ -18,6 +18,7 @@ import { errorMessage } from '../../lib/errors';
 import { useIsOnline } from '../../lib/network';
 import { useMyProducts } from '../catalog/api';
 import { ProductTiles, type TileProduct } from '../catalog/ProductTiles';
+import { useProductTitle } from '../catalog/useProductTitle';
 import { isUploading, UploadProgress } from '../media/UploadProgress';
 import { useImageUpload } from '../media/useImageUpload';
 import { useMyCollections, useSaveCollection } from './api';
@@ -57,13 +58,14 @@ function Editor({ start }: { start: CollectionSellerView | null }) {
   const width = useWindowDimensions().width - 2 * theme.space[4];
   const upload = useImageUpload('collection_photo', [4, 5]);
   const products = useMyProducts();
+  const nameOf = useProductTitle();
   const save = useSaveCollection(start?.id ?? null);
 
   const [items, setItems] = useState<Marked[]>(
     () =>
       start?.products.map((p) => ({
         id: p.id,
-        title: p.title ?? t('reels.post.untitled'),
+        title: nameOf(p) || t('reels.post.untitled'),
         x: p.x,
         y: p.y,
       })) ?? [],
@@ -81,14 +83,14 @@ function Editor({ start }: { start: CollectionSellerView | null }) {
   const tiles: TileProduct[] = [
     ...(start?.products ?? []).map((p) => ({
       id: p.id,
-      title: p.title ?? t('reels.post.untitled'),
+      title: nameOf(p) || t('reels.post.untitled'),
       imageUrl: p.imageUrl,
     })),
     ...(products.data ?? [])
       .filter((p) => p.status === 'active' && p.moderationStatus === 'live')
       .map((p) => ({
         id: p.id,
-        title: p.title ?? t('reels.post.untitled'),
+        title: nameOf(p) || t('reels.post.untitled'),
         imageUrl: p.photo?.urls.thumb ?? null,
       })),
   ].filter((p, i, all) => all.findIndex((o) => o.id === p.id) === i);

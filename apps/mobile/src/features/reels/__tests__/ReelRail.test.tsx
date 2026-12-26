@@ -23,10 +23,10 @@ const reel = {
   shop: { businessName: 'Green Leaf', handle: 'green', verified: true },
   products: [{ id: 'p1', title: 'Money plant', titleTa: null, priceFromPaise: '19900' }],
 } as unknown as ReelView;
-const show = (reels: ReelView[]) =>
+const show = (reels: ReelView[], about?: string) =>
   render(
     <ThemeProvider>
-      <ReelRail title="See it in a reel" reels={reels} />
+      <ReelRail title="See it in a reel" reels={reels} about={about} />
     </ThemeProvider>,
   );
 
@@ -39,6 +39,14 @@ test('a reel shows what is tagged in it and opens it', async () => {
     screen.getByRole('link', { name: 'Play the reel with Money plant, by Green Leaf' }),
   );
   expect(router.push).toHaveBeenCalledWith('/reel/r1');
+});
+
+test('on a product’s own page it names that product, not the first one tagged', async () => {
+  const jam = { id: 'p2', title: 'Mango jam', titleTa: null, priceFromPaise: '24000' };
+  const two = { ...reel, products: [reel.products[0], jam] } as unknown as ReelView;
+  await show([two], 'p2');
+  expect(screen.getByText('Mango jam')).toBeTruthy();
+  expect(screen.queryByText('Money plant')).toBeNull();
 });
 
 test('with no reels there is no heading either', async () => {

@@ -44,6 +44,19 @@ describe('reporting a reel', () => {
     );
   });
 
+  it('offers only the reasons that fit something a person wrote', async () => {
+    mockParams.mockReturnValue({ commentId: ID });
+    mockServerFlag.mockReturnValue(true);
+    const s = await wrap();
+    expect(s.queryByLabelText(i18n.t('social.reasons.counterfeit'))).toBeNull();
+    await fireEvent.press(s.getByLabelText(i18n.t('social.reasons.offensive')));
+    await fireEvent.press(s.getByText(i18n.t('social.sendReport')));
+    expect(mockMutate).toHaveBeenCalledWith(
+      { target: { type: 'reel_comment', id: ID }, reason: 'offensive' },
+      expect.anything(),
+    );
+  });
+
   it('shows the dead end when reels are off or the id is not a reel id', async () => {
     mockServerFlag.mockReturnValue(false);
     mockParams.mockReturnValue({ reelId: ID });

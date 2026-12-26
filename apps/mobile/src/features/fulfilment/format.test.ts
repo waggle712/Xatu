@@ -1,4 +1,4 @@
-import { dayOffset, orderSteps, slotPassed, slotsByDay, timeRange } from './format';
+import { dayOffset, orderSteps, slotPassed, slotsByDay, timeRange, weekdayTime } from './format';
 
 const ist = (s: string) => new Date(`${s}+05:30`);
 
@@ -8,6 +8,12 @@ describe('fulfilment formatting', () => {
     expect(dayOffset(ist('2026-11-12T10:00:00'), now)).toBe(0);
     expect(dayOffset(ist('2026-11-13T00:30:00'), now)).toBe(1);
     expect(dayOffset(ist('2026-11-15T10:00:00'), now)).toBe(3);
+  });
+
+  it('names the weekday, in the reader’s language, in a message read later', () => {
+    const at = ist('2026-12-26T14:35:00');
+    expect(weekdayTime(at, 'en')).toMatch(/^Sat, 2:35\spm$/i);
+    expect(weekdayTime(at, 'ta')).toMatch(/^சனி, .*2:35/);
   });
 
   it('groups slots by India day, in order', () => {

@@ -5,7 +5,7 @@ import { type ComponentRef, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BackButton } from '../../src/components/BackButton';
+import { ScreenHeader } from '../../src/components/ScreenHeader';
 import { EmptyState, ErrorState, LoadingState, OfflineBanner } from '../../src/components/States';
 import { timeOf } from '../../src/features/fulfilment/format';
 import { useChat, useSendMessage } from '../../src/features/messaging/api';
@@ -46,10 +46,9 @@ export default function ChatScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[1] }}>
-          <BackButton />
-          <Text variant="title" accessibilityRole="header">
-            {chat.data ? t('chat.title', { code: chat.data.code }) : t('chat.titlePlain')}
-          </Text>
+          <ScreenHeader
+            title={chat.data ? t('chat.title', { code: chat.data.code }) : t('chat.titlePlain')}
+          />
           <OfflineBanner />
         </View>
         {gone ? (

@@ -20,12 +20,15 @@ export function AskSellerButton({
   shopHandle,
   context,
   onPhoto,
+  short,
   style,
 }: {
   shopHandle: string;
   context?: { type: 'product' | 'reel'; id: string };
   /** The small light kind, for on top of a video. */
   onPhoto?: boolean;
+  /** A shorter label, for half a row. Screen readers still hear the whole one. */
+  short?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const { t } = useTranslation();
@@ -68,7 +71,7 @@ export function AskSellerButton({
     <Button
       style={style}
       variant="secondary"
-      label={t('shopChat.ask')}
+      label={t(short ? 'shopChat.askShort' : 'shopChat.ask')}
       accessibilityLabel={t('shopChat.ask')}
       icon={<MessageCircle size={20} strokeWidth={1.9} color={theme.colors.brand} />}
       loading={open.isPending}

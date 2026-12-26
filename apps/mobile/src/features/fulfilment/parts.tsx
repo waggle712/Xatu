@@ -21,6 +21,20 @@ export function useSlotText() {
   };
 }
 
+/** One moment, "Today, 2:35 pm", in the app's language. */
+export function useMomentText() {
+  const { t } = useTranslation();
+  const lang = useSession((s) => s.language);
+  return (iso: string) => {
+    const d = new Date(iso);
+    const day = dayLabel(d, new Date(), lang, {
+      today: t('fulfil.today'),
+      tomorrow: t('fulfil.tomorrow'),
+    });
+    return `${day}, ${timeOf(d, lang)}`;
+  };
+}
+
 /** Checkout: one-hour pickup slots, grouped by day. Each is a 48dp radio. */
 export function SlotPicker({
   slots,
@@ -198,13 +212,9 @@ export function OrderTimeline({
 }) {
   const { t } = useTranslation();
   const theme = useTheme();
-  const lang = useSession((s) => s.language);
+  const when = useMomentText();
   const steps = orderSteps(order);
   if (steps.length === 0) return null;
-  const when = (iso: string) => {
-    const d = new Date(iso);
-    return `${dayLabel(d, new Date(), lang, { today: t('fulfil.today'), tomorrow: t('fulfil.tomorrow') })}, ${timeOf(d, lang)}`;
-  };
   return (
     <View style={{ gap: theme.space[2] }}>
       <Text variant="title" accessibilityRole="header" style={{ marginBottom: theme.space[1] }}>

@@ -1,5 +1,6 @@
 import type { OpeningHours, Weekday } from '@xatu/shared';
 import { WEEKDAYS } from '@xatu/shared';
+import { timeOf } from '../fulfilment/format';
 
 /** The day and time in India, whatever the phone is set to: shops keep Indian hours. */
 export function istNow(at: Date = new Date()): { day: Weekday; time: string } {
@@ -9,6 +10,11 @@ export function istNow(at: Date = new Date()): { day: Weekday; time: string } {
     day: WEEKDAYS[(ist.getUTCDay() + 6) % 7]!,
     time: ist.toISOString().slice(11, 16),
   };
+}
+
+/** A shop's "14:00" as people read it: "2:00 PM", like every other time in the app. */
+export function clockLabel(hhmm: string, lang: 'ta' | 'en'): string {
+  return timeOf(new Date(`2026-01-01T${hhmm}:00+05:30`), lang);
 }
 
 /** Open now (and until when), or closed. Null when the maker has not set any hours. */

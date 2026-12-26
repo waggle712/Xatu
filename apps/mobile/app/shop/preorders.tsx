@@ -8,6 +8,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../src/components/State
 import { TextField } from '../../src/components/TextField';
 import { Card, SectionTitle, Tag } from '../../src/components/varor';
 import { useMyProducts, useSellerProduct } from '../../src/features/catalog/api';
+import { useProductTitle } from '../../src/features/catalog/useProductTitle';
 import { dayFromToday, newKey } from '../../src/features/customs/api';
 import {
   useClosePreorder,
@@ -45,6 +46,7 @@ function Chips<T extends string>(props: {
 /** The maker's festival pre-orders (prompt 27): open a window, see what sold, close it. */
 export default function MyPreorders() {
   const { t } = useTranslation();
+  const nameOf = useProductTitle();
   const theme = useTheme();
   const language = useSession((s) => s.language);
   const on = useServerFlag('festival_preorders');
@@ -60,7 +62,7 @@ export default function MyPreorders() {
   const [days, setDays] = useState('7');
   const [key, setKey] = useState(newKey);
   const product = useSellerProduct(productId ?? '', false, !!productId);
-  const live = (products.data ?? []).filter((p) => p.status === 'active' && p.title);
+  const live = (products.data ?? []).filter((p) => p.status === 'active' && nameOf(p));
   const variants = productId ? (product.data?.variants ?? []) : [];
 
   function submit() {
@@ -153,6 +155,11 @@ export default function MyPreorders() {
         <Text variant="heading">{t('festival.maker.which')}</Text>
         {festivals.isPending ? (
           <LoadingState />
+        ) : festivals.isError ? (
+          <ErrorState
+            message={errorMessage(festivals.error, t)}
+            onRetry={() => void festivals.refetch()}
+          />
         ) : (festivals.data ?? []).length === 0 ? (
           <Text color="inkMuted">{t('festival.none')}</Text>
         ) : (
@@ -165,45 +172,50 @@ export default function MyPreorders() {
             onChange={setCampaignId}
           />
         )}
-        <Text variant="heading">{t('festival.maker.product')}</Text>
-        {live.length === 0 ? (
-          <Text color="inkMuted">{t('festival.maker.noProducts')}</Text>
-        ) : (
-          <Chips
-            options={live.map((p) => ({ value: p.id, label: p.title ?? '' }))}
-            value={productId}
-            onChange={(id) => {
-              setProductId(id);
-              setVariantId(null);
-            }}
-          />
-        )}
-        {variants.length > 0 ? (
-          <Chips
-            options={variants.map((v) => ({
-              value: v.id,
-              label: `${v.label ?? t('festival.maker.standard')}, ${formatPaise(v.pricePaise)}`,
-            }))}
-            value={variantId}
-            onChange={setVariantId}
-          />
+        {/* Without a coming festival there is nothing to open. */}
+        {(festivals.data ?? []).length > 0 ? (
+          <>
+            <Text variant="heading">{t('festival.maker.product')}</Text>
+            {live.length === 0 ? (
+              <Text color="inkMuted">{t('festival.maker.noProducts')}</Text>
+            ) : (
+              <Chips
+                options={live.map((p) => ({ value: p.id, label: nameOf(p) }))}
+                value={productId}
+                onChange={(id) => {
+                  setProductId(id);
+                  setVariantId(null);
+                }}
+              />
+            )}
+            {variants.length > 0 ? (
+              <Chips
+                options={variants.map((v) => ({
+                  value: v.id,
+                  label: `${v.label ?? t('festival.maker.standard')}, ${formatPaise(v.pricePaise)}`,
+                }))}
+                value={variantId}
+                onChange={setVariantId}
+              />
+            ) : null}
+            <TextField
+              label={t('festival.maker.cap')}
+              keyboardType="number-pad"
+              value={cap}
+              onChangeText={setCap}
+            />
+            <TextField
+              label={t('festival.maker.daysAhead')}
+              keyboardType="number-pad"
+              value={days}
+              onChangeText={setDays}
+            />
+            <Text variant="caption" color="inkMuted">
+              {t('festival.maker.payNote')}
+            </Text>
+            <Button label={t('festival.maker.open')} disabled={open.isPending} onPress={submit} />
+          </>
         ) : null}
-        <TextField
-          label={t('festival.maker.cap')}
-          keyboardType="number-pad"
-          value={cap}
-          onChangeText={setCap}
-        />
-        <TextField
-          label={t('festival.maker.daysAhead')}
-          keyboardType="number-pad"
-          value={days}
-          onChangeText={setDays}
-        />
-        <Text variant="caption" color="inkMuted">
-          {t('festival.maker.payNote')}
-        </Text>
-        <Button label={t('festival.maker.open')} disabled={open.isPending} onPress={submit} />
       </Card>
     </SimplePage>
   );

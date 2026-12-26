@@ -250,15 +250,21 @@ export class FreshService {
   }
 
   private async views(rows: Batch[]): Promise<MyBatch[]> {
-    const [free, photos] = await Promise.all([
+    const [free, photos, names] = await Promise.all([
       this.catalog.freeStock(rows.map((r) => r.variantId)),
       this.media.imagesFor(rows.map((r) => r.mediaId)),
+      this.prisma.product.findMany({
+        where: { id: { in: rows.map((r) => r.productId) } },
+        select: { id: true, titleTa: true },
+      }),
     ]);
+    const tamil = new Map(names.map((p) => [p.id, p.titleTa]));
     return rows.map((r) => {
       const open = r.status === 'announced' || r.status === 'live' || r.status === 'sold_out';
       return {
         id: r.id,
         title: r.title,
+        titleTa: tamil.get(r.productId) ?? null,
         photo: photos.get(r.mediaId) ?? null,
         quantity: r.quantity,
         left: open ? Math.min(r.quantity, free.get(r.variantId) ?? 0) : 0,

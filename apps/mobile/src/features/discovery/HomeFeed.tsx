@@ -129,7 +129,8 @@ export function HomeFeed() {
             />
           ) : (
             <>
-              <Hero slides={slides} width={pageWidth} />
+              {/* Other slides (fresh data, another language) start again from the first one. */}
+              <Hero key={slides.map((s) => s.key).join()} slides={slides} width={pageWidth} />
 
               {shelves.length > 0 ? (
                 <Shelf

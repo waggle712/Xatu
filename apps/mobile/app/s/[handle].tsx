@@ -24,7 +24,7 @@ import { ReelRail } from '../../src/features/reels/ReelRail';
 import { TileGrid, TileSkeletons } from '../../src/features/discovery/ProductTile';
 import { useBagCount, useCheckoutEnabled } from '../../src/features/orders/api';
 import { useMyShop, usePublicShop } from '../../src/features/shop/api';
-import { istNow, openState } from '../../src/features/shop/openNow';
+import { clockLabel, istNow, openState } from '../../src/features/shop/openNow';
 import { AskSellerButton } from '../../src/features/shopchat/AskSellerButton';
 import { FollowButton, ReportLink, ShareButton } from '../../src/features/social/SocialButtons';
 import { track, useFeatureFlag } from '../../src/lib/analytics';
@@ -226,7 +226,9 @@ function ShopProfile({
         {story ? <Text numberOfLines={4}>{story}</Text> : null}
         {open ? (
           <Text variant="label" color={open.open ? 'sage' : 'inkMuted'}>
-            {open.open ? t('v.store.openUntil', { time: open.until }) : t('v.store.closedNow')}
+            {open.open
+              ? t('v.store.openUntil', { time: clockLabel(open.until, language) })
+              : t('v.store.closedNow')}
           </Text>
         ) : null}
 
@@ -236,7 +238,7 @@ function ShopProfile({
             businessName={shop.businessName}
             style={{ flexGrow: 1, flexBasis: 130 }}
           />
-          <AskSellerButton shopHandle={shop.handle} style={{ flexGrow: 1, flexBasis: 130 }} />
+          <AskSellerButton short shopHandle={shop.handle} style={{ flexGrow: 1, flexBasis: 130 }} />
         </View>
         {shop.status === 'paused' ? (
           <Card tone="coral">
@@ -370,6 +372,7 @@ function ShopReviews({ handle }: { handle: string }) {
 /** Where, when and how: the facts a buyer needs before ordering or going there. */
 function About({ shop, story }: { shop: PublicShop; story: string }) {
   const { t } = useTranslation();
+  const language = useSession((x) => x.language);
   const theme = useTheme();
   const today = istNow().day;
   const ways = [
@@ -420,8 +423,9 @@ function About({ shop, story }: { shop: PublicShop; story: string }) {
               color={d === today ? 'ink' : 'inkMuted'}
               style={{ flexShrink: 1 }}
             >
-              {(shop.openingHours[d] ?? []).map((r) => `${r.open}–${r.close}`).join(', ') ||
-                t('shop.hours.closed')}
+              {(shop.openingHours[d] ?? [])
+                .map((r) => `${clockLabel(r.open, language)} – ${clockLabel(r.close, language)}`)
+                .join(', ') || t('shop.hours.closed')}
             </Text>
           </View>
         ))}

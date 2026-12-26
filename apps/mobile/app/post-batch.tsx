@@ -10,6 +10,7 @@ import { EmptyState, ErrorState, LoadingState } from '../src/components/States';
 import { Card, Tag } from '../src/components/varor';
 import { XImage } from '../src/components/XImage';
 import { useMyProducts, useSellerProduct } from '../src/features/catalog/api';
+import { useProductTitle } from '../src/features/catalog/useProductTitle';
 import { useServerFlag } from '../src/features/flags/api';
 import { newBatchKey, useCloseBatch, useMyBatches, usePostBatch } from '../src/features/fresh/api';
 import { useImageUpload } from '../src/features/media/useImageUpload';
@@ -21,6 +22,7 @@ const READY_IN_HOURS = [0, 1, 2, 3];
 /** Fresh Today for makers: a photo, how many, ready when. Then today's batches. */
 export default function PostBatchScreen() {
   const { t } = useTranslation();
+  const nameOf = useProductTitle();
   const theme = useTheme();
   const on = useServerFlag('fresh_today');
   const products = useMyProducts();
@@ -106,7 +108,7 @@ export default function PostBatchScreen() {
                 {live.map((p) => (
                   <Chip
                     key={p.id}
-                    label={p.title ?? ''}
+                    label={nameOf(p)}
                     selected={p.id === chosen}
                     onPress={() => {
                       setProductId(p.id);
@@ -274,12 +276,13 @@ function Stepper({
 
 function MyBatchRow({ batch, onClose }: { batch: MyBatch; onClose: () => void }) {
   const { t } = useTranslation();
+  const nameOf = useProductTitle();
   const theme = useTheme();
   const open = batch.status !== 'closed';
   return (
     <Card style={{ flexDirection: 'row', gap: theme.space[3], alignItems: 'center' }}>
       <View style={{ flex: 1, gap: 4 }}>
-        <Text variant="label">{batch.title}</Text>
+        <Text variant="label">{nameOf(batch)}</Text>
         <Text variant="caption" color="inkMuted">
           {t('fresh.left', { left: batch.left, total: batch.quantity })}
         </Text>

@@ -79,6 +79,10 @@ describe('Fresh Today (e2e)', () => {
       title: expect.any(String),
     });
     expect(res.body.photo).toBeTruthy();
+    // The maker's own list can name it in Tamil too.
+    await prisma.product.update({ where: { id: m.productId }, data: { titleTa: 'முறுக்கு' } });
+    const own = await f.http().get('/seller/batches').set(f.auth(m.token)).expect(200);
+    expect(JSON.stringify(own.body)).toContain('"titleTa":"முறுக்கு"');
     const v = await prisma.productVariant.findUniqueOrThrow({ where: { id: m.variantId } });
     expect(v.stock).toBe(20);
     expect(

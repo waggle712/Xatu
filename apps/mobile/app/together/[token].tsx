@@ -5,7 +5,8 @@ import { Alert, Share, View } from 'react-native';
 import { SimplePage } from '../../src/components/SimplePage';
 import { ErrorState, LoadingState } from '../../src/components/States';
 import { Card, Tag } from '../../src/components/varor';
-import { useSlotText } from '../../src/features/fulfilment/parts';
+import { weekdayTime } from '../../src/features/fulfilment/format';
+import { useMomentText, useSlotText } from '../../src/features/fulfilment/parts';
 import {
   useActiveGroup,
   useCancelGroup,
@@ -13,6 +14,7 @@ import {
   useJoinGroup,
 } from '../../src/features/groups/api';
 import { errorMessage } from '../../src/lib/errors';
+import { useSession } from '../../src/store/session';
 
 /**
  * Order Together (prompt 29): one group at one maker. Each member picks and pays for their own
@@ -26,7 +28,9 @@ export default function GroupScreen() {
   const join = useJoinGroup(token);
   const cancel = useCancelGroup(token);
   const setActive = useActiveGroup((s) => s.set);
+  const language = useSession((s) => s.language);
   const slotText = useSlotText();
+  const momentText = useMomentText();
 
   if (group.isPending) {
     return (
@@ -44,12 +48,6 @@ export default function GroupScreen() {
   }
   const g = group.data;
   const open = g.status === 'open' && new Date(g.closesAt).getTime() > Date.now();
-  const closes = slotText({ start: g.closesAt, end: g.closesAt }).split(',')[0];
-  const closeTime = new Date(g.closesAt).toLocaleTimeString('en-IN', {
-    timeZone: 'Asia/Kolkata',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
 
   const shop = () => {
     setActive({
@@ -66,7 +64,7 @@ export default function GroupScreen() {
     void Share.share({
       message: t('group.shareMessage', {
         shop: g.shop.businessName,
-        time: `${closes}, ${closeTime}`,
+        time: weekdayTime(new Date(g.closesAt), language),
         url: g.shareUrl,
       }),
     });
@@ -105,7 +103,7 @@ export default function GroupScreen() {
         <Text variant="label">{t('group.pickup')}</Text>
         <Text variant="heading">{slotText(g.pickupSlot)}</Text>
         {open ? (
-          <Text color="inkMuted">{t('group.closesAt', { time: `${closes}, ${closeTime}` })}</Text>
+          <Text color="inkMuted">{t('group.closesAt', { time: momentText(g.closesAt) })}</Text>
         ) : null}
       </Card>
       <Text color="inkMuted">{t('group.howItWorks')}</Text>

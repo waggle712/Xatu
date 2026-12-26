@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States';
 import { errorMessage } from '../../lib/errors';
+import { useRefreshByUser } from '../../lib/useRefreshByUser';
 import { useSession } from '../../store/session';
 import { timeOf } from '../fulfilment/format';
 import { useConversations } from './api';
@@ -15,6 +16,7 @@ export function ConversationList({ role }: { role: 'buyer' | 'seller' }) {
   const theme = useTheme();
   const lang = useSession((s) => s.language);
   const q = useConversations(role);
+  const pull = useRefreshByUser(q.refetch);
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
 
   if (q.isPending) return <LoadingState />;
@@ -32,9 +34,7 @@ export function ConversationList({ role }: { role: 'buyer' | 'seller' }) {
     <FlatList
       data={items}
       keyExtractor={(c) => c.id}
-      refreshControl={
-        <RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} />
-      }
+      refreshControl={<RefreshControl {...pull} />}
       onEndReached={() => {
         if (q.hasNextPage && !q.isFetchingNextPage) void q.fetchNextPage();
       }}

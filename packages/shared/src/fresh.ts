@@ -32,6 +32,8 @@ export const freshQuerySchema = z.object({
 export type FreshBatch = {
   id: string;
   title: string;
+  /** The product's Tamil name now; `title` is its name when the batch was posted. */
+  titleTa: string | null;
   photo: z.infer<typeof imageSchema> | null;
   quantity: number;
   /** Free units right now (stock minus what is held in buyers' checkouts). */

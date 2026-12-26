@@ -749,13 +749,15 @@ function ReviewStep({
                   : formatPaise(prices[0]!)}
               </Text>
             ) : null}
-            <Text variant="caption" color="inkMuted">
-              {product.madeToOrder && product.leadTimeDays
-                ? t('catalog.madeToOrderDays', { count: product.leadTimeDays })
-                : stock > 0
-                  ? t('catalog.inStock', { count: stock })
-                  : t('catalog.soldOut')}
-            </Text>
+            {prices.length > 0 ? (
+              <Text variant="caption" color="inkMuted">
+                {product.madeToOrder && product.leadTimeDays
+                  ? t('catalog.madeToOrderDays', { count: product.leadTimeDays })
+                  : stock > 0
+                    ? t('catalog.inStock', { count: stock })
+                    : t('catalog.soldOut')}
+              </Text>
+            ) : null}
           </View>
         </View>
       </Block>

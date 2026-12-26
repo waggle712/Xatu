@@ -11,6 +11,7 @@ import { Block, BrandHeader, Tag } from '../../components/varor';
 import { ApiRequestError } from '../../lib/api';
 import { errorMessage } from '../../lib/errors';
 import { useRefreshByUser } from '../../lib/useRefreshByUser';
+import { useProductTitle } from '../catalog/useProductTitle';
 import { useServerFlag } from '../flags/api';
 import { useMyShop } from '../shop/api';
 import { useDeleteReel, useMyReels, useReelsConfig, useUpdateReel } from './api';
@@ -253,11 +254,12 @@ function EditForm({
   const { t } = useTranslation();
   const theme = useTheme();
   const save = useUpdateReel();
+  const nameOf = useProductTitle();
   const [caption, setCaption] = useState(reel.caption);
   const [chosen, setChosen] = useState(reel.products.map((p) => p.id));
   const keep = reel.products.map((p) => ({
     id: p.id,
-    title: p.title,
+    title: nameOf(p),
     imageUrl: p.imageUrl,
   }));
   return (

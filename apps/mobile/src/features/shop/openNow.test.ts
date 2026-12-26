@@ -1,4 +1,4 @@
-import { istNow, openState } from './openNow';
+import { clockLabel, istNow, openState } from './openNow';
 
 const hours = {
   mon: [
@@ -25,6 +25,11 @@ describe('opening hours', () => {
     expect(openState(hours, new Date('2026-12-28T09:00:00Z'))).toEqual({ open: false });
     expect(openState(hours, new Date('2026-12-28T14:30:00Z'))).toEqual({ open: false });
     expect(openState(hours, new Date('2026-12-29T05:00:00Z'))).toEqual({ open: false });
+  });
+
+  it('shows a shop time the way every other time is shown', () => {
+    expect(clockLabel('14:00', 'en')).toMatch(/^2:00\spm$/i);
+    expect(clockLabel('09:30', 'en')).toMatch(/^9:30\sam$/i);
   });
 
   it('says nothing when the maker has set no hours', () => {
