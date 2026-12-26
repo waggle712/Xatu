@@ -2,7 +2,7 @@
 
 Updated after every prompt or feature. Prompts 1–7 come from the Xatu kit's `START-HERE.md`; prompts 8–30 from "Xatu Claude Code prompts 8–30" (10 Nov 2026).
 
-_Last updated: 27 Dec 2026 (Home's film and new top, branch `feat/home-animation`)_
+_Last updated: 27 Dec 2026 (first store version without payment, branch `feat/launch-v1`)_
 
 ## Prompts
 
@@ -252,3 +252,15 @@ The rules were added after prompts 1–5. These parts of the existing code don't
 - Push notifications arriving on a real phone (needs the EAS project id; simulators can't receive remote push)
 - The app on a physical Android phone or iPhone
 - Tamil strings checked by a native speaker
+
+## First store version (27 Dec 2026, branch `feat/launch-v1`)
+
+- **No ordering or payment.** Bag, checkout, orders, addresses, earnings and PAN/bank are hidden;
+  "Ask the seller" is the product page's action. Staff open ordering later with the server switch
+  `online_orders`, in apps already installed. It can't be on while there is no payment key.
+- **Home film with 20% off** (owner's decision): shows with the line "The 20% offer starts when
+  ordering opens". The discount isn't built yet and must be before `online_orders` goes on.
+- **Live server files** (`infra/production`), a website front page and support page. Nothing is
+  created on AWS.
+- **Store builds** stop when a live setting is missing. Listing and privacy answers rewritten.
+- **Rollback:** nothing is released; revert the branch's commits. No database migration.

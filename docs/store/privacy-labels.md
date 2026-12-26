@@ -5,6 +5,20 @@ Written from what the code collects (see [`../privacy-data-map.md`](../privacy-d
 this file whenever a new table, permission or SDK is added. **The lawyer reviews these answers
 together with the privacy policy before submission.**
 
+## First release (no ordering or payment)
+
+Answer the forms from the table below with these differences. Go back to the full table before
+`online_orders` is turned on.
+
+- **Purchase history:** No. **Financial info (PAN, bank, IFSC):** No; staff check a maker's legal
+  name and, for food, the FSSAI number.
+- **Physical address:** Yes, makers only (their pickup address, never shown to buyers yet).
+- **Videos:** Yes, optional, linked to the user: reels that makers post.
+- **In-app messages:** the chat between a buyer and a shop.
+- **Voice recordings:** Yes only if voice notes can be reached (custom requests and gifts are off);
+  the microphone is used for the sound of a reel.
+- **Processors:** no Razorpay.
+
 ## Shared answers
 
 - **Encrypted in transit:** yes (HTTPS only, terminated at the load balancer; check that plain HTTP redirects on the final domain).

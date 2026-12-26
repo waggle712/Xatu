@@ -32,6 +32,9 @@ changes native code, so an update can never land on a build that lacks what it n
 5. Store listings and privacy answers: [`store/listing.md`](store/listing.md),
    [`store/privacy-labels.md`](store/privacy-labels.md).
 
+A `production` build stops with a list if a live setting, the live Firebase files, the Expo project
+id or the update certificate is missing (`apps/mobile/app.config.ts`).
+
 ## Profiles and channels (`apps/mobile/eas.json`)
 
 | Profile       | Who gets it                                | Channel       | Build                                          |
