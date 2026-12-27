@@ -318,3 +318,15 @@ The rules were added after prompts 1–5. These parts of the existing code don't
   only the live files pass.
 - **Not checked:** a real cloud build, a real SMS sign-in.
 - **Rollback:** revert the branch. No database change.
+
+## The live site (27 Dec 2026, branch `ops/live-server`)
+
+- varorapp.com, api., admin. and img.varorapp.com are up on their own server, database, secrets and
+  photo storage. Released commit: `bfe08dc`. No payment keys; makers are checked by staff.
+- **Tests:** health, every website page and the console sign-in page answer over HTTPS; a photo was
+  stored, shown and resized; private files are refused; the live storage key can't read the test
+  photos; no errors in the API and worker logs.
+- **Not checked:** sign-in with a real SMS, a photo from the app, a restored backup.
+- **Open:** legal name, address and grievance officer are empty, so the site is not ready for the
+  public; the alert emails; the first staff member; backups are kept 1 day (AWS Free plan limit).
+- **Rollback:** release the previous commit; a release that is not healthy goes back by itself.
