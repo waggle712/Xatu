@@ -33,6 +33,7 @@
     },
     "production": {
       "extends": "base",
+      "environment": "production",
       "channel": "production",
       "autoIncrement": true,
       "android": {
@@ -43,6 +44,13 @@
         "EXPO_PUBLIC_API_URL": "https://api.varorapp.com",
         "EXPO_PUBLIC_WEB_URL": "https://varorapp.com",
         "EXPO_PUBLIC_SUPPORT_EMAIL": "support@varorapp.com"
+      }
+    },
+    "production-apk": {
+      "extends": "production",
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
       }
     }
   },
