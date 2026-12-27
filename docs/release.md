@@ -18,7 +18,9 @@ changes native code, so an update can never land on a build that lacks what it n
 2. EAS environment variables (production and preview): `EXPO_PUBLIC_API_URL`,
    `EXPO_PUBLIC_WEB_URL`, `EXPO_PUBLIC_SENTRY_DSN`, `EXPO_PUBLIC_POSTHOG_KEY`,
    `GOOGLE_MAPS_ANDROID_API_KEY`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`, and the
-   Firebase files as EAS file variables (they stay out of git).
+   Firebase files as EAS **file** variables named `GOOGLE_SERVICES_JSON` and
+   `GOOGLE_SERVICE_INFO_PLIST` (they stay out of git, and a cloud build can't see them otherwise).
+   For production they must be the files of `varor-live`; the build stops on any other project.
 3. Play Console: create the app (`in.varor.app`), upload the first AAB by hand once, then make a
    service-account key for `eas submit`. App Store Connect: create the app; `eas submit` asks
    for an API key.

@@ -1,14 +1,25 @@
 /// <reference types="node" />
-import { existsSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { resolve } from 'path';
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 import { APP_ID, APP_NAME, APP_SCHEME } from '@xatu/config/brand';
 
 // Firebase native config files are git-ignored; each developer downloads their own
 // (docs/firebase-setup.md). Without them the app builds in development login mode.
-const androidFirebase = resolve(__dirname, 'google-services.json');
-const iosFirebase = resolve(__dirname, 'GoogleService-Info.plist');
+// An Expo cloud build gets no git-ignored files: there the two come from EAS file variables,
+// which hold the path of the file on the build machine (docs/release.md).
+const androidFirebase =
+  process.env.GOOGLE_SERVICES_JSON || resolve(__dirname, 'google-services.json');
+const iosFirebase =
+  process.env.GOOGLE_SERVICE_INFO_PLIST || resolve(__dirname, 'GoogleService-Info.plist');
 const hasFirebase = existsSync(androidFirebase) && existsSync(iosFirebase);
+// Store builds must sign in through the live project: the test project has fixed login codes.
+const LIVE_FIREBASE_PROJECT = 'varor-live';
+const isLiveFirebase = () =>
+  readFileSync(androidFirebase, 'utf8').includes(`"project_id": "${LIVE_FIREBASE_PROJECT}"`) &&
+  new RegExp(`<key>PROJECT_ID</key>\\s*<string>${LIVE_FIREBASE_PROJECT}</string>`).test(
+    readFileSync(iosFirebase, 'utf8'),
+  );
 
 const BUNDLE_ID = APP_ID;
 
@@ -56,6 +67,9 @@ if (process.env.EAS_BUILD_PROFILE === 'production') {
     !easProjectId && 'EAS_PROJECT_ID is missing (notifications and updates)',
     !hasUpdatesCert && 'certs/certificate.pem is missing (signed updates, docs/release.md)',
     !hasFirebase && 'the live Firebase files are missing (sign-in)',
+    hasFirebase &&
+      !isLiveFirebase() &&
+      `the Firebase files are not from the live project (${LIVE_FIREBASE_PROJECT})`,
     process.env.VAROR_LAPTOP_SIGNIN === 'true' && 'VAROR_LAPTOP_SIGNIN must be off',
     process.env.EXPO_PUBLIC_DEMO_MODE === 'true' && 'EXPO_PUBLIC_DEMO_MODE must be off',
   ].filter((p): p is string => !!p);
@@ -94,7 +108,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // Only standard HTTPS and the phone's own encryption: no export papers to file with Apple.
     config: { usesNonExemptEncryption: false },
     ...(linkHost ? { associatedDomains: [`applinks:${linkHost}`] } : {}),
-    ...(hasFirebase ? { googleServicesFile: './GoogleService-Info.plist' } : {}),
+    ...(hasFirebase ? { googleServicesFile: iosFirebase } : {}),
   },
   android: {
     package: BUNDLE_ID,
@@ -128,7 +142,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         }
       : {}),
     ...(googleMapsAndroidKey ? { config: { googleMaps: { apiKey: googleMapsAndroidKey } } } : {}),
-    ...(hasFirebase ? { googleServicesFile: './google-services.json' } : {}),
+    ...(hasFirebase ? { googleServicesFile: androidFirebase } : {}),
   },
   web: {
     favicon: './assets/images/favicon.png',
