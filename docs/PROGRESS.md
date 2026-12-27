@@ -326,7 +326,10 @@ The rules were added after prompts 1–5. These parts of the existing code don't
 - **Tests:** health, every website page and the console sign-in page answer over HTTPS; a photo was
   stored, shown and resized; private files are refused; the live storage key can't read the test
   photos; no errors in the API and worker logs.
-- **Not checked:** sign-in with a real SMS, a photo from the app, a restored backup.
+- **Sign-in with a real SMS works** in the live Android app (build 3): code received, account made.
+  On a first number two codes were sent by Google but never arrived, reason unknown. Google does not
+  promise delivery, so WhatsApp codes should be on before the public launch.
+- **Not checked:** a photo from the app, a restored backup.
 - **Open:** legal name, address and grievance officer are empty, so the site is not ready for the
   public; the alert emails; the first staff member; backups are kept 1 day (AWS Free plan limit).
 - **Rollback:** release the previous commit; a release that is not healthy goes back by itself.
