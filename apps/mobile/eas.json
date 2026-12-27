@@ -8,7 +8,8 @@
       "node": "24.22.1",
       "pnpm": "12.18.0",
       "env": {
-        "EXPO_PUBLIC_POSTHOG_HOST": "https://eu.i.posthog.com"
+        "EXPO_PUBLIC_POSTHOG_HOST": "https://eu.i.posthog.com",
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
       }
     },
     "development": {
