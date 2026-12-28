@@ -20,6 +20,6 @@
     "@xatu/config": "workspace:*",
     "typescript": "~6.0.2",
     "vitest": "^5.1.0",
-    "eslint": "^10.14.0"
+    "eslint": "^10.17.0"
   }
 }
