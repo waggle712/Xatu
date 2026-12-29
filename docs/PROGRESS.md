@@ -331,7 +331,9 @@ The rules were added after prompts 1–5. These parts of the existing code don't
   promise delivery, so WhatsApp codes should be on before the public launch.
 - The first administrator (the owner) was added on 29 Dec and has signed in to the live console with
   an SMS code and an authenticator app.
-- **Not checked:** a photo from the app, a restored backup.
+- **A product photo from the live app** was uploaded, processed and is shown, also resized.
+- Shop chat and Reels are on (reels need approval first); online orders are off.
+- **Not checked:** a restored backup, a maker's approval, a chat and a reel on the live site.
 - **Open:** legal name, address and grievance officer are empty, so the site is not ready for the
   public; the alert emails; backups are kept 1 day (AWS Free plan limit).
 - **Rollback:** release the previous commit; a release that is not healthy goes back by itself.
