@@ -85,3 +85,16 @@ phone number signs in by SMS; a photo uploads and shows; an order is refused
    discount today, so opening orders without it breaks the promise.
 7. Staff console → Online orders and payment → on, for a few people first. The apps already on
    phones open the bag and checkout within a minute or so; no new app build is needed.
+
+## Demo shops for testers
+
+`demo-shops.mjs` adds five shops marked "(Demo)" with 20 products, so testers don't see an empty
+Home. They are not verified, have no reviews and nobody can sign in to them. There is no food shop
+among them: food needs a real FSSAI number. Pipe the script into the API container on the server:
+
+```bash
+docker exec -i varor-production-api-1 node --input-type=module - add < demo-shops.mjs
+```
+
+**Run it with `remove` instead of `add` before the public launch, and before ordering or payments
+are turned on.** That hides the shops and their products; nothing is deleted.
