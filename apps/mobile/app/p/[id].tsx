@@ -205,7 +205,7 @@ function ProductDetails({
         // Without ordering there is nothing to buy: asking the maker is the page's one action.
         buy.ordering ? (
           <BottomBar>
-            {canBuy ? <BarPrice paise={variant.pricePaise} /> : null}
+            {canBuy ? <BarPrice inline paise={variant.pricePaise} /> : null}
             <View style={{ flexDirection: largeText ? 'column' : 'row', gap: theme.space[3] }}>
               {canBuy ? (
                 <>
@@ -377,10 +377,24 @@ function ProductDetails({
 }
 
 /** The price of the chosen option, in sight beside the button however far the page is read. */
-function BarPrice({ paise }: { paise: number }) {
+function BarPrice({
+  paise,
+  inline = false,
+}: {
+  paise: number;
+  /** One line above two buttons, instead of a small block beside one. */
+  inline?: boolean;
+}) {
   const { t } = useTranslation();
   return (
-    <View accessible style={{ flexShrink: 0 }}>
+    <View
+      accessible
+      style={
+        inline
+          ? { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8 }
+          : { flexShrink: 0 }
+      }
+    >
       <Text variant="title" maxFontSizeMultiplier={1.6}>
         {formatPaise(paise)}
       </Text>
