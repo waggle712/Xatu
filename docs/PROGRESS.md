@@ -346,6 +346,10 @@ The rules were added after prompts 1–5. These parts of the existing code don't
 - Build 5 (1.0.0, commit `a00e332`) is released to internal testing, for the owner only (29 Dec).
   It is signed with our upload key; its required phone features are camera, microphone, location,
   Wi-Fi, touch and portrait (NFC is optional). **Not installed on a phone yet.**
+- Ten testers are on the internal testing list (29 Dec). Five demo shops with 20 products are on the
+  live app for them (`infra/production/demo-shops.mjs`): marked "(Demo)", not verified, no reviews.
+  Checked on the live API: Home near Trichy and Thanjavur, search, all 75 picture sizes. **Run the
+  script with `remove` before the public launch and before ordering or payments are turned on.**
 - Google signs the app with its own keys: a classical one, a post-quantum one and an earlier one.
   The SHA-1 and SHA-256 of all three are in the live Firebase project, for the sign-in SMS.
 - **Open:** the check of build 5 on a phone, sign-in details for the reviewer, content rating, target
