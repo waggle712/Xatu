@@ -349,8 +349,8 @@ The rules were added after prompts 1–5. These parts of the existing code don't
 - **Build 5 cannot sign anyone in (found 29 Dec).** Android reads the SMS by itself and signs in to
   Firebase, which uses the code up; the app then called the typed code wrong. Fixed in build 6: the
   app takes that sign-in, for the same number only. Tried in the emulator with Firebase's test
-  numbers; a real SMS on a phone is still to be tried. Build 6 went to the internal testers on
-  29 Dec, 14:47 IST.
+  numbers. Build 6 went to the internal testers on 29 Dec, 14:47 IST, and the first real SMS login
+  with it reached the live server at 14:52.
 - Signed over-the-air updates need a paid Expo plan, so for now every app fix is a new store build.
 - Eleven testers are on the internal testing list (29 Dec). Five demo shops with 20 products are on the
   live app for them (`infra/production/demo-shops.mjs`): marked "(Demo)", not verified, no reviews.
