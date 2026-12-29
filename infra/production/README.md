@@ -7,7 +7,8 @@ and CA sign-off, and the setup in [docs/deploy.md](../../docs/deploy.md).
 
 `STAGE=production` is the only difference between the two. On the live site:
 
-- the database can't be deleted, not even together with the stack, and is backed up for 14 days;
+- the database can't be deleted, not even together with the stack. Backups are meant to be kept 14
+  days, but the AWS Free plan allows only 1: raise it as soon as the account is on the paid plan;
 - makers are checked by staff (`VERIFICATION_PROVIDER=manual`); PAN and bank are not collected;
 - the API refuses to start with the fake KYC checker, with live Razorpay keys, or with manual
   checks and payment keys together;
@@ -29,13 +30,20 @@ store reviewers, and that number never gets a staff role.
    ```bash
    aws cloudformation deploy --profile varor-staging --region ap-south-1 --stack-name xatu-production \
      --template-file infra/staging/template.yml --capabilities CAPABILITY_IAM \
-     --parameter-overrides Stage=production BackupDays=14 AlertEmail=<email>
+     --parameter-overrides Stage=production BackupDays=1 AlertEmail=<email>
    ```
+
+   On the paid plan use `BackupDays=14`. Don't redeploy this file just to change it on a running
+   site, because that can replace the server; use
+   `aws rds modify-db-instance --db-instance-identifier xatu-production --backup-retention-period 14 --apply-immediately`.
 
 2. Cloudflare DNS, all **DNS only** (grey cloud), `A` records to the `ServerIp` output:
    `varorapp.com`, `www`, `api`, `admin`.
-3. A new R2 bucket for the live photos with its own address (not the test one).
-4. `STAGE=production AWS_PROFILE=varor-staging API_DOMAIN=api.varorapp.com infra/staging/init-secrets.sh`
+3. A new R2 bucket for the live photos with its own address (not the test one): `xatu-production-media`
+   at `img.varorapp.com`. The Cloudflare security rule that shows only public media must name that
+   address too, or resized photos are blocked and private files are not.
+4. `STAGE=production FIREBASE_PROJECT_ID=varor-live AWS_PROFILE=varor-staging API_DOMAIN=api.varorapp.com infra/staging/init-secrets.sh`
+   (without `FIREBASE_PROJECT_ID` it fills in the test project)
 5. The owner fills the empty values in AWS → Secrets Manager → `xatu/production/app`:
 
    | Setting                                                                   | Value                                           |
@@ -77,3 +85,16 @@ phone number signs in by SMS; a photo uploads and shows; an order is refused
    discount today, so opening orders without it breaks the promise.
 7. Staff console → Online orders and payment → on, for a few people first. The apps already on
    phones open the bag and checkout within a minute or so; no new app build is needed.
+
+## Demo shops for testers
+
+`demo-shops.mjs` adds five shops marked "(Demo)" with 20 products, so testers don't see an empty
+Home. They are not verified, have no reviews and nobody can sign in to them. There is no food shop
+among them: food needs a real FSSAI number. Pipe the script into the API container on the server:
+
+```bash
+docker exec -i varor-production-api-1 node --input-type=module - add < demo-shops.mjs
+```
+
+**Run it with `remove` instead of `add` before the public launch, and before ordering or payments
+are turned on.** That hides the shops and their products; nothing is deleted.

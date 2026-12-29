@@ -18,6 +18,17 @@ Answer the forms from the table below with these differences. Go back to the ful
 - **Voice recordings:** Yes only if voice notes can be reached (custom requests and gifts are off);
   the microphone is used for the sound of a reel.
 - **Processors:** no Razorpay.
+- **User ids:** Yes, required (our internal id, used for the account, analytics and crash tags).
+- **In-app search history:** Yes, optional. Search words reach our server to give results. Words that
+  found something are counted for about a week for "popular searches", without the user's id (the
+  network address is kept only as a keyed hash). Analytics only gets the length.
+
+**Entered in Play Console on 29 Dec 2026 (draft):** approximate and precise location, name, user
+ids, address, phone number, other info (FSSAI), in-app messages, photos, videos, app interactions,
+in-app search history, other user content, crash logs, diagnostics, device ids. All "collected",
+none "shared". Crash logs and diagnostics are under "Analytics", which is Play's word for app
+health. Voice recordings are left out because voice notes can't be reached; add them before
+`custom_requests` or `gifts` is turned on.
 
 ## Shared answers
 

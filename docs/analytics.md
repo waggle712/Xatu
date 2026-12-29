@@ -9,6 +9,10 @@ Both are **off unless configured**. With no keys set (local development, tests) 
 | API   | `SENTRY_DSN`, `SENTRY_ENVIRONMENT`              | Captures unhandled errors (HTTP 500s) from the global error filter.                                                                                    |
 | App   | `EXPO_PUBLIC_SENTRY_DSN`, `EXPO_PUBLIC_APP_ENV` | Native crashes and JS errors. Source maps upload during EAS builds when `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` and `SENTRY_PROJECT` are set as EAS secrets. |
 
+Until the Sentry project exists, `SENTRY_DISABLE_AUTO_UPLOAD` in `apps/mobile/eas.json` keeps app
+builds from failing at the upload. Remove it when the three `SENTRY_*` values are set in EAS, or
+errors from the live app arrive without readable file names and lines.
+
 Privacy (DPDP):
 
 - **API:** no request or response bodies, cookies, query strings or user details are sent. Only `user-agent`, `content-type` and `accept-language` headers are kept. `Authorization` and `Idempotency-Key` headers are redacted again in `beforeSend`. This is tested in `src/instrument.spec.ts`.

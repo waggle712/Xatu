@@ -63,6 +63,9 @@ days with real use (Sentry → Releases → the beta release → Crash Free Sess
 
 ## Over-the-air update with a staged rollout
 
+**Not usable on Expo's free plan (tried 29 Dec 2026):** signed updates need the Production plan, and
+our builds refuse unsigned ones. Until that changes, ship app fixes as a new store build.
+
 ```bash
 cd apps/mobile
 # 1. To the internal beta first; use it for a day.

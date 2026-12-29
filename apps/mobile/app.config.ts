@@ -55,8 +55,9 @@ const updatesCert = resolve(__dirname, 'certs/certificate.pem');
 const hasUpdatesCert = existsSync(updatesCert);
 
 // A store build that would ship broken stops here with the whole list (`eas build --profile
-// production`, in the cloud or with --local). Other builds are not affected.
-if (process.env.EAS_BUILD_PROFILE === 'production') {
+// production`, in the cloud or with --local), and so does `production-apk`, the same app as a file
+// to install by hand. Other builds are not affected.
+if (process.env.EAS_BUILD_PROFILE?.startsWith('production')) {
   const api = process.env.EXPO_PUBLIC_API_URL ?? '';
   const problems = [
     !/^https:\/\//.test(api) && 'EXPO_PUBLIC_API_URL must be the live https address',

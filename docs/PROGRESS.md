@@ -318,3 +318,47 @@ The rules were added after prompts 1–5. These parts of the existing code don't
   only the live files pass.
 - **Not checked:** a real cloud build, a real SMS sign-in.
 - **Rollback:** revert the branch. No database change.
+
+## The live site (27 Dec 2026, branch `ops/live-server`)
+
+- varorapp.com, api., admin. and img.varorapp.com are up on their own server, database, secrets and
+  photo storage. Released commit: `bfe08dc`. No payment keys; makers are checked by staff.
+- **Tests:** health, every website page and the console sign-in page answer over HTTPS; a photo was
+  stored, shown and resized; private files are refused; the live storage key can't read the test
+  photos; no errors in the API and worker logs.
+- **Sign-in with a real SMS works** in the live Android app (build 3): code received, account made.
+  On a first number two codes were sent by Google but never arrived, reason unknown. Google does not
+  promise delivery, so WhatsApp codes should be on before the public launch.
+- The first administrator (the owner) was added on 29 Dec and has signed in to the live console with
+  an SMS code and an authenticator app.
+- **A product photo from the live app** was uploaded, processed and is shown, also resized.
+- Shop chat and Reels are on (reels need approval first); online orders are off.
+- **Not checked:** a restored backup, a maker's approval, a chat and a reel on the live site.
+- **Open:** legal name, address and grievance officer are empty, so the site is not ready for the
+  public; the alert emails; backups are kept 1 day (AWS Free plan limit).
+- **Rollback:** release the previous commit; a release that is not healthy goes back by itself.
+
+## Google Play (29 Dec 2026)
+
+- The app "Varor" is made in Play Console (`in.varor.app`, personal account). Saved as drafts,
+  nothing sent for review: English listing, icon, feature graphic, privacy policy, data safety, ads,
+  government, financial, health and advertising id answers, category and contact.
+- Build 5 (1.0.0, commit `a00e332`) is released to internal testing, for the owner only (29 Dec).
+  It is signed with our upload key; its required phone features are camera, microphone, location,
+  Wi-Fi, touch and portrait (NFC is optional). **Not installed on a phone yet.**
+- **Build 5 cannot sign anyone in (found 29 Dec).** Android reads the SMS by itself and signs in to
+  Firebase, which uses the code up; the app then called the typed code wrong. Fixed in build 6: the
+  app takes that sign-in, for the same number only. Tried in the emulator with Firebase's test
+  numbers. Build 6 went to the internal testers on 29 Dec, 14:47 IST, and the first real SMS login
+  with it reached the live server at 14:52.
+- Signed over-the-air updates need a paid Expo plan, so for now every app fix is a new store build.
+- Eleven testers are on the internal testing list (29 Dec). Five demo shops with 20 products are on the
+  live app for them (`infra/production/demo-shops.mjs`): marked "(Demo)", not verified, no reviews.
+  Checked on the live API: Home near Trichy and Thanjavur, search, all 75 picture sizes. **Run the
+  script with `remove` before the public launch and before ordering or payments are turned on.**
+- Google signs the app with its own keys: a classical one, a post-quantum one and an earlier one.
+  The SHA-1 and SHA-256 of all three are in the live Firebase project, for the sign-in SMS.
+- **Open:** the check of build 5 on a phone, sign-in details for the reviewer, content rating, target
+  audience (18 and over; opens after the sign-in details), phone screenshots, 12 or more testers for
+  14 days, then the application for production. App links: add Google's three SHA-256 values to
+  `ANDROID_CERT_SHA256` with the next live release (Play Console, App signing).
