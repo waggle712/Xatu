@@ -343,6 +343,12 @@ The rules were added after prompts 1–5. These parts of the existing code don't
 - The app "Varor" is made in Play Console (`in.varor.app`, personal account). Saved as drafts,
   nothing sent for review: English listing, icon, feature graphic, privacy policy, data safety, ads,
   government, financial, health and advertising id answers, category and contact.
-- **Open:** sign-in details for the reviewer, content rating, target audience (18 and over; opens
-  after the sign-in details), phone screenshots, the first upload of the app bundle, 12 or more
-  testers for 14 days, then the application for production.
+- Build 5 (1.0.0, commit `a00e332`) is uploaded and saved as a draft release for internal testing.
+  It is signed with our upload key; its required phone features are camera, microphone, location,
+  Wi-Fi, touch and portrait (NFC is optional). **Not installed on a phone yet.**
+- Google signs the app with its own keys: a classical one, a post-quantum one and an earlier one.
+  The SHA-1 and SHA-256 of all three are in the live Firebase project, for the sign-in SMS.
+- **Open:** testers for internal testing, sign-in details for the reviewer, content rating, target
+  audience (18 and over; opens after the sign-in details), phone screenshots, 12 or more testers for
+  14 days, then the application for production. App links: add Google's three SHA-256 values to
+  `ANDROID_CERT_SHA256` with the next live release (Play Console, App signing).
