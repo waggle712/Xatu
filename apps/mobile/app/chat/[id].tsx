@@ -3,8 +3,9 @@ import { Text, useTheme } from '@xatu/ui';
 import { useLocalSearchParams } from 'expo-router';
 import { type ComponentRef, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { KeyboardRoom } from '../../src/components/KeyboardRoom';
 import { ScreenHeader } from '../../src/components/ScreenHeader';
 import { EmptyState, ErrorState, LoadingState, OfflineBanner } from '../../src/components/States';
 import { timeOf } from '../../src/features/fulfilment/format';
@@ -41,10 +42,7 @@ export default function ChatScreen() {
       edges={['top', 'bottom']}
       style={{ flex: 1, backgroundColor: theme.colors.surface }}
     >
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <KeyboardRoom>
         <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[1] }}>
           <ScreenHeader
             title={chat.data ? t('chat.title', { code: chat.data.code }) : t('chat.titlePlain')}
@@ -105,7 +103,7 @@ export default function ChatScreen() {
             )}
           </>
         )}
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
     </SafeAreaView>
   );
 }
