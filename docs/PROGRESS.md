@@ -2,7 +2,7 @@
 
 Updated after every prompt or feature. Prompts 1–7 come from the Xatu kit's `START-HERE.md`; prompts 8–30 from "Xatu Claude Code prompts 8–30" (10 Nov 2026).
 
-_Last updated: 27 Dec 2026 (first store version without payment, branch `feat/launch-v1`)_
+_Last updated: 30 Dec 2026 (shopping screens refined, branch `feat/shopping-refine`)_
 
 ## Prompts
 
@@ -149,6 +149,17 @@ Branch `feat/home-animation`. App only, no API change.
 - Without the flag Home has the same layout, without the film.
 - Seen on the Android emulator only: English and Tamil, light and dark, normal and 200% text, flag on and off. Not checked: iPhone, a real phone, tablets, a screen reader.
 - Rollback: turn the flag off for the film; revert the branch for the layout.
+
+## Shopping screens refined (30 Dec 2026, outside the numbered prompts)
+
+The owner went through the main screens with testers and approved eleven changes. Ordering stays off until online payment is ready, so "Ask the seller" stays the action on a product.
+
+- **Words that were wrong:** a closed shop says "You can still order" only while ordering is on, else "You can still ask the seller". "On sale near you" is now "Products near you".
+- **Products first:** Home shows categories, then six products, then reels, the large card (lower than before) and makers. Search and the shop page show six products before makers, reels and collections; a search that finds only makers still shows them first.
+- **Product card:** "Ready in 2 days, 2.5 km". The days come from a new optional field (`leadTimeDays`) on the feed, search, saved and shop lists. An older server leaves it out and the card says "Made after you order".
+- **Product page:** the price stays beside the button; the days to make are said once.
+- **Keyboard on Android:** the box being typed in stayed under the keyboard in shop chat, order chat and long forms, and "Send code" did on the sign-in page. Android no longer shrinks the page for an app drawn edge to edge, so one shared piece (`KeyboardRoom`) now makes the room.
+- **Smaller things:** the bottom menu no longer lets the page's words through; Follow and Message are small on a shop; categories with nothing nearby stand back in Explore; a profile without a name says "Add your name" and opens the name page.
 
 ## Gaps against the permanent rules in CLAUDE.md
 

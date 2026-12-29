@@ -3,15 +3,9 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Check } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  TextInput,
-  View,
-} from 'react-native';
+import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { KeyboardRoom } from '../../src/components/KeyboardRoom';
 import { BackIcon } from '../../src/components/varor';
 import { setWantsShop } from '../../src/features/auth/afterSignIn';
 import { loginErrorMessage } from '../../src/features/auth/errors';
@@ -70,10 +64,7 @@ export default function PhoneScreen() {
       edges={['top', 'bottom']}
       style={{ flex: 1, backgroundColor: theme.colors.surface }}
     >
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <KeyboardRoom>
         <View style={{ paddingHorizontal: theme.space[1] }}>
           <BackIcon />
         </View>
@@ -218,7 +209,7 @@ export default function PhoneScreen() {
             />
           ) : null}
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
     </SafeAreaView>
   );
 }

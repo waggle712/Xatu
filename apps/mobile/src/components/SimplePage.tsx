@@ -1,14 +1,9 @@
 import { Text, useTheme } from '@xatu/ui';
 import type { ReactElement, ReactNode } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  type RefreshControlProps,
-  ScrollView,
-  View,
-} from 'react-native';
+import { type RefreshControlProps, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BottomBar } from './BottomBar';
+import { KeyboardRoom } from './KeyboardRoom';
 import { BrandHeader, PageInset } from './varor';
 
 /** Inner page: header row that stays, scrolling body, optional action bar at the bottom. */
@@ -40,11 +35,7 @@ export function SimplePage({
       edges={footer ? ['top'] : ['top', 'bottom']}
       style={{ flex: 1, backgroundColor: theme.colors.surface }}
     >
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        // Lifts the action bar above the keyboard; without a bar the page scrolls the box into view.
-        behavior={footer && Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <KeyboardRoom scrolls={!footer}>
         <View style={{ paddingHorizontal: theme.space[4] }}>
           <BrandHeader title={title} right={right} />
           {below}
@@ -77,7 +68,7 @@ export function SimplePage({
           <PageInset.Provider value={flush ? 0 : theme.space[4]}>{children}</PageInset.Provider>
         </ScrollView>
         {footer ? <BottomBar>{footer}</BottomBar> : null}
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
     </SafeAreaView>
   );
 }

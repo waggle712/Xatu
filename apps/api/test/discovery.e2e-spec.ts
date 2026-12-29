@@ -507,6 +507,23 @@ describe('Discovery: feed and search (e2e)', () => {
       }
     });
 
+    it('says how many days a made-to-order product takes, and nothing for a ready one', async () => {
+      const base = area();
+      const s = await shop(base);
+      const ready = await product(s.id);
+      const toOrder = await product(s.id);
+      await prisma.product.update({
+        where: { id: toOrder.id },
+        data: { madeToOrder: true, leadTimeDays: 2 },
+      });
+      const { body } = await feed(base).expect(200);
+      const days = new Map(
+        body.items.map((i: Item & { leadTimeDays?: number | null }) => [i.id, i.leadTimeDays]),
+      );
+      expect(days.get(toOrder.id)).toBe(2);
+      expect(days.get(ready.id)).toBeNull();
+    });
+
     it('a page link only works with the sort and filters it was made with', async () => {
       const base = area();
       const s = await shop(base);

@@ -31,7 +31,14 @@ import { useCategories, useMyShop } from '../shop/api';
 import { useSocialEnabled } from '../social/api';
 import { useFeed, useHome } from './api';
 import { Hero, useSlides } from './Hero';
-import { ProductRow, ProductTile, TileGrid, TileSkeletons, type TileProduct } from './ProductTile';
+import {
+  FIRST_PRODUCTS,
+  ProductRow,
+  ProductTile,
+  TileGrid,
+  TileSkeletons,
+  type TileProduct,
+} from './ProductTile';
 import { useRecentlyViewed } from './recentlyViewed';
 import { useBuyerLocation } from './useBuyerLocation';
 import { CategoryTile, MakerCard, Rail } from './visuals';
@@ -41,9 +48,6 @@ const FULL_ROW = 5;
 
 /** How far the page's sheet reaches up over the green top. */
 const SHEET_OVER = 24;
-
-/** Products shown at the end of Home before "See everything nearby". */
-const NEARBY_SHOWN = 8;
 
 /**
  * Home. A green stage (where you are, search, the film) and a white sheet that lies over its lower
@@ -216,21 +220,39 @@ export function HomeFeed() {
                   </Shelf>
                 ) : null}
 
-                {/* Other slides (fresh data, another language) start again from the first one. */}
-                <Hero key={slides.map((s) => s.key).join()} slides={slides} width={pageWidth} />
+                {items.length > 0 ? (
+                  <Shelf title={t('v.home.nearby')} tone="plain">
+                    <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[5] }}>
+                      <TileGrid
+                        items={items.slice(0, FIRST_PRODUCTS)}
+                        width={contentWidth}
+                        source="feed"
+                      />
+                      {items.length > FIRST_PRODUCTS || feed.hasNextPage ? (
+                        <Button
+                          variant="secondary"
+                          label={t('v.home.allNearby')}
+                          onPress={() => router.navigate('/discover?sort=nearest' as never)}
+                        />
+                      ) : null}
+                    </View>
+                  </Shelf>
+                ) : null}
 
                 {freshToday ? <FreshRail point={location.point} /> : null}
                 {checkout ? <OrderAgainRow source="home" /> : null}
 
-                <TileRail
-                  section="new"
-                  items={section('new')}
-                  onAll={() => router.navigate('/discover?sort=newest' as never)}
-                />
                 <ReelRail
                   title={t('reels.homeRow')}
                   reels={shoppable.slice(0, 10)}
                   onAll={() => router.navigate('/reels' as never)}
+                />
+                {/* Other slides (fresh data, another language) start again from the first one. */}
+                <Hero key={slides.map((s) => s.key).join()} slides={slides} width={pageWidth} />
+                <TileRail
+                  section="new"
+                  items={section('new')}
+                  onAll={() => router.navigate('/discover?sort=newest' as never)}
                 />
                 <Popular items={section('popular')} />
                 <CollectionShelf
@@ -296,24 +318,6 @@ export function HomeFeed() {
                   </Band>
                 ) : null}
 
-                {items.length > 0 ? (
-                  <Shelf title={t('v.home.nearby')} tone="plain">
-                    <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[5] }}>
-                      <TileGrid
-                        items={items.slice(0, NEARBY_SHOWN)}
-                        width={contentWidth}
-                        source="feed"
-                      />
-                      {items.length > NEARBY_SHOWN || feed.hasNextPage ? (
-                        <Button
-                          variant="secondary"
-                          label={t('v.home.allNearby')}
-                          onPress={() => router.navigate('/discover?sort=nearest' as never)}
-                        />
-                      ) : null}
-                    </View>
-                  </Shelf>
-                ) : null}
                 <SellBand />
               </>
             )}
@@ -636,7 +640,6 @@ function HomeSkeleton({ width }: { width: number }) {
             <Skeleton key={i} height={72} width={72} radius={36} />
           ))}
         </View>
-        <Skeleton height={width * 0.6} radius={theme.radius.lg} />
         <Skeleton height={22} width="45%" />
         <TileSkeletons width={width} />
       </View>

@@ -17,6 +17,12 @@ export function clockLabel(hhmm: string, lang: 'ta' | 'en'): string {
   return timeOf(new Date(`2026-01-01T${hhmm}:00+05:30`), lang);
 }
 
+/** A closed shop still takes orders, or questions while ordering is off, or neither. */
+export function closedText(can: { order: boolean; ask: boolean }) {
+  if (can.order) return 'v.store.closedNowOrder' as const;
+  return can.ask ? ('v.store.closedNowAsk' as const) : ('v.store.closedNow' as const);
+}
+
 /** Open now (and until when), or closed. Null when the maker has not set any hours. */
 export function openState(
   hours: OpeningHours,

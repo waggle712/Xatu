@@ -3,7 +3,7 @@ import { WEEKDAYS } from '@xatu/shared';
 import { Button, Chip, Text, useTheme, VerifiedIcon } from '@xatu/ui';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowUpDown } from 'lucide-react-native';
-import { useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -21,11 +21,11 @@ import { useCollections } from '../../src/features/collections/api';
 import { CollectionShelf } from '../../src/features/collections/CollectionShelf';
 import { useReelsOf } from '../../src/features/reels/api';
 import { ReelRail } from '../../src/features/reels/ReelRail';
-import { TileGrid, TileSkeletons } from '../../src/features/discovery/ProductTile';
+import { FIRST_PRODUCTS, TileGrid, TileSkeletons } from '../../src/features/discovery/ProductTile';
 import { useBagCount, useCheckoutEnabled } from '../../src/features/orders/api';
 import { useMyShop, usePublicShop } from '../../src/features/shop/api';
-import { clockLabel, istNow, openState } from '../../src/features/shop/openNow';
-import { AskSellerButton } from '../../src/features/shopchat/AskSellerButton';
+import { clockLabel, closedText, istNow, openState } from '../../src/features/shop/openNow';
+import { AskSellerButton, useCanAsk } from '../../src/features/shopchat/AskSellerButton';
 import { FollowButton, ReportLink, ShareButton } from '../../src/features/social/SocialButtons';
 import { track, useFeatureFlag } from '../../src/lib/analytics';
 import { errorMessage } from '../../src/lib/errors';
@@ -97,6 +97,7 @@ function ShopProfile({
   const { width } = useWindowDimensions();
   const language = useSession((s) => s.language);
   const checkout = useCheckoutEnabled();
+  const canAsk = useCanAsk(shop.handle);
   const bag = useBagCount();
   const [tab, setTab] = useState<Tab>('products');
   const reels = useReelsOf({ shop: shop.handle });
@@ -228,17 +229,13 @@ function ShopProfile({
           <Text variant="label" color={open.open ? 'sage' : 'inkMuted'}>
             {open.open
               ? t('v.store.openUntil', { time: clockLabel(open.until, language) })
-              : t('v.store.closedNow')}
+              : t(closedText({ order: checkout, ask: canAsk }))}
           </Text>
         ) : null}
 
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[3] }}>
-          <FollowButton
-            handle={shop.handle}
-            businessName={shop.businessName}
-            style={{ flexGrow: 1, flexBasis: 130 }}
-          />
-          <AskSellerButton short shopHandle={shop.handle} style={{ flexGrow: 1, flexBasis: 130 }} />
+          <FollowButton size="small" handle={shop.handle} businessName={shop.businessName} />
+          <AskSellerButton short size="small" shopHandle={shop.handle} />
         </View>
         {shop.status === 'paused' ? (
           <Card tone="coral">
@@ -260,19 +257,23 @@ function ShopProfile({
       </View>
 
       {tab === 'products' ? (
-        <View style={{ paddingBottom: theme.space[4] }}>
+        <Products shop={shop} width={Math.min(width, 720) - theme.space[4] * 2}>
           <ReelRail title={t('reels.shopRow')} reels={reels.data ?? []} />
           <CollectionShelf
             title={t('collections.shop')}
             collections={collections.data}
             width={Math.min(width, 720)}
           />
-        </View>
+        </Products>
       ) : null}
-      <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[5] }}>
-        {tab === 'products' ? (
-          <Products shop={shop} width={Math.min(width, 720) - theme.space[4] * 2} />
-        ) : tab === 'reviews' ? (
+      <View
+        style={{
+          paddingHorizontal: theme.space[4],
+          paddingTop: tab === 'products' ? theme.space[5] : 0,
+          gap: theme.space[5],
+        }}
+      >
+        {tab === 'products' ? null : tab === 'reviews' ? (
           <ShopReviews handle={shop.handle} />
         ) : (
           <About shop={shop} story={story} />
@@ -290,7 +291,16 @@ function sorted(list: ProductCard[], sort: Sort): ProductCard[] {
   return [...list].sort((a, b) => sign * (a.fromPricePaise - b.fromPricePaise));
 }
 
-function Products({ shop, width }: { shop: PublicShop; width: number }) {
+/** What they make; `children` (reels, collections) comes after the first products. */
+function Products({
+  shop,
+  width,
+  children,
+}: {
+  shop: PublicShop;
+  width: number;
+  children: ReactNode;
+}) {
   const { t } = useTranslation();
   const theme = useTheme();
   const catalog = useFeatureFlag('catalog');
@@ -307,44 +317,67 @@ function Products({ shop, width }: { shop: PublicShop; width: number }) {
     if (sort !== 'newest' && hasNextPage && !isFetchingNextPage) void fetchNextPage();
   }, [sort, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
-  if (catalog && products.isPending) return <TileSkeletons width={width} />;
+  const side = { paddingHorizontal: theme.space[4], gap: theme.space[4] };
+  if (catalog && products.isPending) {
+    return (
+      <View style={side}>
+        <TileSkeletons width={width} />
+      </View>
+    );
+  }
   if (products.isError && items.length === 0) {
     return (
-      <ErrorState
-        message={errorMessage(products.error, t)}
-        onRetry={() => void products.refetch()}
-      />
+      <View style={side}>
+        <ErrorState
+          message={errorMessage(products.error, t)}
+          onRetry={() => void products.refetch()}
+        />
+      </View>
     );
   }
   if (items.length === 0) {
     return (
-      <EmptyState
-        art="shop"
-        title={t('shop.public.noProducts')}
-        body={t('shop.public.noProductsBody')}
-      />
-    );
-  }
-  return (
-    <View style={{ gap: theme.space[4] }}>
-      {items.length > 3 ? (
-        <View style={{ flexDirection: 'row' }}>
-          <Chip
-            label={t(`v.sort.${sort}`)}
-            accessibilityLabel={`${t('v.sort.title')}, ${t(`v.sort.${sort}`)}`}
-            icon={(c) => <ArrowUpDown size={16} color={c} />}
-            onPress={() => setSorting(true)}
+      <>
+        <View style={side}>
+          <EmptyState
+            art="shop"
+            title={t('shop.public.noProducts')}
+            body={t('shop.public.noProductsBody')}
           />
         </View>
-      ) : null}
-      <TileGrid items={items} width={width} source="feed" />
-      {hasNextPage ? (
-        <Button
-          variant="secondary"
-          label={t('catalog.page.loadMore')}
-          loading={isFetchingNextPage}
-          onPress={() => void fetchNextPage()}
-        />
+        {children}
+      </>
+    );
+  }
+  const rest = items.slice(FIRST_PRODUCTS);
+  return (
+    <View style={{ gap: theme.space[4] }}>
+      <View style={side}>
+        {items.length > 3 ? (
+          <View style={{ flexDirection: 'row' }}>
+            <Chip
+              label={t(`v.sort.${sort}`)}
+              accessibilityLabel={`${t('v.sort.title')}, ${t(`v.sort.${sort}`)}`}
+              icon={(c) => <ArrowUpDown size={16} color={c} />}
+              onPress={() => setSorting(true)}
+            />
+          </View>
+        ) : null}
+        <TileGrid items={items.slice(0, FIRST_PRODUCTS)} width={width} source="feed" />
+      </View>
+      <View>{children}</View>
+      {rest.length > 0 || hasNextPage ? (
+        <View style={side}>
+          <TileGrid items={rest} width={width} source="feed" />
+          {hasNextPage ? (
+            <Button
+              variant="secondary"
+              label={t('catalog.page.loadMore')}
+              loading={isFetchingNextPage}
+              onPress={() => void fetchNextPage()}
+            />
+          ) : null}
+        </View>
       ) : null}
       {sorting ? (
         <ChoiceSheet

@@ -10,6 +10,7 @@ import { BottomBar } from '../src/components/BottomBar';
 import { OptionRow } from '../src/components/OptionRow';
 import { EmptyState, ErrorState, OfflineBanner } from '../src/components/States';
 import { Steps } from '../src/components/Steps';
+import { KeyboardRoom } from '../src/components/KeyboardRoom';
 import { Block, BrandHeader, SectionTitle, Skeleton } from '../src/components/varor';
 import { XImage } from '../src/components/XImage';
 import { useServerFlag } from '../src/features/flags/api';
@@ -180,175 +181,177 @@ export default function CheckoutScreen() {
       <View style={{ paddingHorizontal: theme.space[4] }}>
         <BrandHeader title={t('checkout.title')} />
       </View>
-      <ScrollView
-        automaticallyAdjustKeyboardInsets
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ gap: theme.space[2], paddingBottom: theme.space[6] }}
-      >
-        <View style={{ paddingHorizontal: theme.space[4], paddingBottom: theme.space[2] }}>
-          <Steps current={1} />
-        </View>
-        <OfflineBanner />
+      <KeyboardRoom scrolls>
+        <ScrollView
+          automaticallyAdjustKeyboardInsets
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ gap: theme.space[2], paddingBottom: theme.space[6] }}
+        >
+          <View style={{ paddingHorizontal: theme.space[4], paddingBottom: theme.space[2] }}>
+            <Steps current={1} />
+          </View>
+          <OfflineBanner />
 
-        {group ? (
-          <Section title={t('group.title')}>
-            <View style={{ gap: theme.space[1] }}>
-              <Text variant="heading">{group.title ?? t('group.title')}</Text>
-              <Text>{t('group.pickupAt', { slot: slotText(group.slot) })}</Text>
-              <Text variant="caption" color="inkMuted">
-                {t('group.checkoutNote')}
-              </Text>
-            </View>
-            <Button
-              variant="tonal"
-              label={t('group.orderAlone')}
-              onPress={() => setActiveGroup(null)}
-            />
-          </Section>
-        ) : (
-          <Section title={t('checkout.how')}>
-            <View style={{ gap: theme.space[2] }} accessibilityRole="radiogroup">
-              {options.map((o) => {
-                const Icon = o.mode === 'pickup' ? Store : Bike;
-                const fee =
-                  o.deliveryFeePaise > 0 ? formatPaise(o.deliveryFeePaise) : t('checkout.free');
-                const name = t(`checkout.modes.${o.mode}`);
-                return (
-                  <OptionRow
-                    key={o.mode}
-                    icon={<Icon size={22} color={theme.colors.brand} />}
-                    title={name}
-                    body={
-                      o.mode === 'pickup'
-                        ? t('checkout.pickupHint', { place: shopPlace })
-                        : t('checkout.deliveryHint')
-                    }
-                    value={fee}
-                    selected={o.mode === chosen.mode}
-                    accessibilityLabel={`${name}, ${fee}`}
-                    onPress={() => setMode(o.mode)}
-                  />
-                );
-              })}
-            </View>
-          </Section>
-        )}
-
-        {needsSlot ? (
-          <Section title={t('fulfil.pickWhen')}>
-            <SlotPicker slots={slots} value={slot} onChange={setSlot} />
-          </Section>
-        ) : null}
-
-        {needsAddress ? (
-          <Section title={t('checkout.deliverTo')}>
-            {addresses.isPending ? (
-              <Skeleton height={90} />
-            ) : addresses.isError ? (
-              <ErrorState
-                message={errorMessage(addresses.error, t)}
-                onRetry={() => void addresses.refetch()}
+          {group ? (
+            <Section title={t('group.title')}>
+              <View style={{ gap: theme.space[1] }}>
+                <Text variant="heading">{group.title ?? t('group.title')}</Text>
+                <Text>{t('group.pickupAt', { slot: slotText(group.slot) })}</Text>
+                <Text variant="caption" color="inkMuted">
+                  {t('group.checkoutNote')}
+                </Text>
+              </View>
+              <Button
+                variant="tonal"
+                label={t('group.orderAlone')}
+                onPress={() => setActiveGroup(null)}
               />
-            ) : (
+            </Section>
+          ) : (
+            <Section title={t('checkout.how')}>
               <View style={{ gap: theme.space[2] }} accessibilityRole="radiogroup">
-                {(addresses.data ?? []).map((a) => {
-                  const lines = [a.line1, a.line2, a.landmark, `${a.city} ${a.pincode}`]
-                    .filter(Boolean)
-                    .join(', ');
+                {options.map((o) => {
+                  const Icon = o.mode === 'pickup' ? Store : Bike;
+                  const fee =
+                    o.deliveryFeePaise > 0 ? formatPaise(o.deliveryFeePaise) : t('checkout.free');
+                  const name = t(`checkout.modes.${o.mode}`);
                   return (
                     <OptionRow
-                      key={a.id}
-                      title={a.name}
-                      body={`${lines}\n${a.phone}`}
-                      selected={a.id === addressId}
-                      accessibilityLabel={`${a.name}, ${lines}`}
-                      onPress={() => setAddressId(a.id)}
+                      key={o.mode}
+                      icon={<Icon size={22} color={theme.colors.brand} />}
+                      title={name}
+                      body={
+                        o.mode === 'pickup'
+                          ? t('checkout.pickupHint', { place: shopPlace })
+                          : t('checkout.deliveryHint')
+                      }
+                      value={fee}
+                      selected={o.mode === chosen.mode}
+                      accessibilityLabel={`${name}, ${fee}`}
+                      onPress={() => setMode(o.mode)}
                     />
                   );
                 })}
               </View>
-            )}
-            <Button
-              variant={addresses.data?.length ? 'tonal' : 'secondary'}
-              label={t('checkout.addAddress')}
-              icon={<Plus size={20} color={theme.colors.brand} />}
-              onPress={() => router.push('/address-new')}
+            </Section>
+          )}
+
+          {needsSlot ? (
+            <Section title={t('fulfil.pickWhen')}>
+              <SlotPicker slots={slots} value={slot} onChange={setSlot} />
+            </Section>
+          ) : null}
+
+          {needsAddress ? (
+            <Section title={t('checkout.deliverTo')}>
+              {addresses.isPending ? (
+                <Skeleton height={90} />
+              ) : addresses.isError ? (
+                <ErrorState
+                  message={errorMessage(addresses.error, t)}
+                  onRetry={() => void addresses.refetch()}
+                />
+              ) : (
+                <View style={{ gap: theme.space[2] }} accessibilityRole="radiogroup">
+                  {(addresses.data ?? []).map((a) => {
+                    const lines = [a.line1, a.line2, a.landmark, `${a.city} ${a.pincode}`]
+                      .filter(Boolean)
+                      .join(', ');
+                    return (
+                      <OptionRow
+                        key={a.id}
+                        title={a.name}
+                        body={`${lines}\n${a.phone}`}
+                        selected={a.id === addressId}
+                        accessibilityLabel={`${a.name}, ${lines}`}
+                        onPress={() => setAddressId(a.id)}
+                      />
+                    );
+                  })}
+                </View>
+              )}
+              <Button
+                variant={addresses.data?.length ? 'tonal' : 'secondary'}
+                label={t('checkout.addAddress')}
+                icon={<Plus size={20} color={theme.colors.brand} />}
+                onPress={() => router.push('/address-new')}
+              />
+            </Section>
+          ) : null}
+
+          {canGift ? (
+            <Section title={t('gift.title')}>
+              <OptionRow
+                role="switch"
+                icon={<Gift size={22} color={theme.colors.brand} />}
+                title={t('gift.toggle')}
+                selected={asGift}
+                onPress={() => setAsGift(!asGift)}
+              />
+              {asGift ? <GiftForm draft={gift} onChange={setGift} voice={voice} /> : null}
+            </Section>
+          ) : null}
+
+          <Section title={t('v.summary.title')}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
+              {cart.data.lines.slice(0, 4).map((l) => (
+                <View key={l.variantId} style={{ width: 52 }}>
+                  <XImage image={l.photo} aspectRatio={1} accessibilityLabel={l.title ?? ''} />
+                </View>
+              ))}
+              <Text variant="label" style={{ flex: 1, paddingLeft: theme.space[1] }}>
+                {t('v.checkout.itemsFrom', { count, name: cart.data.seller?.businessName ?? '' })}
+              </Text>
+            </View>
+            <Bill
+              rows={[
+                {
+                  label: t('v.summary.items', { count }),
+                  value: formatPaise(cart.data.subtotalPaise),
+                },
+                {
+                  label: t(`checkout.modes.${chosen.mode}`),
+                  value:
+                    chosen.deliveryFeePaise > 0
+                      ? formatPaise(chosen.deliveryFeePaise)
+                      : t('checkout.free'),
+                },
+              ]}
+              total={{ label: t('v.summary.total'), value: formatPaise(chosen.totalPaise) }}
+              note={t('bag.inclGst')}
             />
           </Section>
-        ) : null}
 
-        {canGift ? (
-          <Section title={t('gift.title')}>
-            <OptionRow
-              role="switch"
-              icon={<Gift size={22} color={theme.colors.brand} />}
-              title={t('gift.toggle')}
-              selected={asGift}
-              onPress={() => setAsGift(!asGift)}
-            />
-            {asGift ? <GiftForm draft={gift} onChange={setGift} voice={voice} /> : null}
-          </Section>
-        ) : null}
-
-        <Section title={t('v.summary.title')}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
-            {cart.data.lines.slice(0, 4).map((l) => (
-              <View key={l.variantId} style={{ width: 52 }}>
-                <XImage image={l.photo} aspectRatio={1} accessibilityLabel={l.title ?? ''} />
-              </View>
-            ))}
-            <Text variant="label" style={{ flex: 1, paddingLeft: theme.space[1] }}>
-              {t('v.checkout.itemsFrom', { count, name: cart.data.seller?.businessName ?? '' })}
+          <Section title={t('v.checkout.payment')}>
+            <Text>{t('v.checkout.methods')}</Text>
+            <Text variant="caption" color="inkMuted">
+              {t('checkout.holdNote')}
             </Text>
-          </View>
-          <Bill
-            rows={[
-              {
-                label: t('v.summary.items', { count }),
-                value: formatPaise(cart.data.subtotalPaise),
-              },
-              {
-                label: t(`checkout.modes.${chosen.mode}`),
-                value:
-                  chosen.deliveryFeePaise > 0
-                    ? formatPaise(chosen.deliveryFeePaise)
-                    : t('checkout.free'),
-              },
-            ]}
-            total={{ label: t('v.summary.total'), value: formatPaise(chosen.totalPaise) }}
-            note={t('bag.inclGst')}
+          </Section>
+        </ScrollView>
+        <BottomBar>
+          {place.isError ? (
+            <Text variant="label" color="critical" accessibilityLiveRegion="polite">
+              {errorMessage(place.error, t)}
+            </Text>
+          ) : !ready ? (
+            <Text variant="label" weight={500} color="inkMuted">
+              {isGift
+                ? t('gift.fillFirst')
+                : needsSlot
+                  ? t('v.checkout.pickSlotFirst')
+                  : t('v.checkout.addAddressFirst')}
+            </Text>
+          ) : null}
+          <Button
+            label={t('v.checkout.payPlace', { amount: formatPaise(chosen.totalPaise) })}
+            icon={<Lock size={18} color={theme.colors.onMarigold} />}
+            disabled={!ready}
+            loading={place.isPending}
+            onPress={submit}
           />
-        </Section>
-
-        <Section title={t('v.checkout.payment')}>
-          <Text>{t('v.checkout.methods')}</Text>
-          <Text variant="caption" color="inkMuted">
-            {t('checkout.holdNote')}
-          </Text>
-        </Section>
-      </ScrollView>
-      <BottomBar>
-        {place.isError ? (
-          <Text variant="label" color="critical" accessibilityLiveRegion="polite">
-            {errorMessage(place.error, t)}
-          </Text>
-        ) : !ready ? (
-          <Text variant="label" weight={500} color="inkMuted">
-            {isGift
-              ? t('gift.fillFirst')
-              : needsSlot
-                ? t('v.checkout.pickSlotFirst')
-                : t('v.checkout.addAddressFirst')}
-          </Text>
-        ) : null}
-        <Button
-          label={t('v.checkout.payPlace', { amount: formatPaise(chosen.totalPaise) })}
-          icon={<Lock size={18} color={theme.colors.onMarigold} />}
-          disabled={!ready}
-          loading={place.isPending}
-          onPress={submit}
-        />
-      </BottomBar>
+        </BottomBar>
+      </KeyboardRoom>
     </SafeAreaView>
   );
 }

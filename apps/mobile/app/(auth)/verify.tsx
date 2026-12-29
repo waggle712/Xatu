@@ -2,14 +2,7 @@ import { Button, Text, useTheme } from '@xatu/ui';
 import { Redirect, router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  TextInput,
-  View,
-} from 'react-native';
+import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -17,6 +10,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { KeyboardRoom } from '../../src/components/KeyboardRoom';
 import { toast } from '../../src/components/Toast';
 import { BackIcon } from '../../src/components/varor';
 import { DEMO_MODE, DEMO_OTP } from '../../src/demo/config';
@@ -127,10 +121,7 @@ export default function VerifyScreen() {
       edges={['top', 'bottom']}
       style={{ flex: 1, backgroundColor: theme.colors.surface }}
     >
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <KeyboardRoom>
         <View style={{ paddingHorizontal: theme.space[1] }}>
           <BackIcon />
         </View>
@@ -262,7 +253,7 @@ export default function VerifyScreen() {
             onPress={() => void submit()}
           />
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
     </SafeAreaView>
   );
 }

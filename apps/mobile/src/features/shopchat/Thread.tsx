@@ -4,8 +4,9 @@ import { router } from 'expo-router';
 import { Ban, Flag, ImagePlus, ShoppingBag, X } from 'lucide-react-native';
 import { type ComponentRef, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Alert, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { KeyboardRoom } from '../../components/KeyboardRoom';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { EmptyState, ErrorState, LoadingState, OfflineBanner } from '../../components/States';
 import { IconButton } from '../../components/varor';
@@ -141,10 +142,7 @@ function ThreadBody({ conversationId }: { conversationId: string }) {
       edges={['top', 'bottom']}
       style={{ flex: 1, backgroundColor: theme.colors.surface }}
     >
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <KeyboardRoom>
         <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[1] }}>
           <ScreenHeader
             title={title}
@@ -317,7 +315,7 @@ function ThreadBody({ conversationId }: { conversationId: string }) {
             )}
           </>
         )}
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
     </SafeAreaView>
   );
 }
