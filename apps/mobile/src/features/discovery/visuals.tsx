@@ -19,7 +19,7 @@ import { ScrollView, View } from 'react-native';
 import { initials, MakerAvatar, makerColours } from '../../components/MakerAvatar';
 import { Press } from '../../components/varor';
 import { XImage } from '../../components/XImage';
-import { distanceText } from './FeedParts';
+import { distanceText } from './distance';
 
 const CATEGORY_LOOK: Record<string, [LucideIcon, ColorToken, ColorToken]> = {
   cakes: [CakeSlice, 'coralSoft', 'ink'],
@@ -60,6 +60,7 @@ export function CategoryTile({
   width,
   detail,
   round = false,
+  quiet = false,
 }: {
   slug: string;
   label: string;
@@ -68,6 +69,8 @@ export function CategoryTile({
   /** For example "12 products". */
   detail?: string;
   round?: boolean;
+  /** Nothing in it nearby yet: its picture stands back behind the others. */
+  quiet?: boolean;
 }) {
   const theme = useTheme();
   const corner = round ? width / 2 : theme.radius.sm;
@@ -90,6 +93,7 @@ export function CategoryTile({
             alignItems: 'center',
             justifyContent: 'center',
             backgroundColor: theme.colors[bg],
+            opacity: quiet ? 0.45 : 1,
           }}
         >
           <Icon size={width * 0.38} strokeWidth={1.5} color={theme.colors[fg]} />
@@ -99,7 +103,8 @@ export function CategoryTile({
       <View style={round && { marginHorizontal: -5 }}>
         <Text
           variant="caption"
-          weight={600}
+          weight={quiet ? 500 : 600}
+          color={quiet ? 'inkMuted' : undefined}
           numberOfLines={round ? 3 : 2}
           maxFontSizeMultiplier={1.4}
           style={{ textAlign: detail ? 'left' : 'center' }}

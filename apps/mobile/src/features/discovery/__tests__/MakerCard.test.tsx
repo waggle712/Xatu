@@ -5,7 +5,7 @@ import { MakerCard } from '../visuals';
 
 jest.mock('lucide-react-native', () => new Proxy({}, { get: () => () => null }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
-jest.mock('../FeedParts', () => ({ distanceText: () => '2.5 km' }));
+jest.mock('../distance', () => ({ distanceText: () => '2.5 km' }));
 jest.mock('../../../components/XImage', () => {
   const { Text } = jest.requireActual('react-native');
   return { XImage: ({ image }: { image: { id: string } }) => <Text>{`photo ${image.id}`}</Text> };

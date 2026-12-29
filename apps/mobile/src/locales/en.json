@@ -757,7 +757,7 @@
       "trichy": "Trichy",
       "categories": "Categories",
       "makersNear": "Makers near you",
-      "nearby": "On sale near you",
+      "nearby": "Products near you",
       "allNearby": "See everything nearby",
       "viewed": "Recently viewed",
       "makerProducts_one": "{{count}} product",
@@ -800,7 +800,8 @@
       "popular": "Popular this week",
       "reels": "Reels",
       "makers": "Makers",
-      "products": "Products"
+      "products": "Products",
+      "moreProducts": "More products"
     },
     "filter": {
       "title": "Filters",
@@ -888,7 +889,9 @@
       "policies": "Shop policies",
       "policiesBody": "Orders can be cancelled before the maker accepts them. Refunds follow the app's refund rules.",
       "openUntil": "Open now, until {{time}}",
-      "closedNow": "Closed right now. You can still order."
+      "closedNow": "Closed right now.",
+      "closedNowOrder": "Closed right now. You can still order.",
+      "closedNowAsk": "Closed right now. You can still ask the seller."
     },
     "bag": {
       "titleCount_one": "My bag ({{count}} item)",
@@ -995,6 +998,7 @@
     },
     "profile": {
       "guest": "Guest",
+      "addName": "Add your name",
       "edit": "Edit profile",
       "editSubtitle": "This name is shown to makers on your orders",
       "name": "Your name",

@@ -12,6 +12,7 @@ import { useSession } from '../../store/session';
 import { useCheckoutEnabled } from '../orders/api';
 import { useQuickAdd } from '../orders/parts';
 import { SaveButton } from '../social/SocialButtons';
+import { distanceText } from './distance';
 
 export interface TileProduct {
   id: string;
@@ -20,12 +21,19 @@ export interface TileProduct {
   fromPricePaise: number;
   hasOptions: boolean;
   inStock: boolean;
+  madeToOrder?: boolean;
+  leadTimeDays?: number | null;
+  /** From the buyer's place; only in lists that are measured from it. */
+  distanceKm?: number;
   photo: Image | null;
   maker?: { handle: string; businessName: string; verified: boolean };
   rating?: RatingSummary;
   /** Set only when Add needs no choice first; otherwise the tile has no Add. */
   quickAddVariantId?: string;
 }
+
+/** Shown before anything else gets a place between the products: three rows of two, two of three. */
+export const FIRST_PRODUCTS = 6;
 
 export type TileSource = 'feed' | 'search' | 'saved' | 'product';
 
@@ -36,13 +44,24 @@ function useTile(item: TileProduct, position: number, source: TileSource) {
   const title = language === 'ta' ? item.titleTa || item.title : item.title;
   const price = formatPaise(item.fromPricePaise);
   const priceLabel = item.hasOptions ? t('catalog.from', { price }) : price;
+  const ready =
+    !item.madeToOrder || !item.inStock
+      ? null
+      : item.leadTimeDays
+        ? t('v.product.readyIn', { count: item.leadTimeDays })
+        : t('v.product.fact.time');
+  const facts = [ready, item.distanceKm === undefined ? null : distanceText(item.distanceKm, t)]
+    .filter(Boolean)
+    .join(', ');
   return {
     title,
     priceLabel,
+    facts,
     label: [
       title,
       item.maker?.businessName,
       priceLabel,
+      facts,
       item.rating?.average
         ? t('a11y.rating', { rating: item.rating.average.toFixed(1), count: item.rating.count })
         : null,
@@ -119,7 +138,7 @@ export const ProductTile = memo(function ProductTile({
   const theme = useTheme();
   const checkout = useCheckoutEnabled();
   const quick = useQuickAdd();
-  const { title, priceLabel, label, open } = useTile(item, position, source);
+  const { title, priceLabel, facts, label, open } = useTile(item, position, source);
   const variant = checkout && item.inStock ? item.quickAddVariantId : undefined;
   const busy = !!variant && quick.pending === variant;
   const photoHeight = width / aspectRatio;
@@ -165,6 +184,11 @@ export const ProductTile = memo(function ProductTile({
             {title}
           </Text>
           {item.maker ? <MadeBy maker={item.maker} /> : null}
+          {facts ? (
+            <Text variant="caption" color="inkMuted" numberOfLines={2}>
+              {facts}
+            </Text>
+          ) : null}
         </View>
       </Press>
       <View style={{ position: 'absolute', top: 0, right: 0 }}>

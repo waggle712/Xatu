@@ -32,6 +32,8 @@ const toTile = (p: PublicProduct): TileProduct => ({
   fromPricePaise: fromPrice(p.variants),
   hasOptions: p.variants.length > 1,
   inStock: p.madeToOrder || p.variants.some((v) => v.stock > 0),
+  madeToOrder: p.madeToOrder,
+  leadTimeDays: p.leadTimeDays,
   photo: p.photos[0] ?? null,
   maker: p.maker,
 });

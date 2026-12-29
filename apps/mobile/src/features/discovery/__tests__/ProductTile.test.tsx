@@ -27,11 +27,11 @@ const item = (inStock: boolean) =>
     maker: { handle: 'm', businessName: 'Test Clay Studio', verified: true },
   }) satisfies TileProduct;
 
-async function open(inStock: boolean) {
+async function open(inStock: boolean, more: Partial<TileProduct> = {}) {
   await i18n.changeLanguage('en');
   await render(
     <ThemeProvider>
-      <ProductTile item={item(inStock)} width={160} position={0} source="feed" />
+      <ProductTile item={{ ...item(inStock), ...more }} width={160} position={0} source="feed" />
     </ThemeProvider>,
   );
 }
@@ -47,4 +47,23 @@ it('"Sold out" sits on the photo, not over the maker\'s name', async () => {
 it('says nothing about stock while it can be bought', async () => {
   await open(true);
   expect(screen.queryByText('Sold out')).toBeNull();
+});
+
+it('says how long it takes to make and how far away the maker is', async () => {
+  await open(true, { madeToOrder: true, leadTimeDays: 2, distanceKm: 2.5 });
+  expect(screen.getByText('Ready in 2 days, 2.5 km')).toBeTruthy();
+  expect(screen.getByLabelText(/Ready in 2 days, 2.5 km/)).toBeTruthy();
+});
+
+it('does not guess the days when the server does not send them', async () => {
+  await open(true, { madeToOrder: true, distanceKm: 0.4 });
+  expect(screen.getByText('Made after you order, under 1 km')).toBeTruthy();
+});
+
+it('says nothing about making for a ready or a sold-out product', async () => {
+  await open(true, { madeToOrder: false, distanceKm: 3 });
+  expect(screen.getByText('3 km')).toBeTruthy();
+  screen.unmount();
+  await open(false, { madeToOrder: true, leadTimeDays: 2 });
+  expect(screen.queryByText(/Ready in/)).toBeNull();
 });

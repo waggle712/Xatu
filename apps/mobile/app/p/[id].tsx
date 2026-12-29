@@ -4,7 +4,6 @@ import { router, useLocalSearchParams } from 'expo-router';
 import {
   Bike,
   ChevronRight,
-  Clock,
   type LucideIcon,
   MapPin,
   Palette,
@@ -164,15 +163,6 @@ function ProductDetails({
 
   const category = product.category;
   const facts: { icon: LucideIcon; label: string; value: string; to?: string }[] = [
-    ...(product.madeToOrder && product.leadTimeDays
-      ? [
-          {
-            icon: Clock,
-            label: t('v.product.fact.time'),
-            value: t('v.product.readyIn', { count: product.leadTimeDays }),
-          },
-        ]
-      : []),
     {
       icon: product.fulfilmentModes.includes('local_delivery') ? Bike : Store,
       label: t('catalog.page.howToGet'),
@@ -214,36 +204,41 @@ function ProductDetails({
       footer={
         // Without ordering there is nothing to buy: asking the maker is the page's one action.
         buy.ordering ? (
-          <BottomBar row={!largeText}>
-            {canBuy ? (
-              <>
+          <BottomBar>
+            {canBuy ? <BarPrice paise={variant.pricePaise} /> : null}
+            <View style={{ flexDirection: largeText ? 'column' : 'row', gap: theme.space[3] }}>
+              {canBuy ? (
+                <>
+                  <Button
+                    style={largeText ? undefined : { flex: 1 }}
+                    variant="secondary"
+                    label={t('v.product.addToBag')}
+                    loading={buy.adding}
+                    onPress={addToBag}
+                  />
+                  <Button
+                    style={largeText ? undefined : { flex: 1 }}
+                    label={t('v.product.buyNow')}
+                    disabled={buy.adding}
+                    onPress={() => buy.add(() => router.push('/bag'))}
+                  />
+                </>
+              ) : (
                 <Button
                   style={largeText ? undefined : { flex: 1 }}
-                  variant="secondary"
-                  label={t('v.product.addToBag')}
-                  loading={buy.adding}
-                  onPress={addToBag}
+                  label={soldOut ? t('catalog.soldOut') : t('v.product.unavailable')}
+                  disabled
+                  onPress={() => undefined}
                 />
-                <Button
-                  style={largeText ? undefined : { flex: 1 }}
-                  label={t('v.product.buyNow')}
-                  disabled={buy.adding}
-                  onPress={() => buy.add(() => router.push('/bag'))}
-                />
-              </>
-            ) : (
-              <Button
-                style={largeText ? undefined : { flex: 1 }}
-                label={soldOut ? t('catalog.soldOut') : t('v.product.unavailable')}
-                disabled
-                onPress={() => undefined}
-              />
-            )}
+              )}
+            </View>
           </BottomBar>
         ) : canAsk ? (
-          <BottomBar>
+          <BottomBar row={!largeText}>
+            <BarPrice paise={variant.pricePaise} />
             <AskSellerButton
               primary
+              style={largeText ? undefined : { flex: 1 }}
               shopHandle={maker.handle}
               context={{ type: 'product', id: product.id }}
             />
@@ -378,6 +373,21 @@ function ProductDetails({
         <ReportLink target={{ type: 'product', id: product.id }} />
       </View>
     </PhotoPage>
+  );
+}
+
+/** The price of the chosen option, in sight beside the button however far the page is read. */
+function BarPrice({ paise }: { paise: number }) {
+  const { t } = useTranslation();
+  return (
+    <View accessible style={{ flexShrink: 0 }}>
+      <Text variant="title" maxFontSizeMultiplier={1.6}>
+        {formatPaise(paise)}
+      </Text>
+      <Text variant="caption" color="inkMuted" maxFontSizeMultiplier={1.6}>
+        {t('catalog.details.inclGst')}
+      </Text>
+    </View>
   );
 }
 

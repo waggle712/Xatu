@@ -18,6 +18,7 @@ import {
   Settings,
   ShieldCheck,
   Store,
+  User,
   UserCog,
   Users,
 } from 'lucide-react-native';
@@ -60,7 +61,7 @@ export default function ProfileScreen() {
   const unread = inbox.data?.unread ?? 0;
   const shopChat = useServerFlag('shop_chat');
   const chatUnread = useShopChatUnread('buyer');
-  const name = user?.name ?? t('v.profile.guest');
+  const name = user?.name ?? t(user ? 'v.profile.addName' : 'v.profile.guest');
   const ordersCount = countOf(orders.data?.length, orders.hasNextPage);
   const savedCount = countOf(
     saved.data?.pages.reduce((n, p) => n + p.items.length, 0),
@@ -82,9 +83,29 @@ export default function ProfileScreen() {
             paddingVertical: theme.space[4],
           }}
         >
-          <MakerAvatar name={name} size={64} />
+          {user?.name ? (
+            <MakerAvatar name={user.name} size={64} />
+          ) : (
+            <View
+              style={{
+                width: 64,
+                height: 64,
+                borderRadius: 32,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: theme.colors.blush,
+              }}
+            >
+              <User size={30} strokeWidth={1.8} color={theme.colors.brand} />
+            </View>
+          )}
           <View style={{ flex: 1 }}>
-            <Text variant="display" accessibilityRole="header" numberOfLines={2}>
+            <Text
+              variant="display"
+              accessibilityRole="header"
+              numberOfLines={2}
+              onPress={user && !user.name ? () => router.push('/profile-edit' as never) : undefined}
+            >
               {name}
             </Text>
             <Text color="inkMuted">{user ? formatIndianPhone(user.phone) : ''}</Text>

@@ -108,6 +108,8 @@ export const feedItemSchema = z.object({
   hasOptions: z.boolean(),
   inStock: z.boolean(),
   madeToOrder: z.boolean(),
+  /** Days to make it, for a made-to-order product. Optional: an older server leaves it out. */
+  leadTimeDays: z.number().int().nullable().optional(),
   photo: imageSchema.nullable(),
   maker: makerSummarySchema,
   /** From the shop's rounded public point, to one decimal. */

@@ -285,7 +285,18 @@ function Results({ q, onFound }: { q: string; onFound: () => void }) {
     <ProductBrowser
       q={q}
       header={
-        makers.length > 0 || others.length > 0 || reels.data?.length ? (
+        others.length > 0 ? (
+          <Text
+            variant="caption"
+            color="inkMuted"
+            style={{ paddingHorizontal: theme.space[4], paddingTop: theme.space[3] }}
+          >
+            {t('discover.alsoSearched', { terms: others.join(', ') })}
+          </Text>
+        ) : null
+      }
+      after={
+        makers.length > 0 || reels.data?.length ? (
           <View style={{ gap: theme.space[4] }}>
             {makers.length > 0 ? (
               <View style={{ paddingHorizontal: theme.space[4], paddingTop: theme.space[4] }}>
@@ -298,27 +309,7 @@ function Results({ q, onFound }: { q: string; onFound: () => void }) {
               </View>
             ) : null}
             <ReelRail title={t('v.search.reels')} reels={reels.data ?? []} />
-            {others.length > 0 ? (
-              <Text
-                variant="caption"
-                color="inkMuted"
-                style={{ paddingHorizontal: theme.space[4] }}
-              >
-                {t('discover.alsoSearched', { terms: others.join(', ') })}
-              </Text>
-            ) : null}
           </View>
-        ) : null
-      }
-      title={
-        makers.length > 0 || reels.data?.length ? (
-          <Text
-            variant="title"
-            accessibilityRole="header"
-            style={{ paddingHorizontal: theme.space[4] }}
-          >
-            {t('v.search.products')}
-          </Text>
         ) : null
       }
     />

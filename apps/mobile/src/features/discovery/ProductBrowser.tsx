@@ -1,5 +1,5 @@
 import type { FeedItem } from '@xatu/shared';
-import { Button, useTheme } from '@xatu/ui';
+import { Button, Text, useTheme } from '@xatu/ui';
 import { type ReactElement, type ReactNode, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -14,7 +14,7 @@ import { errorMessage } from '../../lib/errors';
 import { useRefreshByUser } from '../../lib/useRefreshByUser';
 import { type Refine, useFeed, useSearch } from './api';
 import { useNavScroll, useNavSpace } from '../../components/floatingNav';
-import { gridSize, ProductTile, TileSkeletons } from './ProductTile';
+import { FIRST_PRODUCTS, gridSize, ProductTile, TileGrid, TileSkeletons } from './ProductTile';
 import { FilterButton, RefineBar } from './RefineBar';
 import { useBuyerLocation } from './useBuyerLocation';
 
@@ -29,6 +29,7 @@ export function ProductBrowser({
   initial = {},
   header,
   title,
+  after,
   top,
 }: {
   category?: string | null;
@@ -37,6 +38,8 @@ export function ProductBrowser({
   header?: ReactElement | null;
   /** Between the header and the sort and filter row; `narrowed`: filters are on. */
   title?: ReactNode | ((narrowed: boolean) => ReactNode);
+  /** Shown once the first products have had their place; first when nothing was found. */
+  after?: ReactElement | null;
   top?: (filterButton: ReactNode) => ReactNode;
 }) {
   const { t } = useTranslation();
@@ -79,6 +82,10 @@ export function ProductBrowser({
     Object.values(others).filter((v) => v !== undefined).length +
     (minPaise !== undefined || maxPaise !== undefined ? 1 : 0);
   const narrowed = used > 0;
+  // With something to put between them, the first products stand above the list itself.
+  const first = after ? items.slice(0, FIRST_PRODUCTS) : [];
+  const rest = after ? items.slice(FIRST_PRODUCTS) : items;
+  const nothingFound = items.length === 0 && !list.isPending && !narrowed;
 
   const products = (
     <FlatList
@@ -89,11 +96,16 @@ export function ProductBrowser({
         navScroll.onScroll(e);
       }}
       key={columns}
-      data={items}
+      data={rest}
       numColumns={columns}
       keyExtractor={(i) => i.id}
       renderItem={({ item, index }) => (
-        <ProductTile item={item} width={tile} position={index} source={q ? 'search' : 'feed'} />
+        <ProductTile
+          item={item}
+          width={tile}
+          position={first.length + index}
+          source={q ? 'search' : 'feed'}
+        />
       )}
       style={{ alignSelf: 'center', width: '100%', maxWidth: 720 }}
       contentContainerStyle={{ gap: theme.space[5], paddingBottom: theme.space[8] + space }}
@@ -108,6 +120,7 @@ export function ProductBrowser({
       ListHeaderComponent={
         <View style={{ gap: theme.space[4], paddingTop: header ? 0 : theme.space[3] }}>
           {header}
+          {nothingFound ? after : null}
           {typeof title === 'function' ? title(narrowed) : title}
           <View
             onLayout={(e) => {
@@ -125,35 +138,55 @@ export function ProductBrowser({
               fixedCategory={category !== null}
             />
           </View>
+          {first.length > 0 ? (
+            <View style={{ paddingHorizontal: theme.space[4] }}>
+              <TileGrid items={first} width={contentWidth} source={q ? 'search' : 'feed'} />
+            </View>
+          ) : null}
+          {first.length > 0 ? after : null}
+          {first.length > 0 && rest.length > 0 ? (
+            <Text
+              variant="title"
+              accessibilityRole="header"
+              style={{ paddingHorizontal: theme.space[4] }}
+            >
+              {t('v.search.moreProducts')}
+            </Text>
+          ) : null}
         </View>
       }
       ListEmptyComponent={
-        <View style={{ paddingHorizontal: theme.space[4] }}>
-          {list.isPending ? (
-            <TileSkeletons width={contentWidth} />
-          ) : list.isError ? (
-            <ErrorState message={errorMessage(list.error, t)} onRetry={() => void list.refetch()} />
-          ) : narrowed ? (
-            <EmptyState
-              art="search"
-              title={t('v.explore.noneFiltered')}
-              body={t('v.explore.noneFilteredBody')}
-              action={
-                <Button
-                  variant="secondary"
-                  label={t('v.filter.clear')}
-                  onPress={() => setRefine({ sort: refine.sort })}
-                />
-              }
-            />
-          ) : (
-            <EmptyState
-              art="search"
-              title={q ? t('discover.noResults', { q }) : t('feed.emptyTitle')}
-              body={q ? t('discover.noResultsBody') : t('feed.emptyBody')}
-            />
-          )}
-        </View>
+        first.length > 0 ? undefined : (
+          <View style={{ paddingHorizontal: theme.space[4] }}>
+            {list.isPending ? (
+              <TileSkeletons width={contentWidth} />
+            ) : list.isError ? (
+              <ErrorState
+                message={errorMessage(list.error, t)}
+                onRetry={() => void list.refetch()}
+              />
+            ) : narrowed ? (
+              <EmptyState
+                art="search"
+                title={t('v.explore.noneFiltered')}
+                body={t('v.explore.noneFilteredBody')}
+                action={
+                  <Button
+                    variant="secondary"
+                    label={t('v.filter.clear')}
+                    onPress={() => setRefine({ sort: refine.sort })}
+                  />
+                }
+              />
+            ) : (
+              <EmptyState
+                art="search"
+                title={q ? t('discover.noResults', { q }) : t('feed.emptyTitle')}
+                body={q ? t('discover.noResultsBody') : t('feed.emptyBody')}
+              />
+            )}
+          </View>
+        )
       }
       ListFooterComponent={
         list.isFetchingNextPage ? (

@@ -123,6 +123,7 @@ function Categories() {
                       : ' '
                 }
                 width={tile}
+                quiet={home.isSuccess && !here}
               />
             );
           })}

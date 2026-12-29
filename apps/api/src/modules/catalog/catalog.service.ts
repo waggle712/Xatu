@@ -1605,6 +1605,7 @@ export class CatalogService {
       hasOptions: variants.length > 1,
       inStock: variants.some((v) => v.stock > 0),
       madeToOrder: row.madeToOrder,
+      leadTimeDays: row.madeToOrder ? row.leadTimeDays : null,
       photo: (first && images.get(first.mediaId)) ?? null,
     };
   }

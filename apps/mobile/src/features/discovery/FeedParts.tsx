@@ -3,7 +3,6 @@ import { Text, useTheme } from '@xatu/ui';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { AppleMaps, GoogleMaps } from 'expo-maps';
-import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Platform, StyleSheet, View } from 'react-native';
 
@@ -13,11 +12,6 @@ const googleMapsConfigured =
 /** Android needs a Google Maps key; without one the Map toggle is hidden, never a blank map. */
 export const mapAvailable =
   Platform.OS === 'ios' || (Platform.OS === 'android' && googleMapsConfigured);
-
-/** Shops are placed to about 1 km, so anything closer just says "under 1 km". */
-export function distanceText(km: number, t: TFunction): string {
-  return km < 1 ? t('feed.kmNear') : t('feed.km', { km });
-}
 
 export function itemTitle(item: Pick<FeedItem, 'title' | 'titleTa'>, language: string): string {
   return language === 'ta' ? item.titleTa || item.title : item.title;

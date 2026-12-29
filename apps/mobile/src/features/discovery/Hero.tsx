@@ -9,7 +9,8 @@ import { SwingTag } from '../../components/SwingTag';
 import { Press } from '../../components/varor';
 import { XImage } from '../../components/XImage';
 import { useSession } from '../../store/session';
-import { distanceText, itemTitle } from './FeedParts';
+import { distanceText } from './distance';
+import { itemTitle } from './FeedParts';
 
 interface Slide {
   key: string;
@@ -90,7 +91,8 @@ export function Hero({ slides, width }: { slides: Slide[]; width: number }) {
   const side = theme.space[4];
   const gap = theme.space[3];
   const card = width - side * 2 - (slides.length > 1 ? theme.space[5] : 0);
-  const photoHeight = Math.min(Math.round(card * 0.6), 340);
+  // Low enough that the products around it stay in sight.
+  const photoHeight = Math.min(Math.round(card * 0.42), 260);
   return (
     <View style={{ gap: theme.space[3] }}>
       <ScrollView

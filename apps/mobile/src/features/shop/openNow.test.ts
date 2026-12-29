@@ -1,4 +1,4 @@
-import { clockLabel, istNow, openState } from './openNow';
+import { clockLabel, closedText, istNow, openState } from './openNow';
 
 const hours = {
   mon: [
@@ -6,6 +6,14 @@ const hours = {
     { open: '16:00', close: '20:00' },
   ],
 };
+
+describe('a closed shop', () => {
+  it('promises an order only while ordering is on', () => {
+    expect(closedText({ order: true, ask: true })).toBe('v.store.closedNowOrder');
+    expect(closedText({ order: false, ask: true })).toBe('v.store.closedNowAsk');
+    expect(closedText({ order: false, ask: false })).toBe('v.store.closedNow');
+  });
+});
 
 describe('opening hours', () => {
   it('uses Indian time, whatever the phone is set to', () => {

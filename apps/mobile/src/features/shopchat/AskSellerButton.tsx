@@ -29,6 +29,7 @@ export function AskSellerButton({
   onPhoto,
   short,
   primary,
+  size,
   style,
 }: {
   shopHandle: string;
@@ -39,6 +40,7 @@ export function AskSellerButton({
   short?: boolean;
   /** The page's main action. */
   primary?: boolean;
+  size?: 'small';
   style?: StyleProp<ViewStyle>;
 }) {
   const { t } = useTranslation();
@@ -78,6 +80,7 @@ export function AskSellerButton({
   }
   return (
     <Button
+      size={size}
       style={style}
       variant={primary ? 'primary' : 'secondary'}
       label={t(short ? 'shopChat.askShort' : 'shopChat.ask')}

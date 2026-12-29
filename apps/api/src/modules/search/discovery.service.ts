@@ -44,6 +44,7 @@ interface Row {
   description: string | null;
   description_ta: string | null;
   made_to_order: boolean;
+  lead_time_days: number | null;
   handle: string;
   business_name: string;
   verified: boolean;
@@ -354,7 +355,7 @@ export class DiscoveryService {
   private candidates(point: Prisma.Sql, radiusM: number, asOf: Date, extra: Prisma.Sql) {
     return Prisma.sql`
       SELECT p.id, p.title, p.title_ta, p.description, p.description_ta, p.made_to_order,
-             p.published_at, s.handle, s.business_name,
+             p.lead_time_days, p.published_at, s.handle, s.business_name,
              s.verification_status = 'verified' AS verified, s.area_name, s.city,
              ST_Distance(s.approx_location, ${point}) AS meters,
              v.min_price, v.total_stock, v.variant_count,
@@ -474,6 +475,7 @@ export class DiscoveryService {
       hasOptions: r.variant_count > 1,
       inStock: r.total_stock > 0,
       madeToOrder: r.made_to_order,
+      leadTimeDays: r.made_to_order ? r.lead_time_days : null,
       photo: (r.media_id && images.get(r.media_id)) || null,
       maker: {
         handle: r.handle,
