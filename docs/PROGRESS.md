@@ -329,7 +329,8 @@ The rules were added after prompts 1–5. These parts of the existing code don't
 - **Sign-in with a real SMS works** in the live Android app (build 3): code received, account made.
   On a first number two codes were sent by Google but never arrived, reason unknown. Google does not
   promise delivery, so WhatsApp codes should be on before the public launch.
+- The first administrator (the owner) was added on 29 Dec; no authenticator is set up yet.
 - **Not checked:** a photo from the app, a restored backup.
 - **Open:** legal name, address and grievance officer are empty, so the site is not ready for the
-  public; the alert emails; the first staff member; backups are kept 1 day (AWS Free plan limit).
+  public; the alert emails; backups are kept 1 day (AWS Free plan limit).
 - **Rollback:** release the previous commit; a release that is not healthy goes back by itself.
