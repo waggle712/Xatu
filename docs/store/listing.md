@@ -107,6 +107,11 @@ Varor திருச்சியின் உள்ளூர் கைவின
 
 **What's new:** திருச்சிக்கான Varor-இன் முதல் வெளியீடு.
 
+## Graphics
+
+`graphics/varor-icon-512.png` (icon) and `graphics/varor-banner-1024x500.png` (feature graphic) are
+the ones saved in Play Console.
+
 ## Screenshots
 
 Phone screenshots, 6 per language, from the release build on a 1080×2400 Android phone and a

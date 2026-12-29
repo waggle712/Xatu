@@ -337,3 +337,12 @@ The rules were added after prompts 1–5. These parts of the existing code don't
 - **Open:** legal name, address and grievance officer are empty, so the site is not ready for the
   public; the alert emails; backups are kept 1 day (AWS Free plan limit).
 - **Rollback:** release the previous commit; a release that is not healthy goes back by itself.
+
+## Google Play (29 Dec 2026)
+
+- The app "Varor" is made in Play Console (`in.varor.app`, personal account). Saved as drafts,
+  nothing sent for review: English listing, icon, feature graphic, privacy policy, data safety, ads,
+  government, financial, health and advertising id answers, category and contact.
+- **Open:** sign-in details for the reviewer, content rating, target audience (18 and over; opens
+  after the sign-in details), phone screenshots, the first upload of the app bundle, 12 or more
+  testers for 14 days, then the application for production.
