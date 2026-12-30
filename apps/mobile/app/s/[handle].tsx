@@ -121,7 +121,10 @@ function ShopProfile({
         }
       : null,
     shop.followerCount > 0
-      ? { value: shop.followerCount.toLocaleString('en-IN'), label: t('social.followers') }
+      ? {
+          value: shop.followerCount.toLocaleString('en-IN'),
+          label: t('social.followers', { count: shop.followerCount }),
+        }
       : null,
   ].filter((n) => n !== null);
 
