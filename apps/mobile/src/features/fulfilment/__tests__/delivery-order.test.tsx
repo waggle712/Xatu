@@ -57,7 +57,9 @@ const finished = (fulfilmentMode: 'pickup' | 'local_delivery') => ({
 });
 
 beforeEach(async () => {
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { gcTime: Infinity } },
+  });
   mockRequest.mockReset().mockResolvedValue({ items: [] });
   mockParams = {};
   await i18n.changeLanguage('en');
