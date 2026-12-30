@@ -62,7 +62,7 @@ export function Shortcuts({ shop }: { shop: MyShop }) {
   ];
   if (list.length === 0) return null;
   return (
-    <Band>
+    <Band tone="plain" style={{ paddingVertical: theme.space[2] }}>
       <View
         style={{ flexDirection: 'row', gap: theme.space[2], paddingHorizontal: theme.space[4] }}
       >

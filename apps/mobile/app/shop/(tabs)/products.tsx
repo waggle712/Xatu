@@ -161,7 +161,18 @@ export default function MakerProducts() {
               }
             />
           ) : (
-            <Band style={{ paddingVertical: 0 }}>
+            <Band
+              style={{
+                gap: 0,
+                paddingVertical: 0,
+                marginTop: theme.space[2],
+                marginHorizontal: theme.space[4],
+                borderRadius: theme.radius.md,
+                borderWidth: 1,
+                borderColor: theme.colors.line,
+                overflow: 'hidden',
+              }}
+            >
               <SellerProductList products={list} />
             </Band>
           )}

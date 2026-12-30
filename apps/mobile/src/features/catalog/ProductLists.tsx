@@ -76,8 +76,8 @@ function SellerRow({
         flexDirection: 'row',
         alignItems: 'center',
         gap: theme.space[3],
-        paddingLeft: theme.space[4],
-        paddingRight: countable ? 0 : theme.space[4],
+        paddingLeft: theme.space[3],
+        paddingRight: countable ? 0 : theme.space[3],
         paddingVertical: theme.space[3],
         backgroundColor: pressed ? theme.colors.surface : 'transparent',
       })}

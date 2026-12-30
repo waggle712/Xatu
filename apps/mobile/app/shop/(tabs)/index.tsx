@@ -65,7 +65,7 @@ function Dashboard({ shop }: { shop: MyShop }) {
 
   return (
     <>
-      <Block style={{ gap: theme.space[2] }}>
+      <Block tone="plain" style={{ gap: theme.space[2], paddingVertical: theme.space[2] }}>
         <Tag
           tone={
             shop.status === 'active' ? 'sage' : shop.status === 'suspended' ? 'critical' : 'warm'
