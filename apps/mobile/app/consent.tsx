@@ -1,20 +1,20 @@
-import { OPTIONAL_CONSENTS, REQUIRED_CONSENTS } from '@xatu/shared';
+import { REQUIRED_CONSENTS } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
 import { Check, ChevronRight } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 import { SimplePage } from '../src/components/SimplePage';
 import { Card, Divider } from '../src/components/varor';
 import { logout } from '../src/features/auth/api';
 import { decision, useConsents, useDecideConsents } from '../src/features/privacy/api';
-import { OptionalRow } from '../src/features/privacy/parts';
 import { errorMessage } from '../src/lib/errors';
 
 /**
- * Shown after sign-in until the current terms and privacy policy are accepted (new people,
- * and everyone after a new version). Optional purposes start off (prompt 21).
+ * Shown to someone signed in who has not accepted the current terms and privacy policy: after a
+ * new version, or an account from before they were asked. New people accept them on the phone
+ * number page. The optional purposes are in Privacy choices, off until turned on there.
  */
 export default function ConsentScreen() {
   const { t } = useTranslation();
@@ -22,22 +22,12 @@ export default function ConsentScreen() {
   const consents = useConsents();
   const decide = useDecideConsents();
   const [accepted, setAccepted] = useState(false);
-  const [optional, setOptional] = useState<Record<string, boolean>>({});
-  // Someone accepting a new version keeps the choices they made before.
-  useEffect(() => {
-    if (!consents.data) return;
-    setOptional(Object.fromEntries(consents.data.map((c) => [c.purpose, c.granted])));
-  }, [consents.data]);
   const updated =
     consents.data?.some(
       (c) => REQUIRED_CONSENTS.includes(c.purpose) && c.version !== null && c.needsAction,
     ) ?? false;
 
-  const submit = () =>
-    decide.mutate([
-      ...REQUIRED_CONSENTS.map((p) => decision(p, true)),
-      ...OPTIONAL_CONSENTS.map((p) => decision(p, !!optional[p])),
-    ]);
+  const submit = () => decide.mutate(REQUIRED_CONSENTS.map((p) => decision(p, true)));
 
   return (
     <SimplePage
@@ -110,20 +100,6 @@ export default function ConsentScreen() {
         <Text style={{ flex: 1 }}>{t('v.privacy.consent.accept')}</Text>
       </Pressable>
 
-      <Text variant="label" color="inkMuted">
-        {t('v.privacy.consent.optional')}
-      </Text>
-      <Card style={{ gap: theme.space[3] }}>
-        {OPTIONAL_CONSENTS.map((p, i) => (
-          <OptionalRow
-            key={p}
-            purpose={p}
-            divider={i > 0}
-            value={!!optional[p]}
-            onChange={(v) => setOptional({ ...optional, [p]: v })}
-          />
-        ))}
-      </Card>
       <Button
         variant="secondary"
         size="small"

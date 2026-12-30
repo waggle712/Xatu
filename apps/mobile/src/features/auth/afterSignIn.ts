@@ -1,19 +1,21 @@
-// Where to go right after sign-in: a new account sees the location screen once; someone who
-// tapped "Are you a maker?" goes straight to opening a shop.
-let next: string | null = null;
+import type { AuthSession } from '@xatu/shared';
+
+// The pages to see right after sign-in, in order. A new account is asked for a name once, then
+// sees the location page; someone who tapped "Sell what you make" goes to opening a shop instead.
+let next: string[] = [];
 let wantsShop = false;
 
 export function setWantsShop(v: boolean): void {
   wantsShop = v;
 }
 
-export function decideAfterSignIn(isNewUser: boolean): void {
-  next = wantsShop ? '/shop/new' : isNewUser ? '/location' : null;
+export function decideAfterSignIn({ isNewUser, user }: AuthSession): void {
+  next = isNewUser && !user.name ? ['/your-name'] : [];
+  if (wantsShop) next.push('/shop/new');
+  else if (isNewUser) next.push('/location');
   wantsShop = false;
 }
 
 export function takeNextRoute(): string | null {
-  const v = next;
-  next = null;
-  return v;
+  return next.shift() ?? null;
 }

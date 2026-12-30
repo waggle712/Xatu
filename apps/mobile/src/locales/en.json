@@ -184,6 +184,8 @@
   "states": {
     "loading": "Loading",
     "errorTitle": "Couldn't load this",
+    "faultTitle": "This page ran into a problem",
+    "faultBody": "The rest of the app still works. Try this page again.",
     "retry": "Try again",
     "offline": "You're offline. Showing what was saved; changes will need internet.",
     "notFoundTitle": "This page isn't here",
@@ -1120,11 +1122,16 @@
     },
     "phone": {
       "title": "Enter your phone number",
-      "agree": "I agree to the Terms of use and Privacy policy",
+      "agree": "I am 18 or older and I accept the terms of use and the privacy policy",
       "read": {
         "terms": "Read the Terms",
         "privacy": "Read the Privacy policy"
       }
+    },
+    "yourName": {
+      "title": "What's your name?",
+      "body": "Makers see it when you message them.",
+      "continue": "Continue"
     },
     "verify": {
       "title": "Enter the code",

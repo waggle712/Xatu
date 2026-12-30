@@ -41,7 +41,7 @@ jest.mock('../phone-auth', () => ({
   sendVerificationCode: (...a: unknown[]) => mockSend(...a),
 }));
 const mockCreateSession = jest.fn();
-jest.mock('../api', () => ({ createSession: (...a: unknown[]) => mockCreateSession(...a) }));
+jest.mock('../api', () => ({ signInAgreed: (...a: unknown[]) => mockCreateSession(...a) }));
 
 import { getPendingVerification, setPendingVerification } from '../pending';
 import { WhatsAppUnavailableError } from '../phone-auth';
@@ -74,6 +74,7 @@ describe('phone screen consent', () => {
     mockSend.mockReturnValue(new Promise(() => undefined));
     const s = await wrap(<PhoneScreen />);
     expect(s.getByRole('checkbox').props.accessibilityState).toEqual({ checked: false });
+    expect(s.getByText(/^I am 18 or older and I accept the terms/)).toBeTruthy();
     const input = s.getByLabelText('Mobile number');
     await fireEvent.changeText(input, '9876543210');
     await fireEvent(input, 'submitEditing');
