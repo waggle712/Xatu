@@ -33,7 +33,7 @@ export const useSession = create<SessionState>((set) => ({
   user: null,
   accessToken: null,
   accessTokenExpiresAt: 0,
-  language: 'ta',
+  language: 'en',
   languageChosen: false,
 
   /** On app start: show the cached user straight away; the API client refreshes tokens on demand. */
@@ -43,15 +43,17 @@ export const useSession = create<SessionState>((set) => ({
       readSecure('user'),
       readSecure('language'),
     ]);
-    if (language === 'ta' || language === 'en') {
-      setLanguage(language);
-      set({ language, languageChosen: true });
-    }
     let user: Me | null;
     try {
       user = userJson ? (JSON.parse(userJson) as Me) : null;
     } catch {
       user = null;
+    }
+    // Someone signed in before the choice was saved on the phone keeps their account's language.
+    const chosen = language ?? user?.language;
+    if (chosen === 'ta' || chosen === 'en') {
+      setLanguage(chosen);
+      set({ language: chosen, languageChosen: true });
     }
     if (refreshToken && user) setSentryUser(user.id);
     set({ status: refreshToken && user ? 'signedIn' : 'signedOut', user });

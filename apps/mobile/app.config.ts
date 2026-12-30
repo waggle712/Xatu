@@ -203,7 +203,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         backgroundColor: '#0A3323',
         image: './assets/images/splash-icon.png',
         imageWidth: 160,
-        dark: { backgroundColor: '#153A29', image: './assets/images/splash-icon.png' },
+        // No dark version: the phone would pick it by its own setting, the app opens in Light.
       },
     ],
     [

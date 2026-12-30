@@ -6,8 +6,8 @@ import { useSession } from '../../store/session';
 
 /** Each language in its own letters first, so nobody needs to read the other one to find theirs. */
 const LANGUAGES: { code: Language; own: string; other: string }[] = [
-  { code: 'ta', own: 'தமிழ்', other: 'Tamil' },
   { code: 'en', own: 'English', other: 'ஆங்கிலம்' },
+  { code: 'ta', own: 'தமிழ்', other: 'Tamil' },
 ];
 
 /** The two languages, the one in use marked. A tap changes the whole app at once. */

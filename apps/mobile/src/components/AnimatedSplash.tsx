@@ -1,5 +1,5 @@
 import { APP_NAME } from '@xatu/config/brand';
-import { useTheme, VAROR_MARK, VAROR_WORD, VarorMark } from '@xatu/ui';
+import { lightColors, VAROR_MARK, VAROR_WORD, VarorMark } from '@xatu/ui';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -27,10 +27,10 @@ const WORD_LENGTH = 2300;
 /**
  * The launch moment, once per cold start. The native splash already shows the crane on dark green,
  * so this only has to write the name under it and lift the green away: about 1.1 seconds. With
- * reduced motion the name is simply there and the page fades out.
+ * reduced motion the name is simply there and the page fades out. The same green in dark, because
+ * the native splash cannot know what the person chose in the app.
  */
 export function AnimatedSplash({ onDone }: { onDone: () => void }) {
-  const theme = useTheme();
   const { height } = useWindowDimensions();
   const reduced = useReducedMotion();
   const write = useSharedValue(reduced ? 1 : 0);
@@ -59,7 +59,7 @@ export function AnimatedSplash({ onDone }: { onDone: () => void }) {
 
   return (
     <Animated.View
-      style={[styles.panel, { backgroundColor: theme.colors.plum }, panel]}
+      style={[styles.panel, { backgroundColor: lightColors.plum }, panel]}
       accessible
       accessibilityLabel={APP_NAME}
     >
@@ -70,7 +70,7 @@ export function AnimatedSplash({ onDone }: { onDone: () => void }) {
         <Svg width={WORD_W} height={WORD_W / VAROR_WORD.ratio} viewBox={VAROR_WORD.viewBox}>
           <AnimatedPath
             d={VAROR_WORD.path}
-            stroke={theme.colors.onPlum}
+            stroke={lightColors.onPlum}
             strokeWidth={VAROR_WORD.strokeWidth}
             strokeLinecap="round"
             strokeLinejoin="round"
