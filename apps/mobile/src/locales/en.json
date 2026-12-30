@@ -189,7 +189,8 @@
     "notFoundTitle": "This page isn't here",
     "notFoundBody": "The link may be old or typed wrong.",
     "goHome": "Go to home",
-    "notOpenTitle": "Not open yet"
+    "notOpenTitle": "Not open yet",
+    "orderingOffBody": "You can order in the app soon. Until then, ask the maker in a message."
   },
   "shop": {
     "open": "Open your shop",
@@ -439,6 +440,11 @@
       "notAvailableBody": "It may have sold out or been removed by the maker.",
       "maker": "Made by {{name}}",
       "loadMore": "Show more"
+    },
+    "stock": {
+      "button": "Stock",
+      "title": "Change stock",
+      "none": "Mark sold out"
     }
   },
   "feed": {
@@ -1072,7 +1078,14 @@
       "title": "Find makers near you",
       "body": "Share your location to see what's made close by. You can change this any time.",
       "allow": "Allow location",
-      "notNow": "Not now"
+      "notNow": "Not now",
+      "why": "We only use it to sort shops by distance. Makers never see where you are.",
+      "settings": "Open phone settings",
+      "choose": "Or choose an area",
+      "area": {
+        "trichy": "Trichy",
+        "thanjavur": "Thanjavur"
+      }
     },
     "intro": {
       "skip": "Skip",
@@ -1160,8 +1173,11 @@
         "all": "All",
         "add": "Add",
         "none": "Nothing here",
-        "noneBody": "No product matches this filter."
-      }
+        "noneBody": "No product matches this filter.",
+        "search": "Search your products",
+        "noneFound": "No product has those words in its name."
+      },
+      "myProducts": "My products"
     },
     "sell": {
       "title": "Sell on {{app}}",
@@ -1761,7 +1777,13 @@
     "buyerFallback": "Buyer",
     "photoPreview": "Photo",
     "blockFailed": "Couldn't change the block. Try again.",
-    "paymentsNoticeSoon": "There is no payment in this app. Don't send money or share card or UPI details in chat."
+    "paymentsNoticeSoon": "There is no payment in this app. Don't send money or share card or UPI details in chat.",
+    "quick": {
+      "available": "Is this available?",
+      "time": "How long does it take to make?",
+      "pickup": "Can I pick it up?",
+      "delivery": "Do you deliver to my area?"
+    }
   },
   "reels": {
     "tooLong": "This video is longer than {{max}} seconds. Choose a shorter one or record a new one.",
@@ -1919,7 +1941,8 @@
     "openReel": "Play the reel with {{name}}, by {{shop}}",
     "seenIn": "See it in a reel",
     "homeRow": "Shop from reels",
-    "shopRow": "Watch their work"
+    "shopRow": "Watch their work",
+    "seeProducts": "See products near you"
   },
   "login": {
     "phone": {

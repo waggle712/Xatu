@@ -21,14 +21,14 @@ import { useSellerEarnings, useShopAction } from '../../../src/features/shop/api
 import { MakerPage } from '../../../src/features/shop/MakerPage';
 import { SellerOrderRow } from '../../../src/features/shop/SellerOrderRow';
 import { shopStatusKey } from '../../../src/features/shop/status';
-import { FromBuyers, isLive, SellMore } from '../../../src/features/shop/tools';
+import { FromBuyers, isLive, SellMore, Shortcuts } from '../../../src/features/shop/tools';
 import { useKyc } from '../../../src/features/trust/api';
 import { errorMessage } from '../../../src/lib/errors';
 
 const DETAILS = ['category', 'story'];
 const LOCATION = ['area', 'pickup_address', 'location'];
 
-/** The maker's first page: what needs an answer now, today's numbers, then ways to sell more. */
+/** The maker's first page: what needs an answer now, the three things makers do most, then today's numbers. */
 export default function MakerHome() {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -99,7 +99,8 @@ function Dashboard({ shop }: { shop: MyShop }) {
         </Band>
       ) : null}
 
-      {live ? <Numbers /> : null}
+      <Shortcuts shop={shop} />
+      {live && fulfilment ? <Numbers /> : null}
       <FromBuyers shop={shop} />
       <SellMore shop={shop} />
     </>
@@ -114,7 +115,6 @@ function Numbers() {
   const fresh = useSellerOrders('new');
   const active = useSellerOrders('active');
   const products = useMyProducts();
-  const orders = useFulfilmentEnabled();
   const earnings = useSellerEarnings();
   const count = (n?: number) => (n === undefined ? '–' : String(n));
   const stats = [
@@ -129,8 +129,7 @@ function Numbers() {
       value: count(products.data?.filter((p) => p.status === 'active').length),
       to: '/shop/products',
     },
-    // Before ordering opens only the products are worth counting.
-  ].filter((s) => orders || s.to === '/shop/products');
+  ];
   const due = earnings.data
     ? formatPaise(earnings.data.waiting.netPaise + earnings.data.onTheWayPaise)
     : '–';
@@ -160,27 +159,23 @@ function Numbers() {
           </Pressable>
         ))}
       </View>
-      {orders ? (
-        <>
-          <Divider />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`${t('earnings.toBePaid')}: ${due}`}
-            onPress={() => router.navigate('/shop/earnings' as never)}
-            style={({ pressed }) => ({
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: theme.space[2],
-              padding: theme.space[4],
-              backgroundColor: pressed ? c.surface : 'transparent',
-            })}
-          >
-            <Text style={{ flex: 1 }}>{t('earnings.toBePaid')}</Text>
-            <Text variant="title">{due}</Text>
-            <ChevronRight size={20} color={c.inkMuted} />
-          </Pressable>
-        </>
-      ) : null}
+      <Divider />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${t('earnings.toBePaid')}: ${due}`}
+        onPress={() => router.navigate('/shop/earnings' as never)}
+        style={({ pressed }) => ({
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: theme.space[2],
+          padding: theme.space[4],
+          backgroundColor: pressed ? c.surface : 'transparent',
+        })}
+      >
+        <Text style={{ flex: 1 }}>{t('earnings.toBePaid')}</Text>
+        <Text variant="title">{due}</Text>
+        <ChevronRight size={20} color={c.inkMuted} />
+      </Pressable>
     </Band>
   );
 }

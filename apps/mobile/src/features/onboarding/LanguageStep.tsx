@@ -20,22 +20,25 @@ export function LanguageStep({ onDone }: { onDone: () => void }) {
       <ScrollView
         contentContainerStyle={{
           flexGrow: 1,
-          justifyContent: 'center',
+          // The logo stays at the top; the question and its two answers sit near the thumb.
+          justifyContent: 'space-between',
           padding: theme.space[4],
           gap: theme.space[6],
         }}
         alwaysBounceVertical={false}
       >
-        <View style={{ alignItems: 'flex-start' }}>
-          <VarorLogo layout="emblem" height={72} />
+        <View style={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <VarorLogo height={168} />
         </View>
-        <View style={{ gap: theme.space[1] }}>
-          <Text variant="display" accessibilityRole="header">
-            {t('v.languageStep.title')}
-          </Text>
-          <Text color="inkMuted">{t('v.languageStep.body')}</Text>
+        <View style={{ gap: theme.space[5] }}>
+          <View style={{ gap: theme.space[1] }}>
+            <Text variant="display" accessibilityRole="header">
+              {t('v.languageStep.title')}
+            </Text>
+            <Text color="inkMuted">{t('v.languageStep.body')}</Text>
+          </View>
+          <LanguageChoice />
         </View>
-        <LanguageChoice />
       </ScrollView>
       <View style={{ padding: theme.space[4] }}>
         <Button

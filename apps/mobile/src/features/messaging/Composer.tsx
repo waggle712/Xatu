@@ -1,9 +1,9 @@
 import { MAX_CHAT_MESSAGE } from '@xatu/shared';
-import { Button, fontFor, Text, useTheme } from '@xatu/ui';
+import { fontFor, Text, useTheme } from '@xatu/ui';
 import { Send } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, TextInput, View } from 'react-native';
 
 /**
  * The message box under a chat: a note, an error line, the text field and Send. `leading` is an
@@ -77,13 +77,33 @@ export function Composer({
             fontSize: 16,
           }}
         />
-        <Button
-          label={t('chat.send')}
-          icon={<Send size={20} strokeWidth={2} color={theme.colors.onMarigold} />}
+        {/* Round and without a word: the box beside it needs the width, most of all in Tamil. */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('chat.send')}
+          accessibilityState={{ disabled: !canSend || sending, busy: sending }}
           disabled={!canSend || sending}
-          loading={sending}
           onPress={onSend}
-        />
+          style={({ pressed }) => ({
+            width: 48,
+            height: 48,
+            borderRadius: 24,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: canSend ? theme.colors.marigold : theme.colors.surfaceWarm,
+            opacity: pressed ? 0.8 : 1,
+          })}
+        >
+          {sending ? (
+            <ActivityIndicator size="small" color={theme.colors.onMarigold} />
+          ) : (
+            <Send
+              size={20}
+              strokeWidth={2}
+              color={canSend ? theme.colors.onMarigold : theme.colors.inkMuted}
+            />
+          )}
+        </Pressable>
       </View>
     </View>
   );

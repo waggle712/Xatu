@@ -4,11 +4,15 @@ import { router } from 'expo-router';
 import { Check, Languages } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BottomBar } from '../../src/components/BottomBar';
 import { LightStatusBar } from '../../src/components/LightStatusBar';
 import { VarorLogo } from '../../src/components/varor';
+import { XImage } from '../../src/components/XImage';
+import { useProductTitle } from '../../src/features/catalog/useProductTitle';
+import { useHome } from '../../src/features/discovery/api';
 import { Intro } from '../../src/features/onboarding/Intro';
 import { LanguageStep } from '../../src/features/onboarding/LanguageStep';
 import { readSecure, writeSecure } from '../../src/lib/secure';
@@ -20,6 +24,9 @@ import { useSession } from '../../src/store/session';
  * always the sign-in page.
  */
 export default function Welcome() {
+  // Asked for while the language and the introduction are on screen: the welcome page shows a
+  // photo from it, and Home opens with it after signing in.
+  useHome(null);
   const [stage, setStage] = useState<'checking' | 'language' | 'intro' | 'welcome'>('checking');
   useEffect(() => {
     void Promise.all([readSecure('onboarded'), readSecure('language')]).then(([seen, language]) =>
@@ -48,6 +55,12 @@ function WelcomePage() {
   const language = useSession((s) => s.language);
   const chooseLanguage = useSession((s) => s.chooseLanguage);
   const other: Language = language === 'ta' ? 'en' : 'ta';
+  const { height } = useWindowDimensions();
+  const reduced = useReducedMotion();
+  const title = useProductTitle();
+  // Something really on sale now. Without internet there is none, and the logo takes its place.
+  const products = useHome(null).data?.sections.flatMap((s) => s.items) ?? [];
+  const shown = height >= 640 ? products.find((p) => p.photo) : undefined;
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.plum }}>
@@ -77,8 +90,28 @@ function WelcomePage() {
           alwaysBounceVertical={false}
         >
           <View style={{ alignItems: 'flex-start' }}>
-            <VarorLogo height={150} onDark />
+            {shown ? (
+              <VarorLogo layout="row" height={52} onDark />
+            ) : (
+              <VarorLogo height={150} onDark />
+            )}
           </View>
+          {shown ? (
+            <Animated.View
+              entering={reduced ? undefined : FadeIn.duration(250)}
+              style={{ gap: theme.space[2] }}
+            >
+              <XImage
+                image={shown.photo}
+                accessibilityLabel={title(shown)}
+                borderRadius={theme.radius.lg}
+                style={{ aspectRatio: undefined, height: Math.min(height * 0.25, 240) }}
+              />
+              <Text variant="caption" color="onPlum" numberOfLines={1}>
+                {`${title(shown)}, ${shown.maker.businessName}`}
+              </Text>
+            </Animated.View>
+          ) : null}
           <View style={{ gap: theme.space[4] }}>
             <Text variant="hero" color="onPlum" accessibilityRole="header">
               {t('v.welcome.title')}

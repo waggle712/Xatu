@@ -11,6 +11,7 @@ import { newKey } from '../../src/features/customs/api';
 import { useCreateGroup, useGroupSlots } from '../../src/features/groups/api';
 import { errorMessage } from '../../src/lib/errors';
 import { useSession } from '../../src/store/session';
+import { whileOrdering } from '../../src/features/orders/OrderingGate';
 
 const HOUR = 3_600_000;
 /** Close-time choices: in 1 h, 3 h, or tomorrow at 10:00 IST. Rounded to the next 5 minutes. */
@@ -28,7 +29,7 @@ function closeChoices(now = Date.now()): { key: string; at: string }[] {
 }
 
 /** Order Together (prompt 29): start a group at this maker and share the link. */
-export default function NewGroupScreen() {
+function NewGroupScreen() {
   const { t } = useTranslation();
   const language = useSession((x) => x.language);
   const theme = useTheme();
@@ -110,3 +111,5 @@ export default function NewGroupScreen() {
     </SimplePage>
   );
 }
+
+export default whileOrdering(NewGroupScreen);

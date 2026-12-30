@@ -20,10 +20,11 @@ const mockBlock = jest.fn();
 const mockBlockState = jest.fn(() => ({ isError: false }));
 const mockEarlier = jest.fn();
 const mockThread = jest.fn();
+const mockSend = jest.fn();
 jest.mock('../api', () => ({
   useOpenConversation: () => ({ mutateAsync: mockOpen, isPending: false }),
   useThread: () => mockThread(),
-  useSendShopMessage: () => ({ mutate: jest.fn(), isPending: false, isError: false }),
+  useSendShopMessage: () => ({ mutate: mockSend, isPending: false, isError: false }),
   useBlock: () => ({ mutate: mockBlock, isPending: false, ...mockBlockState() }),
   fetchEarlier: (...a: unknown[]) => mockEarlier(...a),
   MESSAGE_PAGE: 100,
@@ -53,6 +54,18 @@ const msg = (over: Partial<ShopMessageView> = {}): ShopMessageView => ({
   createdAt: '2026-12-15T05:00:00.000Z',
   ...over,
 });
+const mockProduct = jest.fn();
+jest.mock('../../catalog/api', () => ({ usePublicProduct: () => mockProduct() }));
+jest.mock('../../../components/XImage', () => ({ XImage: () => null }));
+const pot = {
+  id: 'p1',
+  title: 'Clay pot',
+  titleTa: 'மண் பானை',
+  madeToOrder: false,
+  leadTimeDays: null,
+  variants: [{ pricePaise: 25_000, stock: 3 }],
+  photos: [],
+};
 const wrap = (ui: React.ReactElement) => render(<ThemeProvider>{ui}</ThemeProvider>);
 const ready = (conversation: ConversationView, items: ShopMessageView[]) =>
   mockThread.mockReturnValue({
@@ -66,7 +79,7 @@ beforeEach(async () => {
   jest.clearAllMocks();
   await i18n.changeLanguage('en');
   mockFlag.mockReturnValue(true);
-  useSession.setState({ user: { id: 'u1', name: 'Ravi' } as never });
+  useSession.setState({ language: 'en', user: { id: 'u1', name: 'Ravi' } as never });
 });
 
 describe('AskSellerButton', () => {
@@ -103,7 +116,74 @@ describe('AskSellerButton', () => {
   });
 });
 
+describe('What a chat is about', () => {
+  const about = conv({ context: { type: 'product', id: 'p1' } });
+
+  it('shows the product itself to the shop too, and opens it', async () => {
+    mockProduct.mockReturnValue({ isPending: false, data: pot });
+    ready({ ...about, me: 'seller' }, [msg()]);
+    const s = await wrap(<Thread conversationId="c1" />);
+    expect(s.getByText('Clay pot')).toBeTruthy();
+    await fireEvent.press(s.getByLabelText('Clay pot, ₹250, In stock'));
+    expect(router.push).toHaveBeenCalledWith('/p/p1');
+  });
+
+  it('says how long a made-to-order product takes', async () => {
+    mockProduct.mockReturnValue({
+      isPending: false,
+      data: { ...pot, madeToOrder: true, leadTimeDays: 2 },
+    });
+    ready(about, []);
+    const s = await wrap(<Thread conversationId="c1" />);
+    expect(s.getByText('Made to order, ready in 2 days')).toBeTruthy();
+  });
+
+  it('keeps the plain line when the product is gone', async () => {
+    mockProduct.mockReturnValue({ isPending: false, data: undefined });
+    ready(about, []);
+    const s = await wrap(<Thread conversationId="c1" />);
+    expect(s.getByText(i18n.t('shopChat.aboutProduct'))).toBeTruthy();
+  });
+});
+
+describe('Quick questions', () => {
+  const first = 'Is this available?';
+
+  it('puts the words in the box and leaves sending to the buyer', async () => {
+    ready(conv(), []);
+    const s = await wrap(<Thread conversationId="c1" />);
+    await fireEvent.press(s.getByText(first));
+    expect(s.getByLabelText(i18n.t('chat.placeholder')).props.value).toBe(first);
+    expect(mockSend).not.toHaveBeenCalled();
+    expect(s.queryByText('Can I pick it up?')).toBeNull();
+    await fireEvent.press(s.getByLabelText(i18n.t('chat.send')));
+    expect(mockSend.mock.calls[0]![0]).toEqual({ body: first });
+  });
+
+  it('are only for a buyer who has not written yet', async () => {
+    ready(conv({ me: 'seller' }), []);
+    const shop = await wrap(<Thread conversationId="c1" />);
+    expect(shop.queryByText(first)).toBeNull();
+    await shop.unmount();
+    ready(conv(), [msg()]);
+    const later = await wrap(<Thread conversationId="c1" />);
+    expect(later.queryByText(first)).toBeNull();
+  });
+});
+
 describe('Thread', () => {
+  it('says which day the messages are from, once a day', async () => {
+    const at = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString();
+    ready(conv(), [
+      msg({ id: 'm1', createdAt: at(1) }),
+      msg({ id: 'm2', createdAt: at(0) }),
+      msg({ id: 'm3', createdAt: at(0) }),
+    ]);
+    const s = await wrap(<Thread conversationId="c1" />);
+    expect(s.getAllByText('Yesterday')).toHaveLength(1);
+    expect(s.getAllByText('Today')).toHaveLength(1);
+  });
+
   it('shows the blocked text and disables the composer when canSend is false', async () => {
     ready(conv({ blocked: true, canSend: false }), [msg()]);
     const s = await wrap(<Thread conversationId="c1" />);

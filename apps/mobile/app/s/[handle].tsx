@@ -41,9 +41,10 @@ type Tab = 'products' | 'reviews' | 'about';
 type Sort = 'newest' | 'price_low' | 'price_high';
 const SORTS: Sort[] = ['newest', 'price_low', 'price_high'];
 
-const coverHeightFor = (width: number) => Math.min(Math.round(width * 0.62), 340);
+/** Low enough that the first products stand on the same screen. */
+const coverHeightFor = (width: number) => Math.min(Math.round(width * 0.4), 260);
 
-/** A maker's shop: their cover, their name on the tag, their story, then what they make. */
+/** A maker's shop: their cover, their name on the tag, then what they make. Their story is in About. */
 export default function PublicShopScreen() {
   const { handle } = useLocalSearchParams<{ handle: string }>();
   const { t } = useTranslation();
@@ -176,7 +177,7 @@ function ShopProfile({
         ) : null
       }
     >
-      <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>
+      <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[3] }}>
         <SwingTag style={{ marginTop: -44, minHeight: 88 }}>
           <View style={{ flex: 1 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -212,19 +213,17 @@ function ShopProfile({
         <OfflineBanner />
 
         {numbers.length > 0 ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[5] }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.space[4] }}>
             {numbers.map((n) => (
-              <View key={n.label} accessible accessibilityLabel={`${n.value} ${n.label}`}>
-                <Text variant="title">{n.value}</Text>
-                <Text variant="caption" color="inkMuted">
-                  {n.label}
-                </Text>
-              </View>
+              <Text key={n.label} variant="label" weight={400} color="inkMuted">
+                <Text variant="label" weight={700}>
+                  {n.value}
+                </Text>{' '}
+                {n.label}
+              </Text>
             ))}
           </View>
         ) : null}
-
-        {story ? <Text numberOfLines={4}>{story}</Text> : null}
         {open ? (
           <Text variant="label" color={open.open ? 'sage' : 'inkMuted'}>
             {open.open
@@ -244,7 +243,7 @@ function ShopProfile({
         ) : null}
       </View>
 
-      <View style={{ paddingTop: theme.space[4], paddingBottom: theme.space[4] }}>
+      <View style={{ paddingTop: theme.space[3], paddingBottom: theme.space[3] }}>
         <Tabs
           value={tab}
           onChange={setTab}

@@ -9,9 +9,10 @@ import { SimplePage } from '../src/components/SimplePage';
 import { TextField } from '../src/components/TextField';
 import { useAddresses, useSaveAddress } from '../src/features/orders/api';
 import { errorMessage } from '../src/lib/errors';
+import { whileOrdering } from '../src/features/orders/OrderingGate';
 
 /** Add a delivery address, or change a saved one (`?id=`). */
-export default function AddressScreen() {
+function AddressScreen() {
   const { t } = useTranslation();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const saved = useAddresses();
@@ -141,3 +142,5 @@ function AddressForm({ address }: { address?: Address }) {
     </SimplePage>
   );
 }
+
+export default whileOrdering(AddressScreen);

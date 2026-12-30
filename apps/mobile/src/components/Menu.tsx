@@ -83,25 +83,31 @@ export function MenuRow({
         ) : null}
       </View>
       {value ? <Text color="inkMuted">{value}</Text> : null}
-      {badge ? (
-        <View
-          style={{
-            minWidth: 24,
-            height: 24,
-            borderRadius: 12,
-            paddingHorizontal: 6,
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: c.coral,
-          }}
-        >
-          <Text variant="caption" weight={700} color="onCoral" maxFontSizeMultiplier={1.3}>
-            {String(badge)}
-          </Text>
-        </View>
-      ) : null}
+      {badge ? <CountBadge count={badge} /> : null}
       <ChevronRight size={20} color={c.inkMuted} />
     </Pressable>
+  );
+}
+
+/** How many things wait behind a button. */
+export function CountBadge({ count }: { count: number }) {
+  const theme = useTheme();
+  return (
+    <View
+      style={{
+        minWidth: 24,
+        height: 24,
+        borderRadius: 12,
+        paddingHorizontal: 6,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: theme.colors.coral,
+      }}
+    >
+      <Text variant="caption" weight={700} color="onCoral" maxFontSizeMultiplier={1.3}>
+        {count > 99 ? '99+' : String(count)}
+      </Text>
+    </View>
   );
 }
 

@@ -1,8 +1,8 @@
 import { SHOP_CHAT_LIMITS, type ShopMessageView } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
-import { Ban, Flag, ImagePlus, ShoppingBag, X } from 'lucide-react-native';
-import { type ComponentRef, useRef, useState } from 'react';
+import { Ban, Flag, ImagePlus, X } from 'lucide-react-native';
+import { type ComponentRef, Fragment, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -15,11 +15,14 @@ import { ApiRequestError } from '../../lib/api';
 import { errorMessage } from '../../lib/errors';
 import { useCheckoutEnabled } from '../orders/api';
 import { useSession } from '../../store/session';
-import { timeOf } from '../fulfilment/format';
+import { dayOffset, timeOf } from '../fulfilment/format';
 import { useImageUpload } from '../media/useImageUpload';
 import { Composer } from '../messaging/Composer';
+import { DayDivider } from '../messaging/DayDivider';
 import { MessageBubble } from '../messaging/MessageBubble';
 import { fetchEarlier, MESSAGE_PAGE, useBlock, useSendShopMessage, useThread } from './api';
+import { ContextCard } from './ContextCard';
+import { QuickQuestions } from './QuickQuestions';
 
 const SQUARE: [number, number] = [1, 1];
 
@@ -233,19 +236,25 @@ function ThreadBody({ conversationId }: { conversationId: string }) {
                   )}
                 />
               ) : (
-                all.map((m) => {
+                all.map((m, i) => {
                   const mine = m.from === thread.data.conversation.me;
+                  const sent = new Date(m.createdAt);
+                  const before = all[i - 1];
                   return (
-                    <MessageBubble
-                      key={m.id}
-                      mine={mine}
-                      senderLabel={mine ? t('chat.you') : t(`shopChat.from.${m.from}`)}
-                      body={m.body}
-                      removed={!!m.removed}
-                      time={timeOf(new Date(m.createdAt), lang)}
-                    >
-                      {photoRow(m)}
-                    </MessageBubble>
+                    <Fragment key={m.id}>
+                      {!before || dayOffset(sent, new Date(before.createdAt)) !== 0 ? (
+                        <DayDivider day={sent} />
+                      ) : null}
+                      <MessageBubble
+                        mine={mine}
+                        senderLabel={mine ? t('chat.you') : t(`shopChat.from.${m.from}`)}
+                        body={m.body}
+                        removed={!!m.removed}
+                        time={timeOf(sent, lang)}
+                      >
+                        {photoRow(m)}
+                      </MessageBubble>
+                    </Fragment>
                   );
                 })
               )}
@@ -295,6 +304,10 @@ function ThreadBody({ conversationId }: { conversationId: string }) {
                     <Text variant="caption" color="inkMuted">
                       {t('shopChat.photoUploading')}
                     </Text>
+                  ) : thread.data.conversation.me === 'buyer' &&
+                    !text &&
+                    !all.some((m) => m.from === 'buyer') ? (
+                    <QuickQuestions onPick={setText} />
                   ) : null
                 }
                 leading={
@@ -317,34 +330,5 @@ function ThreadBody({ conversationId }: { conversationId: string }) {
         )}
       </KeyboardRoom>
     </SafeAreaView>
-  );
-}
-
-/** "About a product / reel" at the top of a conversation that started from one. */
-function ContextCard({ context }: { context: { type: 'product' | 'reel'; id: string } }) {
-  const { t } = useTranslation();
-  const theme = useTheme();
-  const open = context.type === 'product';
-  return (
-    <Pressable
-      accessibilityRole={open ? 'button' : 'text'}
-      accessibilityLabel={t(open ? 'shopChat.aboutProduct' : 'shopChat.aboutReel')}
-      disabled={!open}
-      onPress={() => router.push(`/p/${context.id}` as never)}
-      style={{
-        minHeight: 48,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: theme.space[3],
-        padding: theme.space[3],
-        borderRadius: theme.radius.md,
-        borderWidth: 1,
-        borderColor: theme.colors.line,
-        backgroundColor: theme.colors.surfaceRaised,
-      }}
-    >
-      <ShoppingBag size={22} color={theme.colors.brand} />
-      <Text style={{ flex: 1 }}>{t(open ? 'shopChat.aboutProduct' : 'shopChat.aboutReel')}</Text>
-    </Pressable>
   );
 }

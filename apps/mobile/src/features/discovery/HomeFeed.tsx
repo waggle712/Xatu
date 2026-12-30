@@ -139,7 +139,15 @@ export function HomeFeed() {
         }}
         refreshControl={<RefreshControl {...pull} />}
       >
-        <HomeTop located={!!location.point} />
+        <HomeTop
+          place={
+            location.area
+              ? t(`v.location.area.${location.area}`)
+              : location.point
+                ? t('v.home.nearYou')
+                : t('v.home.trichy')
+          }
+        />
         <View
           style={{
             backgroundColor: theme.colors.plum,
@@ -326,7 +334,7 @@ export function HomeFeed() {
 }
 
 /** The dark green top: the logo, where, notifications and bag. It scrolls away. */
-function HomeTop({ located }: { located: boolean }) {
+function HomeTop({ place }: { place: string }) {
   const { t } = useTranslation();
   const theme = useTheme();
   const alerts = useNotificationsEnabled();
@@ -336,7 +344,6 @@ function HomeTop({ located }: { located: boolean }) {
   const social = useSocialEnabled();
   const reels = useServerFlag('reels');
   const fg = theme.colors.onPlum;
-  const place = located ? t('v.home.nearYou') : t('v.home.trichy');
   return (
     <View
       style={{
