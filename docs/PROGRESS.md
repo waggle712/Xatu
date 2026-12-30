@@ -410,6 +410,9 @@ The rules were added after prompts 1–5. These parts of the existing code don't
   message shows as sending, held until there is internet, or not sent with "Try again" and "Delete".
   Every message carries an `Idempotency-Key`, so a repeat is stored once; the header is optional,
   so older apps keep working.
+  Android can run a scroll command before it lays out the change that asked for it, so the list looks
+  at where it really is after each move and asks again (half a second at most). On a small phone the
+  two notes step aside while the keyboard is open.
 - **Start:** a new phone opens in English and Light, whatever the phone is set to. Tamil is one tap
   away on the first page. A saved choice stays, "follow the phone" too. The start picture has one
   colour.
