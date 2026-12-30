@@ -9,7 +9,7 @@ import {
 import { AnalyticsService } from '../../analytics/analytics.service.js';
 import { AppError } from '../../common/errors.js';
 import { env } from '../../config/env.js';
-import type { Prisma, User } from '../../generated/prisma/client.js';
+import type { Prisma, Session, User } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import {
   FirebaseVerifier,
@@ -25,6 +25,9 @@ export interface ClientInfo {
   ip?: string;
   userAgent?: string;
 }
+
+/** How long after a refresh the phone may ask again because the answer did not arrive. */
+const LOST_ANSWER_MS = 10 * 60_000;
 
 type UserWithSeller = User & { sellerProfile: { id: string } | null; consentRequired: boolean };
 
@@ -77,7 +80,7 @@ export class IdentityService {
       });
     }
     const full = await this.loadUser(user.id);
-    const session = await this.issueSession(
+    const { answer: session } = await this.issueSession(
       full,
       { deviceName: input.deviceName, ...client },
       isNewUser,
@@ -172,47 +175,72 @@ export class IdentityService {
     return created;
   }
 
-  /** Rotates a refresh token. Reusing an already-rotated token revokes every session of that user. */
+  /**
+   * Rotates a refresh token. An already-rotated token means two people may hold this login, so
+   * every session of that user is revoked, unless it is only this phone asking again because the
+   * answer never arrived (see `takeBackUnusedTx`).
+   */
   async refresh(refreshToken: string, client: ClientInfo): Promise<AuthSession> {
-    const hash = this.tokens.hashRefreshToken(refreshToken);
-    const session = await this.prisma.session.findUnique({ where: { refreshTokenHash: hash } });
-    if (!session) throw invalidRefresh();
+    const found = await this.prisma.session.findUnique({
+      where: { refreshTokenHash: this.tokens.hashRefreshToken(refreshToken) },
+      select: { id: true, userId: true },
+    });
+    if (!found) throw invalidRefresh();
 
-    if (session.revokedAt) {
-      await this.revokeAllSessions(session.userId);
+    const result = await this.prisma.$transaction(async (tx) => {
+      // One at a time: a second request with this token waits, then sees what the first one did.
+      await tx.$queryRaw`SELECT id FROM sessions WHERE id = ${found.id}::uuid FOR UPDATE`;
+      const session = await tx.session.findUniqueOrThrow({ where: { id: found.id } });
+      if (session.revokedAt) {
+        if (!(await this.takeBackUnusedTx(tx, session, client))) return 'reused' as const;
+      } else {
+        if (session.expiresAt.getTime() <= Date.now()) return invalidRefresh();
+        await tx.session.update({ where: { id: session.id }, data: { revokedAt: new Date() } });
+      }
+      const user = await this.loadUser(session.userId, tx);
+      const problem = signInProblem(user);
+      if (problem) return problem;
+      const { id, answer } = await this.issueSession(
+        user,
+        { deviceName: session.deviceName ?? undefined, ...client },
+        false,
+        tx,
+      );
+      await tx.session.update({ where: { id: session.id }, data: { replacedById: id } });
+      return answer;
+    });
+
+    // Outside the transaction, so that what it changed stays changed.
+    if (result === 'reused') {
+      await this.revokeAllSessions(found.userId);
       this.logger.warn(
-        `Refresh token reuse detected for user ${session.userId}; all sessions revoked`,
+        `Refresh token reuse detected for user ${found.userId}; all sessions revoked`,
       );
       throw invalidRefresh();
     }
-    if (session.expiresAt.getTime() <= Date.now()) throw invalidRefresh();
+    if (result instanceof AppError) throw result;
+    return result;
+  }
 
-    // Conditional update so two concurrent refreshes cannot both succeed.
-    const { count } = await this.prisma.session.updateMany({
-      where: { id: session.id, revokedAt: null },
+  /**
+   * On a weak network the answer to a refresh gets lost: the phone still has the old token and
+   * sends it again. That is accepted soon after the first time, from the same app, while the
+   * session made for the lost answer was never used. That session is closed without a successor:
+   * if somebody does hold its token, using it counts as reuse and signs everyone out.
+   */
+  private async takeBackUnusedTx(
+    tx: Prisma.TransactionClient,
+    session: Session,
+    client: ClientInfo,
+  ): Promise<boolean> {
+    if (!session.revokedAt || !session.replacedById) return false;
+    if (Date.now() - session.revokedAt.getTime() > LOST_ANSWER_MS) return false;
+    if (session.userAgent !== storedUserAgent(client)) return false;
+    const { count } = await tx.session.updateMany({
+      where: { id: session.replacedById, revokedAt: null },
       data: { revokedAt: new Date() },
     });
-    if (count === 0) {
-      await this.revokeAllSessions(session.userId);
-      throw invalidRefresh();
-    }
-
-    const user = await this.loadUser(session.userId);
-    this.assertCanSignIn(user);
-    const issued = await this.issueSession(
-      user,
-      { deviceName: session.deviceName ?? undefined, ...client },
-      false,
-    );
-    const newSession = await this.prisma.session.findUniqueOrThrow({
-      where: { refreshTokenHash: this.tokens.hashRefreshToken(issued.refreshToken) },
-      select: { id: true },
-    });
-    await this.prisma.session.update({
-      where: { id: session.id },
-      data: { replacedById: newSession.id },
-    });
-    return issued;
+    return count === 1;
   }
 
   /** Revokes one session. Unknown or already-revoked tokens are ignored (logout is idempotent). */
@@ -291,7 +319,8 @@ export class IdentityService {
     user: UserWithSeller,
     meta: ClientInfo & { deviceName?: string },
     isNewUser: boolean,
-  ): Promise<AuthSession> {
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<{ id: string; answer: AuthSession }> {
     const refreshToken = this.tokens.newRefreshToken();
     const refreshExpiresAt = new Date(
       Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000,
@@ -301,41 +330,38 @@ export class IdentityService {
       refreshTokenHash: this.tokens.hashRefreshToken(refreshToken),
       deviceName: meta.deviceName ?? null,
       ip: meta.ip ?? null,
-      userAgent: meta.userAgent?.slice(0, 300) ?? null,
+      userAgent: storedUserAgent(meta),
       expiresAt: refreshExpiresAt,
     };
-    await this.prisma.session.create({ data });
+    const { id } = await db.session.create({ data, select: { id: true } });
     const access = await this.tokens.signAccessToken({ sub: user.id, roles: user.roles });
     return {
-      accessToken: access.token,
-      accessTokenExpiresAt: access.expiresAt.toISOString(),
-      refreshToken,
-      refreshTokenExpiresAt: refreshExpiresAt.toISOString(),
-      user: toMe(user),
-      isNewUser,
+      id,
+      answer: {
+        accessToken: access.token,
+        accessTokenExpiresAt: access.expiresAt.toISOString(),
+        refreshToken,
+        refreshTokenExpiresAt: refreshExpiresAt.toISOString(),
+        user: toMe(user),
+        isNewUser,
+      },
     };
   }
 
-  private async loadUser(id: string): Promise<UserWithSeller> {
-    const user = await this.prisma.user.findUniqueOrThrow({
+  private async loadUser(
+    id: string,
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<UserWithSeller> {
+    const user = await db.user.findUniqueOrThrow({
       where: { id },
       include: { sellerProfile: { select: { id: true } } },
     });
-    return { ...user, consentRequired: !(await hasRequiredConsents(this.prisma, id)) };
+    return { ...user, consentRequired: !(await hasRequiredConsents(db, id)) };
   }
 
   private assertCanSignIn(user: User): void {
-    if (user.deletedAt) {
-      throw new AppError('account_deleted', 'This account was deleted.', HttpStatus.FORBIDDEN);
-    }
-    if (user.deletionRequestedAt) {
-      // Refresh tokens were revoked when the deletion was asked for; only a new phone
-      // sign-in (which cancels the deletion) gets a session.
-      throw new AppError('unauthorized', 'Please sign in again.', HttpStatus.UNAUTHORIZED);
-    }
-    if (user.status !== 'active') {
-      throw new AppError('account_suspended', 'This account is suspended.', HttpStatus.FORBIDDEN);
-    }
+    const problem = signInProblem(user);
+    if (problem) throw problem;
   }
 
   private async revokeAllSessions(userId: string): Promise<void> {
@@ -345,6 +371,23 @@ export class IdentityService {
     });
   }
 }
+
+function signInProblem(user: User): AppError | null {
+  if (user.deletedAt) {
+    return new AppError('account_deleted', 'This account was deleted.', HttpStatus.FORBIDDEN);
+  }
+  if (user.deletionRequestedAt) {
+    // Refresh tokens were revoked when the deletion was asked for; only a new phone
+    // sign-in (which cancels the deletion) gets a session.
+    return new AppError('unauthorized', 'Please sign in again.', HttpStatus.UNAUTHORIZED);
+  }
+  if (user.status !== 'active') {
+    return new AppError('account_suspended', 'This account is suspended.', HttpStatus.FORBIDDEN);
+  }
+  return null;
+}
+
+const storedUserAgent = (client: ClientInfo) => client.userAgent?.slice(0, 300) ?? null;
 
 function toMe(user: UserWithSeller): Me {
   return {
