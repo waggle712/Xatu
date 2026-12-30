@@ -1,4 +1,5 @@
 import { fileStorage } from '../../../lib/queryClient';
+import type * as Area from '../area';
 import { AREAS, chooseArea, useChosenArea } from '../area';
 
 jest.mock('../../../lib/queryClient', () => {
@@ -14,7 +15,7 @@ jest.mock('../../../lib/queryClient', () => {
 
 /** The app starting again on the same phone. */
 const restart = async () => {
-  let fresh!: typeof import('../area');
+  let fresh!: typeof Area;
   jest.isolateModules(() => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports -- a second copy, as after a restart
     fresh = require('../area');

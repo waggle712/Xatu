@@ -60,7 +60,7 @@ export default function CategoryScreen() {
           <View
             style={{
               flexDirection: 'row',
-              alignItems: 'center',
+              alignItems: 'flex-start',
               gap: theme.space[3],
               paddingHorizontal: theme.space[4],
             }}

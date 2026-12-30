@@ -15,7 +15,7 @@ import {
   Palette,
 } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
-import { Pressable, View } from 'react-native';
+import { Pressable, useWindowDimensions, View } from 'react-native';
 import { CountBadge, MenuGroup, MenuRow } from '../../components/Menu';
 import { Band } from '../../components/varor';
 import { useFeatureFlag } from '../../lib/analytics';
@@ -31,6 +31,8 @@ export const isLive = (shop: MyShop) => shop.status !== 'draft' && shop.status !
 export function Shortcuts({ shop }: { shop: MyShop }) {
   const { t } = useTranslation();
   const theme = useTheme();
+  // Large text breaks words in a third of the width: the buttons then stand under each other.
+  const large = useWindowDimensions().fontScale >= 1.4;
   const live = isLive(shop);
   const catalog = useFeatureFlag('catalog');
   const shopChat = useServerFlag('shop_chat');
@@ -64,7 +66,11 @@ export function Shortcuts({ shop }: { shop: MyShop }) {
   return (
     <Band tone="plain" style={{ paddingVertical: theme.space[2] }}>
       <View
-        style={{ flexDirection: 'row', gap: theme.space[2], paddingHorizontal: theme.space[4] }}
+        style={{
+          flexDirection: large ? 'column' : 'row',
+          gap: theme.space[2],
+          paddingHorizontal: theme.space[4],
+        }}
       >
         {list.map(({ icon: Icon, label, badge, onPress }) => (
           <Pressable
@@ -73,12 +79,14 @@ export function Shortcuts({ shop }: { shop: MyShop }) {
             accessibilityLabel={badge ? `${label}, ${badge}` : label}
             onPress={onPress}
             style={({ pressed }) => ({
-              flex: 1,
-              minHeight: 92,
+              flex: large ? undefined : 1,
+              minHeight: large ? 56 : 92,
+              flexDirection: large ? 'row' : 'column',
               alignItems: 'center',
-              justifyContent: 'center',
-              gap: theme.space[2],
-              padding: theme.space[2],
+              justifyContent: large ? 'flex-start' : 'center',
+              gap: large ? theme.space[4] : theme.space[2],
+              paddingVertical: theme.space[2],
+              paddingHorizontal: large ? theme.space[4] : theme.space[2],
               borderRadius: theme.radius.md,
               borderWidth: 1,
               borderColor: theme.colors.line,
@@ -93,7 +101,11 @@ export function Shortcuts({ shop }: { shop: MyShop }) {
                 </View>
               ) : null}
             </View>
-            <Text variant="caption" weight={600} style={{ textAlign: 'center' }}>
+            <Text
+              variant="caption"
+              weight={600}
+              style={large ? { flex: 1 } : { textAlign: 'center' }}
+            >
               {label}
             </Text>
           </Pressable>

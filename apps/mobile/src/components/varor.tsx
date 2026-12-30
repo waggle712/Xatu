@@ -256,8 +256,16 @@ export function PageTitle({
   const theme = useTheme();
   return (
     <View style={{ gap: theme.space[1] }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
-        <Text variant="display" accessibilityRole="header" style={{ flex: 1 }}>
+      <View
+        style={{
+          flexDirection: 'row',
+          // Large text: the button drops below the title instead of breaking its word.
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          gap: theme.space[2],
+        }}
+      >
+        <Text variant="display" accessibilityRole="header" style={{ flexGrow: 1, flexShrink: 1 }}>
           {title}
         </Text>
         {trailing}

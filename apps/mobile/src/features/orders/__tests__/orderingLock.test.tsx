@@ -3,6 +3,7 @@ import { ThemeProvider } from '@xatu/ui';
 import type { ComponentType } from 'react';
 import { Text } from 'react-native';
 import i18n from '../../../lib/i18n';
+import type * as Gate from '../OrderingGate';
 import { whileOrdering } from '../OrderingGate';
 
 let mockBuyers = false;
@@ -28,7 +29,7 @@ jest.mock('expo-router', () => ({
 
 const mockGate = jest.fn();
 jest.mock('../OrderingGate', () => {
-  const actual = jest.requireActual<typeof import('../OrderingGate')>('../OrderingGate');
+  const actual = jest.requireActual<typeof Gate>('../OrderingGate');
   return {
     whileOrdering: (page: ComponentType<object>, options?: { maker?: boolean }) => {
       mockGate(page.name, options?.maker ?? false);

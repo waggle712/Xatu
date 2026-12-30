@@ -49,8 +49,8 @@ function useTile(item: TileProduct, position: number, source: TileSource) {
     !item.inStock || item.madeToOrder === undefined
       ? null
       : item.madeToOrder
-        ? t('v.filter.making.to_order')
-        : t('v.filter.inStock');
+        ? t('v.card.toOrder')
+        : t('v.card.inStock');
   const ready =
     item.inStock && item.madeToOrder && item.leadTimeDays
       ? t('v.product.readyIn', { count: item.leadTimeDays })

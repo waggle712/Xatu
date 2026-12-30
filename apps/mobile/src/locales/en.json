@@ -1423,6 +1423,10 @@
     "quick": {
       "details": "View full details",
       "loading": "Loading the product"
+    },
+    "card": {
+      "inStock": "In stock",
+      "toOrder": "Made to order"
     }
   },
   "fresh": {

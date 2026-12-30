@@ -62,9 +62,9 @@ function stockLine(p: PublicProduct, t: TFunction): string {
   if (p.madeToOrder) {
     return p.leadTimeDays
       ? t('catalog.madeToOrderDays', { count: p.leadTimeDays })
-      : t('v.filter.making.to_order');
+      : t('v.card.toOrder');
   }
-  return p.variants.some((v) => v.stock > 0) ? t('v.filter.inStock') : t('catalog.soldOut');
+  return p.variants.some((v) => v.stock > 0) ? t('v.card.inStock') : t('catalog.soldOut');
 }
 
 function Line({ reel, onPress }: { reel?: boolean; onPress?: () => void }) {
