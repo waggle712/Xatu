@@ -124,7 +124,7 @@ export function Hero({ slides, width }: { slides: Slide[]; width: number }) {
               .join(', ')}
             onPress={() => router.push(s.to as never)}
             haptic={false}
-            style={{ width: card }}
+            style={{ width: card, flexGrow: 1 }}
           >
             {s.photo ? (
               <XImage
