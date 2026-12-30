@@ -7,6 +7,7 @@ import { setSentryUser } from '../lib/sentry';
 import { readSecure, writeSecure } from '../lib/secure';
 import { clearPendingLink } from '../lib/pendingLink';
 import { clearScheduledDeletion } from '../features/privacy/scheduled';
+import { clearChatBoxes } from '../features/shopchat/outbox';
 import { rotateDeviceId } from '../features/reels/deviceId';
 
 type Status = 'loading' | 'signedOut' | 'signedIn';
@@ -92,6 +93,7 @@ export const useSession = create<SessionState>((set) => ({
       await rotateDeviceId();
       resetAnalytics();
       setSentryUser(null);
+      await clearChatBoxes().catch(() => undefined);
       await clearQueryCache().catch(() => undefined);
     }
   },

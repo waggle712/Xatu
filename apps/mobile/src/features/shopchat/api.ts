@@ -1,10 +1,11 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useIsFocused } from 'expo-router';
 import type { ConversationView, OpenConversation, ShopMessageView } from '@xatu/shared';
-import { apiRequest } from '../../lib/api';
+import { ApiRequestError, apiRequest } from '../../lib/api';
 import { useAppActive } from '../../lib/network';
 import { useSession } from '../../store/session';
 import { useServerFlag } from '../flags/api';
+import { chatBoxes, type WaitingMessage } from './outbox';
 
 /** The server returns at most this many messages a page; a full page means there may be more. */
 export const MESSAGE_PAGE = 100;
@@ -104,24 +105,35 @@ export function useOpenConversation() {
   });
 }
 
+const isFinalNo = (err: unknown) =>
+  err instanceof ApiRequestError && err.status < 500 && err.code !== 'idempotency_in_progress';
+
+/**
+ * Sends the messages waiting in this conversation, one at a time, so they arrive in the order they
+ * were written. The result goes back to the outbox even when the person has left the page.
+ */
 export function useSendShopMessage(id: string) {
   const qc = useQueryClient();
   return useMutation({
+    scope: { id: `shopchat:${id}` },
     // `body` is left out of the request for a photo-only message.
-    mutationFn: (m: { body?: string; photoIds?: string[] }) =>
+    mutationFn: (m: WaitingMessage) =>
       apiRequest<ShopMessageView>(`/conversations/${encodeURIComponent(id)}/messages`, {
         method: 'POST',
+        headers: { 'Idempotency-Key': m.key },
         body: {
           ...(m.body ? { body: m.body } : {}),
           ...(m.photoIds?.length ? { photoIds: m.photoIds } : {}),
         },
       }),
-    onSuccess: (sent) => {
+    onSuccess: (sent, m) => {
       qc.setQueryData<ThreadPage>(shopChatKeys.thread(id), (old) =>
         old ? { ...old, items: [...old.items.filter((x) => x.id !== sent.id), sent] } : old,
       );
+      chatBoxes.drop(id, m.id);
       void qc.invalidateQueries({ queryKey: ['shopchat', 'list'] });
     },
+    onError: (error, m) => chatBoxes.failed(id, m.id, error, isFinalNo(error)),
   });
 }
 

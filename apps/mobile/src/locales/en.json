@@ -1782,6 +1782,13 @@
     "buyerFallback": "Buyer",
     "photoPreview": "Photo",
     "blockFailed": "Couldn't change the block. Try again.",
+    "sending": "Sending…",
+    "waitingOnline": "Will be sent when you're back online",
+    "notSent": "Not sent",
+    "tryAgain": "Try again",
+    "discard": "Delete",
+    "toNewest": "Go to the newest message",
+    "newMessage": "New message",
     "paymentsNoticeSoon": "There is no payment in this app. Don't send money or share card or UPI details in chat.",
     "quick": {
       "available": "Is this available?",
