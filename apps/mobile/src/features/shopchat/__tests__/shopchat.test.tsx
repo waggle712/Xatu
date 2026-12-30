@@ -321,6 +321,7 @@ describe('Thread', () => {
     expect(s.queryByLabelText(toNewest)).toBeNull();
     await fireEvent(list, 'layout', { nativeEvent: { layout: { height: 600 } } });
     await fireEvent(list, 'contentSizeChange', 400, 2000);
+    await fireEvent(list, 'scrollBeginDrag');
     await fireEvent.scroll(list, {
       nativeEvent: {
         contentOffset: { y: 300 },

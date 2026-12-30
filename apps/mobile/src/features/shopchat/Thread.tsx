@@ -210,7 +210,8 @@ function ThreadBody({ conversationId }: { conversationId: string }) {
                 testID="messages"
                 ref={scroll}
                 onScroll={place.onScroll}
-                scrollEventThrottle={32}
+                onScrollBeginDrag={place.onScrollBeginDrag}
+                scrollEventThrottle={16}
                 onLayout={place.onLayout}
                 onContentSizeChange={place.onContentSizeChange}
                 contentContainerStyle={{
