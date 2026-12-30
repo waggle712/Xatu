@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react-native';
 import { ThemeProvider } from '@xatu/ui';
 import i18n from '../../../lib/i18n';
-import { ProductTile, type TileProduct } from '../ProductTile';
+import { gridSize, ProductTile, type TileProduct } from '../ProductTile';
 
 jest.mock('lucide-react-native', () => new Proxy({}, { get: () => () => null }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
@@ -84,4 +84,28 @@ it('says nothing about making for a ready or a sold-out product', async () => {
   await screen.unmount();
   await open(false, { madeToOrder: true, leadTimeDays: 2 });
   expect(screen.queryByText(/Ready in/)).toBeNull();
+});
+
+describe('how many products stand in a row', () => {
+  // The room between Home's side margins on a common phone.
+  const PHONE = 379;
+
+  it('is three on Home and two in the other lists', () => {
+    expect(gridSize(PHONE, true).columns).toBe(3);
+    expect(gridSize(PHONE).columns).toBe(2);
+  });
+
+  it('never makes the row wider than the page', () => {
+    for (const width of [288, 328, PHONE, 688]) {
+      for (const dense of [true, false]) {
+        const { columns, tile, gap } = gridSize(width, dense);
+        expect(columns * tile + (columns - 1) * gap).toBeLessThanOrEqual(width);
+      }
+    }
+  });
+
+  it('goes back to two for large text and very small phones', () => {
+    expect(gridSize(PHONE, true, 1.5).columns).toBe(2);
+    expect(gridSize(288, true).columns).toBe(2);
+  });
 });

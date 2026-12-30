@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { Plus } from 'lucide-react-native';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { ActivityIndicator, Pressable, useWindowDimensions, View } from 'react-native';
 import { Press, RatingPill, Skeleton, Tag } from '../../components/varor';
 import { XImage } from '../../components/XImage';
 import { track } from '../../lib/analytics';
@@ -126,7 +126,8 @@ export function MadeBy({ maker }: { maker: { businessName: string; verified: boo
 /**
  * A product card, the same everywhere: the photo with its stock on it, then price, name, maker,
  * days and distance. The heart and the one-tap Add sit on the photo as separate buttons, so screen
- * readers reach each on its own. Cards next to each other end at the same height.
+ * readers reach each on its own. Cards next to each other end at the same height. A narrow card (three
+ * to a row on a phone) has smaller, lighter words and a smaller heart; what it says is the same.
  */
 export const ProductTile = memo(function ProductTile({
   item,
@@ -152,6 +153,7 @@ export const ProductTile = memo(function ProductTile({
   // Inside the card's line.
   const photoWidth = width - 2;
   const photoHeight = photoWidth / aspectRatio;
+  const narrow = width < 140;
 
   return (
     <View
@@ -174,16 +176,22 @@ export const ProductTile = memo(function ProductTile({
             accessibilityLabel={title}
           />
           {!item.inStock ? <SoldOut /> : null}
-          {stock ? (
+          {/* No room beside Add on a narrow card; Add itself says that it can be had. */}
+          {stock && !(narrow && variant) ? (
             <View
               pointerEvents="none"
-              style={{ position: 'absolute', left: 8, bottom: 8, right: variant ? 48 : 8 }}
+              style={{
+                position: 'absolute',
+                left: narrow ? 6 : 8,
+                bottom: narrow ? 6 : 8,
+                right: variant ? 48 : narrow ? 6 : 8,
+              }}
             >
               <Tag label={stock} tone={item.madeToOrder ? 'midnight' : 'sage'} />
             </View>
           ) : null}
         </View>
-        <View style={{ gap: 1, padding: 10 }}>
+        <View style={{ gap: 1, padding: narrow ? 8 : 10 }}>
           <View
             style={{
               flexDirection: 'row',
@@ -193,12 +201,18 @@ export const ProductTile = memo(function ProductTile({
               columnGap: 6,
             }}
           >
-            <Text variant="price">{priceLabel}</Text>
+            <Text
+              variant="price"
+              weight={narrow ? 700 : undefined}
+              style={narrow ? { fontSize: 14, lineHeight: 20 } : undefined}
+            >
+              {priceLabel}
+            </Text>
             {item.rating?.average ? (
               <RatingPill rating={item.rating.average} count={item.rating.count} overlay={false} />
             ) : null}
           </View>
-          <Text variant="label" weight={500} numberOfLines={2}>
+          <Text variant={narrow ? 'caption' : 'label'} weight={500} numberOfLines={2}>
             {title}
           </Text>
           {item.maker ? <MadeBy maker={item.maker} /> : null}
@@ -215,6 +229,7 @@ export const ProductTile = memo(function ProductTile({
           title={title}
           source={source === 'product' ? 'feed' : source}
           overlay
+          size={narrow ? 28 : 36}
         />
       </View>
       {variant ? (
@@ -303,17 +318,20 @@ export const ProductRow = memo(function ProductRow({
   );
 });
 
-/** Two per row (three on wide screens), the same room between rows as between columns. */
+/** Two per row (three on wide screens), or three when dense; the same room between rows and columns. */
 export function TileGrid({
   items,
   width,
   source,
+  dense,
 }: {
   items: TileProduct[];
   width: number;
   source: TileSource;
+  dense?: boolean;
 }) {
-  const { tile, gap } = gridSize(width);
+  const { fontScale } = useWindowDimensions();
+  const { tile, gap } = gridSize(width, dense, fontScale);
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
       {items.map((item, i) => (
@@ -323,16 +341,31 @@ export function TileGrid({
   );
 }
 
-export function gridSize(width: number): { columns: number; tile: number; gap: number } {
-  const gap = 12;
-  const columns = width >= 560 ? 3 : 2;
+/** Dense: one more to a row, unless large text or a very small phone needs the room for the words. */
+export function gridSize(
+  width: number,
+  dense = false,
+  fontScale = 1,
+): { columns: number; tile: number; gap: number } {
+  const more = dense && fontScale < 1.4 && width >= 300;
+  const gap = more ? 8 : 12;
+  const columns = (width >= 560 ? 3 : 2) + (more ? 1 : 0);
   return { columns, gap, tile: Math.floor((width - gap * (columns - 1)) / columns) };
 }
 
 /** Blocks shaped like product tiles while a list loads. */
-export function TileSkeletons({ width, count = 4 }: { width: number; count?: number }) {
+export function TileSkeletons({
+  width,
+  count = 4,
+  dense,
+}: {
+  width: number;
+  count?: number;
+  dense?: boolean;
+}) {
   const theme = useTheme();
-  const { tile, gap } = gridSize(width);
+  const { fontScale } = useWindowDimensions();
+  const { tile, gap } = gridSize(width, dense, fontScale);
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
       {Array.from({ length: count }, (_, i) => (

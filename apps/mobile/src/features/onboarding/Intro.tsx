@@ -25,7 +25,7 @@ const PAGES = ['makers', 'products', 'local', 'journey'] as const;
 
 /**
  * Four pages for a new person. The photos are of things really on sale here, taken by the makers
- * themselves; before they arrive (or without internet) each page is plain brand colour.
+ * themselves. Before they arrive each page is plain brand colour; without internet it is the logo.
  */
 export function Intro({ onDone }: { onDone: () => void }) {
   const { t } = useTranslation();
@@ -39,6 +39,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
   const home = useHome(null);
   const feed = useFeed(null, null);
   const last = index === PAGES.length - 1;
+  const noPhotos = !feed.data && (feed.isError || feed.fetchStatus === 'paused');
 
   const items = (feed.data?.pages[0]?.items ?? []).filter((i) => i.photo);
   // One photo per category, so the pages show how different the things are.
@@ -61,7 +62,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
     setIndex(Math.round(e.nativeEvent.contentOffset.x / width));
 
   const picture = (page: (typeof PAGES)[number]) => {
-    if (page === 'journey') {
+    if (page === 'journey' || noPhotos) {
       return (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
           <VarorLogo height={190} onDark />

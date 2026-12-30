@@ -37,7 +37,7 @@ import { useFeed, useHome } from './api';
 import { useCategoriesNearby } from './categories';
 import { Hero, useSlides } from './Hero';
 import {
-  FIRST_PRODUCTS,
+  gridSize,
   ProductRow,
   ProductTile,
   TileGrid,
@@ -50,6 +50,9 @@ import { AllCategoriesTile, CategoryTile, MakerCard, Rail } from './visuals';
 
 /** Categories in one line of the screen, the cut one included. */
 const FULL_ROW = 5;
+
+/** Of what is on sale nearby, before the other shelves. */
+const PRODUCT_ROWS = 3;
 
 /** Fewer than this is not worth a row of its own. */
 const SHORT_ROW = 2;
@@ -113,7 +116,8 @@ export function HomeFeed() {
   );
   const section = (key: HomeSectionKey) => home.data?.sections.find((s) => s.key === key)?.items;
   // The first products are on the page already: what is new shows the others.
-  const first = items.slice(0, FIRST_PRODUCTS);
+  const homeProducts = gridSize(contentWidth, true, fontScale).columns * PRODUCT_ROWS;
+  const first = items.slice(0, homeProducts);
   const justMade = section('new')?.filter((i) => !first.some((f) => f.id === i.id)) ?? [];
   // What is on sale. While that is less than a row, the other categories follow with their symbols.
   const live = categories.filter((c) => c.products);
@@ -229,8 +233,8 @@ export function HomeFeed() {
                   {first.length > 0 ? (
                     <Shelf title={t('v.home.nearby')} tone="plain">
                       <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>
-                        <TileGrid items={first} width={contentWidth} source="feed" />
-                        {items.length > FIRST_PRODUCTS || feed.hasNextPage ? (
+                        <TileGrid items={first} width={contentWidth} source="feed" dense />
+                        {items.length > homeProducts || feed.hasNextPage ? (
                           <Button
                             variant="secondary"
                             label={t('v.home.allNearby')}
@@ -286,7 +290,6 @@ export function HomeFeed() {
                   <TileRail
                     section="budget"
                     tone="plain"
-                    small
                     items={section('budget')}
                     onAll={() =>
                       router.navigate('/discover?maxPaise=29900&sort=price_low' as never)
@@ -555,13 +558,11 @@ function TileRail({
   items,
   onAll,
   tone,
-  small,
 }: {
   section: HomeSectionKey;
   items: FeedItem[] | undefined;
   onAll?: () => void;
   tone?: 'raised' | 'plain' | 'rosy';
-  small?: boolean;
 }) {
   const { t } = useTranslation();
   if (!items) return null;
@@ -574,14 +575,7 @@ function TileRail({
     >
       <Rail>
         {items.map((item, i) => (
-          <ProductTile
-            key={item.id}
-            item={item}
-            width={small ? 124 : 158}
-            aspectRatio={small ? 1 : 0.86}
-            position={i}
-            source="feed"
-          />
+          <ProductTile key={item.id} item={item} width={122} position={i} source="feed" />
         ))}
       </Rail>
     </Shelf>
@@ -656,7 +650,7 @@ function HomeSkeleton({ width }: { width: number }) {
           ))}
         </View>
         <Skeleton height={22} width="45%" />
-        <TileSkeletons width={width} />
+        <TileSkeletons width={width} count={6} dense />
       </View>
     </View>
   );
