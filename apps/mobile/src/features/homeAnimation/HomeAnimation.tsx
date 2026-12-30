@@ -22,17 +22,32 @@ const FILMS = { en: { film: filmEn, still: stillEn }, ta: { film: filmTa, still:
 /** Where the page's own top part ends: the search field stays there and covers what goes under it. */
 const TOP = 56;
 
+/** Of the film, width / height. */
+const SHAPE = 1280 / 784;
+
+/** The banner's height: small enough that the first prices stand on the same screen. */
+export const bannerHeight = (width: number, windowHeight: number) =>
+  Math.round(Math.min(width / SHAPE, Math.max(128, Math.min(200, windowHeight * 0.18))));
+
 export interface HomeAnimationHandle {
   /** The page tells how far it has scrolled, so the film rests while nobody can see it. */
   scrolled: (y: number) => void;
 }
 
 /**
- * The stork that brings a letter, on the green of Home's own top, from edge to edge. 18 seconds, no
- * sound, starts over. The page's sheet covers its last SHEET_OVER points: the feet and the envelope
- * go behind it.
+ * The stork that brings a letter, on a rounded banner in its own green. 18 seconds, no sound,
+ * starts over. The film is never cropped: it stands whole in the middle, and the green goes on
+ * beside it.
  */
-export function HomeAnimation({ width, ref }: { width: number; ref?: Ref<HomeAnimationHandle> }) {
+export function HomeAnimation({
+  width,
+  height,
+  ref,
+}: {
+  width: number;
+  height: number;
+  ref?: Ref<HomeAnimationHandle>;
+}) {
   const { t } = useTranslation();
   const theme = useTheme();
   const calm = useReducedMotion();
@@ -55,15 +70,25 @@ export function HomeAnimation({ width, ref }: { width: number; ref?: Ref<HomeAni
         accessibilityLabel={t('v.home.animation', { app: APP_NAME })}
         onPress={() => router.navigate('/discover')}
         haptic={false}
-        style={{ width, aspectRatio: 1280 / 784, backgroundColor: theme.colors.plum }}
+        style={{
+          width,
+          height,
+          alignItems: 'center',
+          borderRadius: theme.radius.lg,
+          overflow: 'hidden',
+          backgroundColor: theme.colors.plum,
+        }}
       >
-        {calm ? (
-          <Image source={still} style={StyleSheet.absoluteFill} contentFit="cover" />
-        ) : (
-          <Film key={film} film={film} playing={focused && appActive && inView} />
-        )}
-        {/* A film's green is never quite the page's green: this hides where they meet. */}
-        <Blend color={theme.colors.plum} height={8} from="top" />
+        <View style={{ height, aspectRatio: SHAPE }}>
+          {calm ? (
+            <Image source={still} style={StyleSheet.absoluteFill} contentFit="contain" />
+          ) : (
+            <Film key={film} film={film} playing={focused && appActive && inView} />
+          )}
+          {/* A film's green is never quite the banner's green: these hide where they meet. */}
+          <Blend color={theme.colors.plum} size={10} from="left" />
+          <Blend color={theme.colors.plum} size={4} from="right" />
+        </View>
       </Press>
     </View>
   );
@@ -84,9 +109,9 @@ function Film({ film, playing }: { film: number; playing: boolean }) {
     <VideoView
       player={player}
       style={StyleSheet.absoluteFill}
-      contentFit="cover"
+      contentFit="contain"
       nativeControls={false}
-      // Android: a surface of its own would lie over the sheet's round corners.
+      // Android: a surface of its own would lie over the banner's round corners.
       surfaceType="textureView"
       accessible={false}
       pointerEvents="none"

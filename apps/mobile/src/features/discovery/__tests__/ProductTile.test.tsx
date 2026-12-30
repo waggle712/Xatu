@@ -7,8 +7,12 @@ jest.mock('lucide-react-native', () => new Proxy({}, { get: () => () => null }))
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 jest.mock('../../../components/XImage', () => ({ XImage: () => null }));
 jest.mock('../../../components/varor', () => {
-  const { View } = jest.requireActual('react-native');
-  return { Press: View, RatingPill: () => null };
+  const { Text, View } = jest.requireActual('react-native');
+  return {
+    Press: View,
+    RatingPill: () => null,
+    Tag: ({ label }: { label: string }) => <Text>{label}</Text>,
+  };
 });
 jest.mock('../../../lib/analytics', () => ({ useFeatureFlag: () => true, track: jest.fn() }));
 jest.mock('../../social/SocialButtons', () => ({ SaveButton: () => null }));
@@ -44,8 +48,21 @@ it('"Sold out" sits on the photo, not over the maker\'s name', async () => {
   expect(screen.getByText(/Test Clay Studio/)).toBeTruthy();
 });
 
-it('says nothing about stock while it can be bought', async () => {
+it('says on the photo whether it is ready or made to order', async () => {
+  await open(true, { madeToOrder: false });
+  expect(within(screen.getByTestId('tile-photo')).getByText('In stock')).toBeTruthy();
+  expect(screen.queryByText('Sold out')).toBeNull();
+  await screen.unmount();
+  await open(true, { madeToOrder: true });
+  expect(within(screen.getByTestId('tile-photo')).getByText('Made to order')).toBeTruthy();
+  expect(screen.getByLabelText(/Made to order/)).toBeTruthy();
+  expect(screen.queryByText('In stock')).toBeNull();
+});
+
+it('says nothing about stock when the list does not tell', async () => {
   await open(true);
+  expect(screen.queryByText('In stock')).toBeNull();
+  expect(screen.queryByText('Made to order')).toBeNull();
   expect(screen.queryByText('Sold out')).toBeNull();
 });
 
@@ -57,13 +74,14 @@ it('says how long it takes to make and how far away the maker is', async () => {
 
 it('does not guess the days when the server does not send them', async () => {
   await open(true, { madeToOrder: true, distanceKm: 0.4 });
-  expect(screen.getByText('Made after you order, under 1 km')).toBeTruthy();
+  expect(screen.getByText('under 1 km')).toBeTruthy();
+  expect(screen.queryByText(/Ready in/)).toBeNull();
 });
 
 it('says nothing about making for a ready or a sold-out product', async () => {
   await open(true, { madeToOrder: false, distanceKm: 3 });
   expect(screen.getByText('3 km')).toBeTruthy();
-  screen.unmount();
+  await screen.unmount();
   await open(false, { madeToOrder: true, leadTimeDays: 2 });
   expect(screen.queryByText(/Ready in/)).toBeNull();
 });
