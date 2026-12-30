@@ -21,6 +21,7 @@ import { Composer } from '../messaging/Composer';
 import { DayDivider } from '../messaging/DayDivider';
 import { MessageBubble } from '../messaging/MessageBubble';
 import { useStickToEnd } from '../messaging/useStickToEnd';
+import { useTightRoom } from '../messaging/useTightRoom';
 import { fetchEarlier, MESSAGE_PAGE, useBlock, useSendShopMessage, useThread } from './api';
 import { ContextCard } from './ContextCard';
 import { chatBoxes, restoreChatBoxes, useChatBox } from './outbox';
@@ -63,6 +64,7 @@ function ThreadBody({ conversationId }: { conversationId: string }) {
   const [earlierFailed, setEarlierFailed] = useState(false);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const place = useStickToEnd(scroll);
+  const { tight, onLayout: onRoom } = useTightRoom();
   useEffect(() => void restoreChatBoxes(), []);
   const gone = thread.error instanceof ApiRequestError && thread.error.status === 404;
   const conv = thread.data?.conversation;
@@ -156,231 +158,239 @@ function ThreadBody({ conversationId }: { conversationId: string }) {
       style={{ flex: 1, backgroundColor: theme.colors.surface }}
     >
       <KeyboardRoom>
-        <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[1] }}>
-          <ScreenHeader
-            title={title}
-            right={
-              conv ? (
-                <View style={{ flexDirection: 'row' }}>
-                  <IconButton
-                    label={t(conv.blockedByMe ? 'shopChat.unblock' : 'shopChat.block')}
-                    icon={<Ban size={22} strokeWidth={1.9} color={theme.colors.ink} />}
-                    onPress={toggleBlock}
-                  />
-                  <IconButton
-                    label={t('shopChat.report')}
-                    icon={<Flag size={22} strokeWidth={1.9} color={theme.colors.ink} />}
-                    onPress={() =>
-                      router.push({ pathname: '/report', params: { conversationId } } as never)
-                    }
-                  />
-                </View>
-              ) : undefined
-            }
-          />
-          <OfflineBanner />
-          <Text variant="caption" color="inkMuted">
-            {t(ordering ? 'shopChat.paymentsNotice' : 'shopChat.paymentsNoticeSoon')}
-          </Text>
-          {block.isError ? (
-            <Text variant="caption" color="critical" accessibilityLiveRegion="polite">
-              {t('shopChat.blockFailed')}
-            </Text>
-          ) : null}
-        </View>
-        {gone ? (
-          <View style={{ padding: theme.space[4] }}>
-            <EmptyState title={t('shopChat.goneTitle')} body={t('shopChat.goneBody')} />
-          </View>
-        ) : thread.isPending ? (
-          <View style={{ padding: theme.space[4] }}>
-            <LoadingState />
-          </View>
-        ) : thread.isError || !thread.data ? (
-          <View style={{ padding: theme.space[4] }}>
-            <ErrorState
-              message={errorMessage(thread.error, t)}
-              onRetry={() => void thread.refetch()}
-            />
-          </View>
-        ) : (
-          <>
-            <View style={{ flex: 1 }}>
-              <ScrollView
-                testID="messages"
-                ref={scroll}
-                onScroll={place.onScroll}
-                onScrollBeginDrag={place.onScrollBeginDrag}
-                scrollEventThrottle={16}
-                onLayout={place.onLayout}
-                onContentSizeChange={place.onContentSizeChange}
-                contentContainerStyle={{
-                  padding: theme.space[4],
-                  gap: theme.space[2],
-                  flexGrow: 1,
-                }}
-              >
-                {thread.data.conversation.context ? (
-                  <ContextCard context={thread.data.conversation.context} />
-                ) : null}
-                {canLoadEarlier ? (
-                  <>
-                    <Button
-                      variant="tonal"
-                      label={t('shopChat.loadEarlier')}
-                      accessibilityLabel={t('shopChat.loadEarlier')}
-                      loading={loadingEarlier}
-                      onPress={() => void loadEarlier()}
+        <View testID="chat-page" onLayout={onRoom} style={{ flex: 1 }}>
+          <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[1] }}>
+            <ScreenHeader
+              title={title}
+              right={
+                conv ? (
+                  <View style={{ flexDirection: 'row' }}>
+                    <IconButton
+                      label={t(conv.blockedByMe ? 'shopChat.unblock' : 'shopChat.block')}
+                      icon={<Ban size={22} strokeWidth={1.9} color={theme.colors.ink} />}
+                      onPress={toggleBlock}
                     />
-                    {earlierFailed ? (
-                      <Text variant="caption" color="critical" accessibilityLiveRegion="polite">
-                        {t('shopChat.loadEarlierFailed')}
-                      </Text>
-                    ) : null}
-                  </>
-                ) : null}
-                {all.length === 0 && waiting.length === 0 ? (
-                  <EmptyState
-                    title={t('shopChat.emptyTitle')}
-                    body={t(
-                      thread.data.conversation.me === 'buyer'
-                        ? 'shopChat.emptyBodyBuyer'
-                        : 'shopChat.emptyBodySeller',
-                    )}
-                  />
-                ) : (
-                  all.map((m, i) => {
-                    const mine = m.from === thread.data.conversation.me;
-                    const sent = new Date(m.createdAt);
-                    const before = all[i - 1];
-                    return (
-                      <Fragment key={m.id}>
-                        {!before || dayOffset(sent, new Date(before.createdAt)) !== 0 ? (
-                          <DayDivider day={sent} />
-                        ) : null}
-                        <MessageBubble
-                          mine={mine}
-                          senderLabel={mine ? t('chat.you') : t(`shopChat.from.${m.from}`)}
-                          body={m.body}
-                          removed={!!m.removed}
-                          time={timeOf(sent, lang)}
-                        >
-                          {photoRow(m)}
-                        </MessageBubble>
-                      </Fragment>
-                    );
-                  })
-                )}
-                {waiting.map((m) => (
-                  <WaitingBubble
-                    key={m.id}
-                    message={m}
-                    onRetry={() => retry(m.id)}
-                    onDiscard={() => chatBoxes.drop(conversationId, m.id)}
-                  />
-                ))}
-              </ScrollView>
-              {place.away ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t(newBelow ? 'shopChat.newMessage' : 'shopChat.toNewest')}
-                  accessibilityLiveRegion="polite"
-                  onPress={place.toEnd}
-                  style={({ pressed }) => ({
-                    position: 'absolute',
-                    right: theme.space[4],
-                    bottom: theme.space[3],
-                    minWidth: 48,
-                    minHeight: 48,
-                    paddingHorizontal: newBelow ? theme.space[4] : 0,
-                    borderRadius: 24,
-                    borderWidth: 1,
-                    borderColor: theme.colors.line,
-                    backgroundColor: newBelow ? theme.colors.marigold : theme.colors.surfaceRaised,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: theme.space[2],
-                    opacity: pressed ? 0.8 : 1,
-                  })}
-                >
-                  {newBelow ? (
-                    <Text variant="label" color="onMarigold">
-                      {t('shopChat.newMessage')}
-                    </Text>
-                  ) : null}
-                  <ChevronDown
-                    size={22}
-                    strokeWidth={2}
-                    color={newBelow ? theme.colors.onMarigold : theme.colors.ink}
-                  />
-                </Pressable>
-              ) : null}
-            </View>
-            {thread.data.conversation.canSend ? (
-              <Composer
-                note={t('shopChat.maskNote')}
-                value={text}
-                onChange={setText}
-                onSend={submit}
-                canSend={(!!text.trim() || photoIds.length > 0) && !uploading}
-                sending={false}
-                maxLength={SHOP_CHAT_LIMITS.bodyMax}
-                error={upload.state.step === 'failed' ? t('shopChat.photoFailed') : null}
-                above={
-                  photoIds.length > 0 ? (
-                    <View
-                      style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}
-                    >
-                      <Text variant="caption" style={{ flex: 1 }}>
-                        {t('shopChat.photosAttached', { count: photoIds.length })}
-                      </Text>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={t('shopChat.removePhotos')}
-                        onPress={() => {
-                          chatBoxes.removePhotos(conversationId);
-                          upload.reset();
-                        }}
-                        style={{
-                          width: 48,
-                          height: 48,
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
-                        <X size={20} color={theme.colors.ink} />
-                      </Pressable>
-                    </View>
-                  ) : uploading ? (
-                    <Text variant="caption" color="inkMuted">
-                      {t('shopChat.photoUploading')}
-                    </Text>
-                  ) : thread.data.conversation.me === 'buyer' &&
-                    !text &&
-                    waiting.length === 0 &&
-                    !all.some((m) => m.from === 'buyer') ? (
-                    <QuickQuestions onPick={setText} />
-                  ) : null
-                }
-                leading={
-                  <IconButton
-                    label={t('shopChat.addPhoto')}
-                    icon={<ImagePlus size={22} strokeWidth={1.9} color={theme.colors.ink} />}
-                    onPress={() => {
-                      if (!uploading && photoIds.length < SHOP_CHAT_LIMITS.photosPerMessage)
-                        void addPhoto();
-                    }}
-                  />
-                }
-              />
-            ) : (
-              <Text color="inkMuted" style={{ padding: theme.space[4] }}>
-                {t(thread.data.conversation.blocked ? 'shopChat.blocked' : 'shopChat.unavailable')}
+                    <IconButton
+                      label={t('shopChat.report')}
+                      icon={<Flag size={22} strokeWidth={1.9} color={theme.colors.ink} />}
+                      onPress={() =>
+                        router.push({ pathname: '/report', params: { conversationId } } as never)
+                      }
+                    />
+                  </View>
+                ) : undefined
+              }
+            />
+            <OfflineBanner />
+            {tight ? null : (
+              <Text variant="caption" color="inkMuted">
+                {t(ordering ? 'shopChat.paymentsNotice' : 'shopChat.paymentsNoticeSoon')}
               </Text>
             )}
-          </>
-        )}
+            {block.isError ? (
+              <Text variant="caption" color="critical" accessibilityLiveRegion="polite">
+                {t('shopChat.blockFailed')}
+              </Text>
+            ) : null}
+          </View>
+          {gone ? (
+            <View style={{ padding: theme.space[4] }}>
+              <EmptyState title={t('shopChat.goneTitle')} body={t('shopChat.goneBody')} />
+            </View>
+          ) : thread.isPending ? (
+            <View style={{ padding: theme.space[4] }}>
+              <LoadingState />
+            </View>
+          ) : thread.isError || !thread.data ? (
+            <View style={{ padding: theme.space[4] }}>
+              <ErrorState
+                message={errorMessage(thread.error, t)}
+                onRetry={() => void thread.refetch()}
+              />
+            </View>
+          ) : (
+            <>
+              <View style={{ flex: 1 }}>
+                <ScrollView
+                  testID="messages"
+                  ref={scroll}
+                  onScroll={place.onScroll}
+                  onScrollBeginDrag={place.onScrollBeginDrag}
+                  scrollEventThrottle={16}
+                  onLayout={place.onLayout}
+                  onContentSizeChange={place.onContentSizeChange}
+                  contentContainerStyle={{
+                    padding: theme.space[4],
+                    gap: theme.space[2],
+                    flexGrow: 1,
+                  }}
+                >
+                  {thread.data.conversation.context ? (
+                    <ContextCard context={thread.data.conversation.context} />
+                  ) : null}
+                  {canLoadEarlier ? (
+                    <>
+                      <Button
+                        variant="tonal"
+                        label={t('shopChat.loadEarlier')}
+                        accessibilityLabel={t('shopChat.loadEarlier')}
+                        loading={loadingEarlier}
+                        onPress={() => void loadEarlier()}
+                      />
+                      {earlierFailed ? (
+                        <Text variant="caption" color="critical" accessibilityLiveRegion="polite">
+                          {t('shopChat.loadEarlierFailed')}
+                        </Text>
+                      ) : null}
+                    </>
+                  ) : null}
+                  {all.length === 0 && waiting.length === 0 ? (
+                    <EmptyState
+                      title={t('shopChat.emptyTitle')}
+                      body={t(
+                        thread.data.conversation.me === 'buyer'
+                          ? 'shopChat.emptyBodyBuyer'
+                          : 'shopChat.emptyBodySeller',
+                      )}
+                    />
+                  ) : (
+                    all.map((m, i) => {
+                      const mine = m.from === thread.data.conversation.me;
+                      const sent = new Date(m.createdAt);
+                      const before = all[i - 1];
+                      return (
+                        <Fragment key={m.id}>
+                          {!before || dayOffset(sent, new Date(before.createdAt)) !== 0 ? (
+                            <DayDivider day={sent} />
+                          ) : null}
+                          <MessageBubble
+                            mine={mine}
+                            senderLabel={mine ? t('chat.you') : t(`shopChat.from.${m.from}`)}
+                            body={m.body}
+                            removed={!!m.removed}
+                            time={timeOf(sent, lang)}
+                          >
+                            {photoRow(m)}
+                          </MessageBubble>
+                        </Fragment>
+                      );
+                    })
+                  )}
+                  {waiting.map((m) => (
+                    <WaitingBubble
+                      key={m.id}
+                      message={m}
+                      onRetry={() => retry(m.id)}
+                      onDiscard={() => chatBoxes.drop(conversationId, m.id)}
+                    />
+                  ))}
+                </ScrollView>
+                {place.away ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t(newBelow ? 'shopChat.newMessage' : 'shopChat.toNewest')}
+                    accessibilityLiveRegion="polite"
+                    onPress={place.toEnd}
+                    style={({ pressed }) => ({
+                      position: 'absolute',
+                      right: theme.space[4],
+                      bottom: theme.space[3],
+                      minWidth: 48,
+                      minHeight: 48,
+                      paddingHorizontal: newBelow ? theme.space[4] : 0,
+                      borderRadius: 24,
+                      borderWidth: 1,
+                      borderColor: theme.colors.line,
+                      backgroundColor: newBelow
+                        ? theme.colors.marigold
+                        : theme.colors.surfaceRaised,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: theme.space[2],
+                      opacity: pressed ? 0.8 : 1,
+                    })}
+                  >
+                    {newBelow ? (
+                      <Text variant="label" color="onMarigold">
+                        {t('shopChat.newMessage')}
+                      </Text>
+                    ) : null}
+                    <ChevronDown
+                      size={22}
+                      strokeWidth={2}
+                      color={newBelow ? theme.colors.onMarigold : theme.colors.ink}
+                    />
+                  </Pressable>
+                ) : null}
+              </View>
+              {thread.data.conversation.canSend ? (
+                <Composer
+                  {...(tight ? {} : { note: t('shopChat.maskNote') })}
+                  value={text}
+                  onChange={setText}
+                  onSend={submit}
+                  canSend={(!!text.trim() || photoIds.length > 0) && !uploading}
+                  sending={false}
+                  maxLength={SHOP_CHAT_LIMITS.bodyMax}
+                  error={upload.state.step === 'failed' ? t('shopChat.photoFailed') : null}
+                  above={
+                    photoIds.length > 0 ? (
+                      <View
+                        style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}
+                      >
+                        <Text variant="caption" style={{ flex: 1 }}>
+                          {t('shopChat.photosAttached', { count: photoIds.length })}
+                        </Text>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={t('shopChat.removePhotos')}
+                          onPress={() => {
+                            chatBoxes.removePhotos(conversationId);
+                            upload.reset();
+                          }}
+                          style={{
+                            width: 48,
+                            height: 48,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <X size={20} color={theme.colors.ink} />
+                        </Pressable>
+                      </View>
+                    ) : uploading ? (
+                      <Text variant="caption" color="inkMuted">
+                        {t('shopChat.photoUploading')}
+                      </Text>
+                    ) : thread.data.conversation.me === 'buyer' &&
+                      !text &&
+                      waiting.length === 0 &&
+                      !all.some((m) => m.from === 'buyer') ? (
+                      <QuickQuestions onPick={setText} />
+                    ) : null
+                  }
+                  leading={
+                    <IconButton
+                      label={t('shopChat.addPhoto')}
+                      icon={<ImagePlus size={22} strokeWidth={1.9} color={theme.colors.ink} />}
+                      onPress={() => {
+                        if (!uploading && photoIds.length < SHOP_CHAT_LIMITS.photosPerMessage)
+                          void addPhoto();
+                      }}
+                    />
+                  }
+                />
+              ) : (
+                <Text color="inkMuted" style={{ padding: theme.space[4] }}>
+                  {t(
+                    thread.data.conversation.blocked ? 'shopChat.blocked' : 'shopChat.unavailable',
+                  )}
+                </Text>
+              )}
+            </>
+          )}
+        </View>
       </KeyboardRoom>
     </SafeAreaView>
   );

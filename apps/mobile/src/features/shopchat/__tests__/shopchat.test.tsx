@@ -312,6 +312,27 @@ describe('Thread', () => {
     expect(s.queryByText('Hello?')).toBeNull();
   });
 
+  it('gives the room to the messages while the keyboard is open on a small phone', async () => {
+    ready(conv(), [msg({ id: 'm1' })]);
+    const s = await wrap(<Thread conversationId="c1" />);
+    const page = s.getByTestId('chat-page');
+    const room = (height: number) =>
+      fireEvent(page, 'layout', { nativeEvent: { layout: { height } } });
+    const notes = () =>
+      ['shopChat.paymentsNotice', 'shopChat.maskNote'].filter((k) => s.queryByText(i18n.t(k)))
+        .length;
+    await room(600);
+    expect(notes()).toBe(2);
+    await room(300);
+    expect(notes()).toBe(0);
+    await room(600);
+    expect(notes()).toBe(2);
+    // A tall page keeps them (the test phone has double-size text, so tall is over 800).
+    await room(1400);
+    await room(900);
+    expect(notes()).toBe(2);
+  });
+
   it('offers the way back to the newest message only while reading older ones', async () => {
     const items = [msg({ id: 'm1' }), msg({ id: 'm2', from: 'seller', body: 'Hi' })];
     ready(conv(), items);

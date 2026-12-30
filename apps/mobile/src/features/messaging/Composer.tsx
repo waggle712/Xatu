@@ -21,7 +21,8 @@ export function Composer({
   leading,
   above,
 }: {
-  note: string;
+  /** Left out while there is no room for it. */
+  note?: string;
   value: string;
   onChange: (v: string) => void;
   onSend: () => void;
@@ -43,9 +44,11 @@ export function Composer({
         borderColor: theme.colors.line,
       }}
     >
-      <Text variant="caption" color="inkMuted">
-        {note}
-      </Text>
+      {note ? (
+        <Text variant="caption" color="inkMuted">
+          {note}
+        </Text>
+      ) : null}
       {above}
       {error ? (
         <Text variant="caption" color="critical" accessibilityLiveRegion="polite">
