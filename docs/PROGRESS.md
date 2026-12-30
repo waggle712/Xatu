@@ -2,7 +2,7 @@
 
 Updated after every prompt or feature. Prompts 1–7 come from the Xatu kit's `START-HERE.md`; prompts 8–30 from "Xatu Claude Code prompts 8–30" (10 Nov 2026).
 
-_Last updated: 30 Dec 2026 (shopping screens refined, branch `feat/shopping-refine`)_
+_Last updated: 31 Dec 2026 (redesign of the app's screens, branch `feat/artisan-redesign`)_
 
 ## Prompts
 
@@ -160,6 +160,34 @@ The owner went through the main screens with testers and approved eleven changes
 - **Product page:** the price stays beside the button; the days to make are said once.
 - **Keyboard on Android:** the box being typed in stayed under the keyboard in shop chat, order chat and long forms, and "Send code" did on the sign-in page. Android no longer shrinks the page for an app drawn edge to edge, so one shared piece (`KeyboardRoom`) now makes the room.
 - **Smaller things:** the bottom menu no longer lets the page's words through; Follow and Message are small on a shop; categories with nothing nearby stand back in Explore; a profile without a name says "Add your name" and opens the name page.
+
+## Redesign: products first (31 Dec 2026, outside the numbered prompts)
+
+Branch `feat/artisan-redesign`. App only: no API or database change. The logo, the stork film and the
+bottom menu (`BottomNav`, `floatingNav`, `Glass`) are as they were.
+
+- **One product card** (`ProductTile`) on Home, Explore, Search, Category, Shop and Wishlist. Home shows
+  three in a row, the other lists two; large text always gets two.
+- **Home**: logo, place and bell on top; the film as a banner; categories; products; then the other rows.
+  **Explore** and **Category**: small heading, products at once. New page with all categories.
+- **Shop**: lower cover, one line of facts, the story under About. **Chat**: the product being asked about
+  stays on top, four ready questions for the buyer (they fill the box, the person sends).
+- **Area by hand** (Trichy, Thanjavur), kept on the phone, for people who do not allow location.
+- **Makers**: three buttons first (messages, add, my products), stock changed from the list in two taps.
+  `useSetStock` had never sent `stockBefore`, which the server requires; it does now.
+- **One lock** (`whileOrdering`) on earnings, addresses, review, disputes, order together and the maker's
+  order page while ordering is off. **Turning ordering off after the launch also hides orders that are
+  still open.** To stop only new orders, pause the shops instead.
+- **Checked** in the Android emulator: light and dark, English and Tamil, a small phone with double-size
+  text, opening without internet, choosing an area and restarting. Tests: see the pull request.
+- **Speed**, release build, same slow network, six opens each, middle value: time until Home stands there
+  4.6 s before and 4.65 s after; until all its photos are in 6.2 s before and 6.65 s after (more photos fit
+  on the first screen). Single opens differ by more than that, so this shows no real change.
+- **Not checked**: a real phone, an iPhone, TalkBack.
+- "Ready in N days" on live cards needs the next live server release.
+- **Found, not fixed here:** `POST /auth/refresh` swaps the refresh token before the app has the new one.
+  When the answer is lost (weak network, app closed at that moment), the next try counts as a stolen
+  token and signs the person out on every device (`identity.service.ts`, `refresh`).
 
 ## Gaps against the permanent rules in CLAUDE.md
 

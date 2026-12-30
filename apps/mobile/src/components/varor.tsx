@@ -330,8 +330,8 @@ export function SectionTitle({
 // ───────────────────────────── Surfaces ─────────────────────────────
 
 /**
- * A full-width white band on the Glimmer page. Home, category and shop pages are built from bands
- * edge to edge (like shelves), not from floating boxes.
+ * A full-width band on the Glimmer page, for pages that are read from top to bottom. Products, menus
+ * and lists are white cards on the page instead (docs/design/varor-design-language.md).
  */
 export function Band({
   children,
