@@ -401,3 +401,28 @@ The rules were added after prompts 1–5. These parts of the existing code don't
   audience (18 and over; opens after the sign-in details), phone screenshots, 12 or more testers for
   14 days, then the application for production. App links: add Google's three SHA-256 values to
   `ANDROID_CERT_SHA256` with the next live release (Play Console, App signing).
+
+## Fixes before the closed test, batch 1 (31 Dec 2026, branch `feat/artisan-redesign`)
+
+- **Shop chat:** the list follows new messages only while the newest ones are being read; otherwise
+  it stays, with a button to the newest. It stays above the keyboard, and keeps its place when older
+  messages load. A draft is kept per chat, also after the app closes, and removed at sign-out. A
+  message shows as sending, held until there is internet, or not sent with "Try again" and "Delete".
+  Every message carries an `Idempotency-Key`, so a repeat is stored once; the header is optional,
+  so older apps keep working.
+- **Start:** a new phone opens in English and Light, whatever the phone is set to. Tamil is one tap
+  away on the first page. A saved choice stays, "follow the phone" too. The start picture has one
+  colour.
+- **Weak network:** when the answer to a login renewal is lost, the same phone may ask again within 10
+  minutes. It proves itself with a secret of its own (`X-Login-Key`), stored only as a hash. Any
+  other reuse of an old token still signs every device out, also when the lost answer turns out to
+  be in somebody's hands. Signing out ends that unanswered login too. Apps from before this send no
+  secret and are treated as before.
+- **First sign-in:** the terms, the privacy policy and "18 or older" are accepted once, before the
+  code is sent, and stored with version and time in the same step as the sign-in. The page after
+  sign-in is left for a newer text. Offers, WhatsApp and location are in Privacy choices, off until
+  turned on. A new account is asked for a name once; it can be left for later.
+- **A fault while drawing a page** stays on that page, with "Try again"; the rest keeps working. It is
+  reported once Sentry has an account.
+- **Rollback:** revert the branch. One added column (`sessions.renewal_key_hash`, may stay). The server
+  part can go live before the app.

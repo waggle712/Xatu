@@ -254,12 +254,15 @@ describe('Auth (e2e)', () => {
   });
 
   describe('renewing a login', () => {
-    const PHONE_APP = 'okhttp/4.12.0';
-    const refresh = (refreshToken: string, app_ = PHONE_APP) =>
-      request(app.getHttpServer())
-        .post('/auth/refresh')
-        .set('User-Agent', app_)
-        .send({ refreshToken });
+    const PHONE = 'f3b1c1de-6c1a-4f0e-9d57-0d7a3a0b1c2d';
+    /** The app sends a secret of its own with each renewal; apps from before it send none. */
+    const refresh = (refreshToken: string, loginKey: string | null = PHONE) => {
+      const req = request(app.getHttpServer()).post('/auth/refresh');
+      if (loginKey) req.set('X-Login-Key', loginKey);
+      return req.send({ refreshToken });
+    };
+    const logout = (refreshToken: string) =>
+      request(app.getHttpServer()).post('/auth/logout').send({ refreshToken }).expect(204);
     const activeSessions = (userId: string) =>
       prisma.session.count({ where: { userId, revokedAt: null } });
     /** The renewal of this token happened that long ago. */
@@ -271,7 +274,7 @@ describe('Auth (e2e)', () => {
     /** One phone signed in, and nothing left from the test before. */
     async function signedIn(n: number) {
       await prisma.session.deleteMany({ where: { user: { phone: phone(n) } } });
-      const res = await signIn(n).set('User-Agent', PHONE_APP).expect(200);
+      const res = await signIn(n).expect(200);
       return { first: res.body.refreshToken as string, userId: res.body.user.id as string };
     }
 
@@ -306,8 +309,8 @@ describe('Auth (e2e)', () => {
     });
 
     /** Whoever holds the old token is not this phone waiting for its answer: everyone is out. */
-    const expectTheft = async (userId: string, stolen: string, app_?: string) => {
-      const res = await refresh(stolen, app_).expect(401);
+    const expectTheft = async (userId: string, stolen: string, loginKey?: string | null) => {
+      const res = await refresh(stolen, loginKey).expect(401);
       expect(res.body.error.code).toBe('invalid_refresh_token');
       expect(await activeSessions(userId)).toBe(0);
     };
@@ -326,10 +329,28 @@ describe('Auth (e2e)', () => {
       await expectTheft(userId, first);
     });
 
-    it('signs out everywhere when an old token comes back from another app', async () => {
+    it('signs out everywhere when an old token comes back from another phone', async () => {
+      for (const thief of ['00000000-0000-4000-8000-000000000000', null]) {
+        const { first, userId } = await signedIn(6);
+        await refresh(first).expect(200);
+        await expectTheft(userId, first, thief);
+      }
+    });
+
+    it('signs out everywhere when the first renewal carried no secret to compare', async () => {
+      const { first, userId } = await signedIn(6);
+      await refresh(first, null).expect(200);
+      await expectTheft(userId, first, null);
+      const again = await signedIn(6);
+      await refresh(again.first, null).expect(200);
+      await expectTheft(again.userId, again.first);
+    });
+
+    it('never stores the secret as it is', async () => {
       const { first, userId } = await signedIn(6);
       await refresh(first).expect(200);
-      await expectTheft(userId, first, 'curl/8.7.1');
+      const rows = await prisma.session.findMany({ where: { userId } });
+      expect(JSON.stringify(rows)).not.toContain(PHONE);
     });
 
     it('finds a thief who was quick enough to be answered', async () => {
@@ -344,10 +365,15 @@ describe('Auth (e2e)', () => {
     it('never renews a login the person signed out of', async () => {
       const { first, userId } = await signedIn(6);
       const second = await refresh(first).expect(200);
-      await request(app.getHttpServer())
-        .post('/auth/logout')
-        .send({ refreshToken: second.body.refreshToken })
-        .expect(204);
+      await logout(second.body.refreshToken);
+      await expectTheft(userId, first);
+    });
+
+    it('signs out for good when the phone never got its newest token', async () => {
+      const { first, userId } = await signedIn(6);
+      await refresh(first).expect(200);
+      await logout(first);
+      expect(await activeSessions(userId)).toBe(0);
       await expectTheft(userId, first);
     });
   });

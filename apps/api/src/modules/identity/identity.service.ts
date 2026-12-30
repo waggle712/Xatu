@@ -180,7 +180,8 @@ export class IdentityService {
    * every session of that user is revoked, unless it is only this phone asking again because the
    * answer never arrived (see `takeBackUnusedTx`).
    */
-  async refresh(refreshToken: string, client: ClientInfo): Promise<AuthSession> {
+  async refresh(refreshToken: string, client: ClientInfo, loginKey?: string): Promise<AuthSession> {
+    const renewalKeyHash = loginKey ? this.tokens.hashRefreshToken(loginKey) : null;
     const found = await this.prisma.session.findUnique({
       where: { refreshTokenHash: this.tokens.hashRefreshToken(refreshToken) },
       select: { id: true, userId: true },
@@ -192,10 +193,13 @@ export class IdentityService {
       await tx.$queryRaw`SELECT id FROM sessions WHERE id = ${found.id}::uuid FOR UPDATE`;
       const session = await tx.session.findUniqueOrThrow({ where: { id: found.id } });
       if (session.revokedAt) {
-        if (!(await this.takeBackUnusedTx(tx, session, client))) return 'reused' as const;
+        if (!(await this.takeBackUnusedTx(tx, session, renewalKeyHash))) return 'reused' as const;
       } else {
         if (session.expiresAt.getTime() <= Date.now()) return invalidRefresh();
-        await tx.session.update({ where: { id: session.id }, data: { revokedAt: new Date() } });
+        await tx.session.update({
+          where: { id: session.id },
+          data: { revokedAt: new Date(), renewalKeyHash },
+        });
       }
       const user = await this.loadUser(session.userId, tx);
       const problem = signInProblem(user);
@@ -224,18 +228,19 @@ export class IdentityService {
 
   /**
    * On a weak network the answer to a refresh gets lost: the phone still has the old token and
-   * sends it again. That is accepted soon after the first time, from the same app, while the
-   * session made for the lost answer was never used. That session is closed without a successor:
-   * if somebody does hold its token, using it counts as reuse and signs everyone out.
+   * sends it again. That is accepted soon after the first time, with the secret that phone sent
+   * the first time, while the session made for the lost answer was never renewed. That session is
+   * closed without a successor: if somebody does hold its token, using it counts as reuse and
+   * signs everyone out.
    */
   private async takeBackUnusedTx(
     tx: Prisma.TransactionClient,
     session: Session,
-    client: ClientInfo,
+    renewalKeyHash: string | null,
   ): Promise<boolean> {
     if (!session.revokedAt || !session.replacedById) return false;
     if (Date.now() - session.revokedAt.getTime() > LOST_ANSWER_MS) return false;
-    if (session.userAgent !== storedUserAgent(client)) return false;
+    if (!renewalKeyHash || session.renewalKeyHash !== renewalKeyHash) return false;
     const { count } = await tx.session.updateMany({
       where: { id: session.replacedById, revokedAt: null },
       data: { revokedAt: new Date() },
@@ -243,11 +248,22 @@ export class IdentityService {
     return count === 1;
   }
 
-  /** Revokes one session. Unknown or already-revoked tokens are ignored (logout is idempotent). */
+  /**
+   * Revokes one session. Unknown or already-revoked tokens are ignored (logout is idempotent).
+   * A phone that never got the answer to its last renewal signs out with the token before it: the
+   * session made for that answer ends too.
+   */
   async logout(refreshToken: string): Promise<void> {
-    await this.prisma.session.updateMany({
-      where: { refreshTokenHash: this.tokens.hashRefreshToken(refreshToken), revokedAt: null },
-      data: { revokedAt: new Date() },
+    const refreshTokenHash = this.tokens.hashRefreshToken(refreshToken);
+    await this.prisma.$transaction(async (tx) => {
+      // Waits for a renewal of the same token that is still running.
+      await tx.$queryRaw`SELECT id FROM sessions WHERE refresh_token_hash = ${refreshTokenHash} FOR UPDATE`;
+      const session = await tx.session.findUnique({ where: { refreshTokenHash } });
+      if (!session) return;
+      await tx.session.updateMany({
+        where: { id: { in: [session.id, session.replacedById ?? session.id] }, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
     });
   }
 
@@ -330,7 +346,7 @@ export class IdentityService {
       refreshTokenHash: this.tokens.hashRefreshToken(refreshToken),
       deviceName: meta.deviceName ?? null,
       ip: meta.ip ?? null,
-      userAgent: storedUserAgent(meta),
+      userAgent: meta.userAgent?.slice(0, 300) ?? null,
       expiresAt: refreshExpiresAt,
     };
     const { id } = await db.session.create({ data, select: { id: true } });
@@ -386,8 +402,6 @@ function signInProblem(user: User): AppError | null {
   }
   return null;
 }
-
-const storedUserAgent = (client: ClientInfo) => client.userAgent?.slice(0, 300) ?? null;
 
 function toMe(user: UserWithSeller): Me {
   return {

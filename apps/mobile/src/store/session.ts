@@ -89,6 +89,7 @@ export const useSession = create<SessionState>((set) => ({
     try {
       await writeSecure('refreshToken', null);
       await writeSecure('user', null);
+      await writeSecure('loginKey', null);
     } finally {
       clearPendingLink();
       // The reels device id must not link this account to the next one on this phone.
