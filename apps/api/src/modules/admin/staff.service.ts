@@ -24,6 +24,17 @@ export class StaffService {
     return s?.active ? s.role : null;
   }
 
+  /** Staff may have a shop of their own; what happens to it is always a colleague's decision. */
+  assertNotOwnShop(staff: { userId: string }, ownerId: string): void {
+    if (staff.userId === ownerId) {
+      throw new AppError(
+        'own_shop',
+        'This is your own shop. Another staff member has to do this.',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+  }
+
   /** Every staff action is written with what changed and why. */
   async audit(
     tx: Tx,

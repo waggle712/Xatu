@@ -454,6 +454,8 @@ model SellerProfile {
   /// Set when staff suspend the shop; settlements and payouts skip the seller until released.
   payoutsHeldAt         DateTime?                              @map("payouts_held_at")
   payoutsHeldReason     String?                                @map("payouts_held_reason")
+  /// What staff told the maker when they suspended the shop; empty once it is reinstated.
+  suspensionReason      String?                                @map("suspension_reason")
   submittedAt           DateTime?                              @map("submitted_at")
   createdAt             DateTime                               @default(now()) @map("created_at")
   updatedAt             DateTime                               @updatedAt @map("updated_at")
@@ -1149,6 +1151,8 @@ model SellerKyc {
   fssaiNumber     String?   @map("fssai_number")
   fssaiValidUntil DateTime? @map("fssai_valid_until") @db.Date
   rejectionReason String?   @map("rejection_reason")
+  /// With status rejected: staff refused the shop, instead of asking for a correction.
+  refused         Boolean   @default(false)
   submittedAt     DateTime? @map("submitted_at")
   reviewedAt      DateTime? @map("reviewed_at")
   reviewerId      String?   @map("reviewer_id") @db.Uuid

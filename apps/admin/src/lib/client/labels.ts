@@ -193,6 +193,8 @@ const LABELS = {
     in_review: ['In review', 'info'],
     approved: ['Approved', 'good'],
     rejected: ['Sent back', 'bad'],
+    // Not a status of its own: `rejected`, marked as refused.
+    refused: ['Refused', 'bad'],
     expired: ['Expired', 'bad'],
   },
   moderation: {
@@ -380,6 +382,7 @@ const ACTIONS: Record<string, string> = {
   'collection.moderation': 'Changed a collection’s visibility',
   'kyc.approve': 'Approved KYC',
   'kyc.reject': 'Sent KYC back',
+  'kyc.refuse': 'Refused a shop',
   'seller.approve': 'Opened a shop after KYC',
   'seller.suspend': 'Suspended a shop',
   'seller.suspend_order': 'Settled an order of a suspended shop',

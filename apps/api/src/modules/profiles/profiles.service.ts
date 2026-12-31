@@ -565,8 +565,12 @@ export class ProfilesService {
         status: to,
         // Suspending always holds payouts; reinstating leaves the hold for a separate decision.
         ...(to === 'suspended'
-          ? { payoutsHeldAt: before.payoutsHeldAt ?? now, payoutsHeldReason: reason }
-          : {}),
+          ? {
+              payoutsHeldAt: before.payoutsHeldAt ?? now,
+              payoutsHeldReason: reason,
+              suspensionReason: reason,
+            }
+          : { suspensionReason: null }),
       },
     });
     await this.outbox(tx, 'profiles.shop_status_changed', sellerId, {
@@ -602,6 +606,28 @@ export class ProfilesService {
       actor: 'admin',
     });
     return { before, after };
+  }
+
+  /** Who a shop belongs to, for the rule that staff never decide about their own. */
+  async ownerIdTx(tx: Tx, sellerId: string): Promise<string> {
+    const shop = await tx.sellerProfile.findUnique({
+      where: { id: sellerId },
+      select: { userId: true },
+    });
+    if (!shop) throw new AppError('shop_not_found', 'No such shop.', HttpStatus.NOT_FOUND);
+    return shop.userId;
+  }
+
+  /** Has the maker told what staff decided, once the caller's transaction commits. */
+  async tellOwnerTx(
+    tx: Tx,
+    input: { sellerId: string; ownerId: string; decision: ShopDecision },
+  ): Promise<void> {
+    await this.outbox(tx, 'shop.decided', input.sellerId, {
+      sellerId: input.sellerId,
+      recipientId: input.ownerId,
+      decision: input.decision,
+    });
   }
 
   /** Holds or releases a maker's payouts (staff, inside the caller's transaction). */
@@ -748,6 +774,7 @@ export class ProfilesService {
         : null,
       status: shop.status,
       verified: shop.verificationStatus === 'verified',
+      suspensionReason: shop.status === 'suspended' ? shop.suspensionReason : null,
       missingForSubmit:
         shop.status === 'draft'
           ? missingForSubmit({ ...shop, hasLocation: location !== null, openingHours })
@@ -772,6 +799,9 @@ export class ProfilesService {
     await tx.outboxEvent.create({ data: { topic, aggregateId, payload } });
   }
 }
+
+/** Staff decisions a maker is told about: one notice each (`shop_<decision>_for_seller`). */
+export type ShopDecision = 'open' | 'verified' | 'changes' | 'refused' | 'suspended' | 'reinstated';
 
 export interface OwnerShop {
   id: string;

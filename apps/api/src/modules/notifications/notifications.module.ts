@@ -26,6 +26,7 @@ export const NOTIFYING_TOPICS = [
   'dispute.opened',
   'dispute.decided',
   'reel.reviewed',
+  'shop.decided',
 ] as const;
 
 /**

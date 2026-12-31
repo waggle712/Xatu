@@ -1,7 +1,7 @@
 'use client';
 
 import type { AdminKycItem } from '@xatu/shared';
-import { BadgeCheck, FileWarning, Undo2 } from 'lucide-react';
+import { BadgeCheck, Ban, FileWarning, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { useCounts } from '@/components/shell/counts';
 import { useMay } from '@/components/staff-context';
@@ -36,7 +36,7 @@ const ASK = [
 const TABS = [
   ['', 'Waiting'],
   ['approved', 'Approved'],
-  ['rejected', 'Sent back'],
+  ['rejected', 'Sent back or refused'],
   ['expired', 'Expired'],
 ] as const;
 
@@ -103,7 +103,7 @@ export default function Kyc() {
                     {k.submittedAt ? `Sent ${ago(k.submittedAt)}` : 'Nothing sent yet'}
                   </span>
                 </span>
-                <Status kind="kyc" value={k.status} />
+                <Status kind="kyc" value={k.refused ? 'refused' : k.status} />
               </button>
             ))}
           </div>
@@ -126,7 +126,7 @@ export default function Kyc() {
 
 function Review({ item: k, onDecided }: { item: AdminKycItem; onDecided: () => void }) {
   const may = useMay();
-  const [open, setOpen] = useState<'approve' | 'reject' | null>(null);
+  const [open, setOpen] = useState<'approve' | 'reject' | 'refuse' | null>(null);
   const waiting = ['submitted', 'in_review'].includes(k.status);
   const missing = [
     !k.legalName && 'legal name',
@@ -162,7 +162,7 @@ function Review({ item: k, onDecided }: { item: AdminKycItem; onDecided: () => v
           )}
           <Facts
             items={[
-              ['KYC', <Status key="k" kind="kyc" value={k.status} />],
+              ['KYC', <Status key="k" kind="kyc" value={k.refused ? 'refused' : k.status} />],
               ['Shop', <Status key="s" kind="seller" value={k.shopStatus} />],
               ['Owner', k.ownerName],
               ['Legal name', k.legalName],
@@ -185,7 +185,10 @@ function Review({ item: k, onDecided }: { item: AdminKycItem; onDecided: () => v
                     : 'Not needed for this shop',
               ],
               ['Sent', k.submittedAt ? when(k.submittedAt) : 'Not yet'],
-              !!k.rejectionReason && ['Asked to correct', k.rejectionReason],
+              !!k.rejectionReason && [
+                k.refused ? 'Refused because' : 'Asked to correct',
+                k.rejectionReason,
+              ],
             ]}
           />
           {waiting && may('POST /admin/kyc/:sellerId/decide') && (
@@ -193,8 +196,11 @@ function Review({ item: k, onDecided }: { item: AdminKycItem; onDecided: () => v
               <Button variant="primary" icon={BadgeCheck} onClick={() => setOpen('approve')}>
                 Approve
               </Button>
-              <Button variant="danger" icon={Undo2} onClick={() => setOpen('reject')}>
+              <Button icon={Undo2} onClick={() => setOpen('reject')}>
                 Ask for a correction
+              </Button>
+              <Button variant="danger" icon={Ban} onClick={() => setOpen('refuse')}>
+                Refuse
               </Button>
             </div>
           )}
@@ -227,6 +233,21 @@ function Review({ item: k, onDecided }: { item: AdminKycItem; onDecided: () => v
         </ConfirmAction>
       )}
       {open === 'reject' && <SendBack item={k} onClose={() => setOpen(null)} onDone={onDecided} />}
+      {open === 'refuse' && (
+        <ConfirmAction
+          title={`Refuse ${k.shop.businessName}?`}
+          lead="Use this when the shop can't be on the marketplace. For something the maker can fix, ask for a correction instead."
+          label="Refuse this shop"
+          danger
+          path={`kyc/${k.sellerId}/decide`}
+          reasonLabel="Message to the maker"
+          reasonHint="The maker reads this in the app. It is also kept in the audit log."
+          body={(reason) => ({ decision: 'refuse', reason })}
+          done="Refused. The maker is told why."
+          onClose={() => setOpen(null)}
+          onDone={onDecided}
+        />
+      )}
     </div>
   );
 }
@@ -237,7 +258,6 @@ function SendBack(props: { item: AdminKycItem; onClose: () => void; onDone: () =
       title="Ask for a correction"
       lead="The details go back to the maker with your message. They can correct them and send again."
       label="Send back to the maker"
-      danger
       path={`kyc/${props.item.sellerId}/decide`}
       reasonLabel="Message to the maker"
       reasonHint="The maker reads this in the app. It is also kept in the audit log."
