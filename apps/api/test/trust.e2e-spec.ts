@@ -85,6 +85,14 @@ describe('Trust: KYC, reviews, reports, grievances (e2e)', () => {
         bankLast4: null,
         bankIfsc: null,
       });
+      // Staff can approve such a maker: this is how every shop on the first live site opens.
+      await decideKyc((await f.staff('ops')).token, shop.id, {
+        decision: 'approve',
+        note: 'Spoke to the maker',
+      }).expect(200);
+      expect(
+        await prisma.sellerProfile.findUniqueOrThrow({ where: { id: shop.id } }),
+      ).toMatchObject({ verificationStatus: 'verified' });
       // Approved or not, such a maker can never be paid out.
       const payout = await app.get(KycService).payoutDetails([shop.id]);
       expect(payout.get(shop.id)?.ready).toBe(false);
