@@ -243,6 +243,8 @@ export class CustomisationsService {
     seen: CustomisationAccept,
   ): Promise<AcceptCustomisationResult> {
     await this.flags.requireNotKilled('custom_products');
+    // It goes in the bag to be paid for, so nothing is agreed while ordering is off.
+    await this.flags.requireOrdering();
     // Read before the transaction: inside it only `tx` may be used, or many buyers at once could
     // use up the connection pool. Paying checks the shop again, under a lock.
     const request = await this.prisma.customisation.findFirst({

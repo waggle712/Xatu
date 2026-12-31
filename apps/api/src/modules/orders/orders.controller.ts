@@ -65,11 +65,13 @@ export class OrdersController {
   @Put('cart/items/:variantId')
   @RateLimit({ name: 'cart:write', limit: 300, windowSeconds: 60 })
   @ApiOperation({ summary: 'Set a line quantity (0 removes it). One maker per bag.' })
-  setItem(
+  async setItem(
     @CurrentUser() user: AuthUser,
     @Param('variantId', ParseUUIDPipe) variantId: string,
     @Body(new ZodValidationPipe(setCartItemSchema)) body: z.output<typeof setCartItemSchema>,
   ): Promise<Cart> {
+    // Taking something out always works, also while ordering is off.
+    if (body.quantity > 0) await this.flags.requireOrdering();
     return this.cart.setItem(user.id, variantId, body.quantity, body.replaceCart);
   }
 
@@ -107,10 +109,11 @@ export class OrdersController {
   @ApiOperation({
     summary: "Put a past order back in the bag at today's prices; lists what changed",
   })
-  reorder(
+  async reorder(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<ReorderResult> {
+    await this.flags.requireOrdering();
     return this.reorders.reorder(user.id, id);
   }
 

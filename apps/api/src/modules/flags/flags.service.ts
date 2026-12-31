@@ -53,7 +53,7 @@ export class FlagsService {
   }
 
   /**
-   * Placing or paying for an order: the checkout switch is on and, on a live-mode server, there
+   * Filling the bag, placing or paying for an order: the checkout switch is on and, on a live-mode server, there
    * are payment keys. Without them an order could only hold stock and expire unpaid.
    */
   async requireOrdering(): Promise<void> {
