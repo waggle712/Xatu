@@ -13,7 +13,7 @@ import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useNavSpace } from '../../components/floatingNav';
-import { usePop } from '../../components/varor';
+import { PhotoPill, usePop } from '../../components/varor';
 import { WEB_URL } from '../../lib/config';
 import { errorMessage } from '../../lib/errors';
 import { useSession } from '../../store/session';
@@ -208,11 +208,7 @@ export function ReelCard({
           >
             {t('reels.playFailed')}
           </Text>
-          <Button
-            variant="secondary"
-            label={t('states.retry')}
-            onPress={() => onRetry?.(reel.id)}
-          />
+          <PhotoPill label={t('states.retry')} onPress={() => onRetry?.(reel.id)} />
         </View>
       ) : null}
 
