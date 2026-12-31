@@ -1,6 +1,6 @@
 import { APP_NAME } from '@xatu/config/brand';
 import { type ReelView, sharePath, shareUrl } from '@xatu/shared';
-import { Button, Text, useTheme, VerifiedIcon } from '@xatu/ui';
+import { Text, useTheme, VerifiedIcon } from '@xatu/ui';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';

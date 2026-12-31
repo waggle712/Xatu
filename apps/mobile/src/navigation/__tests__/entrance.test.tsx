@@ -3,7 +3,7 @@ import type { AuthSession } from '@xatu/shared';
 import { ThemeProvider } from '@xatu/ui';
 import { router, Slot, Stack, Tabs } from 'expo-router';
 import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import Index from '../../../app/index';
 import {
@@ -60,7 +60,7 @@ Object.assign(jest.requireMock('react-native-reanimated'), {
   withTiming: () => 0,
 });
 // Loaded after that, or it keeps the small one.
-const { default: VerifyScreen } = jest.requireActual<typeof import('../../../app/(auth)/verify')>(
+const { default: VerifyScreen } = jest.requireActual<{ default: () => ReactElement }>(
   '../../../app/(auth)/verify',
 );
 
