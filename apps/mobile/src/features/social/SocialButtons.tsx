@@ -1,7 +1,6 @@
 import { APP_NAME } from '@xatu/config/brand';
 import { productSharePath, shareUrl, shopSharePath } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
-import { router } from 'expo-router';
 import { Flag, Heart, Share2 } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import {
@@ -20,6 +19,7 @@ import { track } from '../../lib/analytics';
 import { WEB_URL } from '../../lib/config';
 import { errorMessage } from '../../lib/errors';
 import { useSession } from '../../store/session';
+import { askSignIn, openSignedIn, useResume } from '../auth/afterSignIn';
 import { useMyShop } from '../shop/api';
 import {
   useIsFollowing,
@@ -52,13 +52,15 @@ export function SaveButton({
   const { t } = useTranslation();
   const theme = useTheme();
   const enabled = useSocialEnabled();
+  const signedIn = useSession((s) => s.status === 'signedIn');
   const saved = useIsSaved(productId);
   const toggle = useToggleSave(productId);
   const heart = usePop();
-  if (!enabled) return null;
+  const button = `save:${productId}`;
 
-  const onPress = () => {
-    const on = !saved;
+  const save = (on: boolean) => {
+    if (on) heart.pop();
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
     toggle.mutate(
       { on },
       {
@@ -70,6 +72,8 @@ export function SaveButton({
       },
     );
   };
+  useResume(button, () => save(true));
+  if (!enabled) return null;
 
   return (
     <Pressable
@@ -77,11 +81,7 @@ export function SaveButton({
       accessibilityLabel={t(saved ? 'social.unsaveLabel' : 'social.saveLabel', { title })}
       accessibilityState={{ selected: saved }}
       hitSlop={4}
-      onPress={() => {
-        if (!saved) heart.pop();
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
-        onPress();
-      }}
+      onPress={() => (signedIn ? save(!saved) : askSignIn({ reason: 'save', button }))}
       style={{
         width: 48,
         height: 48,
@@ -140,14 +140,9 @@ export function FollowButton({
   const following = useIsFollowing(handle);
   const toggle = useToggleFollow(handle);
   const myShop = useMyShop();
-  if (!enabled || myShop.data?.handle === handle) return null;
+  const button = `follow:${handle}`;
 
-  const onPress = () => {
-    if (!signedIn) {
-      router.push('/welcome' as never);
-      return;
-    }
-    const on = !following;
+  const follow = (on: boolean) => {
     toggle.mutate(
       { on, ...(on && sourceReelId ? { sourceReelId } : {}) },
       {
@@ -156,6 +151,9 @@ export function FollowButton({
       },
     );
   };
+  useResume(button, () => follow(true));
+  if (!enabled || myShop.data?.handle === handle) return null;
+  const onPress = () => (signedIn ? follow(!following) : askSignIn({ reason: 'follow', button }));
 
   const label = t(following ? 'social.following' : 'social.follow');
   const spoken = t(following ? 'social.unfollowLabel' : 'social.followLabel', {
@@ -234,11 +232,12 @@ export function ReportLink({
         accessibilityRole="button"
         accessibilityLabel={label}
         onPress={() =>
-          router.push({
-            pathname: '/report',
-            params:
-              target.type === 'product' ? { productId: target.id } : { handle: target.handle },
-          })
+          openSignedIn(
+            target.type === 'product'
+              ? `/report?productId=${target.id}`
+              : `/report?handle=${encodeURIComponent(target.handle)}`,
+            'report',
+          )
         }
         style={{
           minHeight: 48,

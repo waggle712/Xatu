@@ -7,6 +7,7 @@ import { View } from 'react-native';
 import { SimplePage } from '../src/components/SimplePage';
 import { TextField } from '../src/components/TextField';
 import { Card, Divider, Tag } from '../src/components/varor';
+import { askSignIn } from '../src/features/auth/afterSignIn';
 import {
   useCreateGrievance,
   useGrievanceOfficer,
@@ -23,6 +24,7 @@ export default function GrievanceScreen() {
   const { orderId } = useLocalSearchParams<{ orderId?: string }>();
   const { t } = useTranslation();
   const theme = useTheme();
+  const signedIn = useSession((s) => s.status === 'signedIn');
   const officer = useGrievanceOfficer();
   const mine = useMyGrievances();
   const create = useCreateGrievance();
@@ -37,16 +39,24 @@ export default function GrievanceScreen() {
       title={t('v.trust.grievance.title')}
       subtitle={t('v.trust.grievance.subtitle')}
       footer={
-        <Button
-          label={t('v.trust.grievance.submit')}
-          disabled={!valid}
-          loading={create.isPending}
-          onPress={() =>
-            valid &&
-            category &&
-            create.mutate({ ...input, category }, { onSuccess: () => setDescription('') })
-          }
-        />
+        // Anyone may see who the officer is; a grievance needs an account, so it can be answered.
+        !signedIn ? (
+          <Button
+            label={t('v.guest.signIn')}
+            onPress={() => askSignIn({ reason: 'grievance', button: 'grievance' })}
+          />
+        ) : (
+          <Button
+            label={t('v.trust.grievance.submit')}
+            disabled={!valid}
+            loading={create.isPending}
+            onPress={() =>
+              valid &&
+              category &&
+              create.mutate({ ...input, category }, { onSuccess: () => setDescription('') })
+            }
+          />
+        )
       }
     >
       <Card tone="sage" style={{ gap: theme.space[1] }}>
@@ -79,33 +89,39 @@ export default function GrievanceScreen() {
         </Card>
       ) : null}
 
-      <Text variant="label" color="inkMuted">
-        {t('v.trust.grievance.category')}
-      </Text>
-      <View
-        accessibilityRole="radiogroup"
-        style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}
-      >
-        {GRIEVANCE_CATEGORIES.map((c) => (
-          <Choice
-            key={c}
-            label={t(`v.trust.grievance.categories.${c}`)}
-            selected={c === category}
-            onPress={() => setCategory(c)}
+      {signedIn ? (
+        <>
+          <Text variant="label" color="inkMuted">
+            {t('v.trust.grievance.category')}
+          </Text>
+          <View
+            accessibilityRole="radiogroup"
+            style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}
+          >
+            {GRIEVANCE_CATEGORIES.map((c) => (
+              <Choice
+                key={c}
+                label={t(`v.trust.grievance.categories.${c}`)}
+                selected={c === category}
+                onPress={() => setCategory(c)}
+              />
+            ))}
+          </View>
+          <TextField
+            label={t('v.trust.grievance.description')}
+            value={description}
+            onChangeText={setDescription}
+            multiline
+            maxLength={2000}
+            style={{ minHeight: 140, textAlignVertical: 'top' }}
           />
-        ))}
-      </View>
-      <TextField
-        label={t('v.trust.grievance.description')}
-        value={description}
-        onChangeText={setDescription}
-        multiline
-        maxLength={2000}
-        style={{ minHeight: 140, textAlignVertical: 'top' }}
-      />
-      <Text variant="caption" color="inkMuted">
-        {t('v.trust.grievance.descriptionHint')}
-      </Text>
+          <Text variant="caption" color="inkMuted">
+            {t('v.trust.grievance.descriptionHint')}
+          </Text>
+        </>
+      ) : (
+        <Text>{t('v.guest.why.grievance')}</Text>
+      )}
       {create.error ? <Text color="critical">{errorMessage(create.error, t)}</Text> : null}
 
       {mine.data && mine.data.items.length > 0 ? (

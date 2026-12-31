@@ -20,15 +20,20 @@ interface SessionState {
   language: Language;
   /** True once the person picked a language on the welcome screen (or a saved one exists). */
   languageChosen: boolean;
+  /** Looking around without an account. Says nothing while signed in. */
+  guest: boolean;
 
   restore: () => Promise<void>;
   signIn: (session: AuthSession) => Promise<void>;
   updateTokens: (session: AuthSession) => Promise<void>;
   signOut: () => Promise<void>;
   chooseLanguage: (language: Language) => Promise<void>;
+  /** "Browse as guest". `remember` is off for a shared link: the welcome page still comes later. */
+  browse: (remember?: boolean) => void;
 }
 
 export const useSession = create<SessionState>((set) => ({
+  guest: false,
   status: 'loading',
   user: null,
   accessToken: null,
@@ -38,10 +43,11 @@ export const useSession = create<SessionState>((set) => ({
 
   /** On app start: show the cached user straight away; the API client refreshes tokens on demand. */
   restore: async () => {
-    const [refreshToken, userJson, language] = await Promise.all([
+    const [refreshToken, userJson, language, guest] = await Promise.all([
       readSecure('refreshToken'),
       readSecure('user'),
       readSecure('language'),
+      readSecure('guest'),
     ]);
     let user: Me | null;
     try {
@@ -56,7 +62,12 @@ export const useSession = create<SessionState>((set) => ({
       set({ language: chosen, languageChosen: true });
     }
     if (refreshToken && user) setSentryUser(user.id);
-    set({ status: refreshToken && user ? 'signedIn' : 'signedOut', user });
+    set((s) => ({
+      status: refreshToken && user ? 'signedIn' : 'signedOut',
+      user,
+      // A shared link may have opened the app as a guest before this finished.
+      guest: s.guest || guest === '1',
+    }));
   },
 
   signIn: async (session) => {
@@ -85,11 +96,18 @@ export const useSession = create<SessionState>((set) => ({
 
   signOut: async () => {
     // Credentials first: nothing below may leave the phone signed in if it fails.
-    set({ status: 'signedOut', user: null, accessToken: null, accessTokenExpiresAt: 0 });
+    set({
+      status: 'signedOut',
+      user: null,
+      accessToken: null,
+      accessTokenExpiresAt: 0,
+      guest: false, // back to the welcome page
+    });
     try {
       await writeSecure('refreshToken', null);
       await writeSecure('user', null);
       await writeSecure('loginKey', null);
+      await writeSecure('guest', null);
     } finally {
       clearPendingLink();
       // The reels device id must not link this account to the next one on this phone.
@@ -105,5 +123,10 @@ export const useSession = create<SessionState>((set) => ({
     setLanguage(language);
     set({ language, languageChosen: true });
     await writeSecure('language', language);
+  },
+
+  browse: (remember = true) => {
+    set({ guest: true });
+    if (remember) void writeSecure('guest', '1').catch(() => undefined);
   },
 }));

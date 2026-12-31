@@ -1467,6 +1467,27 @@
     "card": {
       "inStock": "In stock",
       "toOrder": "Made to order"
+    },
+    "guest": {
+      "browse": "Browse as guest",
+      "intro": "Sign in to message makers, save products and follow shops.",
+      "signIn": "Sign in",
+      "wishlistTitle": "Your wishlist is waiting",
+      "wishlistBody": "Sign in, then tap the heart on anything you like to find it here later.",
+      "ordersTitle": "Your orders will show here",
+      "ordersBody": "Sign in to see what you ordered.",
+      "why": {
+        "ask": "Sign in to message this maker. Your chat opens right after.",
+        "save": "Sign in to save this product.",
+        "follow": "Sign in to follow this shop.",
+        "like": "Sign in to like this reel.",
+        "comment": "Sign in to write a comment.",
+        "report": "Sign in to send a report.",
+        "shop": "Sign in to open your shop.",
+        "buy": "Sign in to add this to your bag.",
+        "custom": "Sign in to ask for this made your way.",
+        "grievance": "Sign in to send a grievance, so we can reply to you."
+      }
     }
   },
   "fresh": {

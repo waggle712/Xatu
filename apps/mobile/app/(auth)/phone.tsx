@@ -1,13 +1,13 @@
 import { Button, fontFor, Text, useTheme } from '@xatu/ui';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import { Check } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { KeyboardRoom } from '../../src/components/KeyboardRoom';
 import { BackIcon } from '../../src/components/varor';
-import { setWantsShop } from '../../src/features/auth/afterSignIn';
+import { signInReason } from '../../src/features/auth/afterSignIn';
 import { loginErrorMessage } from '../../src/features/auth/errors';
 import { setPendingVerification } from '../../src/features/auth/pending';
 import { useAuthMethods } from '../../src/features/auth/methods';
@@ -21,14 +21,13 @@ export default function PhoneScreen() {
   const theme = useTheme();
   const language = useSession((s) => s.language);
   const whatsapp = useAuthMethods().whatsapp;
-  const { maker } = useLocalSearchParams<{ maker?: string }>();
+  const [reason] = useState(signInReason);
   const [number, setNumber] = useState('');
   // Starts unticked: consent has to be the person's own action (DPDP).
   const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const sendingRef = useRef(false);
-  useEffect(() => setWantsShop(maker === '1'), [maker]);
 
   const submit = async (channel: OtpChannel = whatsapp ? 'whatsapp' : 'sms') => {
     const phone = toIndianE164(number);
@@ -80,6 +79,7 @@ export default function PhoneScreen() {
             <Text variant="display" accessibilityRole="header">
               {t('v.phone.title')}
             </Text>
+            {reason ? <Text weight={600}>{t(`v.guest.why.${reason}`)}</Text> : null}
             <Text color="inkMuted">{t('phone.subtitle')}</Text>
           </View>
           <View style={{ gap: theme.space[2] }}>

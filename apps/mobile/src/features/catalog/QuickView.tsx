@@ -22,7 +22,7 @@ import { ApiRequestError } from '../../lib/api';
 import { errorMessage } from '../../lib/errors';
 import { useSession } from '../../store/session';
 import { QuantityStepper } from '../orders/parts';
-import { type Buy, useBuy } from '../orders/useBuy';
+import { type Buy, signInToBuy, useBuy } from '../orders/useBuy';
 import { SaveButton } from '../social/SocialButtons';
 import { useProductReviews } from '../trust/api';
 import { usePublicProduct } from './api';
@@ -371,7 +371,7 @@ function Actions({
   const { fontScale } = useWindowDimensions();
   const large = fontScale >= 1.4;
   const wide = large ? undefined : { flex: 1 };
-  const signIn = () => close(() => router.push('/welcome' as never));
+  const signIn = () => close(signInToBuy);
   return (
     <View style={{ gap: theme.space[2] }}>
       {added ? (

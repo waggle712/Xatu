@@ -8,15 +8,41 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { EmptyState, ErrorState, OfflineBanner } from '../../src/components/States';
 import { Tabs } from '../../src/components/Tabs';
 import { PageTitle } from '../../src/components/varor';
+import { SignInInvite } from '../../src/features/auth/SignInInvite';
 import { TileGrid, TileSkeletons } from '../../src/features/discovery/ProductTile';
 import { BagButton } from '../../src/features/orders/parts';
 import { useFollowing, useSavedProducts, useSocialEnabled } from '../../src/features/social/api';
 import { FollowedMakers } from '../../src/features/social/FollowedMakers';
 import { errorMessage } from '../../src/lib/errors';
 import { useRefreshByUser } from '../../src/lib/useRefreshByUser';
+import { useSession } from '../../src/store/session';
 
 /** Wishlist: the products with a heart, and the makers the buyer follows. */
 export default function WishlistScreen() {
+  const signedIn = useSession((s) => s.status === 'signedIn');
+  return signedIn ? <Wishlist /> : <GuestWishlist />;
+}
+
+function GuestWishlist() {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  return (
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.surface }}>
+      <View style={{ paddingLeft: theme.space[4] }}>
+        <PageTitle title={t('v.wishlist.title')} />
+      </View>
+      <ScrollView contentContainerStyle={{ flexGrow: 1, padding: theme.space[4] }}>
+        <SignInInvite
+          art="heart"
+          title={t('v.guest.wishlistTitle')}
+          body={t('v.guest.wishlistBody')}
+        />
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function Wishlist() {
   const { t } = useTranslation();
   const theme = useTheme();
   const space = useNavSpace();

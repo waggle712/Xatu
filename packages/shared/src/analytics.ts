@@ -212,6 +212,23 @@ export const analyticsEvents = {
   shop_unfollowed: z.strictObject({ shop_handle: handle }),
   /** The share sheet was opened for a product or shop link. */
   share_tapped: z.strictObject({ target_type: shareTargetType }),
+  /** "Browse as guest" was chosen on the welcome page. */
+  guest_started: z.strictObject({}),
+  /** A guest used something that needs an account. Only what kind of thing, never which one. */
+  sign_in_asked: z.strictObject({
+    reason: z.enum([
+      'ask',
+      'save',
+      'follow',
+      'like',
+      'comment',
+      'report',
+      'shop',
+      'buy',
+      'custom',
+      'grievance',
+    ]),
+  }),
   /** The app was opened from a shared link. */
   share_link_opened: z.strictObject({ target_type: shareTargetType, signed_in: z.boolean() }),
   /** A report was sent. Only the reason; the details text never goes to analytics. */
@@ -270,6 +287,12 @@ export const FEATURE_FLAGS = {
     default: false,
     description:
       "Maker's order list and actions, order chat, notifications inbox and push. Needs `checkout` on too.",
+  },
+  guest_browsing: {
+    key: 'guest-browsing',
+    default: true,
+    description:
+      '"Browse as guest" on the welcome page. Shared links open without an account either way.',
   },
   home_animation: {
     key: 'home-animation',

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { flagDefault, type FlagKey, type FlagsView } from '@xatu/shared';
 import { apiRequest } from '../../lib/api';
 import { useSession } from '../../store/session';
@@ -13,6 +13,8 @@ export function useServerFlags() {
     queryKey: ['flags', signedIn],
     queryFn: () => apiRequest<FlagsView>(signedIn ? '/me/flags' : '/flags', { auth: signedIn }),
     staleTime: 60_000,
+    // Signing in asks again: until that answer comes no tab or button may disappear.
+    placeholderData: keepPreviousData,
   });
 }
 

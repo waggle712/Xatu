@@ -11,6 +11,8 @@ const KEYS = {
   pushToken: 'xatu.pushToken',
   /** 'light' | 'dark' | 'system' (Settings → Appearance). */
   appearance: 'xatu.appearance',
+  /** Set when the person chose to look around without an account. Gone at sign-out. */
+  guest: 'xatu.guest',
   /** Set once the intro slides were seen on this phone. */
   onboarded: 'xatu.onboarded',
   /** A random id for this phone, so a signed-out viewer's reel views aren't repeated. */

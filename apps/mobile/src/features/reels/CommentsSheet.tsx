@@ -1,6 +1,5 @@
 import { REEL_COMMENT_MAX, type ReelCommentView, type ReelView } from '@xatu/shared';
 import { Button, fontFor, Text, useTheme } from '@xatu/ui';
-import { router } from 'expo-router';
 import { Flag, SendHorizontal, Trash2 } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -11,6 +10,7 @@ import { IconButton, Skeleton, Tag } from '../../components/varor';
 import { dayText } from '../../lib/dates';
 import { errorMessage } from '../../lib/errors';
 import { useSession } from '../../store/session';
+import { askSignIn, openSignedIn } from '../auth/afterSignIn';
 import { useAddReelComment, useDeleteReelComment, useReelComments } from './api';
 
 /** The count shows up only when there is little room left. */
@@ -76,15 +76,9 @@ function CommentRow({ comment: c, onDelete }: { comment: ReelCommentView; onDele
   const { t } = useTranslation();
   const theme = useTheme();
   const language = useSession((s) => s.language);
-  const signedIn = useSession((s) => s.status === 'signedIn');
   const close = useCloseSheet();
   const author = c.author ?? t('reels.comments.someone');
-  const report = () =>
-    close(() =>
-      router.push(
-        (signedIn ? { pathname: '/report', params: { commentId: c.id } } : '/welcome') as never,
-      ),
-    );
+  const report = () => close(() => openSignedIn(`/report?commentId=${c.id}`, 'report'));
   return (
     <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: theme.space[2] }}>
       <View style={{ flex: 1, paddingVertical: theme.space[2] }}>
@@ -135,7 +129,7 @@ function Write({ reelId }: { reelId: string }) {
     return (
       <Button
         label={t('reels.comments.signIn')}
-        onPress={() => close(() => router.push('/welcome' as never))}
+        onPress={() => close(() => askSignIn({ reason: 'comment', button: `comment:${reelId}` }))}
       />
     );
   }

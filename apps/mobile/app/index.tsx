@@ -4,6 +4,7 @@ import { useSession } from '../src/store/session';
 export default function Index() {
   const signedIn = useSession((s) => s.status === 'signedIn');
   const consentRequired = useSession((s) => s.user?.consentRequired ?? false);
-  if (!signedIn) return <Redirect href="/welcome" />;
+  const guest = useSession((s) => s.guest);
+  if (!signedIn) return <Redirect href={guest ? '/home' : '/welcome'} />;
   return <Redirect href={consentRequired ? '/consent' : '/home'} />;
 }

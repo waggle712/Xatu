@@ -68,10 +68,10 @@ export async function fetchFeedPage(
   deviceId: string | undefined,
 ): Promise<ReelFeedPage> {
   try {
-    return await apiRequest<ReelFeedPage>(feedUrl(point, cursor, deviceId));
+    return await apiRequest<ReelFeedPage>(feedUrl(point, cursor, deviceId), { auth: 'optional' });
   } catch (err) {
     if (cursor && err instanceof ApiRequestError && err.code === 'invalid_cursor') {
-      return apiRequest<ReelFeedPage>(feedUrl(point, null, deviceId));
+      return apiRequest<ReelFeedPage>(feedUrl(point, null, deviceId), { auth: 'optional' });
     }
     throw err;
   }
@@ -112,12 +112,18 @@ export function trailingEmptyPages(pages: readonly ReelFeedPage[]): number {
 
 /**
  * The buyer's reels feed: followed shops' new reels first, then nearby. The device id goes along
- * signed in too, so reels watched before signing in stay watched. Waits for the device id.
+ * signed in too, so reels watched before signing in stay watched. Waits for the device id. A guest
+ * who signs in keeps the reels they were looking at, so the one they liked is still in front.
  */
 export function useReelsFeed(point: Point, deviceId: string | undefined, enabled = true) {
   const signedIn = useSession((s) => s.status === 'signedIn');
+  const qc = useQueryClient();
   return useInfiniteQuery({
     queryKey: reelKeys.feed(point, signedIn),
+    initialData: () =>
+      signedIn
+        ? qc.getQueryData<InfiniteData<ReelFeedPage, string | null>>(reelKeys.feed(point, false))
+        : undefined,
     enabled: enabled && deviceId !== undefined,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) => fetchFeedPage(point, pageParam, deviceId),
@@ -134,7 +140,8 @@ export function useReelsOf(by: { productId: string } | { shop: string } | { q: s
   return useQuery({
     queryKey: reelKeys.find(query),
     enabled: enabled && Object.values(by).every((v) => v.trim() !== ''),
-    queryFn: async () => (await apiRequest<{ items: ReelView[] }>(`/reels/find?${query}`)).items,
+    queryFn: async () =>
+      (await apiRequest<{ items: ReelView[] }>(`/reels/find?${query}`, { auth: 'optional' })).items,
     staleTime: 60_000,
     retry: retryUnless4xx,
   });
@@ -145,7 +152,7 @@ export function useReel(id: string, enabled = true) {
   return useQuery({
     queryKey: reelKeys.one(id),
     enabled,
-    queryFn: () => apiRequest<ReelView>(`/reels/${id}`),
+    queryFn: () => apiRequest<ReelView>(`/reels/${id}`, { auth: 'optional' }),
     retry: retryUnless4xx,
   });
 }
@@ -201,6 +208,7 @@ export function useReelComments(reelId: string) {
     queryFn: ({ pageParam }) =>
       apiRequest<ReelCommentPage>(
         `/reels/${reelId}/comments${pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : ''}`,
+        { auth: 'optional' },
       ),
     getNextPageParam: (last) => last.nextCursor,
     retry: retryUnless4xx,
@@ -272,7 +280,9 @@ export function useDeleteReelComment(reelId: string) {
 
 /** "I watched this reel". Fire and forget: a lost view report is never worth an error. */
 export async function postReelView(id: string, body: ReelViewInput): Promise<void> {
-  await apiRequest<void>(`/reels/${id}/view`, { method: 'POST', body }).catch(() => undefined);
+  await apiRequest<void>(`/reels/${id}/view`, { method: 'POST', body, auth: 'optional' }).catch(
+    () => undefined,
+  );
 }
 
 /** A tagged product was tapped. Fire and forget, sent before the product page opens. */
@@ -284,6 +294,7 @@ export async function postProductTap(
   await apiRequest<void>(`/reels/${reelId}/product-tap`, {
     method: 'POST',
     body: { productId, ...(deviceId ? { deviceId } : {}) },
+    auth: 'optional',
   }).catch(() => undefined);
 }
 

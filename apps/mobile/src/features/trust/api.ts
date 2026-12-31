@@ -82,14 +82,14 @@ export function useSubmitKyc() {
 export function useProductReviews(productId: string) {
   return useQuery({
     queryKey: trustKeys.productReviews(productId),
-    queryFn: () => apiRequest<ReviewPage>(`/products/${productId}/reviews`),
+    queryFn: () => apiRequest<ReviewPage>(`/products/${productId}/reviews`, { auth: false }),
   });
 }
 
 export function useShopReviews(handle: string) {
   return useQuery({
     queryKey: trustKeys.shopReviews(handle),
-    queryFn: () => apiRequest<ReviewPage>(`/shops/${handle}/reviews`),
+    queryFn: () => apiRequest<ReviewPage>(`/shops/${handle}/reviews`, { auth: false }),
   });
 }
 
@@ -172,7 +172,7 @@ export function useGrievanceOfficer() {
   return useQuery({
     queryKey: trustKeys.officer,
     staleTime: 3600_000,
-    queryFn: () => apiRequest<GrievanceOfficer>('/grievance-officer'),
+    queryFn: () => apiRequest<GrievanceOfficer>('/grievance-officer', { auth: false }),
   });
 }
 

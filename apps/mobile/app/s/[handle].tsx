@@ -32,6 +32,7 @@ import { AskSellerButton, useCanAsk } from '../../src/features/shopchat/AskSelle
 import { FollowButton, ReportLink, ShareButton } from '../../src/features/social/SocialButtons';
 import { track, useFeatureFlag } from '../../src/lib/analytics';
 import { errorMessage } from '../../src/lib/errors';
+import { openSignedIn } from '../../src/features/auth/afterSignIn';
 import { consumeLink } from '../../src/lib/pendingLink';
 import { useRefreshByUser } from '../../src/lib/useRefreshByUser';
 import { useSession } from '../../src/store/session';
@@ -375,10 +376,10 @@ function GroupEntry({ shop }: { shop: PublicShop }) {
         variant="secondary"
         label={t('group.startTitle')}
         onPress={() =>
-          router.push({
-            pathname: '/together/new',
-            params: { handle: shop.handle, name: shop.businessName },
-          } as never)
+          openSignedIn(
+            `/together/new?handle=${shop.handle}&name=${encodeURIComponent(shop.businessName)}`,
+            'buy',
+          )
         }
       />
     </Card>

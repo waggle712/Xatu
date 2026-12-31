@@ -5,13 +5,19 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import YourNameScreen from '../../../../app/your-name';
 import { ApiRequestError, NetworkError } from '../../../lib/api';
 import i18n from '../../../lib/i18n';
-import { decideAfterSignIn, setWantsShop, takeNextRoute } from '../afterSignIn';
+import { useSession } from '../../../store/session';
+import { askSignIn, decideAfterSignIn, forgetPurpose, takeNextRoute } from '../afterSignIn';
 import { signInAgreed } from '../api';
 
+const mockPush = jest.fn();
 const mockReplace = jest.fn();
 const mockBack = jest.fn();
 jest.mock('expo-router', () => ({
-  router: { replace: (r: string) => mockReplace(r), back: () => mockBack() },
+  router: {
+    push: (r: string) => mockPush(r),
+    replace: (r: string) => mockReplace(r),
+    back: () => mockBack(),
+  },
 }));
 jest.mock('../../notifications/push', () => ({ unregisterPush: jest.fn() }));
 jest.mock('../phone-auth', () => ({ signOutOfFirebase: jest.fn() }));
@@ -33,7 +39,8 @@ const route = () => {
 
 beforeEach(async () => {
   jest.clearAllMocks();
-  route();
+  forgetPurpose();
+  useSession.setState({ guest: false });
   await i18n.changeLanguage('en');
 });
 
@@ -52,11 +59,29 @@ describe('After signing in', () => {
   });
 
   it('takes someone who wants to sell to opening a shop', () => {
-    setWantsShop(true);
+    askSignIn({ reason: 'shop', path: '/shop/new' });
+    expect(mockPush).toHaveBeenCalledWith('/phone');
     decideAfterSignIn(session(true));
     expect(route()).toEqual(['/your-name', '/shop/new']);
     decideAfterSignIn(session(true));
     expect(route()).toEqual(['/your-name', '/location']);
+  });
+
+  it('does not show the location page to someone who was already looking around', () => {
+    useSession.setState({ guest: true });
+    askSignIn();
+    decideAfterSignIn(session(true));
+    expect(route()).toEqual(['/your-name']);
+  });
+
+  it('forgets what was asked half an hour ago, and when another sign-in starts', () => {
+    askSignIn({ reason: 'shop', path: '/shop/new' });
+    decideAfterSignIn(session(false), Date.now() + 31 * 60_000);
+    expect(route()).toEqual([]);
+    askSignIn({ reason: 'shop', path: '/shop/new' });
+    askSignIn();
+    decideAfterSignIn(session(false));
+    expect(route()).toEqual([]);
   });
 });
 

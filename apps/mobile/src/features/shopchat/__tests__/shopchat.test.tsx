@@ -1,11 +1,12 @@
 import { Alert } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
-import type { ConversationView, ShopMessageView } from '@xatu/shared';
+import type { AuthSession, ConversationView, Me, ShopMessageView } from '@xatu/shared';
 import { ThemeProvider } from '@xatu/ui';
 import { router } from 'expo-router';
 import { NetworkError } from '../../../lib/api';
 import i18n from '../../../lib/i18n';
 import { useSession } from '../../../store/session';
+import { decideAfterSignIn, takeNextRoute } from '../../auth/afterSignIn';
 import { AskSellerButton } from '../AskSellerButton';
 import { chatBoxes, clearChatBoxes } from '../outbox';
 import { Thread } from '../Thread';
@@ -97,7 +98,32 @@ describe('AskSellerButton', () => {
     const s = await wrap(<AskSellerButton shopHandle="meena" />);
     await fireEvent.press(s.getByLabelText(i18n.t('shopChat.ask')));
     expect(mockOpen).not.toHaveBeenCalled();
-    expect(router.push).toHaveBeenCalledWith('/welcome');
+    expect(router.push).toHaveBeenCalledWith('/phone');
+  });
+
+  it('opens the chat by itself once that person has signed in, and only once', async () => {
+    useSession.setState({ user: null });
+    mockOpen.mockResolvedValue(conv());
+    const s = await wrap(
+      <>
+        <AskSellerButton shopHandle="meena" context={{ type: 'product', id: 'p1' }} />
+        <AskSellerButton shopHandle="meena" context={{ type: 'product', id: 'p1' }} />
+        <AskSellerButton shopHandle="ravi" />
+      </>,
+    );
+    await fireEvent.press(s.getAllByLabelText(i18n.t('shopChat.ask'))[0]!);
+    const me = { id: 'u1', name: 'Asha' };
+    await act(async () => {
+      decideAfterSignIn({ isNewUser: false, user: me } as AuthSession);
+      useSession.setState({ user: me as Me });
+      expect(takeNextRoute()).toBeNull();
+    });
+    expect(mockOpen).toHaveBeenCalledTimes(1);
+    expect(mockOpen).toHaveBeenCalledWith({
+      shopHandle: 'meena',
+      context: { type: 'product', id: 'p1' },
+    });
+    expect(router.push).toHaveBeenLastCalledWith('/messages/c1');
   });
 
   it('opens the conversation once even on a double tap, then goes to the thread', async () => {

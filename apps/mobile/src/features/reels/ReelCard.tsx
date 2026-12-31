@@ -17,6 +17,7 @@ import { usePop } from '../../components/varor';
 import { WEB_URL } from '../../lib/config';
 import { errorMessage } from '../../lib/errors';
 import { useSession } from '../../store/session';
+import { askSignIn, openSignedIn, useResume } from '../auth/afterSignIn';
 import { AskSellerButton } from '../shopchat/AskSellerButton';
 import { FollowButton } from '../social/SocialButtons';
 import { useReelLike } from './api';
@@ -86,7 +87,7 @@ export function ReelCard({
 
   const setLike = (on: boolean) => {
     if (!signedIn) {
-      router.push('/welcome' as never);
+      askSignIn({ reason: 'like', button: `like:${reel.id}` });
       return;
     }
     if (on === liked) return;
@@ -105,6 +106,9 @@ export function ReelCard({
       },
     );
   };
+
+  useResume(`like:${reel.id}`, () => setLike(true));
+  useResume(`comment:${reel.id}`, () => onOpenComments?.());
 
   // One tap pauses or plays (after a short wait); two quick taps like, and never unlike.
   const lastTap = useRef(0);
@@ -140,13 +144,7 @@ export function ReelCard({
     ).catch(() => undefined);
   };
 
-  const report = () => {
-    if (!signedIn) {
-      router.push('/welcome' as never);
-      return;
-    }
-    router.push({ pathname: '/report', params: { reelId: reel.id } } as never);
-  };
+  const report = () => openSignedIn(`/report?reelId=${reel.id}`, 'report');
 
   return (
     <View style={{ height, backgroundColor: theme.colors.photoBlack }}>

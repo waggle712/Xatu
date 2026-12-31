@@ -1,14 +1,17 @@
 import type { PublicProduct } from '@xatu/shared';
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert } from 'react-native';
 import { track } from '../../lib/analytics';
 import { errorMessage } from '../../lib/errors';
 import { useSession } from '../../store/session';
+import { askSignIn } from '../auth/afterSignIn';
 import { useServerFlag } from '../flags/api';
 import { otherSellerOf, useCart, useCheckoutEnabled, useSetCartItem } from './api';
+
+/** Back on this page afterwards, with the option and quantity still chosen. */
+export const signInToBuy = () => askSignIn({ reason: 'buy', button: 'buy' });
 
 /**
  * Choosing an option and a quantity and putting it in the bag: one set of rules for the product
@@ -35,11 +38,7 @@ export function useBuy(product: PublicProduct) {
   const inBag = cart.data?.lines.find((l) => l.variantId === variant.id)?.quantity ?? 0;
 
   /** `signIn` opens sign-in for someone who is signed out (a sheet closes itself first). */
-  const add = (
-    added: () => void,
-    signIn: () => void = () => router.push('/welcome' as never),
-    replaceCart = false,
-  ) => {
+  const add = (added: () => void, signIn: () => void = signInToBuy, replaceCart = false) => {
     if (setItem.isPending) return;
     if (!signedIn) {
       signIn();
