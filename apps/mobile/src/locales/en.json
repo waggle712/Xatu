@@ -2320,5 +2320,12 @@
       "send": "Send for checking",
       "save": "Save changes"
     }
+  },
+  "update": {
+    "title": "A new version is ready",
+    "body": "It has fixes and improvements. You stay signed in after updating.",
+    "open": "Update",
+    "later": "Later",
+    "failed": "The store didn't open. Look for {{app}} there."
   }
 }

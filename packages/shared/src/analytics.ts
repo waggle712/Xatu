@@ -229,6 +229,12 @@ export const analyticsEvents = {
       'grievance',
     ]),
   }),
+  /** "There is a new version" was shown on an older build, and what the person did. */
+  app_update: z.strictObject({
+    action: z.enum(['shown', 'opened_store', 'later']),
+    build: z.number().int().nonnegative(),
+    latest_build: z.number().int().positive(),
+  }),
   /** The app was opened from a shared link. */
   share_link_opened: z.strictObject({ target_type: shareTargetType, signed_in: z.boolean() }),
   /** A report was sent. Only the reason; the details text never goes to analytics. */

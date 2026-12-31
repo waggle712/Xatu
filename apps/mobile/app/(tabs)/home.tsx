@@ -6,6 +6,7 @@ import { View } from 'react-native';
 import { Screen } from '../../src/components/Screen';
 import { fetchMe } from '../../src/features/auth/api';
 import { HomeFeed } from '../../src/features/discovery/HomeFeed';
+import { UpdateNotice } from '../../src/features/update/UpdateNotice';
 import { useFeatureFlag } from '../../src/lib/analytics';
 import { formatIndianPhone } from '../../src/lib/phone';
 import { useSession } from '../../src/store/session';
@@ -14,7 +15,12 @@ export default function HomeScreen() {
   // The feed opens product pages and shop grids, which need `catalog` too.
   const discovery = useFeatureFlag('discovery');
   const catalog = useFeatureFlag('catalog');
-  return discovery && catalog ? <HomeFeed /> : <Welcome />;
+  return (
+    <>
+      {discovery && catalog ? <HomeFeed /> : <Welcome />}
+      <UpdateNotice />
+    </>
+  );
 }
 
 /** Shown until the feed is switched on for this person. */

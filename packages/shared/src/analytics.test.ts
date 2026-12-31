@@ -25,6 +25,7 @@ describe('analytics events', () => {
         'shop_unfollowed',
         'share_tapped',
         'share_link_opened',
+        'app_update',
         'report_submitted',
         'cart_item_added',
         'order_created',
