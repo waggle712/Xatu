@@ -126,6 +126,12 @@ const envSchema = z.object({
   PLAY_STORE_URL: z.union([z.string().url(), z.literal('')]).default(''),
   /** App Store page for the preview page's download button. Empty = no App Store button. */
   APP_STORE_URL: z.union([z.string().url(), z.literal('')]).default(''),
+  /**
+   * Build number of the newest app in each store. Older apps then say an update is there. Set it
+   * only once everyone can install that build; 0 = no message.
+   */
+  ANDROID_LATEST_BUILD: z.coerce.number().int().min(0).default(0),
+  IOS_LATEST_BUILD: z.coerce.number().int().min(0).default(0),
   /** Razorpay TEST-mode keys. Empty = payments switched off (503 payments_unavailable). */
   RAZORPAY_KEY_ID: z.string().default(''),
   RAZORPAY_KEY_SECRET: z.string().default(''),

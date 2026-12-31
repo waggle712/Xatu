@@ -1,7 +1,7 @@
 import { APP_NAME } from '@xatu/config/brand';
 import { lightColors, VAROR_MARK, VAROR_WORD, VarorMark } from '@xatu/ui';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, {
   Easing,
@@ -10,10 +10,15 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withDelay,
   withTiming,
 } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
+
+/** The name is written and has been seen. */
+const WRITTEN_MS = 700;
+const WRITTEN_REDUCED_MS = 350;
+/** The green lifts by then, whatever the page under it is doing. */
+const LONGEST_MS = 4000;
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
@@ -26,29 +31,39 @@ const WORD_LENGTH = 2300;
 
 /**
  * The launch moment, once per cold start. The native splash already shows the crane on dark green,
- * so this only has to write the name under it and lift the green away: about 1.1 seconds. With
- * reduced motion the name is simply there and the page fades out. The same green in dark, because
+ * so this only has to write the name under it and lift the green away: about 1.1 seconds. On a slow
+ * phone it waits for the page (`pageDrawn`), so it never lifts from an empty one. With reduced motion the name is simply there and the page fades out. The same green in dark, because
  * the native splash cannot know what the person chose in the app.
  */
-export function AnimatedSplash({ onDone }: { onDone: () => void }) {
+export function AnimatedSplash({ pageDrawn, onDone }: { pageDrawn: boolean; onDone: () => void }) {
   const { height } = useWindowDimensions();
   const reduced = useReducedMotion();
   const write = useSharedValue(reduced ? 1 : 0);
   const lift = useSharedValue(0);
+  const [written, setWritten] = useState(false);
+  const [waitedLong, setWaitedLong] = useState(false);
+  const go = waitedLong || (written && pageDrawn);
 
   useEffect(() => {
     if (!reduced) {
       write.value = withTiming(1, { duration: 560, easing: Easing.inOut(Easing.cubic) });
     }
-    lift.value = withDelay(
-      reduced ? 350 : 700,
-      withTiming(
-        1,
-        { duration: reduced ? 200 : 380, easing: Easing.inOut(Easing.cubic) },
-        (ok) => ok && runOnJS(onDone)(),
-      ),
+    const name = setTimeout(() => setWritten(true), reduced ? WRITTEN_REDUCED_MS : WRITTEN_MS);
+    const longest = setTimeout(() => setWaitedLong(true), LONGEST_MS);
+    return () => {
+      clearTimeout(name);
+      clearTimeout(longest);
+    };
+  }, [reduced, write]);
+
+  useEffect(() => {
+    if (!go) return;
+    lift.value = withTiming(
+      1,
+      { duration: reduced ? 200 : 380, easing: Easing.inOut(Easing.cubic) },
+      (ok) => ok && runOnJS(onDone)(),
     );
-  }, [lift, onDone, reduced, write]);
+  }, [go, lift, onDone, reduced]);
 
   const panel = useAnimatedStyle(() =>
     reduced

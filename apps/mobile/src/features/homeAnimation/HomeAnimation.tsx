@@ -13,6 +13,7 @@ import stillTa from '../../../assets/home/stork-ta.jpg';
 import filmTa from '../../../assets/home/stork-ta.mp4';
 import { Blend } from '../../components/Blend';
 import { Press } from '../../components/varor';
+import { useLaunch } from '../../lib/launch';
 import { useAppActive } from '../../lib/network';
 import { useSession } from '../../store/session';
 
@@ -55,6 +56,8 @@ export function HomeAnimation({
   const focused = useIsFocused();
   const appActive = useAppActive();
   const [inView, setInView] = useState(true);
+  // Opening a film is slow work: done under the launch moment, it held that up by a second.
+  const covered = useLaunch((s) => s.covered);
   const bottom = useRef(Number.POSITIVE_INFINITY);
   useImperativeHandle(ref, () => ({ scrolled: (y) => setInView(y < bottom.current + TOP) }), []);
 
@@ -82,7 +85,7 @@ export function HomeAnimation({
         <View style={{ height, aspectRatio: SHAPE }}>
           {calm ? (
             <Image source={still} style={StyleSheet.absoluteFill} contentFit="contain" />
-          ) : (
+          ) : covered ? null : (
             <Film key={film} film={film} playing={focused && appActive && inView} />
           )}
           {/* A film's green is never quite the banner's green: these hide where they meet. */}

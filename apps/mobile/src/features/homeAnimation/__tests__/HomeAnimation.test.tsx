@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { createRef } from 'react';
+import { useLaunch } from '../../../lib/launch';
 import { players } from '../../reels/__tests__/mockExpoVideo';
 import { bannerHeight, HomeAnimation, type HomeAnimationHandle } from '../HomeAnimation';
 
@@ -59,6 +60,14 @@ describe('HomeAnimation', () => {
     expect(player().loop).toBe(true);
     await fireEvent.press(screen.getByRole('button'));
     expect(mockNavigate).toHaveBeenCalledWith('/discover');
+  });
+
+  it('opens only once the launch moment is gone: opening it earlier held the first page up', async () => {
+    useLaunch.setState({ covered: true });
+    await render(<HomeAnimation width={360} height={160} />);
+    expect(players.all).toHaveLength(0);
+    await act(async () => useLaunch.setState({ covered: false }));
+    expect(player().playing).toBe(true);
   });
 
   it('rests when scrolled away and goes on when it is back', async () => {

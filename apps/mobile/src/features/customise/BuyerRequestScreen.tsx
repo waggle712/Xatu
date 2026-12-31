@@ -10,7 +10,7 @@ import { errorMessage } from '../../lib/errors';
 import { useRefreshByUser } from '../../lib/useRefreshByUser';
 import { uuidv4 } from '../../lib/uuid';
 import { useSession } from '../../store/session';
-import { useCart } from '../orders/api';
+import { useCart, useCheckoutEnabled } from '../orders/api';
 import { useAcceptOffer, useCancelCustomisation, useCustomisation, useReply } from './api';
 import { WriteBox } from './MakerRequestScreen';
 import {
@@ -139,7 +139,8 @@ function OfferCard({
   const accept = useAcceptOffer(r.id);
   const cart = useCart();
   const price = formatPaise(offer.pricePaise);
-  const canPay = r.status === 'offered' || r.status === 'accepted';
+  const ordering = useCheckoutEnabled();
+  const open = r.status === 'offered' || r.status === 'accepted';
 
   const pay = () =>
     accept.mutate(
@@ -176,7 +177,8 @@ function OfferCard({
       </Text>
       <Text>{t('customise.offer.ready', { time: daysText(t, offer.days) })}</Text>
       {offer.note ? <Text>“{offer.note}”</Text> : null}
-      {canPay ? (
+      {open && !ordering ? <Text>{t('states.orderingOffBody')}</Text> : null}
+      {open && ordering ? (
         <>
           <Text variant="caption" color="inkMuted">
             {t('customise.offer.confirmBody')}

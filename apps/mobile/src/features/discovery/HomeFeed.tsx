@@ -2,7 +2,7 @@ import type { FeedItem, HomeSectionKey } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
 import { Bell, ChevronDown, Heart, MapPin, Search, ShoppingBag, Store } from 'lucide-react-native';
-import { type ReactNode, useMemo, useRef } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, RefreshControl, ScrollView, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -13,6 +13,7 @@ import { ErrorState, OfflineBanner } from '../../components/States';
 import { Band, Press, SectionTitle, Skeleton, VarorLogo } from '../../components/varor';
 import { errorMessage } from '../../lib/errors';
 import { useFeatureFlag } from '../../lib/analytics';
+import { useLaunch } from '../../lib/launch';
 import { useRefreshByUser } from '../../lib/useRefreshByUser';
 import { useSession } from '../../store/session';
 import { useCollections } from '../collections/api';
@@ -54,6 +55,12 @@ const FULL_ROW = 5;
 
 /** Of what is on sale nearby, before the other shelves. */
 const PRODUCT_ROWS = 3;
+
+/** Of those, what can be on the first screen. */
+const ROWS_ON_SCREEN = 2;
+
+/** The film opens first, then the rows under the first screen. */
+const ROWS_AFTER_MS = 700;
 
 /** Fewer than this is not worth a row of its own. */
 const SHORT_ROW = 2;
@@ -117,7 +124,8 @@ export function HomeFeed() {
   );
   const section = (key: HomeSectionKey) => home.data?.sections.find((s) => s.key === key)?.items;
   // The first products are on the page already: what is new shows the others.
-  const homeProducts = gridSize(contentWidth, true, fontScale).columns * PRODUCT_ROWS;
+  const { columns } = gridSize(contentWidth, true, fontScale);
+  const homeProducts = columns * PRODUCT_ROWS;
   const first = items.slice(0, homeProducts);
   const justMade = section('new')?.filter((i) => !first.some((f) => f.id === i.id)) ?? [];
   // What is on sale. While that is less than a row, the other categories follow with their symbols.
@@ -129,6 +137,14 @@ export function HomeFeed() {
       Math.min(1.4, Math.max(1, fontScale)),
   );
   const loading = home.isPending && feed.isPending;
+  // What is below the first screen: a moment after the launch, or as soon as someone scrolls.
+  const covered = useLaunch((s) => s.covered);
+  const [whole, setWhole] = useState(!covered);
+  useEffect(() => {
+    if (covered || whole) return;
+    const timer = setTimeout(() => setWhole(true), ROWS_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [covered, whole]);
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.plum }}>
@@ -138,6 +154,7 @@ export function HomeFeed() {
         style={{ backgroundColor: theme.colors.surfaceRaised }}
         contentContainerStyle={{ paddingBottom: space }}
         {...navScroll}
+        onScrollBeginDrag={() => setWhole(true)}
         onScroll={(e) => {
           navScroll.onScroll(e);
           animation.current?.scrolled(e.nativeEvent.contentOffset.y);
@@ -234,7 +251,12 @@ export function HomeFeed() {
                   {first.length > 0 ? (
                     <Shelf title={t('v.home.nearby')} tone="plain">
                       <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>
-                        <TileGrid items={first} width={contentWidth} source="feed" dense />
+                        <TileGrid
+                          items={whole ? first : first.slice(0, columns * ROWS_ON_SCREEN)}
+                          width={contentWidth}
+                          source="feed"
+                          dense
+                        />
                         {items.length > homeProducts || feed.hasNextPage ? (
                           <Button
                             variant="secondary"
@@ -246,87 +268,99 @@ export function HomeFeed() {
                     </Shelf>
                   ) : null}
 
-                  <TileRail
-                    section="new"
-                    items={justMade.length >= SHORT_ROW ? justMade : undefined}
-                    onAll={() => router.navigate('/discover?sort=newest' as never)}
-                  />
-                  {makers.length > 0 ? (
-                    <Shelf
-                      title={t('v.home.makersNear')}
-                      tone="plain"
-                      onAll={() => router.push('/makers' as never)}
-                    >
-                      <Rail>
-                        {makers.slice(0, 10).map((m) => (
-                          <MakerCard key={m.handle} maker={m} />
-                        ))}
-                      </Rail>
-                    </Shelf>
+                  {whole ? (
+                    <>
+                      <TileRail
+                        section="new"
+                        items={justMade.length >= SHORT_ROW ? justMade : undefined}
+                        onAll={() => router.navigate('/discover?sort=newest' as never)}
+                      />
+                      {makers.length > 0 ? (
+                        <Shelf
+                          title={t('v.home.makersNear')}
+                          tone="plain"
+                          onAll={() => router.push('/makers' as never)}
+                        >
+                          <Rail>
+                            {makers.slice(0, 10).map((m) => (
+                              <MakerCard key={m.handle} maker={m} />
+                            ))}
+                          </Rail>
+                        </Shelf>
+                      ) : null}
+
+                      {freshToday ? <FreshRail point={location.point} /> : null}
+                      {checkout ? <OrderAgainRow source="home" /> : null}
+
+                      <ReelRail
+                        title={t('reels.homeRow')}
+                        reels={shoppable.slice(0, 10)}
+                        onAll={() => router.navigate('/reels' as never)}
+                      />
+                      {/* Other slides (fresh data, another language) start again from the first one. */}
+                      <Hero
+                        key={slides.map((s) => s.key).join()}
+                        slides={slides}
+                        width={pageWidth}
+                      />
+                      <Popular items={section('popular')} />
+                      <CollectionShelf
+                        title={t('collections.home')}
+                        collections={collections.data?.slice(0, 2)}
+                        width={pageWidth}
+                      />
+
+                      <TileRail
+                        section="personalised"
+                        tone="rosy"
+                        items={section('personalised')}
+                      />
+                      <TileRail
+                        section="loved"
+                        items={section('loved')}
+                        onAll={() => router.navigate('/discover?sort=rating' as never)}
+                      />
+                      <TileRail
+                        section="budget"
+                        tone="plain"
+                        items={section('budget')}
+                        onAll={() =>
+                          router.navigate('/discover?maxPaise=29900&sort=price_low' as never)
+                        }
+                      />
+
+                      {viewed.length >= 2 ? (
+                        <Shelf title={t('v.home.viewed')}>
+                          <Rail>
+                            {viewed.map((item, i) => (
+                              <ProductTile
+                                key={item.id}
+                                item={item}
+                                width={120}
+                                position={i}
+                                source="feed"
+                              />
+                            ))}
+                          </Rail>
+                        </Shelf>
+                      ) : null}
+
+                      {customRequests && signedIn ? (
+                        <Band tone="moss">
+                          <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[3] }}>
+                            <SectionTitle title={t('custom.home.title')} />
+                            <Text>{t('custom.home.body')}</Text>
+                            <Button
+                              label={t('custom.home.cta')}
+                              onPress={() => router.push('/custom/new' as never)}
+                            />
+                          </View>
+                        </Band>
+                      ) : null}
+
+                      <SellBand />
+                    </>
                   ) : null}
-
-                  {freshToday ? <FreshRail point={location.point} /> : null}
-                  {checkout ? <OrderAgainRow source="home" /> : null}
-
-                  <ReelRail
-                    title={t('reels.homeRow')}
-                    reels={shoppable.slice(0, 10)}
-                    onAll={() => router.navigate('/reels' as never)}
-                  />
-                  {/* Other slides (fresh data, another language) start again from the first one. */}
-                  <Hero key={slides.map((s) => s.key).join()} slides={slides} width={pageWidth} />
-                  <Popular items={section('popular')} />
-                  <CollectionShelf
-                    title={t('collections.home')}
-                    collections={collections.data?.slice(0, 2)}
-                    width={pageWidth}
-                  />
-
-                  <TileRail section="personalised" tone="rosy" items={section('personalised')} />
-                  <TileRail
-                    section="loved"
-                    items={section('loved')}
-                    onAll={() => router.navigate('/discover?sort=rating' as never)}
-                  />
-                  <TileRail
-                    section="budget"
-                    tone="plain"
-                    items={section('budget')}
-                    onAll={() =>
-                      router.navigate('/discover?maxPaise=29900&sort=price_low' as never)
-                    }
-                  />
-
-                  {viewed.length >= 2 ? (
-                    <Shelf title={t('v.home.viewed')}>
-                      <Rail>
-                        {viewed.map((item, i) => (
-                          <ProductTile
-                            key={item.id}
-                            item={item}
-                            width={120}
-                            position={i}
-                            source="feed"
-                          />
-                        ))}
-                      </Rail>
-                    </Shelf>
-                  ) : null}
-
-                  {customRequests && signedIn ? (
-                    <Band tone="moss">
-                      <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[3] }}>
-                        <SectionTitle title={t('custom.home.title')} />
-                        <Text>{t('custom.home.body')}</Text>
-                        <Button
-                          label={t('custom.home.cta')}
-                          onPress={() => router.push('/custom/new' as never)}
-                        />
-                      </View>
-                    </Band>
-                  ) : null}
-
-                  <SellBand />
                 </>
               )}
             </View>

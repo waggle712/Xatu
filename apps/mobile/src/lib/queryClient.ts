@@ -9,8 +9,14 @@ import {
   writeAsStringAsync,
 } from 'expo-file-system/legacy';
 
+/**
+ * How long the saved lists may still open the app. They only stand in until the server's answer is
+ * there, so someone who comes back after some days doesn't start with empty boxes on a weak network.
+ */
+export const PERSIST_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
+
 export const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, staleTime: 30_000, gcTime: 24 * 60 * 60 * 1000 } },
+  defaultOptions: { queries: { retry: 1, staleTime: 30_000, gcTime: PERSIST_MAX_AGE } },
 });
 
 /**
@@ -52,8 +58,6 @@ export const persister = createAsyncStoragePersister({
   key: 'xatu-query-cache',
   throttleTime: 2_000,
 });
-
-export const PERSIST_MAX_AGE = 24 * 60 * 60 * 1000;
 
 /** Changes when the app version or the signed-in person changes, so old caches are dropped. */
 export function cacheBuster(userId: string | null | undefined): string {

@@ -160,6 +160,8 @@ export class CustomsService {
    * what was there) and the app goes to checkout. The other quotes are declined.
    */
   async accept(buyerId: string, requestId: string, quoteId: string): Promise<AcceptQuoteResult> {
+    // It goes in the bag to be paid for, so nothing is agreed while ordering is off.
+    await this.flags.requireOrdering();
     // Read before the transaction: inside it only `tx` may be used (see CustomisationsService).
     const asked = await this.prisma.quote.findFirst({
       where: { id: quoteId, requestId, request: { buyerId } },

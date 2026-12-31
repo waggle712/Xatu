@@ -12,6 +12,7 @@ import {
   signInNewUser,
   staffSession,
 } from './support/app.js';
+import { relayPaused } from './support/relay.js';
 import { readyPhoto } from './support/media.js';
 
 // Pre-order buyer <-> shop chat (shop_chat flag).
@@ -497,16 +498,20 @@ describe('Shop chat (e2e)', () => {
     const buyer = await signInNewUser(app);
     const conv = (await open(buyer.token, s.handle).expect(200)).body;
     // The shop blocks the buyer after the buyer's message is sent but before it is delivered.
-    await send(buyer.token, conv.id, { body: 'hello' }).expect(201);
-    await http().post(`/conversations/${conv.id}/block`).set(auth(s.token)).expect(204);
+    await relayPaused(app, async () => {
+      await send(buyer.token, conv.id, { body: 'hello' }).expect(201);
+      await http().post(`/conversations/${conv.id}/block`).set(auth(s.token)).expect(204);
+    });
     await deliver();
     expect(await prisma.notification.count({ where: { userId: s.userId } })).toBe(0);
     // And a buyer who muted the shop hears nothing about the shop's reply.
     const s2 = await shop();
     const conv2 = (await open(buyer.token, s2.handle).expect(200)).body;
-    await send(buyer.token, conv2.id, { body: 'hi' }).expect(201);
-    await send(s2.token, conv2.id, { body: 'reply' }).expect(201);
-    await http().post(`/conversations/${conv2.id}/block`).set(auth(buyer.token)).expect(204);
+    await relayPaused(app, async () => {
+      await send(buyer.token, conv2.id, { body: 'hi' }).expect(201);
+      await send(s2.token, conv2.id, { body: 'reply' }).expect(201);
+      await http().post(`/conversations/${conv2.id}/block`).set(auth(buyer.token)).expect(204);
+    });
     await deliver();
     expect(
       await prisma.notification.count({

@@ -44,7 +44,11 @@ jest.mock('../../customs/api', () => ({
   dayFromToday: (n: number) => `2027-01-${String(n).padStart(2, '0')}`,
 }));
 const mockCart = jest.fn();
-jest.mock('../../orders/api', () => ({ useCart: () => mockCart() }));
+const mockOrdering = jest.fn(() => true);
+jest.mock('../../orders/api', () => ({
+  useCart: () => mockCart(),
+  useCheckoutEnabled: () => mockOrdering(),
+}));
 const mockOne = jest.fn();
 const mockMutate = { create: jest.fn(), accept: jest.fn(), offer: jest.fn(), other: jest.fn() };
 jest.mock('../api', () => {
@@ -214,6 +218,15 @@ describe('customise this product', () => {
     expect(router.push).toHaveBeenLastCalledWith('/checkout');
     then.onSuccess({ variantId: null, orderId: 'o1' });
     expect(router.push).toHaveBeenLastCalledWith('/order/o1');
+  });
+
+  it('while ordering is off, says so in place of a pay button that could only fail', async () => {
+    mockOrdering.mockReturnValueOnce(false);
+    mockOne.mockReturnValue({ data: offered(), refetch: jest.fn() });
+    const s = await show(<BuyerRequestScreen id="r1" />);
+    s.getByText('The estimate was ₹230');
+    s.getByText('You can order in the app soon. Until then, ask the maker in a message.');
+    expect(s.queryByText(/pay ₹/)).toBeNull();
   });
 
   it('offers no payment while the maker is still deciding, or after it is ordered', async () => {

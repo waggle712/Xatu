@@ -145,6 +145,63 @@ describe('Feature flags and kill switches (e2e)', () => {
     }
   });
 
+  it('while ordering is off nothing goes into a bag; it can still be seen and emptied', async () => {
+    const e = env as { RAZORPAY_KEY_ID: string; NODE_ENV: string };
+    const before = { key: e.RAZORPAY_KEY_ID, node: e.NODE_ENV };
+    const seller = await f.shop();
+    const variantId = (await f.product(seller, 45_000n)).variants[0]!.id;
+    const u = await f.user();
+    const put = (quantity: number) =>
+      f.http().put(`/cart/items/${variantId}`).set(f.auth(u.token)).send({ quantity });
+    await put(1).expect(200);
+    const refused = async (code: string) => {
+      expect((await put(2).expect(503)).body.error.code).toBe(code);
+      const again = await f
+        .http()
+        .post('/orders/0190c1f2-0000-7000-8000-000000000001/reorder')
+        .set(f.auth(u.token))
+        .expect(503);
+      expect(again.body.error.code).toBe(code);
+      const bag = await f.http().get('/cart').set(f.auth(u.token)).expect(200);
+      expect(bag.body.lines).toMatchObject([{ quantity: 1 }]);
+    };
+    try {
+      await f.setFlag('checkout', false);
+      await refused('temporarily_unavailable');
+      await f.setFlag('checkout', true);
+      // The live site before payments.
+      e.RAZORPAY_KEY_ID = '';
+      e.NODE_ENV = 'production';
+      await refused('payments_unavailable');
+      expect((await put(0).expect(200)).body.lines).toEqual([]);
+      await f.http().delete('/cart').set(f.auth(u.token)).expect(204);
+    } finally {
+      e.RAZORPAY_KEY_ID = before.key;
+      e.NODE_ENV = before.node;
+      await f.setFlag('checkout', true);
+    }
+  });
+
+  it('tells the app its newest build: nothing until it is set, per platform, without a login', async () => {
+    const e = env as { ANDROID_LATEST_BUILD: number; IOS_LATEST_BUILD: number };
+    const latest = async (platform: string) =>
+      (await f.http().get('/app/latest').query({ platform }).expect(200)).body;
+    expect((await latest('android')).build).toBe(0);
+    expect(await latest('ios')).toEqual({ build: 0, storeUrl: null });
+    try {
+      e.ANDROID_LATEST_BUILD = 9;
+      expect(await latest('android')).toEqual({
+        build: 9,
+        storeUrl: 'https://play.google.com/store/apps/details?id=in.varor.app',
+      });
+      expect((await latest('ios')).build).toBe(0);
+    } finally {
+      e.ANDROID_LATEST_BUILD = 0;
+    }
+    await f.http().get('/app/latest').query({ platform: 'windows' }).expect(400);
+    await f.http().get('/app/latest').expect(400);
+  });
+
   it('the seller-signup kill switch stops new shops (503); existing shops are untouched', async () => {
     const existing = await f.shop();
     await f.setFlag('seller_signups', false);
