@@ -2,8 +2,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { AuthSession } from '@xatu/shared';
 import { ThemeProvider } from '@xatu/ui';
 import { router, Slot, Stack, Tabs } from 'expo-router';
-import { act, renderRouter, screen } from 'expo-router/testing-library';
-import { Text } from 'react-native';
+import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import type { ReactNode } from 'react';
+import { Text, View } from 'react-native';
 import Index from '../../../app/index';
 import {
   askSignIn,
@@ -12,6 +13,7 @@ import {
   takeNextRoute,
   useResume,
 } from '../../features/auth/afterSignIn';
+import { setPendingVerification } from '../../features/auth/pending';
 import { useLeaveSignIn } from '../../features/auth/useLeaveSignIn';
 import { clearPendingLink } from '../../lib/pendingLink';
 import { useSession } from '../../store/session';
@@ -26,6 +28,18 @@ jest.mock('@sentry/react-native', () => ({
   captureException: jest.fn(),
   wrap: (c: unknown) => c,
 }));
+jest.mock('lucide-react-native', () => new Proxy({}, { get: () => () => null }));
+jest.mock('../../components/varor', () => ({ BackIcon: () => null }));
+jest.mock('../../components/KeyboardRoom', () => ({
+  KeyboardRoom: ({ children }: { children: ReactNode }) => children,
+}));
+const mockCreateSession = jest.fn();
+jest.mock('../../features/auth/api', () => ({ signInAgreed: () => mockCreateSession() }));
+// Writing the login to the phone's safe store takes a moment, as on a real phone.
+jest.mock('../../lib/secure', () => ({
+  readSecure: async () => null,
+  writeSecure: () => new Promise<void>((done) => setTimeout(done, 700)),
+}));
 jest.mock('../../features/notifications/api', () => ({ useNotificationsEnabled: () => false }));
 jest.mock('../../features/notifications/push', () => ({
   registerForPush: jest.fn(),
@@ -35,6 +49,20 @@ jest.mock('../../features/privacy/session', () => ({
   refreshMe: jest.fn(),
   useLanguageSync: jest.fn(),
 }));
+
+// The router's test kit brings its own small stand-in for Reanimated; the code page needs more.
+Object.assign(jest.requireMock('react-native-reanimated'), {
+  __esModule: true,
+  default: { View },
+  useAnimatedStyle: () => ({}),
+  useSharedValue: (value: number) => ({ value }),
+  withSequence: () => 0,
+  withTiming: () => 0,
+});
+// Loaded after that, or it keeps the small one.
+const { default: VerifyScreen } = jest.requireActual<typeof import('../../../app/(auth)/verify')>(
+  '../../../app/(auth)/verify',
+);
 
 const PRODUCT = '0195f0e2-7c1a-4b3e-9d2f-1a2b3c4d5e6f';
 const mockRan = jest.fn();
@@ -79,7 +107,7 @@ const open = (initialUrl = '/') =>
       '(auth)/_layout': SignInPages,
       '(auth)/welcome': stub('welcome page'),
       '(auth)/phone': stub('phone page'),
-      '(auth)/verify': stub('verify page'),
+      '(auth)/verify': VerifyScreen,
       'p/[id]': Product,
       'your-name': stub('name page'),
       'shop/_layout': () => <Slot />,
@@ -178,6 +206,38 @@ describe('Signing in while looking around', () => {
   it('comes back to the same page, and the button does its work once', async () => {
     await atProduct();
     await signIn();
+    expect(screen).toHavePathname(`/p/${PRODUCT}`);
+    expect(mockRan).toHaveBeenCalledTimes(1);
+    await go(() => router.back());
+    expect(screen).toHavePathname('/home');
+  });
+
+  it('comes back from the real code page too, which is still drawing while it closes', async () => {
+    const confirm = jest.fn().mockResolvedValue({ firebaseIdToken: 't' });
+    setPendingVerification({
+      phone: '+919876543210',
+      verification: { channel: 'sms', resendInSeconds: 30, confirm },
+    });
+    mockCreateSession.mockResolvedValue({
+      ...session({}),
+      accessTokenExpiresAt: new Date(Date.now() + 600_000).toISOString(),
+    });
+    await atProduct();
+    await go(() => {
+      fireEvent.changeText(
+        screen.getByLabelText('6-digit code', { includeHiddenElements: true }),
+        '123456',
+      );
+    });
+    // Drawn again by its countdown meanwhile: it must not go to the phone page by itself, or that
+    // replaces the product page underneath.
+    for (let i = 0; i < 40 && useSession.getState().status !== 'signedIn'; i++) {
+      expect(screen).toHavePathname('/verify');
+      await go(() => undefined);
+    }
+    for (let i = 0; i < 10; i++) await go(() => undefined);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(useSession.getState().status).toBe('signedIn');
     expect(screen).toHavePathname(`/p/${PRODUCT}`);
     expect(mockRan).toHaveBeenCalledTimes(1);
     await go(() => router.back());
