@@ -14,10 +14,11 @@ import {
   MEDIA_STORAGE,
   type MediaStorage,
 } from '../src/modules/media/storage.js';
-import { OUTBOX_LOCK_KEY, OutboxRelay } from '../src/outbox/outbox.relay.js';
+import { OutboxRelay } from '../src/outbox/outbox.relay.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { clearRateLimits, createTestApp, signInNewUser, staffSession } from './support/app.js';
 import { readyPhoto, readyReelVideo } from './support/media.js';
+import { relayPaused } from './support/relay.js';
 import { APP_SCHEME } from '@xatu/config/brand';
 import type { StaffRole } from '@xatu/shared';
 
@@ -845,20 +846,6 @@ describe('Seller reels (e2e)', () => {
             : { purpose, contentType: 'image/jpeg', byteSize: 10_000 },
         );
     /**
-     * Runs `fn` while the background relay, which drains every 2 s, is kept out, so what is
-     * checked in between can't change under the test.
-     */
-    async function relayPaused(fn: () => Promise<void>) {
-      const redis = app.get<Redis>(REDIS);
-      while ((await redis.set(OUTBOX_LOCK_KEY, 'reels test', 'PX', 60_000, 'NX')) !== 'OK')
-        await new Promise((r) => setTimeout(r, 20));
-      try {
-        await fn();
-      } finally {
-        await redis.del(OUTBOX_LOCK_KEY);
-      }
-    }
-    /**
      * Both files of a reel: the key the row names, whether any public copy exists (a public key is
      * media/reels/<id>-<suffix>.<ext>) and whether the private copy exists.
      */
@@ -943,7 +930,7 @@ describe('Seller reels (e2e)', () => {
       const s = await shop();
       await app.get(OutboxRelay).drain();
       let id = '';
-      await relayPaused(async () => {
+      await relayPaused(app, async () => {
         const spy = vi
           .spyOn(app.get(MediaService), 'setReelFilesPublic')
           .mockRejectedValueOnce(new Error('r2 down'));
@@ -1145,7 +1132,7 @@ describe('Seller reels (e2e)', () => {
       await modPost(ops.token, id, { status: 'held', reason: 'Claims need checking' }).expect(201);
       await app.get(OutboxRelay).drain();
       let suffix = '';
-      await relayPaused(async () => {
+      await relayPaused(app, async () => {
         await modPost(ops.token, id, { status: 'live', reason: 'Checked, all fine' }).expect(201);
         const event = await prisma.outboxEvent.findFirstOrThrow({
           where: { topic: 'reel.files_sync', aggregateId: id, publishedAt: null },

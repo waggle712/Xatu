@@ -12,6 +12,8 @@ import { registeredRoutes } from './support/routes.js';
 const PUBLIC = new Set([
   'GET /health',
   'GET /flags',
+  // "There is a new version", also for people who are not signed in.
+  'GET /app/latest',
   'GET /categories',
   'GET /products/:id',
   'GET /products/:id/reviews',
