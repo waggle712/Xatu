@@ -208,15 +208,18 @@
       "handleAvailable": "Available",
       "handleTaken": "Taken",
       "category": "What do you make?",
-      "create": "Create shop"
+      "create": "Create shop",
+      "need": "Keep ready: your pickup address, opening hours, a photo of something you make, and your full legal name. Food makers also need their FSSAI number. You can stop and come back; everything is saved."
     },
     "status": {
       "draft": "Draft: finish your shop and send it for review.",
       "kyc_pending": "In review: our team will check your shop and call you.",
-      "kyc_needed": "One more step: tap “Verify to open your shop” and send your details.",
+      "kyc_needed": "One more step: send your details so that we can check your shop.",
       "active": "Live: buyers can see your shop.",
       "paused": "Paused: buyers can see your shop but can't order.",
-      "suspended": "Suspended: contact {{app}} support."
+      "suspended": "Suspended: contact {{app}} support.",
+      "changes": "We need a correction before your shop can open.",
+      "refused": "We can't open this shop."
     },
     "checklist": {
       "title": "Still needed",
@@ -1155,7 +1158,10 @@
         "kyc_pending": "Under review",
         "active": "Live",
         "paused": "Paused",
-        "suspended": "Suspended"
+        "suspended": "Suspended",
+        "kyc_needed": "Not sent yet",
+        "changes": "Changes needed",
+        "refused": "Not approved"
       },
       "tabs": {
         "home": "Home",
@@ -1185,7 +1191,31 @@
         "search": "Search your products",
         "noneFound": "No product has those words in its name."
       },
-      "myProducts": "My products"
+      "myProducts": "My products",
+      "step": {
+        "details": "Name, category and story",
+        "location": "Pickup area and address",
+        "hours": "Opening hours",
+        "product": "Your first product",
+        "kyc": "Details for our check"
+      },
+      "answer": {
+        "changes": "What to correct",
+        "changesBody": "Correct it, then send your details again.",
+        "correct": "Correct and send again",
+        "refused": "Why it was not approved",
+        "refusedBody": "If something changed or we got it wrong, write to us or send new details.",
+        "again": "Send new details",
+        "suspended": "Why your shop is suspended",
+        "help": "Contact us"
+      },
+      "preview": {
+        "title": "This is how your shop will look",
+        "body": "Only you can see this page. Products go live when you publish them, after your shop is approved.",
+        "noProducts": "No product with a name, photo and price yet."
+      },
+      "look": "See how your shop looks",
+      "lookAndSend": "Look at your shop and send it"
     },
     "sell": {
       "title": "Sell on {{app}}",
@@ -1221,8 +1251,9 @@
           "submitted": "Sent, waiting for a check",
           "in_review": "Being checked",
           "approved": "Verified",
-          "rejected": "Not approved",
-          "expired": "Expired"
+          "rejected": "Changes needed",
+          "expired": "Expired",
+          "refused": "Not approved"
         },
         "statusBody": {
           "not_started": "Add your PAN and bank account. Payouts start once we check them.",
@@ -1230,7 +1261,8 @@
           "in_review": "We're checking your details now.",
           "approved": "Your shop shows the Verified maker badge and payouts are on.",
           "rejected": "Please fix the details below and send them again.",
-          "expired": "Your FSSAI licence has expired. Add the renewed one to restart payouts."
+          "expired": "Your FSSAI licence has expired. Add the renewed one to restart payouts.",
+          "refused": "We can't open this shop. You can send new details if something changed."
         },
         "legalName": "Name as on PAN",
         "pan": "PAN",
@@ -1253,7 +1285,8 @@
           "in_review": "We're checking your details now.",
           "approved": "Your shop shows the Verified maker badge.",
           "rejected": "Please fix the details below and send them again.",
-          "expired": "Your FSSAI licence has expired. Add the renewed one."
+          "expired": "Your FSSAI licence has expired. Add the renewed one.",
+          "refused": "We can't open this shop. You can send new details if something changed."
         }
       },
       "review": {

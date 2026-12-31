@@ -34,3 +34,12 @@ describe('notificationTarget (customise a product)', () => {
     expect(at('customise_approved_for_buyer', { requestId: '../settings' })).toBeNull();
   });
 });
+
+describe('notificationTarget (what staff decided about a shop)', () => {
+  it('opens what to correct, or the shop', () => {
+    const to = (template: string) => notificationTarget({ template, orderId: null });
+    for (const d of ['changes', 'refused']) expect(to(`shop_${d}_for_seller`)).toBe('/shop/kyc');
+    for (const d of ['open', 'verified', 'suspended', 'reinstated'])
+      expect(to(`shop_${d}_for_seller`)).toBe('/shop');
+  });
+});

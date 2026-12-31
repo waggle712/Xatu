@@ -58,6 +58,11 @@ export function notificationTarget(n: {
     if (n.conversationId && UUID.test(n.conversationId)) return `/messages/${n.conversationId}`;
     return n.template === 'shop_chat_message_seller' ? '/messages?role=seller' : '/messages';
   }
+  // What staff decided about the maker's shop.
+  if (n.template === 'shop_changes_for_seller' || n.template === 'shop_refused_for_seller') {
+    return '/shop/kyc';
+  }
+  if (/^shop_(open|verified|suspended|reinstated)_for_seller$/.test(n.template)) return '/shop';
   // Order Together (prompt 29).
   if (n.template === 'group_closed_for_seller') return '/shop/orders';
   if (n.template === 'group_closed_for_member' || n.template === 'group_cancelled_for_member') {

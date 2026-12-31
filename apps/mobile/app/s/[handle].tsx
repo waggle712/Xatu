@@ -1,6 +1,5 @@
 import type { ProductCard, PublicShop } from '@xatu/shared';
-import { WEEKDAYS } from '@xatu/shared';
-import { Button, Chip, Text, useTheme, VerifiedIcon } from '@xatu/ui';
+import { Button, Chip, Text, useTheme } from '@xatu/ui';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowUpDown } from 'lucide-react-native';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
@@ -9,13 +8,10 @@ import { useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BottomBar } from '../../src/components/BottomBar';
 import { ChoiceSheet } from '../../src/components/ChoiceSheet';
-import { initials, makerColours } from '../../src/components/MakerAvatar';
 import { PhotoPage } from '../../src/components/PhotoPage';
 import { EmptyState, ErrorState, OfflineBanner } from '../../src/components/States';
-import { SwingTag } from '../../src/components/SwingTag';
 import { Tabs } from '../../src/components/Tabs';
 import { BackIcon, Card, Skeleton } from '../../src/components/varor';
-import { XImage } from '../../src/components/XImage';
 import { useShopProducts } from '../../src/features/catalog/api';
 import { useCollections } from '../../src/features/collections/api';
 import { CollectionShelf } from '../../src/features/collections/CollectionShelf';
@@ -24,7 +20,14 @@ import { ReelRail } from '../../src/features/reels/ReelRail';
 import { FIRST_PRODUCTS, TileGrid, TileSkeletons } from '../../src/features/discovery/ProductTile';
 import { useBagCount, useCheckoutEnabled } from '../../src/features/orders/api';
 import { useMyShop, usePublicShop } from '../../src/features/shop/api';
-import { clockLabel, closedText, istNow, openState } from '../../src/features/shop/openNow';
+import { clockLabel, closedText, openState } from '../../src/features/shop/openNow';
+import {
+  coverHeightFor,
+  ShopAbout,
+  ShopCover,
+  ShopNameTag,
+  storyOf,
+} from '../../src/features/shop/ShopLook';
 import { AskSellerButton, useCanAsk } from '../../src/features/shopchat/AskSellerButton';
 import { FollowButton, ReportLink, ShareButton } from '../../src/features/social/SocialButtons';
 import { track, useFeatureFlag } from '../../src/lib/analytics';
@@ -40,9 +43,6 @@ import { ReviewList } from '../../src/features/trust/parts';
 type Tab = 'products' | 'reviews' | 'about';
 type Sort = 'newest' | 'price_low' | 'price_high';
 const SORTS: Sort[] = ['newest', 'price_low', 'price_high'];
-
-/** Low enough that the first products stand on the same screen. */
-const coverHeightFor = (width: number) => Math.min(Math.round(width * 0.4), 260);
 
 /** A maker's shop: their cover, their name on the tag, then what they make. Their story is in About. */
 export default function PublicShopScreen() {
@@ -105,10 +105,8 @@ function ShopProfile({
   const collections = useCollections({ shop: shop.handle });
   const reviews = useShopReviews(shop.handle);
   const rating = reviews.data?.summary;
-  const story =
-    (language === 'ta' ? (shop.storyTa ?? shop.storyEn) : (shop.storyEn ?? shop.storyTa)) ?? '';
+  const story = storyOf(shop, language);
   const height = coverHeightFor(width);
-  const [bg, fg] = makerColours(shop.businessName);
   const open = shop.status === 'active' ? openState(shop.openingHours) : null;
   const numbers = [
     rating && rating.average !== null
@@ -134,34 +132,7 @@ function ShopProfile({
       pull={pull}
       photoHeight={height}
       photo={
-        shop.cover ? (
-          <XImage
-            image={shop.cover}
-            aspectRatio={width / height}
-            borderRadius={0}
-            accessibilityLabel={shop.businessName}
-          />
-        ) : (
-          <View
-            style={{
-              height,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: theme.colors[bg],
-            }}
-          >
-            <Text
-              color={fg}
-              weight={700}
-              maxFontSizeMultiplier={1}
-              style={{ fontSize: 76, lineHeight: 90 }}
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-            >
-              {initials(shop.businessName)}
-            </Text>
-          </View>
-        )
+        <ShopCover name={shop.businessName} cover={shop.cover} width={width} height={height} />
       }
       actions={
         <ShareButton
@@ -181,38 +152,7 @@ function ShopProfile({
       }
     >
       <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[3] }}>
-        <SwingTag style={{ marginTop: -44, minHeight: 88 }}>
-          <View style={{ flex: 1 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Text
-                variant="title"
-                accessibilityRole="header"
-                numberOfLines={2}
-                style={{ flexShrink: 1 }}
-              >
-                {shop.businessName}
-              </Text>
-              {shop.verified ? <VerifiedIcon size={20} color={theme.colors.midnight} /> : null}
-            </View>
-            <Text variant="label" weight={500} color="inkMuted">
-              {[
-                shop.category
-                  ? language === 'ta'
-                    ? shop.category.nameTa
-                    : shop.category.nameEn
-                  : null,
-                shop.areaName ?? shop.city,
-              ]
-                .filter(Boolean)
-                .join(', ')}
-            </Text>
-            {shop.verified ? (
-              <Text variant="caption" weight={600} color="midnight">
-                {t('shop.public.verified')}
-              </Text>
-            ) : null}
-          </View>
-        </SwingTag>
+        <ShopNameTag shop={shop} />
         <OfflineBanner />
 
         {numbers.length > 0 ? (
@@ -278,7 +218,7 @@ function ShopProfile({
         {tab === 'products' ? null : tab === 'reviews' ? (
           <ShopReviews handle={shop.handle} />
         ) : (
-          <About shop={shop} story={story} />
+          <ShopAbout shop={shop} story={story} />
         )}
         <GroupEntry shop={shop} />
         <ReportLink target={{ type: 'shop', handle: shop.handle }} />
@@ -402,75 +342,6 @@ function ShopReviews({ handle }: { handle: string }) {
   const reviews = useShopReviews(handle);
   const mine = useMyShop();
   return <ReviewList page={reviews.data} canReply={mine.data?.handle === handle} />;
-}
-
-/** Where, when and how: the facts a buyer needs before ordering or going there. */
-function About({ shop, story }: { shop: PublicShop; story: string }) {
-  const { t } = useTranslation();
-  const language = useSession((x) => x.language);
-  const theme = useTheme();
-  const today = istNow().day;
-  const ways = [
-    shop.pickupAvailable ? t('v.product.mode.pickup') : null,
-    shop.localDelivery ? t('v.product.mode.local_delivery') : null,
-  ].filter((x) => x !== null);
-  return (
-    <View style={{ gap: theme.space[5] }}>
-      {story ? (
-        <View style={{ gap: theme.space[1] }}>
-          <Text variant="heading">{t('shop.public.story')}</Text>
-          <Text>{story}</Text>
-        </View>
-      ) : null}
-      <View style={{ gap: theme.space[1] }}>
-        <Text variant="heading">{t('v.store.where')}</Text>
-        <Text>
-          {[shop.areaName, shop.city].filter(Boolean).join(', ')} ({t('shop.public.approx')})
-        </Text>
-      </View>
-      {ways.length > 0 ? (
-        <View style={{ gap: theme.space[1] }}>
-          <Text variant="heading">{t('catalog.page.howToGet')}</Text>
-          {ways.map((w) => (
-            <Text key={w}>{w}</Text>
-          ))}
-        </View>
-      ) : null}
-      <View>
-        <Text variant="heading">{t('shop.public.hours')}</Text>
-        {WEEKDAYS.map((d) => (
-          <View
-            key={d}
-            style={{
-              flexDirection: 'row',
-              flexWrap: 'wrap',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              columnGap: theme.space[3],
-              minHeight: 40,
-              borderBottomWidth: 1,
-              borderBottomColor: theme.colors.line,
-            }}
-          >
-            <Text weight={d === today ? 700 : 400}>{t(`shop.hours.days.${d}`)}</Text>
-            <Text
-              weight={d === today ? 700 : 400}
-              color={d === today ? 'ink' : 'inkMuted'}
-              style={{ flexShrink: 1 }}
-            >
-              {(shop.openingHours[d] ?? [])
-                .map((r) => `${clockLabel(r.open, language)} – ${clockLabel(r.close, language)}`)
-                .join(', ') || t('shop.hours.closed')}
-            </Text>
-          </View>
-        ))}
-      </View>
-      <View style={{ gap: theme.space[1] }}>
-        <Text variant="heading">{t('v.store.policies')}</Text>
-        <Text color="inkMuted">{t('v.store.policiesBody')}</Text>
-      </View>
-    </View>
-  );
 }
 
 /**

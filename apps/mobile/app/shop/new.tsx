@@ -93,6 +93,9 @@ function NewShopForm({ onCreate }: { onCreate: () => void }) {
       }
     >
       <OfflineBanner />
+      <Text variant="label" color="inkMuted">
+        {t('shop.new.need')}
+      </Text>
       <TextField
         label={t('shop.new.name')}
         defaultValue=""
