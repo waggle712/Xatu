@@ -7,12 +7,15 @@ export type AppearanceChoice = 'system' | 'light' | 'dark';
 const apply = (choice: AppearanceChoice) =>
   Appearance.setColorScheme(choice === 'system' ? 'unspecified' : choice);
 
-/** Light, dark, or follow the phone. Remembered on this phone. */
+/**
+ * Light on a new phone, even one in dark mode (owner, 31 Dec 2026). Dark, or following the phone,
+ * only when the person chose it; remembered on this phone.
+ */
 export const useAppearance = create<{
   choice: AppearanceChoice;
   set: (c: AppearanceChoice) => void;
 }>((set) => ({
-  choice: 'system',
+  choice: 'light',
   set: (choice) => {
     apply(choice);
     set({ choice });
@@ -22,8 +25,7 @@ export const useAppearance = create<{
 
 export async function restoreAppearance(): Promise<void> {
   const saved = (await readSecure('appearance')) as AppearanceChoice | null;
-  if (saved === 'light' || saved === 'dark') {
-    apply(saved);
-    useAppearance.setState({ choice: saved });
-  }
+  const choice = saved === 'dark' || saved === 'system' ? saved : 'light';
+  apply(choice);
+  useAppearance.setState({ choice });
 }

@@ -17,6 +17,13 @@ import { ApiExceptionFilter } from './api-exception.filter.js';
 import { AppError } from './errors.js';
 
 const IDEMPOTENT = 'xatu:idempotent';
+
+interface IdempotentRoute {
+  endpoint: string;
+  /** Without the header the request simply runs, for apps released before the route asked for it. */
+  optional: boolean;
+}
+
 const KEY_PATTERN = /^[A-Za-z0-9_-]{8,128}$/;
 const RECORD_TTL_MS = 24 * 60 * 60_000;
 /** An in-progress record older than this was abandoned (crash, timeout) and may be taken over. */
@@ -27,9 +34,11 @@ const LEASE_MS = 60_000;
  * (stored in idempotency_records). A retry with the same key and body gets the first response;
  * the same key with a different body is refused. Final 4xx answers are stored and replayed, so
  * after one the app must use a new key; 5xx answers are not stored, so a retry can go through.
- * Use after AuthGuard (the record is scoped to the user).
+ * Use after AuthGuard (the record is scoped to the user). Money and orders always need the key;
+ * `optional` is only for something that older apps already call without one (chat messages).
  */
-export const Idempotent = (endpoint: string) => SetMetadata(IDEMPOTENT, endpoint);
+export const Idempotent = (endpoint: string, { optional = false } = {}) =>
+  SetMetadata(IDEMPOTENT, { endpoint, optional } satisfies IdempotentRoute);
 
 @Injectable()
 export class IdempotencyInterceptor implements NestInterceptor {
@@ -41,13 +50,15 @@ export class IdempotencyInterceptor implements NestInterceptor {
   ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
-    const endpoint = this.reflector.get<string | undefined>(IDEMPOTENT, context.getHandler());
-    if (!endpoint) return next.handle();
+    const route = this.reflector.get<IdempotentRoute | undefined>(IDEMPOTENT, context.getHandler());
+    if (!route) return next.handle();
+    const { endpoint } = route;
     const req = context.switchToHttp().getRequest<Request & { user?: { id: string } }>();
     const userId = req.user?.id;
     if (!userId) throw new AppError('unauthorized', 'Please sign in.', HttpStatus.UNAUTHORIZED);
 
     const key = req.header('Idempotency-Key');
+    if (key === undefined && route.optional) return next.handle();
     if (!key || !KEY_PATTERN.test(key)) {
       throw new AppError(
         'idempotency_key_required',

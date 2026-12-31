@@ -1,11 +1,13 @@
 import { Alert } from 'react-native';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import type { ConversationView, ShopMessageView } from '@xatu/shared';
 import { ThemeProvider } from '@xatu/ui';
 import { router } from 'expo-router';
+import { NetworkError } from '../../../lib/api';
 import i18n from '../../../lib/i18n';
 import { useSession } from '../../../store/session';
 import { AskSellerButton } from '../AskSellerButton';
+import { chatBoxes, clearChatBoxes } from '../outbox';
 import { Thread } from '../Thread';
 
 jest.mock('lucide-react-native', () => new Proxy({}, { get: () => () => null }));
@@ -20,10 +22,11 @@ const mockBlock = jest.fn();
 const mockBlockState = jest.fn(() => ({ isError: false }));
 const mockEarlier = jest.fn();
 const mockThread = jest.fn();
+const mockSend = jest.fn();
 jest.mock('../api', () => ({
   useOpenConversation: () => ({ mutateAsync: mockOpen, isPending: false }),
   useThread: () => mockThread(),
-  useSendShopMessage: () => ({ mutate: jest.fn(), isPending: false, isError: false }),
+  useSendShopMessage: () => ({ mutate: mockSend, isPending: false, isError: false }),
   useBlock: () => ({ mutate: mockBlock, isPending: false, ...mockBlockState() }),
   fetchEarlier: (...a: unknown[]) => mockEarlier(...a),
   MESSAGE_PAGE: 100,
@@ -53,6 +56,18 @@ const msg = (over: Partial<ShopMessageView> = {}): ShopMessageView => ({
   createdAt: '2026-12-15T05:00:00.000Z',
   ...over,
 });
+const mockProduct = jest.fn();
+jest.mock('../../catalog/api', () => ({ usePublicProduct: () => mockProduct() }));
+jest.mock('../../../components/XImage', () => ({ XImage: () => null }));
+const pot = {
+  id: 'p1',
+  title: 'Clay pot',
+  titleTa: 'மண் பானை',
+  madeToOrder: false,
+  leadTimeDays: null,
+  variants: [{ pricePaise: 25_000, stock: 3 }],
+  photos: [],
+};
 const wrap = (ui: React.ReactElement) => render(<ThemeProvider>{ui}</ThemeProvider>);
 const ready = (conversation: ConversationView, items: ShopMessageView[]) =>
   mockThread.mockReturnValue({
@@ -64,9 +79,10 @@ const ready = (conversation: ConversationView, items: ShopMessageView[]) =>
 
 beforeEach(async () => {
   jest.clearAllMocks();
+  await clearChatBoxes();
   await i18n.changeLanguage('en');
   mockFlag.mockReturnValue(true);
-  useSession.setState({ user: { id: 'u1', name: 'Ravi' } as never });
+  useSession.setState({ language: 'en', user: { id: 'u1', name: 'Ravi' } as never });
 });
 
 describe('AskSellerButton', () => {
@@ -103,7 +119,74 @@ describe('AskSellerButton', () => {
   });
 });
 
+describe('What a chat is about', () => {
+  const about = conv({ context: { type: 'product', id: 'p1' } });
+
+  it('shows the product itself to the shop too, and opens it', async () => {
+    mockProduct.mockReturnValue({ isPending: false, data: pot });
+    ready({ ...about, me: 'seller' }, [msg()]);
+    const s = await wrap(<Thread conversationId="c1" />);
+    expect(s.getByText('Clay pot')).toBeTruthy();
+    await fireEvent.press(s.getByLabelText('Clay pot, ₹250, In stock'));
+    expect(router.push).toHaveBeenCalledWith('/p/p1');
+  });
+
+  it('says how long a made-to-order product takes', async () => {
+    mockProduct.mockReturnValue({
+      isPending: false,
+      data: { ...pot, madeToOrder: true, leadTimeDays: 2 },
+    });
+    ready(about, []);
+    const s = await wrap(<Thread conversationId="c1" />);
+    expect(s.getByText('Made to order, ready in 2 days')).toBeTruthy();
+  });
+
+  it('keeps the plain line when the product is gone', async () => {
+    mockProduct.mockReturnValue({ isPending: false, data: undefined });
+    ready(about, []);
+    const s = await wrap(<Thread conversationId="c1" />);
+    expect(s.getByText(i18n.t('shopChat.aboutProduct'))).toBeTruthy();
+  });
+});
+
+describe('Quick questions', () => {
+  const first = 'Is this available?';
+
+  it('puts the words in the box and leaves sending to the buyer', async () => {
+    ready(conv(), []);
+    const s = await wrap(<Thread conversationId="c1" />);
+    await fireEvent.press(s.getByText(first));
+    expect(s.getByLabelText(i18n.t('chat.placeholder')).props.value).toBe(first);
+    expect(mockSend).not.toHaveBeenCalled();
+    expect(s.queryByText('Can I pick it up?')).toBeNull();
+    await fireEvent.press(s.getByLabelText(i18n.t('chat.send')));
+    expect(mockSend.mock.calls[0]![0]).toMatchObject({ body: first });
+  });
+
+  it('are only for a buyer who has not written yet', async () => {
+    ready(conv({ me: 'seller' }), []);
+    const shop = await wrap(<Thread conversationId="c1" />);
+    expect(shop.queryByText(first)).toBeNull();
+    await shop.unmount();
+    ready(conv(), [msg()]);
+    const later = await wrap(<Thread conversationId="c1" />);
+    expect(later.queryByText(first)).toBeNull();
+  });
+});
+
 describe('Thread', () => {
+  it('says which day the messages are from, once a day', async () => {
+    const at = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString();
+    ready(conv(), [
+      msg({ id: 'm1', createdAt: at(1) }),
+      msg({ id: 'm2', createdAt: at(0) }),
+      msg({ id: 'm3', createdAt: at(0) }),
+    ]);
+    const s = await wrap(<Thread conversationId="c1" />);
+    expect(s.getAllByText('Yesterday')).toHaveLength(1);
+    expect(s.getAllByText('Today')).toHaveLength(1);
+  });
+
   it('shows the blocked text and disables the composer when canSend is false', async () => {
     ready(conv({ blocked: true, canSend: false }), [msg()]);
     const s = await wrap(<Thread conversationId="c1" />);
@@ -182,6 +265,101 @@ describe('Thread', () => {
     await waitFor(() => expect(s.getByText('ancient')).toBeTruthy());
     expect(mockEarlier).toHaveBeenCalledWith('c1', 'm100');
     expect(s.queryByLabelText(i18n.t('shopChat.loadEarlier'))).toBeNull();
+  });
+
+  it('keeps what is written when the person leaves and comes back', async () => {
+    ready(conv(), [msg()]);
+    const s = await wrap(<Thread conversationId="c1" />);
+    await fireEvent.changeText(s.getByLabelText(i18n.t('chat.placeholder')), 'Half a thought');
+    await s.unmount();
+    const again = await wrap(<Thread conversationId="c1" />);
+    expect(again.getByLabelText(i18n.t('chat.placeholder')).props.value).toBe('Half a thought');
+    await again.unmount();
+    const other = await wrap(<Thread conversationId="c2" />);
+    expect(other.getByLabelText(i18n.t('chat.placeholder')).props.value).toBe('');
+  });
+
+  it('empties the box at once, shows the message as on its way, and sends it once', async () => {
+    ready(conv(), [msg()]);
+    const s = await wrap(<Thread conversationId="c1" />);
+    await fireEvent.changeText(
+      s.getByLabelText(i18n.t('chat.placeholder')),
+      'Call 9844123456 today',
+    );
+    const button = s.getByLabelText(i18n.t('chat.send'));
+    await fireEvent.press(button);
+    await fireEvent.press(button);
+    expect(mockSend).toHaveBeenCalledTimes(1);
+    expect(s.getByLabelText(i18n.t('chat.placeholder')).props.value).toBe('');
+    expect(s.getByText(i18n.t('shopChat.sending'))).toBeTruthy();
+    // The number is hidden from the start, as it will be stored.
+    expect(s.queryByText(/9844123456/)).toBeNull();
+  });
+
+  it('says a message was not sent and why, and tries again or throws it away', async () => {
+    ready(conv(), [msg()]);
+    const s = await wrap(<Thread conversationId="c1" />);
+    await fireEvent.changeText(s.getByLabelText(i18n.t('chat.placeholder')), 'Hello?');
+    await fireEvent.press(s.getByLabelText(i18n.t('chat.send')));
+    const sent = mockSend.mock.calls[0]![0] as { id: string; key: string };
+    await act(async () => chatBoxes.failed('c1', sent.id, new NetworkError('off'), false));
+    expect(s.getByText(i18n.t('shopChat.notSent'))).toBeTruthy();
+    expect(s.getByText(i18n.t('errors.network', { app: 'Varor' }))).toBeTruthy();
+    await fireEvent.press(s.getByText(i18n.t('shopChat.tryAgain')));
+    expect(mockSend.mock.calls[1]![0]).toMatchObject({ body: 'Hello?', key: sent.key });
+    await act(async () => chatBoxes.failed('c1', sent.id, new NetworkError('off'), false));
+    await fireEvent.press(s.getByText(i18n.t('shopChat.discard')));
+    expect(s.queryByText('Hello?')).toBeNull();
+  });
+
+  it('gives the room to the messages while the keyboard is open on a small phone', async () => {
+    ready(conv(), [msg({ id: 'm1' })]);
+    const s = await wrap(<Thread conversationId="c1" />);
+    const page = s.getByTestId('chat-page');
+    const room = (height: number) =>
+      fireEvent(page, 'layout', { nativeEvent: { layout: { height } } });
+    const notes = () =>
+      ['shopChat.paymentsNotice', 'shopChat.maskNote'].filter((k) => s.queryByText(i18n.t(k)))
+        .length;
+    await room(600);
+    expect(notes()).toBe(2);
+    await room(300);
+    expect(notes()).toBe(0);
+    await room(600);
+    expect(notes()).toBe(2);
+    // A tall page keeps them (the test phone has double-size text, so tall is over 800).
+    await room(1400);
+    await room(900);
+    expect(notes()).toBe(2);
+  });
+
+  it('offers the way back to the newest message only while reading older ones', async () => {
+    const items = [msg({ id: 'm1' }), msg({ id: 'm2', from: 'seller', body: 'Hi' })];
+    ready(conv(), items);
+    const s = await wrap(<Thread conversationId="c1" />);
+    const list = s.getByTestId('messages');
+    const toNewest = i18n.t('shopChat.toNewest');
+    expect(s.queryByLabelText(toNewest)).toBeNull();
+    await fireEvent(list, 'layout', { nativeEvent: { layout: { height: 600 } } });
+    await fireEvent(list, 'contentSizeChange', 400, 2000);
+    await fireEvent(list, 'scrollBeginDrag');
+    await fireEvent.scroll(list, {
+      nativeEvent: {
+        contentOffset: { y: 300 },
+        contentSize: { height: 2000 },
+        layoutMeasurement: { height: 600 },
+      },
+    });
+    expect(s.getByLabelText(toNewest)).toBeTruthy();
+    ready(conv(), [...items, msg({ id: 'm3', from: 'seller', body: 'Are you there?' })]);
+    await s.rerender(
+      <ThemeProvider>
+        <Thread conversationId="c1" />
+      </ThemeProvider>,
+    );
+    await fireEvent.press(s.getByLabelText(i18n.t('shopChat.newMessage')));
+    expect(s.queryByLabelText(i18n.t('shopChat.newMessage'))).toBeNull();
+    expect(s.queryByLabelText(toNewest)).toBeNull();
   });
 
   it('does not offer earlier messages for a short thread', async () => {

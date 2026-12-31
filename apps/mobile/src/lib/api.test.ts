@@ -1,4 +1,16 @@
+import { useSession } from '../store/session';
 import { ApiRequestError, apiRequest, NetworkError, REQUEST_TIMEOUT_MS } from './api';
+
+const mockSaved = new Map<string, string>();
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: async (k: string) => mockSaved.get(k) ?? null,
+  setItemAsync: async (k: string, v: string) => void mockSaved.set(k, v),
+  deleteItemAsync: async (k: string) => void mockSaved.delete(k),
+}));
+let mockIds = 0;
+jest.mock('expo-crypto', () => ({
+  randomUUID: () => `00000000-0000-4000-8000-${String(++mockIds).padStart(12, '0')}`,
+}));
 
 const answer = (status: number, body: string) => ({
   ok: status < 400,
@@ -42,5 +54,55 @@ describe('apiRequest', () => {
     const err = await get().catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiRequestError);
     expect(err).toMatchObject({ status: 409, code: 'out_of_stock' });
+  });
+});
+
+describe('Renewing the login', () => {
+  const renewed = JSON.stringify({
+    accessToken: 'a2',
+    accessTokenExpiresAt: new Date(Date.now() + 900_000).toISOString(),
+    refreshToken: 'r2',
+    user: { id: 'u1', language: 'en' },
+  });
+  const calls = () =>
+    (global.fetch as jest.Mock).mock.calls
+      .filter(([url]) => String(url).endsWith('/auth/refresh'))
+      .map(([, init]) => ({
+        key: (init as { headers: Record<string, string> }).headers['X-Login-Key'],
+        token: (JSON.parse((init as { body: string }).body) as { refreshToken: string })
+          .refreshToken,
+      }));
+
+  beforeEach(() => {
+    mockSaved.clear();
+    mockSaved.set('xatu.refreshToken', 'r1');
+    useSession.setState({ status: 'signedIn', accessToken: null, accessTokenExpiresAt: 0 });
+  });
+  afterEach(() => {
+    global.fetch = realFetch;
+  });
+
+  it('asks again with the same token and the same secret when the answer was lost', async () => {
+    global.fetch = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('connection lost'))
+      .mockResolvedValueOnce(answer(200, renewed))
+      .mockResolvedValue(answer(200, '{}')) as unknown as typeof fetch;
+    await expect(apiRequest('/me')).rejects.toBeInstanceOf(NetworkError);
+    // Still signed in: a bad connection is not a sign-out.
+    expect(useSession.getState().status).toBe('signedIn');
+    await apiRequest('/me');
+    const [first, second] = calls();
+    expect(first).toEqual({ key: expect.stringMatching(/^[0-9a-f-]{36}$/), token: 'r1' });
+    expect(second).toEqual(first);
+    expect(mockSaved.get('xatu.refreshToken')).toBe('r2');
+  });
+
+  it('forgets the secret at sign-out', async () => {
+    global.fetch = jest.fn(async () => answer(200, renewed)) as unknown as typeof fetch;
+    await apiRequest('/me');
+    expect(mockSaved.has('xatu.loginKey')).toBe(true);
+    await useSession.getState().signOut();
+    expect(mockSaved.has('xatu.loginKey')).toBe(false);
   });
 });

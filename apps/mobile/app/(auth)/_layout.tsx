@@ -1,10 +1,12 @@
 import { useTheme } from '@xatu/ui';
 import { Stack } from 'expo-router';
+import { guardedTab } from '../../src/components/PageGuard';
 
 export default function AuthLayout() {
   const theme = useTheme();
   return (
     <Stack
+      screenLayout={guardedTab}
       screenOptions={{
         headerShown: false,
         contentStyle: { backgroundColor: theme.colors.surface },

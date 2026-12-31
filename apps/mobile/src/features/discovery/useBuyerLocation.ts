@@ -4,8 +4,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { currentPosition } from '../../lib/location';
 import { decision, useConsents, useDecideConsents } from '../privacy/api';
 import type { Point } from './api';
+import { type AreaKey, AREAS, chooseArea, loadArea, useChosenArea } from './area';
 
 type Status = 'checking' | 'granted' | 'denied' | 'undetermined';
+
+/** One object per area, so it can be compared from one render to the next. */
+const AREA_POINTS = Object.fromEntries(
+  AREAS.map(({ key, lat, lng }) => [key, { lat, lng }]),
+) as Record<AreaKey, { lat: number; lng: number }>;
 
 /** Remembered for the app session, so tabs don't ask the GPS again on every visit. */
 let lastPoint: Point = null;
@@ -13,11 +19,13 @@ let lastPoint: Point = null;
 /**
  * The buyer's position, rounded to about 1 km before it leaves this hook (it goes into URLs).
  * Never asks for permission by itself: the feed starts from Trichy until the buyer taps
- * "Use my location".
+ * "Use my location" or picks an area by hand. A picked area wins until they use their location.
  */
 export function useBuyerLocation() {
   const [point, setPoint] = useState<Point>(lastPoint);
   const [status, setStatus] = useState<Status>(lastPoint ? 'granted' : 'checking');
+  const chosen = useChosenArea((s) => s.area);
+  useEffect(() => void loadArea(), []);
 
   const locate = useCallback(async (mayAsk: boolean) => {
     const known = await Location.getLastKnownPositionAsync({ maxAge: 10 * 60 * 1000 });
@@ -75,7 +83,16 @@ export function useBuyerLocation() {
     }
     setStatus('granted');
     await locate(true).catch(() => undefined);
+    // Only now: without a place of their own the picked area is still the better answer.
+    if (lastPoint) await chooseArea(null).catch(() => undefined);
   }, [locate, consented, decide]);
 
-  return { point, status, request };
+  const area = AREAS.find((a) => a.key === chosen);
+  return {
+    point: area ? AREA_POINTS[area.key] : point,
+    /** The area picked by hand, if that is what `point` is. */
+    area: area?.key ?? null,
+    status,
+    request,
+  };
 }

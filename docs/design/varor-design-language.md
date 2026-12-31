@@ -10,18 +10,31 @@ every product with its maker. On a product photo the maker's name hangs from a s
 way a shop ties a tag to a handmade thing (`SwingTag`). It is the one ornament in the app, so
 nothing else is allowed to decorate.
 
-## Layout: shelves, not cards
+## Layout: white cards on Glimmer
 
-- The page is Glimmer. Content sits on white bands that run from edge to edge, with a thin strip of
-  Glimmer between them (`Band`, `Block`). No stacks of rounded boxes with a shadow each.
-- Photos are the largest thing on every buying screen. They use a small radius (8), buttons 12,
-  sheets 24. Corners say what a thing is, so do not give everything the same one.
-- Lines separate rows inside a band. Shadows are only for things that float over the page.
+Since the redesign of 31 December 2026 (before it: white shelves from edge to edge).
+
+- The page is Glimmer. What can be opened or changed sits on white cards with a thin line (`line`),
+  radius 12 and 16 dp to the page's edge: products (`ProductTile`), menus (`MenuGroup`), a maker's
+  product list. Headings and plain words stand on the page itself. No shadow on a card.
+- One product card everywhere (`ProductTile`): the photo with its stock, then price, name, maker, days
+  and distance. Every word comes from the server; what the server leaves out is not shown.
+- Home puts three products in a row (`TileGrid dense`), the other lists two. A narrow card has smaller,
+  lighter words. With large text (1.4 and up) or on a very small phone the row goes back to two.
+- `Band` and `Block` still run from edge to edge where a page is read from top to bottom, such as a
+  product's page.
+- Photos are the largest thing on every buying screen. Loose photos have radius 8, cards and buttons
+  12, the film's banner 16, sheets 24.
+- Lines separate rows inside a card. Shadows are only for things that float over the page.
+- Products come before everything else: the first ones are visible without scrolling on Home, Explore,
+  a category and a shop.
+- With large text a row turns into two lines (words, then the button) before a word is broken.
 - One primary button per screen, at the bottom, where the thumb is (`BottomBar`).
 - Home is the one page with a stage: the green top (place, search, and the film when it is on) runs
   from edge to edge, and a white sheet with round corners (24) and a soft shadow lies over its lower
   edge. On the sheet the rows follow each other without strips; a tinted row fades in and out of the
-  white (`Blend`). Categories come first, as round tiles in one line.
+  white (`Blend`). The film is a round banner that is never cropped; the categories follow as round
+  tiles in one line, then the products.
 - A section without data is not shown. An empty page says what to do next.
 
 ## Colour: one job each

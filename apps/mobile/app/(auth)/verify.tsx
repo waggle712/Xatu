@@ -15,7 +15,7 @@ import { toast } from '../../src/components/Toast';
 import { BackIcon } from '../../src/components/varor';
 import { DEMO_MODE, DEMO_OTP } from '../../src/demo/config';
 import { decideAfterSignIn } from '../../src/features/auth/afterSignIn';
-import { createSession } from '../../src/features/auth/api';
+import { signInAgreed } from '../../src/features/auth/api';
 import { loginErrorMessage } from '../../src/features/auth/errors';
 import { getPendingVerification, setPendingVerification } from '../../src/features/auth/pending';
 import type { OtpChannel } from '../../src/features/auth/phone-auth';
@@ -62,9 +62,9 @@ export default function VerifyScreen() {
     setVerifying(true);
     try {
       const credential = await pending.verification.confirm(value);
-      const session = await createSession({ ...credential, language, deviceName: 'phone' });
+      const session = await signInAgreed({ ...credential, language, deviceName: 'phone' });
       setPendingVerification(null);
-      decideAfterSignIn(session.isNewUser);
+      decideAfterSignIn(session);
       await signIn(session); // the root layout switches to the tabs
       if (session.deletionCancelled) toast(t('v.privacy.cancelled'));
     } catch (err) {

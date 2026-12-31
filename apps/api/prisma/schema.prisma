@@ -331,6 +331,8 @@ model Session {
   expiresAt        DateTime  @map("expires_at")
   revokedAt        DateTime? @map("revoked_at")
   replacedById     String?   @map("replaced_by_id") @db.Uuid
+  /// Hash of the phone's own secret, sent with the renewal that ended this session.
+  renewalKeyHash   String?   @map("renewal_key_hash")
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @updatedAt @map("updated_at")
 

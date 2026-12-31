@@ -263,7 +263,9 @@ function ShopBand({ title, body, onPress }: { title: string; body: string; onPre
         flexDirection: 'row',
         alignItems: 'center',
         gap: theme.space[3],
+        marginHorizontal: theme.space[4],
         padding: theme.space[4],
+        borderRadius: theme.radius.md,
         backgroundColor: c.plum,
       }}
     >

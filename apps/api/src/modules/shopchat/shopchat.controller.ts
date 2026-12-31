@@ -9,8 +9,9 @@ import {
   Post,
   Query,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   type ConversationView,
   openConversationSchema,
@@ -19,6 +20,7 @@ import {
   shopMessageSchema,
 } from '@xatu/shared';
 import { z } from 'zod';
+import { Idempotent, IdempotencyInterceptor } from '../../common/idempotency.js';
 import { RateLimit, RateLimitGuard } from '../../common/rate-limit.js';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
 import { FlagsService } from '../flags/flags.service.js';
@@ -77,12 +79,15 @@ export class ShopChatController {
   }
 
   @Post(':id/messages')
+  @UseInterceptors(IdempotencyInterceptor)
+  @Idempotent('shopchat:send', { optional: true })
   @RateLimit({
     name: 'shopchat:send',
     limit: SHOP_CHAT_LIMITS.messagesPerMinute,
     windowSeconds: 60,
     perUser: true,
   })
+  @ApiHeader({ name: 'Idempotency-Key', required: false })
   @ApiOperation({ summary: 'Send a message; phone numbers, UPI ids and links are masked' })
   async send(
     @CurrentUser() user: AuthUser,

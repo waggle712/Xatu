@@ -1,15 +1,16 @@
 import { formatPaise, type ProductCard, type SellerProductCard } from '@xatu/shared';
-import { Text, useTheme } from '@xatu/ui';
+import { Button, Text, useTheme } from '@xatu/ui';
 import { router } from 'expo-router';
 import type { TFunction } from 'i18next';
 import { ChevronRight } from 'lucide-react-native';
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, View } from 'react-native';
+import { Pressable, useWindowDimensions, View } from 'react-native';
 import { Divider } from '../../components/varor';
 import { XImage } from '../../components/XImage';
 import { uuidv4 } from '../../lib/uuid';
 import { StatusPill } from './parts';
+import { StockSheet } from './StockSheet';
 import { useProductTitle } from './useProductTitle';
 
 export function startNewProduct() {
@@ -25,17 +26,33 @@ function priceLine(p: Pick<ProductCard, 'fromPricePaise' | 'hasOptions'>, t: TFu
 /** The maker's products as rows: photo, name, price and whether buyers can see and buy it. */
 export function SellerProductList({ products }: { products: SellerProductCard[] }) {
   const title = useProductTitle();
-  return products.map((p, i) => (
-    <Fragment key={p.id}>
-      {i > 0 ? <Divider /> : null}
-      <SellerRow product={p} title={title(p)} />
-    </Fragment>
-  ));
+  const [counting, setCounting] = useState<SellerProductCard | null>(null);
+  return (
+    <>
+      {products.map((p, i) => (
+        <Fragment key={p.id}>
+          {i > 0 ? <Divider /> : null}
+          <SellerRow product={p} title={title(p)} onStock={() => setCounting(p)} />
+        </Fragment>
+      ))}
+      {counting ? <StockSheet product={counting} onClose={() => setCounting(null)} /> : null}
+    </>
+  );
 }
 
-function SellerRow({ product, title }: { product: SellerProductCard; title: string }) {
+function SellerRow({
+  product,
+  title,
+  onStock,
+}: {
+  product: SellerProductCard;
+  title: string;
+  onStock: () => void;
+}) {
   const { t } = useTranslation();
   const theme = useTheme();
+  // Large text needs the whole row: the button then stands under the words.
+  const large = useWindowDimensions().fontScale >= 1.4;
   const label = title || t('catalog.untitled');
   const price = priceLine(product, t);
   // A draft without a price has no stock yet either: that is not "sold out".
@@ -47,7 +64,9 @@ function SellerRow({ product, title }: { product: SellerProductCard; title: stri
       : price
         ? t('catalog.inStock', { count: product.totalStock })
         : null;
-  return (
+  // Counted pieces only: made-to-order has none, and an archived product is not for sale.
+  const countable = !!price && !product.madeToOrder && product.status !== 'archived';
+  const open = (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={[label, t(`catalog.status.${product.status}`), price, stock]
@@ -55,10 +74,12 @@ function SellerRow({ product, title }: { product: SellerProductCard; title: stri
         .join(', ')}
       onPress={() => router.push(`/shop/product/${product.id}`)}
       style={({ pressed }) => ({
+        flex: large ? undefined : 1,
         flexDirection: 'row',
         alignItems: 'center',
         gap: theme.space[3],
-        paddingHorizontal: theme.space[4],
+        paddingLeft: theme.space[3],
+        paddingRight: countable && !large ? 0 : theme.space[3],
         paddingVertical: theme.space[3],
         backgroundColor: pressed ? theme.colors.surface : 'transparent',
       })}
@@ -93,7 +114,25 @@ function SellerRow({ product, title }: { product: SellerProductCard; title: stri
           ) : null}
         </View>
       </View>
-      <ChevronRight size={20} color={theme.colors.inkMuted} />
+      {countable ? null : <ChevronRight size={20} color={theme.colors.inkMuted} />}
     </Pressable>
+  );
+  return (
+    <View style={large ? undefined : { flexDirection: 'row', alignItems: 'center' }}>
+      {open}
+      {countable ? (
+        <View
+          style={{ paddingHorizontal: theme.space[3], paddingBottom: large ? theme.space[3] : 0 }}
+        >
+          <Button
+            size="small"
+            variant="secondary"
+            label={t('catalog.stock.button')}
+            accessibilityLabel={`${t('catalog.stock.title')}, ${label}`}
+            onPress={onStock}
+          />
+        </View>
+      ) : null}
+    </View>
   );
 }

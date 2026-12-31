@@ -1,6 +1,6 @@
 import type { ReelView } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
-import { useIsFocused } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -321,19 +321,25 @@ export function ReelsFeed() {
           title={t('reels.emptyNearby')}
           body={t('reels.emptyNearbyBody')}
           action={
-            location.point ? (
+            <View style={{ gap: theme.space[3], alignSelf: 'stretch' }}>
               <Button
-                variant="secondary"
-                label={t('states.retry')}
-                onPress={() => void feed.refetch()}
+                label={t('reels.seeProducts')}
+                onPress={() => router.navigate('/discover' as never)}
               />
-            ) : (
-              <Button
-                variant="secondary"
-                label={t('reels.useLocation')}
-                onPress={() => void location.request()}
-              />
-            )
+              {location.point ? (
+                <Button
+                  variant="secondary"
+                  label={t('states.retry')}
+                  onPress={() => void feed.refetch()}
+                />
+              ) : (
+                <Button
+                  variant="secondary"
+                  label={t('reels.useLocation')}
+                  onPress={() => void location.request()}
+                />
+              )}
+            </View>
           }
         />
       </StatePage>

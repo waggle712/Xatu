@@ -18,6 +18,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AnimatedSplash } from '../src/components/AnimatedSplash';
+import { guardedPage, PageGuard } from '../src/components/PageGuard';
 import { ToastHost } from '../src/components/Toast';
 import { DEMO_MODE } from '../src/demo/config';
 import { takeNextRoute } from '../src/features/auth/afterSignIn';
@@ -93,7 +94,9 @@ function RootLayout() {
               dehydrateOptions: { shouldDehydrateQuery: shouldPersist },
             }}
           >
-            <RootStack signedIn={status === 'signedIn'} consentRequired={consentRequired} />
+            <PageGuard>
+              <RootStack signedIn={status === 'signedIn'} consentRequired={consentRequired} />
+            </PageGuard>
             <ToastHost />
             {DEMO_MODE ? <DemoPaymentSheet /> : null}
             {intro ? <AnimatedSplash onDone={endIntro} /> : null}
@@ -137,6 +140,7 @@ function RootStack({ signedIn, consentRequired }: { signedIn: boolean; consentRe
     <>
       <StatusBar style={theme.scheme === 'dark' ? 'light' : 'dark'} />
       <Stack
+        screenLayout={guardedPage}
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: theme.colors.surface },
@@ -152,6 +156,7 @@ function RootStack({ signedIn, consentRequired }: { signedIn: boolean; consentRe
           <Stack.Screen name="s/[handle]" />
           <Stack.Screen name="p/[id]" />
           <Stack.Screen name="search" options={{ animation: 'fade' }} />
+          <Stack.Screen name="categories" />
           <Stack.Screen name="category/[slug]" />
           <Stack.Screen name="collection/[id]" />
           <Stack.Screen name="makers" />
@@ -167,6 +172,7 @@ function RootStack({ signedIn, consentRequired }: { signedIn: boolean; consentRe
           <Stack.Screen name="messages/[id]" />
           <Stack.Screen name="notifications" />
           <Stack.Screen name="profile-edit" />
+          <Stack.Screen name="your-name" options={{ animation: 'fade_from_bottom' }} />
           <Stack.Screen name="addresses" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="help" />

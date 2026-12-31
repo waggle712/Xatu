@@ -27,12 +27,13 @@ import { useReplyBy } from '../../../src/features/shop/SellerOrderRow';
 import { ApiRequestError } from '../../../src/lib/api';
 import { errorMessage } from '../../../src/lib/errors';
 import { useSession } from '../../../src/store/session';
+import { whileOrdering } from '../../../src/features/orders/OrderingGate';
 
 const REASONS = ['out_of_stock', 'cannot_make_in_time', 'shop_closed', 'other'] as const;
 const CANCEL_REASONS = ['out_of_stock', 'damaged', 'cannot_make_in_time', 'other'] as const;
 
 /** One order, for the maker: accept or reject, then the next step, then the buyer's code. */
-export default function SellerOrderScreen() {
+function SellerOrderScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t } = useTranslation();
   const query = useSellerOrder(id);
@@ -344,3 +345,5 @@ function Details({ order }: { order: SellerOrderView }) {
     </SimplePage>
   );
 }
+
+export default whileOrdering(SellerOrderScreen, { maker: true });

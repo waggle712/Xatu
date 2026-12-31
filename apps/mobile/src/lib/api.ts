@@ -1,9 +1,10 @@
+import { randomUUID } from 'expo-crypto';
 import { apiErrorSchema, type AuthSession } from '@xatu/shared';
 import { useSession } from '../store/session';
 import { DEMO_MODE } from '../demo/config';
 import { DemoError, demoRequest } from '../demo/server';
 import { API_URL } from './config';
-import { readSecure } from './secure';
+import { readSecure, writeSecure } from './secure';
 
 /** An error returned by the API in the standard { error: { code, message } } shape. */
 export class ApiRequestError extends Error {
@@ -96,6 +97,18 @@ async function rawRequest<T>(
 
 let refreshing: Promise<string | null> | null = null;
 
+/**
+ * A secret made on this phone and sent with every renewal. When the answer is lost on a weak
+ * network the old token is sent again, and this shows the server that it is the same phone.
+ */
+async function loginKey(): Promise<string> {
+  const saved = await readSecure('loginKey');
+  if (saved) return saved;
+  const key = randomUUID();
+  await writeSecure('loginKey', key).catch(() => undefined);
+  return key;
+}
+
 /** Single-flight refresh: concurrent 401s share one /auth/refresh call. */
 async function refreshAccessToken(): Promise<string | null> {
   refreshing ??= (async () => {
@@ -104,6 +117,7 @@ async function refreshAccessToken(): Promise<string | null> {
       if (!refreshToken) return null;
       const session = await rawRequest<AuthSession>('/auth/refresh', {
         method: 'POST',
+        headers: { 'X-Login-Key': await loginKey() },
         body: { refreshToken },
         auth: false,
       });

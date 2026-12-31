@@ -103,7 +103,7 @@ export function SaveButton({
         ]}
       >
         <Heart
-          size={overlay ? 20 : 24}
+          size={overlay ? Math.round(size * 0.56) : 24}
           strokeWidth={1.9}
           // The outline stays dark, so a saved heart is clear without telling the colours apart.
           color={theme.colors.ink}

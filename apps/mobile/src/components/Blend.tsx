@@ -7,28 +7,41 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
  */
 export function Blend({
   color,
-  height,
+  size,
   from,
 }: {
   color: string;
-  height: number;
+  /** How far it reaches in from its edge. */
+  size: number;
   /** The edge where the colour is full. */
-  from: 'top' | 'bottom';
+  from: 'top' | 'bottom' | 'left' | 'right';
 }) {
   const id = useId();
-  const down = from === 'top';
+  const across = from === 'left' || from === 'right';
+  const full = from === 'bottom' || from === 'right' ? '1' : '0';
+  const gone = full === '1' ? '0' : '1';
   return (
     <Svg
       pointerEvents="none"
-      style={{ position: 'absolute', left: 0, right: 0, ...(down ? { top: 0 } : { bottom: 0 }) }}
-      width="100%"
-      height={height}
+      style={{
+        position: 'absolute',
+        [from]: 0,
+        ...(across ? { top: 0, bottom: 0 } : { left: 0, right: 0 }),
+      }}
+      width={across ? size : '100%'}
+      height={across ? '100%' : size}
       viewBox="0 0 10 10"
       preserveAspectRatio="none"
     >
       <Defs>
         {/* Eased steps: a straight ramp shows a line where it ends. */}
-        <LinearGradient id={id} x1="0" y1={down ? '0' : '1'} x2="0" y2={down ? '1' : '0'}>
+        <LinearGradient
+          id={id}
+          x1={across ? full : '0'}
+          y1={across ? '0' : full}
+          x2={across ? gone : '0'}
+          y2={across ? '0' : gone}
+        >
           <Stop offset="0" stopColor={color} stopOpacity={1} />
           <Stop offset="0.25" stopColor={color} stopOpacity={0.84} />
           <Stop offset="0.5" stopColor={color} stopOpacity={0.5} />

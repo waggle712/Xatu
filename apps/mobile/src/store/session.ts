@@ -7,6 +7,7 @@ import { setSentryUser } from '../lib/sentry';
 import { readSecure, writeSecure } from '../lib/secure';
 import { clearPendingLink } from '../lib/pendingLink';
 import { clearScheduledDeletion } from '../features/privacy/scheduled';
+import { clearChatBoxes } from '../features/shopchat/outbox';
 import { rotateDeviceId } from '../features/reels/deviceId';
 
 type Status = 'loading' | 'signedOut' | 'signedIn';
@@ -32,7 +33,7 @@ export const useSession = create<SessionState>((set) => ({
   user: null,
   accessToken: null,
   accessTokenExpiresAt: 0,
-  language: 'ta',
+  language: 'en',
   languageChosen: false,
 
   /** On app start: show the cached user straight away; the API client refreshes tokens on demand. */
@@ -42,15 +43,17 @@ export const useSession = create<SessionState>((set) => ({
       readSecure('user'),
       readSecure('language'),
     ]);
-    if (language === 'ta' || language === 'en') {
-      setLanguage(language);
-      set({ language, languageChosen: true });
-    }
     let user: Me | null;
     try {
       user = userJson ? (JSON.parse(userJson) as Me) : null;
     } catch {
       user = null;
+    }
+    // Someone signed in before the choice was saved on the phone keeps their account's language.
+    const chosen = language ?? user?.language;
+    if (chosen === 'ta' || chosen === 'en') {
+      setLanguage(chosen);
+      set({ language: chosen, languageChosen: true });
     }
     if (refreshToken && user) setSentryUser(user.id);
     set({ status: refreshToken && user ? 'signedIn' : 'signedOut', user });
@@ -86,12 +89,14 @@ export const useSession = create<SessionState>((set) => ({
     try {
       await writeSecure('refreshToken', null);
       await writeSecure('user', null);
+      await writeSecure('loginKey', null);
     } finally {
       clearPendingLink();
       // The reels device id must not link this account to the next one on this phone.
       await rotateDeviceId();
       resetAnalytics();
       setSentryUser(null);
+      await clearChatBoxes().catch(() => undefined);
       await clearQueryCache().catch(() => undefined);
     }
   },

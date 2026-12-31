@@ -124,7 +124,7 @@ export function Hero({ slides, width }: { slides: Slide[]; width: number }) {
               .join(', ')}
             onPress={() => router.push(s.to as never)}
             haptic={false}
-            style={{ width: card }}
+            style={{ width: card, flexGrow: 1 }}
           >
             {s.photo ? (
               <XImage
@@ -142,7 +142,15 @@ export function Hero({ slides, width }: { slides: Slide[]; width: number }) {
                 }}
               />
             )}
-            <SwingTag style={{ marginTop: -46, marginHorizontal: theme.space[3], minHeight: 84 }}>
+            {/* Grows to the tallest tag, so no slide leaves a gap above the dots. */}
+            <SwingTag
+              style={{
+                flexGrow: 1,
+                marginTop: -46,
+                marginHorizontal: theme.space[3],
+                minHeight: 84,
+              }}
+            >
               <View style={{ flex: 1 }}>
                 <Text variant="caption" weight={600} color="inkMuted">
                   {s.kind}

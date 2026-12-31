@@ -11,9 +11,10 @@ import { Block, Skeleton, Tag } from '../src/components/varor';
 import { orderKeys, useAddresses } from '../src/features/orders/api';
 import { apiRequest } from '../src/lib/api';
 import { errorMessage } from '../src/lib/errors';
+import { whileOrdering } from '../src/features/orders/OrderingGate';
 
 /** Saved delivery addresses: add, change and remove. */
-export default function AddressesScreen() {
+function AddressesScreen() {
   const { t } = useTranslation();
   const theme = useTheme();
   const qc = useQueryClient();
@@ -102,3 +103,5 @@ export default function AddressesScreen() {
     </SimplePage>
   );
 }
+
+export default whileOrdering(AddressesScreen);

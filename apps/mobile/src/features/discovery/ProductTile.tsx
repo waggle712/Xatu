@@ -4,8 +4,8 @@ import { router } from 'expo-router';
 import { Plus } from 'lucide-react-native';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, View } from 'react-native';
-import { Press, RatingPill, Skeleton } from '../../components/varor';
+import { ActivityIndicator, Pressable, useWindowDimensions, View } from 'react-native';
+import { Press, RatingPill, Skeleton, Tag } from '../../components/varor';
 import { XImage } from '../../components/XImage';
 import { track } from '../../lib/analytics';
 import { useSession } from '../../store/session';
@@ -44,23 +44,30 @@ function useTile(item: TileProduct, position: number, source: TileSource) {
   const title = language === 'ta' ? item.titleTa || item.title : item.title;
   const price = formatPaise(item.fromPricePaise);
   const priceLabel = item.hasOptions ? t('catalog.from', { price }) : price;
-  const ready =
-    !item.madeToOrder || !item.inStock
+  // Only what the server says: a list that leaves it out gets no word about it.
+  const stock =
+    !item.inStock || item.madeToOrder === undefined
       ? null
-      : item.leadTimeDays
-        ? t('v.product.readyIn', { count: item.leadTimeDays })
-        : t('v.product.fact.time');
+      : item.madeToOrder
+        ? t('v.card.toOrder')
+        : t('v.card.inStock');
+  const ready =
+    item.inStock && item.madeToOrder && item.leadTimeDays
+      ? t('v.product.readyIn', { count: item.leadTimeDays })
+      : null;
   const facts = [ready, item.distanceKm === undefined ? null : distanceText(item.distanceKm, t)]
     .filter(Boolean)
     .join(', ');
   return {
     title,
     priceLabel,
+    stock,
     facts,
     label: [
       title,
       item.maker?.businessName,
       priceLabel,
+      stock,
       facts,
       item.rating?.average
         ? t('a11y.rating', { rating: item.rating.average.toFixed(1), count: item.rating.count })
@@ -117,8 +124,10 @@ export function MadeBy({ maker }: { maker: { businessName: string; verified: boo
 }
 
 /**
- * A product: its photo straight on the page, then price, name and maker. The heart and the
- * one-tap Add sit on the photo as separate buttons, so screen readers reach each on its own.
+ * A product card, the same everywhere: the photo with its stock on it, then price, name, maker,
+ * days and distance. The heart and the one-tap Add sit on the photo as separate buttons, so screen
+ * readers reach each on its own. Cards next to each other end at the same height. A narrow card (three
+ * to a row on a phone) has smaller, lighter words and a smaller heart; what it says is the same.
  */
 export const ProductTile = memo(function ProductTile({
   item,
@@ -138,25 +147,28 @@ export const ProductTile = memo(function ProductTile({
   const theme = useTheme();
   const checkout = useCheckoutEnabled();
   const quick = useQuickAdd();
-  const { title, priceLabel, facts, label, open } = useTile(item, position, source);
+  const { title, priceLabel, stock, facts, label, open } = useTile(item, position, source);
   const variant = checkout && item.inStock ? item.quickAddVariantId : undefined;
   const busy = !!variant && quick.pending === variant;
-  const photoHeight = width / aspectRatio;
+  // Inside the card's line.
+  const photoWidth = width - 2;
+  const photoHeight = photoWidth / aspectRatio;
+  const narrow = width < 140;
 
   return (
-    <View style={{ width }}>
-      <Press
-        accessibilityRole="link"
-        accessibilityLabel={label}
-        onPress={open}
-        haptic={false}
-        style={{ gap: 6 }}
-      >
+    <View
+      style={{
+        width,
+        borderRadius: theme.radius.md,
+        borderWidth: 1,
+        borderColor: theme.colors.line,
+        backgroundColor: theme.colors.surfaceRaised,
+        overflow: 'hidden',
+      }}
+    >
+      <Press accessibilityRole="link" accessibilityLabel={label} onPress={open} haptic={false}>
         {/* The labels are placed on the photo, not on the whole card. */}
-        <View
-          testID="tile-photo"
-          style={{ borderRadius: theme.radius.sm, overflow: 'hidden', height: photoHeight }}
-        >
+        <View testID="tile-photo" style={{ height: photoHeight }}>
           <XImage
             image={item.photo}
             aspectRatio={aspectRatio}
@@ -164,8 +176,22 @@ export const ProductTile = memo(function ProductTile({
             accessibilityLabel={title}
           />
           {!item.inStock ? <SoldOut /> : null}
+          {/* No room beside Add on a narrow card; Add itself says that it can be had. */}
+          {stock && !(narrow && variant) ? (
+            <View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                left: narrow ? 6 : 8,
+                bottom: narrow ? 6 : 8,
+                right: variant ? 48 : narrow ? 6 : 8,
+              }}
+            >
+              <Tag label={stock} tone={item.madeToOrder ? 'midnight' : 'sage'} />
+            </View>
+          ) : null}
         </View>
-        <View style={{ gap: 1 }}>
+        <View style={{ gap: 1, padding: narrow ? 8 : 10 }}>
           <View
             style={{
               flexDirection: 'row',
@@ -175,12 +201,18 @@ export const ProductTile = memo(function ProductTile({
               columnGap: 6,
             }}
           >
-            <Text variant="price">{priceLabel}</Text>
+            <Text
+              variant="price"
+              weight={narrow ? 700 : undefined}
+              style={narrow ? { fontSize: 14, lineHeight: 20 } : undefined}
+            >
+              {priceLabel}
+            </Text>
             {item.rating?.average ? (
               <RatingPill rating={item.rating.average} count={item.rating.count} overlay={false} />
             ) : null}
           </View>
-          <Text variant="label" weight={500} numberOfLines={2}>
+          <Text variant={narrow ? 'caption' : 'label'} weight={500} numberOfLines={2}>
             {title}
           </Text>
           {item.maker ? <MadeBy maker={item.maker} /> : null}
@@ -197,6 +229,7 @@ export const ProductTile = memo(function ProductTile({
           title={title}
           source={source === 'product' ? 'feed' : source}
           overlay
+          size={narrow ? 28 : 36}
         />
       </View>
       {variant ? (
@@ -285,22 +318,22 @@ export const ProductRow = memo(function ProductRow({
   );
 });
 
-/** Two per row (three on wide screens), with room between rows for the words under each photo. */
+/** Two per row (three on wide screens), or three when dense; the same room between rows and columns. */
 export function TileGrid({
   items,
   width,
   source,
+  dense,
 }: {
   items: TileProduct[];
   width: number;
   source: TileSource;
+  dense?: boolean;
 }) {
-  const theme = useTheme();
-  const { tile, gap } = gridSize(width);
+  const { fontScale } = useWindowDimensions();
+  const { tile, gap } = gridSize(width, dense, fontScale);
   return (
-    <View
-      style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: gap, rowGap: theme.space[5] }}
-    >
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
       {items.map((item, i) => (
         <ProductTile key={item.id} item={item} width={tile} position={i} source={source} />
       ))}
@@ -308,25 +341,49 @@ export function TileGrid({
   );
 }
 
-export function gridSize(width: number): { columns: number; tile: number; gap: number } {
-  const gap = 12;
-  const columns = width >= 560 ? 3 : 2;
+/** Dense: one more to a row, unless large text or a very small phone needs the room for the words. */
+export function gridSize(
+  width: number,
+  dense = false,
+  fontScale = 1,
+): { columns: number; tile: number; gap: number } {
+  const more = dense && fontScale < 1.4 && width >= 300;
+  const gap = more ? 8 : 12;
+  const columns = (width >= 560 ? 3 : 2) + (more ? 1 : 0);
   return { columns, gap, tile: Math.floor((width - gap * (columns - 1)) / columns) };
 }
 
 /** Blocks shaped like product tiles while a list loads. */
-export function TileSkeletons({ width, count = 4 }: { width: number; count?: number }) {
+export function TileSkeletons({
+  width,
+  count = 4,
+  dense,
+}: {
+  width: number;
+  count?: number;
+  dense?: boolean;
+}) {
   const theme = useTheme();
-  const { tile, gap } = gridSize(width);
+  const { fontScale } = useWindowDimensions();
+  const { tile, gap } = gridSize(width, dense, fontScale);
   return (
-    <View
-      style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: gap, rowGap: theme.space[5] }}
-    >
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
       {Array.from({ length: count }, (_, i) => (
-        <View key={i} style={{ width: tile, gap: 8 }}>
-          <Skeleton height={tile} />
-          <Skeleton height={16} width="40%" />
-          <Skeleton height={12} width="80%" />
+        <View
+          key={i}
+          style={{
+            width: tile,
+            borderRadius: theme.radius.md,
+            overflow: 'hidden',
+            backgroundColor: theme.colors.surfaceRaised,
+          }}
+        >
+          <Skeleton height={tile} radius={0} />
+          <View style={{ padding: 10, gap: 8 }}>
+            <Skeleton height={16} width="40%" />
+            <Skeleton height={12} width="80%" />
+            <Skeleton height={12} width="60%" />
+          </View>
         </View>
       ))}
     </View>

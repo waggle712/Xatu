@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Redis } from 'ioredis';
@@ -252,31 +253,129 @@ describe('Auth (e2e)', () => {
     await signIn(5).expect(403);
   });
 
-  it('rotates refresh tokens, and reuse of an old one revokes every session', async () => {
-    const session = await signIn(6).expect(200);
-    const old = session.body.refreshToken;
+  describe('renewing a login', () => {
+    const PHONE = 'f3b1c1de-6c1a-4f0e-9d57-0d7a3a0b1c2d';
+    /** The app sends a secret of its own with each renewal; apps from before it send none. */
+    const refresh = (refreshToken: string, loginKey: string | null = PHONE) => {
+      const req = request(app.getHttpServer()).post('/auth/refresh');
+      if (loginKey) req.set('X-Login-Key', loginKey);
+      return req.send({ refreshToken });
+    };
+    const logout = (refreshToken: string) =>
+      request(app.getHttpServer()).post('/auth/logout').send({ refreshToken }).expect(204);
+    const activeSessions = (userId: string) =>
+      prisma.session.count({ where: { userId, revokedAt: null } });
+    /** The renewal of this token happened that long ago. */
+    const age = (refreshToken: string, ms: number) =>
+      prisma.session.update({
+        where: { refreshTokenHash: createHash('sha256').update(refreshToken).digest('hex') },
+        data: { revokedAt: new Date(Date.now() - ms) },
+      });
+    /** One phone signed in, and nothing left from the test before. */
+    async function signedIn(n: number) {
+      await prisma.session.deleteMany({ where: { user: { phone: phone(n) } } });
+      const res = await signIn(n).expect(200);
+      return { first: res.body.refreshToken as string, userId: res.body.user.id as string };
+    }
 
-    const rotated = await request(app.getHttpServer())
-      .post('/auth/refresh')
-      .send({ refreshToken: old })
-      .expect(200);
-    expect(rotated.body.refreshToken).not.toBe(old);
-
-    // Someone replays the old token: refused, and the new one stops working too.
-    const replay = await request(app.getHttpServer())
-      .post('/auth/refresh')
-      .send({ refreshToken: old })
-      .expect(401);
-    expect(replay.body.error.code).toBe('invalid_refresh_token');
-    await request(app.getHttpServer())
-      .post('/auth/refresh')
-      .send({ refreshToken: rotated.body.refreshToken })
-      .expect(401);
-
-    const active = await prisma.session.count({
-      where: { userId: session.body.user.id, revokedAt: null },
+    it('gives a new token each time', async () => {
+      const { first, userId } = await signedIn(6);
+      const second = await refresh(first).expect(200);
+      expect(second.body.refreshToken).not.toBe(first);
+      await refresh(second.body.refreshToken).expect(200);
+      expect(await activeSessions(userId)).toBe(1);
     });
-    expect(active).toBe(0);
+
+    it('answers again when the first answer was lost on the way to the phone', async () => {
+      const { first, userId } = await signedIn(6);
+      const other = await signIn(6).expect(200);
+      const lost = await refresh(first).expect(200);
+
+      const again = await refresh(first).expect(200);
+      expect(again.body.refreshToken).not.toBe(lost.body.refreshToken);
+      // This phone and the other one: the lost login does not stay open.
+      expect(await activeSessions(userId)).toBe(2);
+      // A second lost answer is no different.
+      const third = await refresh(first).expect(200);
+      await refresh(third.body.refreshToken).expect(200);
+      await refresh(other.body.refreshToken).expect(200);
+    });
+
+    it('answers both of two renewals sent at the same moment', async () => {
+      const { first, userId } = await signedIn(6);
+      const both = await Promise.all([refresh(first), refresh(first)]);
+      expect(both.map((r) => r.status)).toEqual([200, 200]);
+      expect(await activeSessions(userId)).toBe(1);
+    });
+
+    /** Whoever holds the old token is not this phone waiting for its answer: everyone is out. */
+    const expectTheft = async (userId: string, stolen: string, loginKey?: string | null) => {
+      const res = await refresh(stolen, loginKey).expect(401);
+      expect(res.body.error.code).toBe('invalid_refresh_token');
+      expect(await activeSessions(userId)).toBe(0);
+    };
+
+    it('signs out everywhere when an old token comes back after its new one was used', async () => {
+      const { first, userId } = await signedIn(6);
+      const second = await refresh(first).expect(200);
+      await refresh(second.body.refreshToken).expect(200);
+      await expectTheft(userId, first);
+    });
+
+    it('signs out everywhere when an old token comes back too late', async () => {
+      const { first, userId } = await signedIn(6);
+      await refresh(first).expect(200);
+      await age(first, 11 * 60_000);
+      await expectTheft(userId, first);
+    });
+
+    it('signs out everywhere when an old token comes back from another phone', async () => {
+      for (const thief of ['00000000-0000-4000-8000-000000000000', null]) {
+        const { first, userId } = await signedIn(6);
+        await refresh(first).expect(200);
+        await expectTheft(userId, first, thief);
+      }
+    });
+
+    it('signs out everywhere when the first renewal carried no secret to compare', async () => {
+      const { first, userId } = await signedIn(6);
+      await refresh(first, null).expect(200);
+      await expectTheft(userId, first, null);
+      const again = await signedIn(6);
+      await refresh(again.first, null).expect(200);
+      await expectTheft(again.userId, again.first);
+    });
+
+    it('never stores the secret as it is', async () => {
+      const { first, userId } = await signedIn(6);
+      await refresh(first).expect(200);
+      const rows = await prisma.session.findMany({ where: { userId } });
+      expect(JSON.stringify(rows)).not.toContain(PHONE);
+    });
+
+    it('finds a thief who was quick enough to be answered', async () => {
+      const { first, userId } = await signedIn(6);
+      const owner = await refresh(first).expect(200);
+      const thief = await refresh(first).expect(200);
+      // The owner did get the first answer, and renews with it: two people hold this login.
+      await expectTheft(userId, owner.body.refreshToken);
+      await refresh(thief.body.refreshToken).expect(401);
+    });
+
+    it('never renews a login the person signed out of', async () => {
+      const { first, userId } = await signedIn(6);
+      const second = await refresh(first).expect(200);
+      await logout(second.body.refreshToken);
+      await expectTheft(userId, first);
+    });
+
+    it('signs out for good when the phone never got its newest token', async () => {
+      const { first, userId } = await signedIn(6);
+      await refresh(first).expect(200);
+      await logout(first);
+      expect(await activeSessions(userId)).toBe(0);
+      await expectTheft(userId, first);
+    });
   });
 
   it('logout revokes the session and is idempotent', async () => {

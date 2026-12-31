@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Patch, Post, Req, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   type AuthSession,
   type CreateSessionRequest,
@@ -43,12 +43,17 @@ export class AuthController {
   @HttpCode(200)
   @RateLimit({ name: 'auth:refresh', limit: 30, windowSeconds: 60 })
   @ApiOperation({ summary: 'Rotate the refresh token and get a new access token' })
+  @ApiHeader({
+    name: 'X-Login-Key',
+    required: false,
+    description: 'A secret of this phone, the same for every try: lets it ask again.',
+  })
   @ApiBody({ schema: jsonSchema(refreshRequestSchema) })
   refresh(
     @Body(new ZodValidationPipe(refreshRequestSchema)) body: RefreshRequest,
     @Req() req: Request,
   ): Promise<AuthSession> {
-    return this.identity.refresh(body.refreshToken, clientInfo(req));
+    return this.identity.refresh(body.refreshToken, clientInfo(req), loginKey(req));
   }
 
   @Post('auth/logout')
@@ -82,6 +87,12 @@ export class AuthController {
   ): Promise<Me> {
     return this.identity.updateMe(user.id, body);
   }
+}
+
+/** The phone's own secret for its login; anything that cannot be one counts as none. */
+function loginKey(req: Request): string | undefined {
+  const key = req.header('x-login-key');
+  return key && /^[A-Za-z0-9-]{32,64}$/.test(key) ? key : undefined;
 }
 
 function clientInfo(req: Request): { ip?: string; userAgent?: string } {

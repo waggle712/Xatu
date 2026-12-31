@@ -4,6 +4,8 @@ import * as SecureStore from 'expo-secure-store';
 const KEYS = {
   refreshToken: 'xatu.refreshToken',
   user: 'xatu.user',
+  /** This phone's own secret for its login (see refreshAccessToken). Gone at sign-out. */
+  loginKey: 'xatu.loginKey',
   language: 'xatu.language',
   /** This device's Expo push token, so sign-out can remove it from the account. */
   pushToken: 'xatu.pushToken',

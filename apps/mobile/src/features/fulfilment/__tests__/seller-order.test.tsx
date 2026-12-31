@@ -30,6 +30,12 @@ jest.mock('../api', () => ({
   attemptsLeft: () => null,
   useSellerAction: () => ({ mutate: mockAct, isPending: false, isError: false, error: null }),
   useSellerOrder: () => ({ isPending: false, isError: false, error: null, data: mockOrder }),
+  useFulfilmentEnabled: () => true,
+}));
+// Ordering is on: with it off the page stays shut (see orders/__tests__/orderingLock.test.tsx).
+jest.mock('../../flags/api', () => ({
+  useServerFlags: () => ({ isPending: false }),
+  useServerFlag: () => true,
 }));
 
 const order = (actions: SellerOrderView['actions']) =>

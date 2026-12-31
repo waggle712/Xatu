@@ -25,6 +25,7 @@ import {
 import { Choice, PhotoAttach } from '../../src/features/trust/parts';
 import { errorMessage } from '../../src/lib/errors';
 import { useSession } from '../../src/store/session';
+import { whileOrdering } from '../../src/features/orders/OrderingGate';
 
 type Reason = (typeof DISPUTE_REASONS)[number];
 
@@ -32,7 +33,7 @@ type Reason = (typeof DISPUTE_REASONS)[number];
  * A problem with an order (/dispute/<orderId>). The buyer opens it within 48 hours of handover;
  * the maker (?as=seller) responds once; our team decides. Evidence photos are private links.
  */
-export default function DisputeScreen() {
+function DisputeScreen() {
   const { id: orderId = '', as } = useLocalSearchParams<{ id?: string; as?: string }>();
   const seller = as === 'seller';
   const { t } = useTranslation();
@@ -226,3 +227,5 @@ function Evidence({ photos }: { photos: DisputeView['evidence'] }) {
     </View>
   );
 }
+
+export default whileOrdering(DisputeScreen);

@@ -33,12 +33,12 @@ export default function SettingsScreen() {
 
   return (
     <SimplePage title={t('v.settings.title')} flush>
-      <Block>
+      <Block tone="plain" style={{ paddingVertical: theme.space[2] }}>
         <SectionTitle title={t('profile.language')} />
         <LanguageChoice />
       </Block>
 
-      <Block>
+      <Block tone="plain" style={{ paddingVertical: theme.space[2] }}>
         <SectionTitle title={t('v.settings.appearance')} />
         <View
           style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}

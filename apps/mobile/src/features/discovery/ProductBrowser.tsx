@@ -108,7 +108,7 @@ export function ProductBrowser({
         />
       )}
       style={{ alignSelf: 'center', width: '100%', maxWidth: 720 }}
-      contentContainerStyle={{ gap: theme.space[5], paddingBottom: theme.space[8] + space }}
+      contentContainerStyle={{ gap, paddingBottom: theme.space[8] + space }}
       columnWrapperStyle={{ gap, paddingHorizontal: theme.space[4] }}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { createRef } from 'react';
 import { players } from '../../reels/__tests__/mockExpoVideo';
-import { HomeAnimation, type HomeAnimationHandle } from '../HomeAnimation';
+import { bannerHeight, HomeAnimation, type HomeAnimationHandle } from '../HomeAnimation';
 
 const mockFocused = jest.fn(() => true);
 const mockStill = jest.fn(() => false);
@@ -31,6 +31,18 @@ jest.mock('../../../components/varor', () => {
 
 const player = () => players.all[players.all.length - 1]!;
 
+describe('bannerHeight', () => {
+  it('stays small on every phone, so the first prices are on the same screen', () => {
+    expect(bannerHeight(379, 914)).toBe(165);
+    expect(bannerHeight(328, 640)).toBe(128);
+    expect(bannerHeight(688, 1280)).toBe(200);
+  });
+
+  it('is never taller than the whole film fits into', () => {
+    expect(bannerHeight(180, 914)).toBe(110);
+  });
+});
+
 describe('HomeAnimation', () => {
   beforeEach(() => {
     mockFocused.mockReturnValue(true);
@@ -41,7 +53,7 @@ describe('HomeAnimation', () => {
   });
 
   it('plays without sound, starts over, and opens Explore', async () => {
-    await render(<HomeAnimation width={360} />);
+    await render(<HomeAnimation width={360} height={160} />);
     expect(player().playing).toBe(true);
     expect(player().muted).toBe(true);
     expect(player().loop).toBe(true);
@@ -51,7 +63,7 @@ describe('HomeAnimation', () => {
 
   it('rests when scrolled away and goes on when it is back', async () => {
     const ref = createRef<HomeAnimationHandle>();
-    const { toJSON } = await render(<HomeAnimation ref={ref} width={360} />);
+    const { toJSON } = await render(<HomeAnimation ref={ref} width={360} height={160} />);
     expect(toJSON()).toBeTruthy();
     await fireEvent(screen.getByRole('button').parent!, 'layout', {
       nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 226 } },
@@ -63,22 +75,22 @@ describe('HomeAnimation', () => {
   });
 
   it('has its own film in Tamil', async () => {
-    await render(<HomeAnimation width={360} />);
+    await render(<HomeAnimation width={360} height={160} />);
     expect(player().source).toBe('film-en');
     mockLanguage.mockReturnValue('ta');
-    await render(<HomeAnimation width={360} />);
+    await render(<HomeAnimation width={360} height={160} />);
     expect(player().source).toBe('film-ta');
   });
 
   it('rests while another page is open', async () => {
     mockFocused.mockReturnValue(false);
-    await render(<HomeAnimation width={360} />);
+    await render(<HomeAnimation width={360} height={160} />);
     expect(player().playing).toBe(false);
   });
 
   it('shows one still picture when the phone asks for less movement', async () => {
     mockStill.mockReturnValue(true);
-    await render(<HomeAnimation width={360} />);
+    await render(<HomeAnimation width={360} height={160} />);
     expect(screen.getByTestId('still')).toBeTruthy();
     expect(players.all).toHaveLength(0);
   });

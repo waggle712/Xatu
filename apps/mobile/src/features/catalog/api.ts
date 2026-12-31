@@ -6,6 +6,7 @@ import type {
   PublicProduct,
   SellerProduct,
   SellerProductCard,
+  SetStockRequest,
 } from '@xatu/shared';
 import { apiRequest } from '../../lib/api';
 
@@ -97,10 +98,10 @@ export function useSetPhotos(id: string) {
 }
 
 export function useSetStock(productId: string) {
-  return useProductMutation(({ variantId, stock }: { variantId: string; stock: number }) =>
+  return useProductMutation(({ variantId, ...body }: { variantId: string } & SetStockRequest) =>
     apiRequest<SellerProduct>(`/seller/products/${productId}/variants/${variantId}/stock`, {
       method: 'POST',
-      body: { stock },
+      body,
     }),
   );
 }

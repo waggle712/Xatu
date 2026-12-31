@@ -10,9 +10,10 @@ import { TextField } from '../src/components/TextField';
 import { useCreateReview } from '../src/features/trust/api';
 import { PhotoAttach, Stars } from '../src/features/trust/parts';
 import { errorMessage } from '../src/lib/errors';
+import { whileOrdering } from '../src/features/orders/OrderingGate';
 
 /** Review one item of a completed order (?orderItemId=&title=). */
-export default function ReviewScreen() {
+function ReviewScreen() {
   const { orderItemId = '', title = '' } = useLocalSearchParams<{
     orderItemId?: string;
     title?: string;
@@ -69,3 +70,5 @@ export default function ReviewScreen() {
     </SimplePage>
   );
 }
+
+export default whileOrdering(ReviewScreen);

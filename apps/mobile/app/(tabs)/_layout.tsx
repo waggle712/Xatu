@@ -1,5 +1,6 @@
 import { Tabs } from 'expo-router';
 import { FloatingNavProvider } from '../../src/components/floatingNav';
+import { guardedTab } from '../../src/components/PageGuard';
 import { TabBar } from '../../src/components/TabBar';
 import { useServerFlag } from '../../src/features/flags/api';
 import { useCheckoutEnabled } from '../../src/features/orders/api';
@@ -9,7 +10,11 @@ export default function TabsLayout() {
   const ordering = useCheckoutEnabled();
   return (
     <FloatingNavProvider>
-      <Tabs screenOptions={{ headerShown: false }} tabBar={(props) => <TabBar {...props} />}>
+      <Tabs
+        screenLayout={guardedTab}
+        screenOptions={{ headerShown: false }}
+        tabBar={(props) => <TabBar {...props} />}
+      >
         <Tabs.Screen name="home" />
         <Tabs.Screen name="discover" />
         {/* Hidden (and not reachable as a tab) while the reels flag is off. */}

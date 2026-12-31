@@ -6,6 +6,7 @@ import {
   CakeSlice,
   Flower2,
   Gem,
+  LayoutGrid,
   type LucideIcon,
   Scissors,
   Shapes,
@@ -73,7 +74,7 @@ export function CategoryTile({
   quiet?: boolean;
 }) {
   const theme = useTheme();
-  const corner = round ? width / 2 : theme.radius.sm;
+  const corner = round ? width / 2 : theme.radius.md;
   const [Icon, bg, fg] = categoryLook(slug);
   return (
     <Press
@@ -117,6 +118,43 @@ export function CategoryTile({
           </Text>
         ) : null}
       </View>
+    </Press>
+  );
+}
+
+/** The last one in a row of categories: opens the page with all of them. */
+export function AllCategoriesTile({ width, round = false }: { width: number; round?: boolean }) {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  return (
+    <Press
+      accessibilityRole="link"
+      accessibilityLabel={`${t('v.seeAll')}, ${t('v.home.categories')}`}
+      onPress={() => router.push('/categories' as never)}
+      haptic={false}
+      style={{ width, gap: 6 }}
+    >
+      <View
+        style={{
+          aspectRatio: 1,
+          borderRadius: round ? width / 2 : theme.radius.md,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: theme.colors.blush,
+        }}
+      >
+        <LayoutGrid size={width * 0.34} strokeWidth={1.7} color={theme.colors.brand} />
+      </View>
+      <Text
+        variant="caption"
+        weight={600}
+        color="brand"
+        numberOfLines={2}
+        maxFontSizeMultiplier={1.4}
+        style={{ textAlign: 'center' }}
+      >
+        {t('v.seeAll')}
+      </Text>
     </Press>
   );
 }

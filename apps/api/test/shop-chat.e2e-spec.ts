@@ -147,6 +147,60 @@ describe('Shop chat (e2e)', () => {
     expect(row.body).not.toContain('9844123456');
   });
 
+  describe('a message sent again after a lost answer', () => {
+    const sendWith = (token: string, id: string, key: string, body: object) =>
+      http()
+        .post(`/conversations/${id}/messages`)
+        .set(auth(token))
+        .set('Idempotency-Key', key)
+        .send(body);
+
+    it('is stored and announced once, and answered with the first message', async () => {
+      const s = await shop();
+      const buyer = await signInNewUser(app);
+      const conv = (await open(buyer.token, s.handle).expect(200)).body;
+      const key = crypto.randomUUID();
+      const first = await sendWith(buyer.token, conv.id, key, { body: 'Is it ready?' }).expect(201);
+      const again = await sendWith(buyer.token, conv.id, key, { body: 'Is it ready?' }).expect(201);
+      expect(again.body).toEqual(first.body);
+      expect(await prisma.shopMessage.count({ where: { conversationId: conv.id } })).toBe(1);
+      expect(
+        await prisma.outboxEvent.count({
+          where: { topic: 'shop_chat.message', aggregateId: conv.id },
+        }),
+      ).toBe(1);
+    });
+
+    it('two different messages with the same words are both stored', async () => {
+      const s = await shop();
+      const buyer = await signInNewUser(app);
+      const conv = (await open(buyer.token, s.handle).expect(200)).body;
+      await sendWith(buyer.token, conv.id, crypto.randomUUID(), { body: 'Hello?' }).expect(201);
+      await sendWith(buyer.token, conv.id, crypto.randomUUID(), { body: 'Hello?' }).expect(201);
+      expect(await prisma.shopMessage.count({ where: { conversationId: conv.id } })).toBe(2);
+    });
+
+    it("someone else using the same key can't read or repeat it", async () => {
+      const s = await shop();
+      const buyer = await signInNewUser(app);
+      const conv = (await open(buyer.token, s.handle).expect(200)).body;
+      const key = crypto.randomUUID();
+      await sendWith(buyer.token, conv.id, key, { body: 'Private question' }).expect(201);
+      const stranger = await signInNewUser(app);
+      const res = await sendWith(stranger.token, conv.id, key, { body: 'Private question' });
+      expect(res.status).toBe(404);
+      expect(JSON.stringify(res.body)).not.toContain('Private question');
+    });
+
+    it('an older app without a key can still send', async () => {
+      const s = await shop();
+      const buyer = await signInNewUser(app);
+      const conv = (await open(buyer.token, s.handle).expect(200)).body;
+      await send(buyer.token, conv.id, { body: 'Old app' }).expect(201);
+      expect(await prisma.shopMessage.count({ where: { conversationId: conv.id } })).toBe(1);
+    });
+  });
+
   it('outbox payload has ids only', async () => {
     const s = await shop();
     const buyer = await signInNewUser(app);

@@ -7,15 +7,14 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { OfflineBanner } from '../../components/States';
-import { Press } from '../../components/varor';
-import { useSession } from '../../store/session';
-import { useCategories } from '../shop/api';
-import { type Refine, useHome, useMakers } from './api';
+import { Press, SectionTitle } from '../../components/varor';
+import { type Refine, useMakers } from './api';
+import { useCategoriesNearby } from './categories';
 import { ProductBrowser } from './ProductBrowser';
 import { useBuyerLocation } from './useBuyerLocation';
 import { CategoryTile, MakerCard, Rail } from './visuals';
 
-/** Explore: the search box, every category, the makers, then everything on sale nearby. */
+/** Explore: the search box, a line of categories, what is on sale nearby, makers in between. */
 export function ExploreScreen() {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -64,6 +63,7 @@ export function ExploreScreen() {
           </View>
         )}
         header={fromRow ? null : <Categories />}
+        after={fromRow ? null : <Makers />}
         title={
           <View style={{ paddingHorizontal: theme.space[4] }}>
             <Text variant="title" accessibilityRole="header">
@@ -76,59 +76,46 @@ export function ExploreScreen() {
   );
 }
 
-/** Every category: photographed where something is on sale nearby, its symbol where not yet. */
+/** One line of categories: photographed where something is on sale nearby, else its symbol. */
 function Categories() {
   const { t } = useTranslation();
   const theme = useTheme();
-  const { width } = useWindowDimensions();
-  const language = useSession((s) => s.language);
-  const location = useBuyerLocation();
-  const categories = useCategories();
-  const home = useHome(location.point);
-  const featured = useMakers(location.point, { sort: 'featured' }).data ?? [];
-  const live = new Map((home.data?.categories ?? []).map((c) => [c.slug, c]));
-  const contentWidth = Math.min(width, 720) - theme.space[4] * 2;
-  const tile = Math.floor((contentWidth - 12 * 2) / 3);
-  // What can be bought nearby first.
-  const list = [...(categories.data ?? [])].sort(
-    (a, b) => Number(live.has(b.slug)) - Number(live.has(a.slug)),
+  const { fontScale } = useWindowDimensions();
+  const { list } = useCategoriesNearby();
+  if (list.length === 0) return null;
+  return (
+    <View style={{ gap: theme.space[1], paddingTop: theme.space[1] }}>
+      <View style={{ paddingHorizontal: theme.space[4] }}>
+        <SectionTitle
+          title={t('v.home.categories')}
+          action={t('v.seeAll')}
+          onAction={() => router.push('/categories' as never)}
+        />
+      </View>
+      <Rail>
+        {list.map((c) => (
+          <CategoryTile
+            key={c.slug}
+            slug={c.slug}
+            label={c.label}
+            photo={c.photo}
+            quiet={c.products === 0}
+            width={Math.round(84 * Math.min(1.4, Math.max(1, fontScale)))}
+          />
+        ))}
+      </Rail>
+    </View>
   );
+}
+
+/** After the first products: makers to look at, and the way to all of them. */
+function Makers() {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const location = useBuyerLocation();
+  const featured = useMakers(location.point, { sort: 'featured' }).data ?? [];
   return (
     <View style={{ gap: theme.space[5], paddingTop: theme.space[3] }}>
-      <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[3] }}>
-        <Text variant="title" accessibilityRole="header">
-          {t('v.explore.categories')}
-        </Text>
-        <View
-          style={{
-            flexDirection: 'row',
-            flexWrap: 'wrap',
-            columnGap: 12,
-            rowGap: theme.space[4],
-          }}
-        >
-          {list.map((c) => {
-            const here = live.get(c.slug);
-            return (
-              <CategoryTile
-                key={c.slug}
-                slug={c.slug}
-                label={language === 'ta' ? c.nameTa : c.nameEn}
-                photo={here?.photo ?? null}
-                detail={
-                  here
-                    ? t('v.home.makerProducts', { count: here.liveProducts })
-                    : home.isSuccess
-                      ? t('v.explore.noneYet')
-                      : ' '
-                }
-                width={tile}
-                quiet={home.isSuccess && !here}
-              />
-            );
-          })}
-        </View>
-      </View>
       {featured.length > 2 ? (
         <View style={{ gap: theme.space[3] }}>
           <Text
@@ -153,7 +140,10 @@ function Categories() {
           alignItems: 'center',
           gap: theme.space[3],
           minHeight: 64,
+          marginHorizontal: theme.space[4],
           paddingHorizontal: theme.space[4],
+          paddingVertical: theme.space[2],
+          borderRadius: theme.radius.md,
           backgroundColor: theme.colors.midnightSoft,
         }}
       >

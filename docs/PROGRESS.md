@@ -2,7 +2,7 @@
 
 Updated after every prompt or feature. Prompts 1–7 come from the Xatu kit's `START-HERE.md`; prompts 8–30 from "Xatu Claude Code prompts 8–30" (10 Nov 2026).
 
-_Last updated: 30 Dec 2026 (shopping screens refined, branch `feat/shopping-refine`)_
+_Last updated: 31 Dec 2026 (redesign of the app's screens, branch `feat/artisan-redesign`)_
 
 ## Prompts
 
@@ -160,6 +160,34 @@ The owner went through the main screens with testers and approved eleven changes
 - **Product page:** the price stays beside the button; the days to make are said once.
 - **Keyboard on Android:** the box being typed in stayed under the keyboard in shop chat, order chat and long forms, and "Send code" did on the sign-in page. Android no longer shrinks the page for an app drawn edge to edge, so one shared piece (`KeyboardRoom`) now makes the room.
 - **Smaller things:** the bottom menu no longer lets the page's words through; Follow and Message are small on a shop; categories with nothing nearby stand back in Explore; a profile without a name says "Add your name" and opens the name page.
+
+## Redesign: products first (31 Dec 2026, outside the numbered prompts)
+
+Branch `feat/artisan-redesign`. App only: no API or database change. The logo, the stork film and the
+bottom menu (`BottomNav`, `floatingNav`, `Glass`) are as they were.
+
+- **One product card** (`ProductTile`) on Home, Explore, Search, Category, Shop and Wishlist. Home shows
+  three in a row, the other lists two; large text always gets two.
+- **Home**: logo, place and bell on top; the film as a banner; categories; products; then the other rows.
+  **Explore** and **Category**: small heading, products at once. New page with all categories.
+- **Shop**: lower cover, one line of facts, the story under About. **Chat**: the product being asked about
+  stays on top, four ready questions for the buyer (they fill the box, the person sends).
+- **Area by hand** (Trichy, Thanjavur), kept on the phone, for people who do not allow location.
+- **Makers**: three buttons first (messages, add, my products), stock changed from the list in two taps.
+  `useSetStock` had never sent `stockBefore`, which the server requires; it does now.
+- **One lock** (`whileOrdering`) on earnings, addresses, review, disputes, order together and the maker's
+  order page while ordering is off. **Turning ordering off after the launch also hides orders that are
+  still open.** To stop only new orders, pause the shops instead.
+- **Checked** in the Android emulator: light and dark, English and Tamil, a small phone with double-size
+  text, opening without internet, choosing an area and restarting. Tests: see the pull request.
+- **Speed**, release build, same slow network, six opens each, middle value: time until Home stands there
+  4.6 s before and 4.65 s after; until all its photos are in 6.2 s before and 6.65 s after (more photos fit
+  on the first screen). Single opens differ by more than that, so this shows no real change.
+- **Not checked**: a real phone, an iPhone, TalkBack.
+- "Ready in N days" on live cards needs the next live server release.
+- **Found, not fixed here:** `POST /auth/refresh` swaps the refresh token before the app has the new one.
+  When the answer is lost (weak network, app closed at that moment), the next try counts as a stolen
+  token and signs the person out on every device (`identity.service.ts`, `refresh`).
 
 ## Gaps against the permanent rules in CLAUDE.md
 
@@ -373,3 +401,31 @@ The rules were added after prompts 1–5. These parts of the existing code don't
   audience (18 and over; opens after the sign-in details), phone screenshots, 12 or more testers for
   14 days, then the application for production. App links: add Google's three SHA-256 values to
   `ANDROID_CERT_SHA256` with the next live release (Play Console, App signing).
+
+## Fixes before the closed test, batch 1 (31 Dec 2026, branch `feat/artisan-redesign`)
+
+- **Shop chat:** the list follows new messages only while the newest ones are being read; otherwise
+  it stays, with a button to the newest. It stays above the keyboard, and keeps its place when older
+  messages load. A draft is kept per chat, also after the app closes, and removed at sign-out. A
+  message shows as sending, held until there is internet, or not sent with "Try again" and "Delete".
+  Every message carries an `Idempotency-Key`, so a repeat is stored once; the header is optional,
+  so older apps keep working.
+  Android can run a scroll command before it lays out the change that asked for it, so the list looks
+  at where it really is after each move and asks again (half a second at most). On a small phone the
+  two notes step aside while the keyboard is open.
+- **Start:** a new phone opens in English and Light, whatever the phone is set to. Tamil is one tap
+  away on the first page. A saved choice stays, "follow the phone" too. The start picture has one
+  colour.
+- **Weak network:** when the answer to a login renewal is lost, the same phone may ask again within 10
+  minutes. It proves itself with a secret of its own (`X-Login-Key`), stored only as a hash. Any
+  other reuse of an old token still signs every device out, also when the lost answer turns out to
+  be in somebody's hands. Signing out ends that unanswered login too. Apps from before this send no
+  secret and are treated as before.
+- **First sign-in:** the terms, the privacy policy and "18 or older" are accepted once, before the
+  code is sent, and stored with version and time in the same step as the sign-in. The page after
+  sign-in is left for a newer text. Offers, WhatsApp and location are in Privacy choices, off until
+  turned on. A new account is asked for a name once; it can be left for later.
+- **A fault while drawing a page** stays on that page, with "Try again"; the rest keeps working. It is
+  reported once Sentry has an account.
+- **Rollback:** revert the branch. One added column (`sessions.renewal_key_hash`, may stay). The server
+  part can go live before the app.

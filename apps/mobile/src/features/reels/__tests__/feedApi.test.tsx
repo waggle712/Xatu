@@ -89,7 +89,12 @@ describe('useReelLike', () => {
   }
 
   it('likes with PUT and updates the reel in the feed', async () => {
-    const qc = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const qc = new QueryClient({
+      defaultOptions: {
+        queries: { gcTime: Infinity },
+        mutations: { retry: false, gcTime: Infinity },
+      },
+    });
     const key = ['reels', 'feed', null, null];
     qc.setQueryData(key, { pages: [{ items: [reel(1)], next: null }], pageParams: [null] });
     mockApi.mockResolvedValue({ likes: 4, liked: true });
@@ -107,7 +112,12 @@ describe('useReelLike', () => {
   });
 
   it('unlikes with DELETE', async () => {
-    const qc = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const qc = new QueryClient({
+      defaultOptions: {
+        queries: { gcTime: Infinity },
+        mutations: { retry: false, gcTime: Infinity },
+      },
+    });
     mockApi.mockResolvedValue({ likes: 2, liked: false });
     const { result } = await renderHook(() => useReelLike('r1'), { wrapper: wrapper(qc) });
     await act(async () => {
