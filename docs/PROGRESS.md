@@ -460,3 +460,39 @@ The rules were added after prompts 1–5. These parts of the existing code don't
   report after a sign-in (unit tests only).
 - **Rollback:** revert the branch. The two columns and the looser check may stay. The server goes live
   before the app: this app needs the new decision fields to show a reason.
+
+## Fixes before the closed test, batch 3 (31 Dec 2026, branch `feat/launch-batch-3`, on top of batch 2)
+
+- **Start of the app.** Measured first: on a slow phone the time goes into drawing, not the network.
+  All of Home was drawn, twice, and its film opened while the start picture stood still on top. Now
+  the saved lists are read before the first page, Home draws its first screen, the start picture
+  lifts when that page is really there (after 4 seconds at the latest), then the film opens and the
+  lower rows follow (`src/lib/launch.ts`). The first page no longer slides in underneath. Lists saved
+  on the phone can open the app for 7 days instead of 1; the server's answer still replaces them.
+  The logo, the film, the menu and the colours are as they were.
+- **Numbers**, release builds, old and new installed in turns, recorded on video, 600 ms per server
+  answer, middle value until Home stands there with its photos. Emulator slowed down like a cheap
+  phone: 5.85 s before and 3.8 s after (six starts each); in a calmer hour 5.0 s and 3.0 s (four
+  each, one build earlier). Emulator at full speed: 1.3 s and 1.35 s, no difference. Coming back to
+  the open app 0.3 to 0.4 s. Single starts differ a lot with how busy the Mac is; one more round right
+  after a long build ran from 2.8 to 8 s and is not counted (5.2 s before, 3.85 s after).
+  **The goal of 3 s is not proven for a cheap phone.** What is left there: about 1.3 s before any of
+  our code runs, about 1 s to draw the first screen, about 0.5 s for the start picture to lift. Only
+  a real cheap phone can settle it.
+- **Permissions:** NFC and phone state came with the payment library. They are blocked while online
+  payment is off, and gone from a freshly generated release build. **Test paying again before it opens.**
+- **Bag:** while ordering is off the server refuses to add to the bag, to order again and to accept
+  a custom offer (all three put something in the bag). Looking at the bag and emptying it still work.
+  The buyer's page for a custom request says ordering is not open yet instead of showing a pay button.
+- **"A new version is ready":** `GET /app/latest` gives the newest build number and the store page. An
+  app with a lower number says so on Home, with Update and Later (asks again after three days, or for
+  an even newer build). Nobody is locked out. Set `ANDROID_LATEST_BUILD` / `IOS_LATEST_BUILD` on the
+  server only when everyone can install that build; 0 (the default) says nothing. Build 6 and 7 don't
+  have this message yet, build 8 is the first. Event: `app_update`.
+- **Tests:** one chat test could fail on a busy computer because the background relay ran in the
+  middle of it; it is kept out now (`test/support/relay.ts`).
+- **Seen on the Android emulator:** the message in English and Light and in Tamil and Dark, Update
+  opening Google Play, Later staying quiet after a restart, a newer number asking again, and Home
+  down to its last row.
+- **Not checked:** a real phone, an iPhone, updating from Google Play itself.
+- **Rollback:** revert the branch. No database change. App and server can go live in any order.
