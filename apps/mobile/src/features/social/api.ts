@@ -135,8 +135,10 @@ export function useToggleFollow(handle: string) {
 }
 
 export function useSavedProducts() {
+  const signedIn = useSession((s) => s.status === 'signedIn');
   return useInfiniteQuery({
     queryKey: socialKeys.saved,
+    enabled: signedIn,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) =>
       apiRequest<ProductPage<SavedProductCard>>(
@@ -147,8 +149,10 @@ export function useSavedProducts() {
 }
 
 export function useFollowing() {
+  const signedIn = useSession((s) => s.status === 'signedIn');
   return useInfiniteQuery({
     queryKey: socialKeys.following,
+    enabled: signedIn,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) =>
       apiRequest<{ items: FollowedShop[]; nextCursor: string | null }>(

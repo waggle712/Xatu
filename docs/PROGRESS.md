@@ -429,3 +429,34 @@ The rules were added after prompts 1–5. These parts of the existing code don't
   reported once Sentry has an account.
 - **Rollback:** revert the branch. One added column (`sessions.renewal_key_hash`, may stay). The server
   part can go live before the app.
+
+## Fixes before the closed test, batch 2 (31 Dec 2026, branch `feat/launch-batch-2`)
+
+- **Looking around without an account:** the welcome page has "Continue with phone number", "Browse as
+  guest" and "Sell what you make". A guest sees Home, Explore, search, shops, products and reels, and
+  a shared link opens without a login. Messages, saving, following, reporting and opening a shop ask
+  for the sign-in, say why, and carry on with that action afterwards. Behind the flag
+  `guest_browsing` (on). Events: `guest_started`, `sign_in_asked`.
+  The sign-in pages close themselves after the code is right. The router's own guard would have
+  dropped the page underneath and shown Home.
+- **Opening a shop:** five steps with progress (name and story, pickup area, hours, first product,
+  details for the check), a look at the shop before it is sent, and the states draft, under review,
+  changes needed, not accepted, open and suspended, each with the reason staff gave.
+- **Decisions about a shop:** nobody on the staff can decide about their own shop (`own_shop`, checked
+  on the server). The maker gets a notice for each decision, in English or Tamil. Staff can refuse a
+  shop as well as send it back to correct.
+- **Approving without PAN and bank (found on the emulator):** the first live site takes neither, but
+  a database rule refused every approval without both, so staff got an error. The rule now wants a
+  reviewer, and either both details or neither. Payouts still need the bank token.
+- **Reels:** "Try again" on a video that could not play can be read in the light theme.
+- **Database:** `20261231020000_shop_decisions` adds `seller_kyc.refused` and
+  `seller_profiles.suspension_reason`. `20261231030000_approve_without_payout_details` loosens one
+  check. Neither changes a row.
+- **Seen on the Android emulator with a laptop server:** guest browsing, the return to a chat and to a
+  saved product after the sign-in, a shared link, all five shop steps, sending for review, and the
+  screens and notices for changes needed, not accepted, open and suspended. The decisions were made
+  through the real service with a script, not by clicking in the staff console.
+- **Not checked yet:** real phones, iPhone, the staff console by eye, and follow, like, comment and
+  report after a sign-in (unit tests only).
+- **Rollback:** revert the branch. The two columns and the looser check may stay. The server goes live
+  before the app: this app needs the new decision fields to show a reason.

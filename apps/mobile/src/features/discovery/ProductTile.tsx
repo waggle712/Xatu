@@ -35,7 +35,8 @@ export interface TileProduct {
 /** Shown before anything else gets a place between the products: three rows of two, two of three. */
 export const FIRST_PRODUCTS = 6;
 
-export type TileSource = 'feed' | 'search' | 'saved' | 'product';
+/** `preview`: the maker's own look at products buyers can't see yet: opens the editor, no heart. */
+export type TileSource = 'feed' | 'search' | 'saved' | 'product' | 'preview';
 
 /** What every way of showing a product needs: its words, how to open it, how to read it out. */
 function useTile(item: TileProduct, position: number, source: TileSource) {
@@ -77,6 +78,7 @@ function useTile(item: TileProduct, position: number, source: TileSource) {
       .filter(Boolean)
       .join(', '),
     open: () => {
+      if (source === 'preview') return router.push(`/shop/product/${item.id}`);
       track('feed_item_opened', {
         product_id: item.id,
         position,
@@ -223,15 +225,17 @@ export const ProductTile = memo(function ProductTile({
           ) : null}
         </View>
       </Press>
-      <View style={{ position: 'absolute', top: 0, right: 0 }}>
-        <SaveButton
-          productId={item.id}
-          title={title}
-          source={source === 'product' ? 'feed' : source}
-          overlay
-          size={narrow ? 28 : 36}
-        />
-      </View>
+      {source === 'preview' ? null : (
+        <View style={{ position: 'absolute', top: 0, right: 0 }}>
+          <SaveButton
+            productId={item.id}
+            title={title}
+            source={source === 'product' ? 'feed' : source}
+            overlay
+            size={narrow ? 28 : 36}
+          />
+        </View>
+      )}
       {variant ? (
         <Pressable
           accessibilityRole="button"

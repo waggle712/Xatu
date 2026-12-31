@@ -79,6 +79,7 @@ export class KycService {
         ? new Date(`${input.fssaiValidUntil}T00:00:00Z`)
         : null,
       rejectionReason: null,
+      refused: false,
       submittedAt: new Date(),
       reviewedAt: null,
       reviewerId: null,
@@ -172,7 +173,7 @@ export class KycService {
     from: KycStatus,
     to: KycStatus,
     staffUserId: string,
-    rejectionReason?: string,
+    turnedDown?: { reason: string; refused: boolean },
   ): Promise<SellerKyc> {
     if (!canTransitionKyc(from, to, 'staff')) throw invalidKyc();
     const { count } = await tx.sellerKyc.updateMany({
@@ -181,7 +182,8 @@ export class KycService {
         status: to,
         reviewerId: staffUserId,
         reviewedAt: to === 'in_review' ? null : new Date(),
-        rejectionReason: to === 'rejected' ? (rejectionReason ?? null) : null,
+        rejectionReason: to === 'rejected' ? (turnedDown?.reason ?? null) : null,
+        refused: to === 'rejected' && (turnedDown?.refused ?? false),
       },
     });
     if (count !== 1) throw invalidKyc();
@@ -297,6 +299,7 @@ export function toView(k: SellerKyc | null, fssaiRequired: boolean): KycView {
     fssaiNumber: k?.fssaiNumber ?? null,
     fssaiValidUntil: k?.fssaiValidUntil ? k.fssaiValidUntil.toISOString().slice(0, 10) : null,
     rejectionReason: k?.rejectionReason ?? null,
+    refused: k?.refused ?? false,
     submittedAt: k?.submittedAt?.toISOString() ?? null,
     reviewedAt: k?.reviewedAt?.toISOString() ?? null,
   };

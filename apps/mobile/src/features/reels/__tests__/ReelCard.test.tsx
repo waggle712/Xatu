@@ -117,7 +117,7 @@ describe('ReelCard', () => {
     useSession.setState({ status: 'signedOut', user: null });
     await render(card());
     await fireEvent.press(screen.getByLabelText(i18n.t('reels.like')));
-    expect(router.push).toHaveBeenCalledWith('/welcome');
+    expect(router.push).toHaveBeenCalledWith('/phone');
     const area = screen.getByTestId('reel-tap-area');
     await fireEvent.press(area);
     await fireEvent.press(area);
@@ -136,10 +136,7 @@ describe('ReelCard', () => {
   it('opens the report screen for the reel', async () => {
     await render(card());
     await fireEvent.press(screen.getByLabelText(i18n.t('reels.report')));
-    expect(router.push).toHaveBeenCalledWith({
-      pathname: '/report',
-      params: { reelId: reel(1).id },
-    });
+    expect(router.push).toHaveBeenCalledWith(`/report?reelId=${reel(1).id}`);
   });
 
   it('labels every overlay button', async () => {

@@ -12,6 +12,7 @@ import { toast } from '../../components/Toast';
 import { IconButton, usePop } from '../../components/varor';
 import { track } from '../../lib/analytics';
 import { errorMessage } from '../../lib/errors';
+import { openSignedIn } from '../auth/afterSignIn';
 import { otherSellerOf, useBagCount, useCart, useCheckoutEnabled, useSetCartItem } from './api';
 
 /** Bag icon with a count, for headers and (with `overlay`) on photos. */
@@ -38,7 +39,7 @@ export function BagButton({ overlay }: { overlay?: boolean } = {}) {
           <ShoppingBag size={overlay ? 21 : 24} strokeWidth={1.9} color={theme.colors.ink} />
         </Animated.View>
       }
-      onPress={() => router.push('/bag')}
+      onPress={() => openSignedIn('/bag', 'buy')}
     />
   );
 }

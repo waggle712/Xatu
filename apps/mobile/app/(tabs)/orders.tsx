@@ -10,6 +10,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { EmptyState, ErrorState, OfflineBanner } from '../../src/components/States';
 import { Block, PageTitle, Press, Skeleton } from '../../src/components/varor';
 import { XImage } from '../../src/components/XImage';
+import { SignInInvite } from '../../src/features/auth/SignInInvite';
 import { useCheckoutEnabled, useOrders } from '../../src/features/orders/api';
 import { OrderAgainRow } from '../../src/features/orders/OrderAgainRow';
 import { useReorder } from '../../src/features/orders/reorder';
@@ -35,6 +36,23 @@ const group = (o: OrderView): Exclude<Filter, 'all'> =>
 
 /** The buyer's orders, newest first, each led by where it is now. */
 export default function OrdersScreen() {
+  const signedIn = useSession((s) => s.status === 'signedIn');
+  return signedIn ? <Orders /> : <GuestOrders />;
+}
+
+function GuestOrders() {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  return (
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.surface }}>
+      <ScrollView contentContainerStyle={{ flexGrow: 1, padding: theme.space[4] }}>
+        <SignInInvite title={t('v.guest.ordersTitle')} body={t('v.guest.ordersBody')} />
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function Orders() {
   const { t } = useTranslation();
   const theme = useTheme();
   const space = useNavSpace();

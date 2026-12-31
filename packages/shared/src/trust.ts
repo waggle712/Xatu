@@ -74,6 +74,8 @@ export const kycViewSchema = z.object({
   fssaiNumber: z.string().nullable(),
   fssaiValidUntil: z.string().nullable(),
   rejectionReason: z.string().nullable(),
+  /** With `rejected`: refused, not just sent back to correct. Missing from an older server. */
+  refused: z.boolean().optional(),
   submittedAt: z.string().nullable(),
   reviewedAt: z.string().nullable(),
 });
@@ -81,8 +83,14 @@ export type KycView = z.infer<typeof kycViewSchema>;
 
 export const kycDecisionSchema = z.discriminatedUnion('decision', [
   z.strictObject({ decision: z.literal('approve'), note: z.string().trim().min(3).max(500) }),
+  /** Sent back: the maker corrects something and sends it again. */
   z.strictObject({
     decision: z.literal('reject'),
+    reason: z.string().trim().min(5).max(500),
+  }),
+  /** Not accepted. The maker is told so, and may still send new details. */
+  z.strictObject({
+    decision: z.literal('refuse'),
     reason: z.string().trim().min(5).max(500),
   }),
 ]);

@@ -15,6 +15,7 @@ import { LanguageChoice } from '../src/features/onboarding/LanguageChoice';
 import { useCheckoutEnabled } from '../src/features/orders/api';
 import { type PushSetup, registerForPush } from '../src/features/notifications/push';
 import { type AppearanceChoice, useAppearance } from '../src/lib/appearance';
+import { useSession } from '../src/store/session';
 
 /** Language, appearance, notifications and legal pages. */
 export default function SettingsScreen() {
@@ -26,10 +27,11 @@ export default function SettingsScreen() {
   const { t } = useTranslation();
   const theme = useTheme();
   const appearance = useAppearance();
+  const signedIn = useSession((s) => s.status === 'signedIn');
   const [push, setPush] = useState<PushSetup | null>(null);
   useEffect(() => {
-    void registerForPush(false).then(setPush);
-  }, []);
+    if (signedIn) void registerForPush(false).then(setPush);
+  }, [signedIn]);
 
   return (
     <SimplePage title={t('v.settings.title')} flush>
@@ -63,46 +65,51 @@ export default function SettingsScreen() {
         </View>
       </Block>
 
-      <MenuGroup title={t('notifications.title')}>
-        <MenuToggle
-          label={t(ordering ? 'v.settings.orderUpdates' : 'v.settings.messageUpdates')}
-          body={
-            push === 'denied'
-              ? t('notifications.offBody')
-              : t(ordering ? 'v.settings.orderUpdatesBody' : 'v.settings.messageUpdatesBody')
-          }
-          value={push === 'registered'}
-          onChange={() =>
-            push === 'denied'
-              ? void Linking.openSettings()
-              : void registerForPush(true).then(setPush)
-          }
-        />
-        {ordering && autoFollow.available ? (
+      {/* Alerts and privacy choices belong to an account. */}
+      {signedIn ? (
+        <MenuGroup title={t('notifications.title')}>
           <MenuToggle
-            label={t('prefs.autoFollow')}
-            body={t('prefs.autoFollowBody')}
-            value={autoFollow.enabled}
-            onChange={autoFollow.toggle}
-          />
-        ) : null}
-        {digestOn && digest.available ? (
-          <MenuToggle
-            label={t('prefs.digest')}
-            body={digest.needsLocation ? t('prefs.digestNeedsLocation') : t('prefs.digestBody')}
-            value={digest.enabled}
+            label={t(ordering ? 'v.settings.orderUpdates' : 'v.settings.messageUpdates')}
+            body={
+              push === 'denied'
+                ? t('notifications.offBody')
+                : t(ordering ? 'v.settings.orderUpdatesBody' : 'v.settings.messageUpdatesBody')
+            }
+            value={push === 'registered'}
             onChange={() =>
-              digest.needsLocation ? router.push('/location' as never) : digest.toggle()
+              push === 'denied'
+                ? void Linking.openSettings()
+                : void registerForPush(true).then(setPush)
             }
           />
-        ) : null}
-      </MenuGroup>
+          {ordering && autoFollow.available ? (
+            <MenuToggle
+              label={t('prefs.autoFollow')}
+              body={t('prefs.autoFollowBody')}
+              value={autoFollow.enabled}
+              onChange={autoFollow.toggle}
+            />
+          ) : null}
+          {digestOn && digest.available ? (
+            <MenuToggle
+              label={t('prefs.digest')}
+              body={digest.needsLocation ? t('prefs.digestNeedsLocation') : t('prefs.digestBody')}
+              value={digest.enabled}
+              onChange={() =>
+                digest.needsLocation ? router.push('/location' as never) : digest.toggle()
+              }
+            />
+          ) : null}
+        </MenuGroup>
+      ) : null}
 
       <MenuGroup title={t('v.settings.legal')}>
-        <MenuRow
-          label={t('v.settings.privacyChoices')}
-          onPress={() => router.push('/privacy-choices' as never)}
-        />
+        {signedIn ? (
+          <MenuRow
+            label={t('v.settings.privacyChoices')}
+            onPress={() => router.push('/privacy-choices' as never)}
+          />
+        ) : null}
         <MenuRow
           label={t('v.settings.terms')}
           onPress={() => router.push('/legal/terms' as never)}

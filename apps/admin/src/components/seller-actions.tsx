@@ -186,6 +186,10 @@ function OrdersAction(props: {
       }
       label={mode === 'suspend' ? 'Suspend shop' : 'Apply these choices'}
       danger={mode === 'suspend'}
+      {...(mode === 'suspend' && {
+        reasonLabel: 'Message to the maker',
+        reasonHint: 'The maker reads this in the app. Never name who complained.',
+      })}
       path={`sellers/${seller.id}/${mode === 'suspend' ? 'suspend' : 'close-orders'}`}
       body={(reason) => ({
         reason,

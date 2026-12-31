@@ -13,6 +13,7 @@ import {
   istDay,
   MARKETING_PUSH_PER_DAY,
   MARKETING_PUSH_PER_MAKER_PER_DAY,
+  NOTIFICATION_TEMPLATES,
   type NotificationTemplate,
   type NotificationView,
   renderNotification,
@@ -140,6 +141,13 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       const template =
         m.payload.status === 'live' ? 'reel_approved_for_seller' : 'reel_held_for_seller';
       return userId ? [{ userId, template, params: {} }] : [];
+    }
+    if (m.topic === 'shop.decided') {
+      const { recipientId, decision } = m.payload as { recipientId?: string; decision?: string };
+      const template = `shop_${decision}_for_seller`;
+      return recipientId && template in NOTIFICATION_TEMPLATES
+        ? [{ userId: recipientId, template: template as NotificationTemplate, params: {} }]
+        : [];
     }
     const orderId = (m.payload.orderId as string | undefined) ?? m.aggregateId;
     const p = await this.orders.participants(orderId);

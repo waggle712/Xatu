@@ -28,6 +28,7 @@ import {
   SectionTitle,
   Skeleton,
 } from '../../src/components/varor';
+import { openSignedIn } from '../../src/features/auth/afterSignIn';
 import { usePublicProduct, useShopProducts } from '../../src/features/catalog/api';
 import { Gallery, photoHeightFor } from '../../src/features/catalog/Gallery';
 import { VariantPicker } from '../../src/features/catalog/VariantPicker';
@@ -310,7 +311,7 @@ function ProductDetails({
               variant="secondary"
               label={t('customise.cta')}
               icon={<Palette size={20} color={theme.colors.brand} />}
-              onPress={() => router.push(`/customise/${product.id}` as never)}
+              onPress={() => openSignedIn(`/customise/${product.id}`, 'custom')}
             />
           </Notice>
         ) : null}

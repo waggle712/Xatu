@@ -54,6 +54,8 @@ describe('analytics events', () => {
         'group_order_closed',
         'otp_sent',
         'otp_sms_fallback',
+        'guest_started',
+        'sign_in_asked',
       ].sort(),
     );
   });
@@ -132,6 +134,6 @@ describe('analytics events', () => {
       .map(([name]) => name)
       .sort();
     // The first release: no ordering, paying or maker orders until the server opens them.
-    expect(on).toEqual(['catalog', 'discovery', 'seller_onboarding', 'social']);
+    expect(on).toEqual(['catalog', 'discovery', 'guest_browsing', 'seller_onboarding', 'social']);
   });
 });

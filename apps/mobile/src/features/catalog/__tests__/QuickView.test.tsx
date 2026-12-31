@@ -146,7 +146,7 @@ describe('ProductQuickView', () => {
     await open();
     await fireEvent.press(screen.getByRole('button', { name: 'Buy now' }));
     expect(mockSet).not.toHaveBeenCalled();
-    expect(router.push).toHaveBeenLastCalledWith('/welcome');
+    expect(router.push).toHaveBeenLastCalledWith('/phone');
   });
 
   it('shows what the reel knew while it loads, and says when the product is gone', async () => {

@@ -188,6 +188,8 @@ export const myShopSchema = z.object({
   cover: imageSchema.nullable(),
   status: sellerStatusSchema,
   verified: z.boolean(),
+  /** While suspended: what staff told the maker. Missing from an older server. */
+  suspensionReason: z.string().nullable().optional(),
   missingForSubmit: z.array(z.string()),
 });
 export type MyShop = z.infer<typeof myShopSchema>;

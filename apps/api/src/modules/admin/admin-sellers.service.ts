@@ -2,7 +2,7 @@ import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { AppError } from '../../common/errors.js';
 import * as Sentry from '@sentry/nestjs';
 import type { SuspensionOrderAction, SuspensionOutcomeView } from '@xatu/shared';
-import type { SellerProfile } from '../../generated/prisma/client.js';
+import type { Prisma, SellerProfile } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { OrdersService } from '../orders/orders.service.js';
 import { ProfilesService } from '../profiles/profiles.service.js';
@@ -65,6 +65,7 @@ export class AdminSellersService {
     input: { reason: string; orders: { orderId: string; action: SuspensionOrderAction }[] },
   ) {
     const seller = await this.prisma.$transaction(async (tx) => {
+      const ownerId = await this.notOwn(tx, by, sellerId);
       const { before, after } = await this.profiles.staffSetStatusTx(
         tx,
         sellerId,
@@ -80,6 +81,7 @@ export class AdminSellersService {
         after: view(after),
         reason: input.reason,
       });
+      await this.profiles.tellOwnerTx(tx, { sellerId, ownerId, decision: 'suspended' });
       return after;
     }, TX_OPTIONS);
 
@@ -106,6 +108,7 @@ export class AdminSellersService {
   ) {
     const seller = await this.prisma.sellerProfile.findUnique({ where: { id: sellerId } });
     if (!seller) throw new AppError('shop_not_found', 'No such shop.', HttpStatus.NOT_FOUND);
+    this.staff.assertNotOwnShop(by, seller.userId);
     if (seller.status !== 'suspended') {
       throw new AppError(
         'seller_not_suspended',
@@ -177,6 +180,7 @@ export class AdminSellersService {
 
   async reinstate(by: StaffUser, sellerId: string, reason: string): Promise<StaffSellerView> {
     return this.prisma.$transaction(async (tx) => {
+      const ownerId = await this.notOwn(tx, by, sellerId);
       const { before, after } = await this.profiles.staffSetStatusTx(
         tx,
         sellerId,
@@ -192,6 +196,7 @@ export class AdminSellersService {
         after: view(after),
         reason,
       });
+      await this.profiles.tellOwnerTx(tx, { sellerId, ownerId, decision: 'reinstated' });
       return view(after);
     }, TX_OPTIONS);
   }
@@ -203,6 +208,7 @@ export class AdminSellersService {
     reason: string,
   ): Promise<StaffSellerView> {
     return this.prisma.$transaction(async (tx) => {
+      await this.notOwn(tx, by, sellerId);
       const { before, after } = await this.profiles.staffSetPayoutHoldTx(
         tx,
         sellerId,
@@ -220,5 +226,12 @@ export class AdminSellersService {
       });
       return view(after);
     }, TX_OPTIONS);
+  }
+
+  /** Refuses staff who own this shop; returns its owner. */
+  private async notOwn(tx: Prisma.TransactionClient, by: StaffUser, sellerId: string) {
+    const ownerId = await this.profiles.ownerIdTx(tx, sellerId);
+    this.staff.assertNotOwnShop(by, ownerId);
+    return ownerId;
   }
 }

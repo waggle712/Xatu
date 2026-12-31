@@ -584,6 +584,52 @@ export const NOTIFICATION_TEMPLATES = {
       body: 'காரணத்தை என் ரீல்ஸில் பார்க்கவும்.',
     },
   },
+  // What staff decided about a shop. The reason is shown in the app, not on a lock screen.
+  shop_open_for_seller: {
+    en: { title: 'Your shop is open', body: 'Buyers can find it now. Publish your products.' },
+    ta: {
+      title: 'உங்கள் கடை திறந்துவிட்டது',
+      body: 'வாங்குபவர்கள் இப்போது பார்க்கலாம். உங்கள் பொருட்களை வெளியிடுங்கள்.',
+    },
+  },
+  shop_verified_for_seller: {
+    en: { title: 'Your details are approved', body: 'You are now a verified maker.' },
+    ta: {
+      title: 'உங்கள் விவரங்கள் ஏற்கப்பட்டன',
+      body: 'நீங்கள் இப்போது சரிபார்க்கப்பட்ட கைவினைஞர்.',
+    },
+  },
+  shop_changes_for_seller: {
+    en: {
+      title: 'Your shop needs a correction',
+      body: 'Open the app to see what to correct, then send it again.',
+    },
+    ta: {
+      title: 'உங்கள் கடை விவரங்களில் ஒரு திருத்தம் தேவை',
+      body: 'எதைத் திருத்த வேண்டும் என்பதைச் செயலியில் பார்த்து, மீண்டும் அனுப்புங்கள்.',
+    },
+  },
+  shop_refused_for_seller: {
+    en: { title: 'Your shop was not approved', body: 'Open the app to see why.' },
+    ta: { title: 'உங்கள் கடை ஏற்கப்படவில்லை', body: 'காரணத்தைச் செயலியில் பார்க்கவும்.' },
+  },
+  shop_suspended_for_seller: {
+    en: {
+      title: 'Your shop is suspended',
+      body: "Buyers can't see it now. Open the app to see why.",
+    },
+    ta: {
+      title: 'உங்கள் கடை நிறுத்திவைக்கப்பட்டுள்ளது',
+      body: 'வாங்குபவர்களுக்கு இப்போது தெரியாது. காரணத்தைச் செயலியில் பார்க்கவும்.',
+    },
+  },
+  shop_reinstated_for_seller: {
+    en: { title: 'Your shop is no longer suspended', body: 'It is paused. Open it when ready.' },
+    ta: {
+      title: 'உங்கள் கடையின் நிறுத்தம் நீக்கப்பட்டது',
+      body: 'கடை இடைநிறுத்தத்தில் உள்ளது. தயாரானதும் திறக்கவும்.',
+    },
+  },
   // Shop chat (pre-order enquiries): the message text is never put in a push.
   shop_chat_message: {
     en: { title: 'New message from {shop}', body: 'Open the app to read and reply.' },

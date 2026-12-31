@@ -76,7 +76,7 @@ describe('CommentsSheet', () => {
 
     await fireEvent.press(screen.getByLabelText('Report the comment by Meena'));
     expect(onClose).toHaveBeenCalled();
-    expect(router.push).toHaveBeenCalledWith({ pathname: '/report', params: { commentId: 'c1' } });
+    expect(router.push).toHaveBeenCalledWith('/report?commentId=c1');
   });
 
   it('someone signed out can read, and is asked to sign in to write', async () => {
@@ -85,7 +85,7 @@ describe('CommentsSheet', () => {
     expect(screen.getByText('Is this lamp hand painted?')).toBeTruthy();
     expect(screen.queryByTestId('comment-input')).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Sign in to comment' }));
-    expect(router.push).toHaveBeenCalledWith('/welcome');
+    expect(router.push).toHaveBeenCalledWith('/phone');
   });
 
   it('says so when there are none, and offers another try when they do not load', async () => {

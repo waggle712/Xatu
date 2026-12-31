@@ -1,7 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { SettlementsService } from '../src/modules/ledger/settlements.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
-import { clearRateLimits, createTestApp } from './support/app.js';
+import { clearRateLimits, createTestApp, staffSession } from './support/app.js';
 import { flows } from './support/flows.js';
 import type { FakeRazorpay } from './support/razorpay.js';
 
@@ -186,5 +186,45 @@ describe('Seller suspension (e2e)', () => {
     expect(res.body).toMatchObject({ status: 'paused' });
     expect(res.body.payoutsHeldAt).toBeTruthy();
     await f.http().get(`/shops/${seller.handle}`).expect(200);
+  });
+
+  it('staff never act on their own shop; the maker is told about a suspension and its end', async () => {
+    const seller = await f.shop();
+    await prisma.staffMember.create({ data: { userId: seller.userId, role: 'super_admin' } });
+    const own = await staffSession(app, seller.token);
+    const act = (token: string, path: string, body: object) =>
+      f
+        .http()
+        .post(`/admin/sellers/${seller.id}/${path}`)
+        .set(f.auth(token))
+        .set(f.key())
+        .send(body);
+    const reason = 'Investigating a complaint';
+    const refused = async (path: string, body: object) =>
+      expect((await act(own, path, body).expect(403)).body.error.code).toBe('own_shop');
+    await refused('suspend', { reason });
+    await refused('payout-hold', { held: true, reason });
+
+    const admin = await f.staff('admin');
+    await act(admin.token, 'suspend', { reason }).expect(201);
+    await refused('reinstate', { reason });
+    const mine = async () =>
+      (await f.http().get('/sellers/me').set(f.auth(seller.token)).expect(200)).body.shop;
+    expect(await mine()).toMatchObject({ status: 'suspended', suspensionReason: reason });
+    await refused('close-orders', {
+      reason,
+      orders: [{ orderId: seller.id, action: 'refund' }],
+    });
+    await act(admin.token, 'reinstate', { reason: 'Complaint was not upheld' }).expect(201);
+    expect(await mine()).toMatchObject({ status: 'paused', suspensionReason: null });
+    await f.settle();
+    const told = await prisma.notification.findMany({
+      where: { userId: seller.userId, template: { startsWith: 'shop_' } },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(told.map((n) => n.template)).toEqual([
+      'shop_suspended_for_seller',
+      'shop_reinstated_for_seller',
+    ]);
   });
 });

@@ -25,6 +25,7 @@ import {
   HomeAnimation,
   type HomeAnimationHandle,
 } from '../homeAnimation/HomeAnimation';
+import { openSignedIn } from '../auth/afterSignIn';
 import { useNotifications, useNotificationsEnabled } from '../notifications/api';
 import { useBagCount, useCheckoutEnabled } from '../orders/api';
 import { OrderAgainRow } from '../orders/OrderAgainRow';
@@ -340,7 +341,8 @@ export function HomeFeed() {
 function HomeTop({ place }: { place: string }) {
   const { t } = useTranslation();
   const theme = useTheme();
-  const alerts = useNotificationsEnabled();
+  const signedIn = useSession((s) => s.status === 'signedIn');
+  const alerts = useNotificationsEnabled() && signedIn;
   const inbox = useNotifications();
   const bag = useBagCount();
   const checkout = useCheckoutEnabled();
@@ -418,7 +420,7 @@ function HomeTop({ place }: { place: string }) {
           label={t('bag.open')}
           badge={bag}
           icon={<ShoppingBag size={23} strokeWidth={1.9} color={fg} />}
-          onPress={() => router.push('/bag')}
+          onPress={() => openSignedIn('/bag', 'buy')}
         />
       ) : null}
     </View>
@@ -611,8 +613,9 @@ function SellBand() {
   const { t } = useTranslation();
   const theme = useTheme();
   const sellerOnboarding = useFeatureFlag('seller_onboarding');
+  const signedIn = useSession((s) => s.status === 'signedIn');
   const shop = useMyShop();
-  if (!shop.isSuccess || (!shop.data && !sellerOnboarding)) return null;
+  if ((signedIn && !shop.isSuccess) || (!shop.data && !sellerOnboarding)) return null;
   const mine = shop.data;
   return (
     <Band tone="dark" style={{ paddingVertical: theme.space[6] }}>

@@ -8,6 +8,7 @@ import type {
   UpdateShopRequest,
 } from '@xatu/shared';
 import { apiRequest } from '../../lib/api';
+import { useSession } from '../../store/session';
 
 export const shopKeys = {
   mine: ['shop', 'mine'] as const,
@@ -33,9 +34,12 @@ export function useSellerEarnings(enabled = true) {
   });
 }
 
+/** The person's own shop, or null. A guest has none, and nothing is asked. */
 export function useMyShop() {
+  const signedIn = useSession((s) => s.status === 'signedIn');
   return useQuery({
     queryKey: shopKeys.mine,
+    enabled: signedIn,
     queryFn: async () => (await apiRequest<{ shop: MyShop | null }>('/sellers/me')).shop,
   });
 }

@@ -172,6 +172,7 @@ export interface AdminSellerDetail extends AdminSellerRow {
     fssaiNumber: string | null;
     fssaiValidUntil: string | null;
     rejectionReason: string | null;
+    refused: boolean;
     submittedAt: string | null;
     reviewedAt: string | null;
     reviewerName: string | null;

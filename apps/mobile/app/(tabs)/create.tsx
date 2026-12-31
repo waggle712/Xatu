@@ -10,12 +10,14 @@ import { BottomBar } from '../../src/components/BottomBar';
 import { ErrorState } from '../../src/components/States';
 import { Block, BrandHeader, Skeleton } from '../../src/components/varor';
 import { XImage } from '../../src/components/XImage';
+import { openSignedIn } from '../../src/features/auth/afterSignIn';
 import { useFeed } from '../../src/features/discovery/api';
 import { useMyShop } from '../../src/features/shop/api';
 import { SellMore } from '../../src/features/shop/tools';
 import { useCheckoutEnabled } from '../../src/features/orders/api';
 import { useFeatureFlag } from '../../src/lib/analytics';
 import { errorMessage } from '../../src/lib/errors';
+import { useSession } from '../../src/store/session';
 
 /** "Sell on Varor": makers jump to their tools; everyone else sees why and how to open a shop. */
 export default function SellScreen() {
@@ -24,6 +26,7 @@ export default function SellScreen() {
   const space = useNavSpace();
   const navScroll = useNavScroll();
   const canOpen = useFeatureFlag('seller_onboarding');
+  const signedIn = useSession((s) => s.status === 'signedIn');
   const query = useMyShop();
   const shop = query.data;
 
@@ -40,7 +43,9 @@ export default function SellScreen() {
         }}
         {...navScroll}
       >
-        {query.isPending ? (
+        {!signedIn ? (
+          <Why />
+        ) : query.isPending ? (
           <Block>
             <Skeleton height={180} />
             <Skeleton height={28} width="60%" />
@@ -59,9 +64,9 @@ export default function SellScreen() {
           <Why />
         )}
       </ScrollView>
-      {query.isSuccess && !shop && canOpen ? (
+      {(query.isSuccess || !signedIn) && !shop && canOpen ? (
         <BottomBar>
-          <Button label={t('shop.open')} onPress={() => router.push('/shop/new')} />
+          <Button label={t('shop.open')} onPress={() => openSignedIn('/shop/new', 'shop')} />
         </BottomBar>
       ) : null}
     </SafeAreaView>

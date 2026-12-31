@@ -1,3 +1,4 @@
+import type { Language } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
@@ -30,6 +31,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { MakerAvatar } from '../../src/components/MakerAvatar';
 import { MenuGroup, MenuRow } from '../../src/components/Menu';
 import { IconButton, Press } from '../../src/components/varor';
+import { askSignIn } from '../../src/features/auth/afterSignIn';
 import { logout } from '../../src/features/auth/api';
 import { useNotifications, useNotificationsEnabled } from '../../src/features/notifications/api';
 import { useCheckoutEnabled, useOrders } from '../../src/features/orders/api';
@@ -41,6 +43,92 @@ import { formatIndianPhone } from '../../src/lib/phone';
 import { useSession } from '../../src/store/session';
 
 export default function ProfileScreen() {
+  const signedIn = useSession((s) => s.status === 'signedIn');
+  return signedIn ? <Profile /> : <GuestProfile />;
+}
+
+/** Someone looking around: how to sign in, how to sell, and what works without an account. */
+function GuestProfile() {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const space = useNavSpace();
+  const navScroll = useNavScroll();
+  const language = useSession((s) => s.language);
+  const sellerOnboarding = useFeatureFlag('seller_onboarding');
+  return (
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.surface }}>
+      <ScrollView
+        contentContainerStyle={{ gap: theme.space[2], paddingBottom: theme.space[6] + space }}
+        {...navScroll}
+      >
+        <View style={{ padding: theme.space[4], gap: theme.space[4] }}>
+          <View style={{ gap: theme.space[1] }}>
+            <Text variant="display" accessibilityRole="header">
+              {t('v.profile.guest')}
+            </Text>
+            <Text color="inkMuted">{t('v.guest.intro')}</Text>
+          </View>
+          <Button label={t('v.guest.signIn')} onPress={() => askSignIn()} />
+        </View>
+        {sellerOnboarding ? (
+          <ShopBand
+            title={t('welcome.maker')}
+            body={t('v.profile.makerPitch')}
+            onPress={() => router.push('/create')}
+          />
+        ) : null}
+        <MenuGroup title={t('v.profile.app')}>
+          <SettingsRow language={language} />
+        </MenuGroup>
+        <SupportRows />
+        <View style={{ padding: theme.space[4] }}>
+          <Version />
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function SettingsRow({ language }: { language: Language }) {
+  const { t } = useTranslation();
+  return (
+    <MenuRow
+      icon={Settings}
+      label={t('v.settings.title')}
+      value={t(`language.${language}`)}
+      onPress={() => router.push('/settings' as never)}
+    />
+  );
+}
+
+function SupportRows() {
+  const { t } = useTranslation();
+  return (
+    <MenuGroup title={t('v.profile.support')}>
+      <MenuRow
+        icon={Headset}
+        label={t('v.help.title')}
+        onPress={() => router.push('/help' as never)}
+      />
+      <MenuRow
+        icon={ShieldCheck}
+        label={t('v.profile.safety')}
+        onPress={() => router.push('/help?topic=safety' as never)}
+      />
+    </MenuGroup>
+  );
+}
+
+function Version() {
+  const { t } = useTranslation();
+  return (
+    <Text variant="caption" color="inkMuted">
+      {t('v.profile.version', { version: Constants.expoConfig?.version ?? '' })}
+    </Text>
+  );
+}
+
+function Profile() {
   const { t } = useTranslation();
   const theme = useTheme();
   const space = useNavSpace();
@@ -61,7 +149,7 @@ export default function ProfileScreen() {
   const unread = inbox.data?.unread ?? 0;
   const shopChat = useServerFlag('shop_chat');
   const chatUnread = useShopChatUnread('buyer');
-  const name = user?.name ?? t(user ? 'v.profile.addName' : 'v.profile.guest');
+  const name = user?.name ?? t('v.profile.addName');
   const ordersCount = countOf(orders.data?.length, orders.hasNextPage);
   const savedCount = countOf(
     saved.data?.pages.reduce((n, p) => n + p.items.length, 0),
@@ -195,12 +283,7 @@ export default function ProfileScreen() {
               onPress={() => router.push('/notifications' as never)}
             />
           ) : null}
-          <MenuRow
-            icon={Settings}
-            label={t('v.settings.title')}
-            value={t(`language.${language}`)}
-            onPress={() => router.push('/settings' as never)}
-          />
+          <SettingsRow language={language} />
           <MenuRow
             icon={UserCog}
             label={t('v.settings.privacyChoices')}
@@ -208,18 +291,7 @@ export default function ProfileScreen() {
           />
         </MenuGroup>
 
-        <MenuGroup title={t('v.profile.support')}>
-          <MenuRow
-            icon={Headset}
-            label={t('v.help.title')}
-            onPress={() => router.push('/help' as never)}
-          />
-          <MenuRow
-            icon={ShieldCheck}
-            label={t('v.profile.safety')}
-            onPress={() => router.push('/help?topic=safety' as never)}
-          />
-        </MenuGroup>
+        <SupportRows />
 
         <View style={{ padding: theme.space[4], gap: theme.space[3] }}>
           <Button
@@ -241,9 +313,7 @@ export default function ProfileScreen() {
               ])
             }
           />
-          <Text variant="caption" color="inkMuted">
-            {t('v.profile.version', { version: Constants.expoConfig?.version ?? '' })}
-          </Text>
+          <Version />
         </View>
       </ScrollView>
     </SafeAreaView>

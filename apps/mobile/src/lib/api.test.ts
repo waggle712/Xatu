@@ -45,6 +45,24 @@ describe('apiRequest', () => {
     await expect(get()).rejects.toBeInstanceOf(NetworkError);
   });
 
+  it('lets a guest read a public page that says more to its owner', async () => {
+    useSession.setState({ status: 'signedOut', accessToken: null });
+    const calls = jest.fn(async (_url: string, _init: { headers: Record<string, string> }) =>
+      answer(200, '{"items":[]}'),
+    );
+    global.fetch = calls as unknown as typeof fetch;
+    await expect(apiRequest('/reels/feed', { auth: 'optional' })).resolves.toEqual({ items: [] });
+    expect(calls.mock.calls[0]![1].headers.Authorization).toBeUndefined();
+    useSession.setState({
+      status: 'signedIn',
+      accessToken: 'a1',
+      accessTokenExpiresAt: Date.now() + 600_000,
+    });
+    await apiRequest('/reels/feed', { auth: 'optional' });
+    expect(calls.mock.calls[1]![1].headers.Authorization).toBe('Bearer a1');
+    useSession.setState({ status: 'signedOut', accessToken: null, accessTokenExpiresAt: 0 });
+  });
+
   it('accepts an empty good answer, and keeps the server error code', async () => {
     global.fetch = jest.fn(async () => answer(200, '')) as unknown as typeof fetch;
     await expect(get()).resolves.toBeNull();

@@ -117,7 +117,8 @@ export function usePlaceOrder() {
 }
 
 export function useOrders() {
-  const enabled = useCheckoutEnabled();
+  const checkout = useCheckoutEnabled();
+  const enabled = useSession((s) => s.status === 'signedIn') && checkout;
   return useInfiniteQuery({
     queryKey: orderKeys.list,
     enabled,

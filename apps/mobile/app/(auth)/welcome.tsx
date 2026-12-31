@@ -1,6 +1,5 @@
 import type { Language } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
-import { router } from 'expo-router';
 import { Check, Languages } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -11,10 +10,12 @@ import { BottomBar } from '../../src/components/BottomBar';
 import { LightStatusBar } from '../../src/components/LightStatusBar';
 import { VarorLogo } from '../../src/components/varor';
 import { XImage } from '../../src/components/XImage';
+import { askSignIn } from '../../src/features/auth/afterSignIn';
 import { useProductTitle } from '../../src/features/catalog/useProductTitle';
 import { useHome } from '../../src/features/discovery/api';
 import { Intro } from '../../src/features/onboarding/Intro';
 import { LanguageStep } from '../../src/features/onboarding/LanguageStep';
+import { track, useFeatureFlag } from '../../src/lib/analytics';
 import { readSecure, writeSecure } from '../../src/lib/secure';
 import { useCheckoutEnabled } from '../../src/features/orders/api';
 import { useSession } from '../../src/store/session';
@@ -51,6 +52,8 @@ export default function Welcome() {
 function WelcomePage() {
   const theme = useTheme();
   const ordering = useCheckoutEnabled();
+  const canBrowse = useFeatureFlag('guest_browsing');
+  const browse = useSession((s) => s.browse);
   const { t } = useTranslation();
   const language = useSession((s) => s.language);
   const chooseLanguage = useSession((s) => s.chooseLanguage);
@@ -133,11 +136,21 @@ function WelcomePage() {
         </ScrollView>
       </SafeAreaView>
       <BottomBar>
-        <Button label={t('welcome.continuePhone')} onPress={() => router.push('/phone')} />
+        <Button label={t('welcome.continuePhone')} onPress={() => askSignIn()} />
+        {canBrowse ? (
+          <Button
+            variant="secondary"
+            label={t('v.guest.browse')}
+            onPress={() => {
+              track('guest_started', {});
+              browse();
+            }}
+          />
+        ) : null}
         <Button
           variant="secondary"
           label={t('v.welcome.maker')}
-          onPress={() => router.push('/phone?maker=1' as never)}
+          onPress={() => askSignIn({ reason: 'shop', path: '/shop/new' })}
         />
         <Text variant="caption" color="inkMuted" style={{ textAlign: 'center' }}>
           {t('welcome.otpNote')}

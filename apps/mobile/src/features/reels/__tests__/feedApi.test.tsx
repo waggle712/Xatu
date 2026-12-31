@@ -4,7 +4,14 @@ import { DEFAULT_RADIUS_KM } from '@xatu/shared';
 import type { ReactNode } from 'react';
 import { ApiRequestError } from '../../../lib/api';
 import { useSession } from '../../../store/session';
-import { fetchFeedPage, postProductTap, postReelView, reelsFromPages, useReelLike } from '../api';
+import {
+  fetchFeedPage,
+  postProductTap,
+  postReelView,
+  reelsFromPages,
+  useReelLike,
+  useReelsFeed,
+} from '../api';
 import { reel } from './reelsTestUtils';
 
 const mockApi = jest.fn();
@@ -68,6 +75,7 @@ describe('view and tap reports', () => {
     expect(mockApi).toHaveBeenCalledWith('/reels/r1/view', {
       method: 'POST',
       body: { watchedMs: 1200, completed: false, deviceId: 'device-1234' },
+      auth: 'optional',
     });
   });
 
@@ -77,7 +85,30 @@ describe('view and tap reports', () => {
     expect(mockApi).toHaveBeenCalledWith('/reels/r1/product-tap', {
       method: 'POST',
       body: { productId: 'p1', deviceId: 'device-1234' },
+      auth: 'optional',
     });
+  });
+});
+
+describe('useReelsFeed', () => {
+  it('a guest who signs in keeps the reels that were in front of them', async () => {
+    useSession.setState({ status: 'signedOut', user: null });
+    mockApi.mockResolvedValue({ items: [reel(1), reel(2)], next: null });
+    const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+    const { result } = await renderHook(() => useReelsFeed(null, 'device-1234'), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+      ),
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(mockApi.mock.calls[0]![1]).toEqual({ auth: 'optional' });
+    // Asked again now, the server would put the followed shops first.
+    mockApi.mockResolvedValue({ items: [reel(9)], next: null });
+    await act(async () => {
+      useSession.setState({ status: 'signedIn', user: { id: 'u1' } as never });
+    });
+    expect(result.current.data?.pages[0]?.items.map((r) => r.id)).toEqual([reel(1).id, reel(2).id]);
+    expect(mockApi).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -9,7 +9,8 @@ export function useFreshRail(point: Point, enabled: boolean, live: boolean) {
   return useQuery({
     queryKey: ['fresh', point?.lat ?? null, point?.lng ?? null],
     enabled: enabled && !!point,
-    queryFn: () => apiRequest<FreshRail>(`/fresh?lat=${point!.lat}&lng=${point!.lng}`),
+    queryFn: () =>
+      apiRequest<FreshRail>(`/fresh?lat=${point!.lat}&lng=${point!.lng}`, { auth: false }),
     refetchInterval: live ? FRESH_REFRESH_SECONDS * 1000 : false,
     staleTime: 15_000,
   });

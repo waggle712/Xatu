@@ -1,10 +1,9 @@
 import { parseShareLink, sharePath } from '@xatu/shared';
 
 /**
- * Shared product/shop links coming into the app. Browsing needs an account (decided 11 Nov 2026),
- * so a link opened while signed out waits here and opens once the person signs in. Only
- * allowlisted paths (parseShareLink) are ever stored or opened, and a link older than 30 minutes
- * is dropped.
+ * Shared product/shop links coming into the app. A link that can't open at once (the welcome,
+ * code or consent page is in front) waits here and opens as soon as it can. Only allowlisted
+ * paths (parseShareLink) are ever stored or opened, and a link older than 30 minutes is dropped.
  */
 const MAX_AGE_MS = 30 * 60_000;
 

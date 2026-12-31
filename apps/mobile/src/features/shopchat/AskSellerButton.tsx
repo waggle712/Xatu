@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { PhotoPill } from '../../components/varor';
 import { errorMessage } from '../../lib/errors';
 import { useSession } from '../../store/session';
+import { askSignIn, useResume } from '../auth/afterSignIn';
 import { useServerFlag } from '../flags/api';
 import { useMyShop } from '../shop/api';
 import { useOpenConversation } from './api';
@@ -49,13 +50,9 @@ export function AskSellerButton({
   const signedIn = useSession((s) => !!s.user);
   const open = useOpenConversation();
   const busy = useRef(false);
-  if (!canAsk) return null;
+  const button = `ask:${shopHandle}:${context?.id ?? ''}`;
 
-  const onPress = async () => {
-    if (!signedIn) {
-      router.push('/welcome' as never);
-      return;
-    }
+  const ask = async () => {
     if (busy.current) return;
     busy.current = true;
     try {
@@ -67,6 +64,9 @@ export function AskSellerButton({
       busy.current = false;
     }
   };
+  useResume(button, () => void ask());
+  if (!canAsk) return null;
+  const onPress = () => (signedIn ? void ask() : askSignIn({ reason: 'ask', button }));
 
   if (onPhoto) {
     return (
@@ -74,7 +74,7 @@ export function AskSellerButton({
         label={t('shopChat.ask')}
         icon={<MessageCircle size={16} strokeWidth={2} color={theme.colors.onPhoto} />}
         busy={open.isPending}
-        onPress={() => void onPress()}
+        onPress={onPress}
       />
     );
   }
@@ -93,7 +93,7 @@ export function AskSellerButton({
         />
       }
       loading={open.isPending}
-      onPress={() => void onPress()}
+      onPress={onPress}
     />
   );
 }

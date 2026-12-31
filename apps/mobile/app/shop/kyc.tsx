@@ -1,6 +1,7 @@
 import { canTransitionKyc, type KycView, submitKycSchema } from '@xatu/shared';
 import { Button, Text, useTheme } from '@xatu/ui';
 import { Lock } from 'lucide-react-native';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
@@ -9,6 +10,7 @@ import { ErrorState, LoadingState } from '../../src/components/States';
 import { TextField } from '../../src/components/TextField';
 import { Card, Tag } from '../../src/components/varor';
 import { useKyc, useSubmitKyc } from '../../src/features/trust/api';
+import { turnedDown } from '../../src/features/shop/status';
 import { errorMessage } from '../../src/lib/errors';
 
 /**
@@ -51,6 +53,7 @@ function KycForm({ kyc }: { kyc: KycView }) {
   const payout = kyc.payoutDetailsRequired;
   const soon = payout ? '' : 'Soon';
   const editable = canTransitionKyc(kyc.status, 'submitted', 'seller');
+  const state = turnedDown(kyc) === 'refused' ? 'refused' : kyc.status;
   const input = {
     legalName: legalName.trim(),
     ...(payout
@@ -77,6 +80,8 @@ function KycForm({ kyc }: { kyc: KycView }) {
       onSuccess: () => {
         setPan('');
         setAccount('');
+        // Back to the shop: what is left to do, or that it is under review, stands there.
+        router.dismissTo('/shop' as never);
       },
     });
 
@@ -98,10 +103,10 @@ function KycForm({ kyc }: { kyc: KycView }) {
       <Card tone={kyc.status === 'approved' ? 'midnight' : 'raised'}>
         <View style={{ gap: theme.space[2] }}>
           <Tag
-            label={t(`v.trust.kyc.status.${kyc.status}`)}
+            label={t(`v.trust.kyc.status.${state}`)}
             tone={kyc.status === 'approved' ? 'midnight' : 'warm'}
           />
-          <Text>{t(`v.trust.kyc.statusBody${soon}.${kyc.status}`)}</Text>
+          <Text>{t(`v.trust.kyc.statusBody${soon}.${state}`)}</Text>
           {kyc.rejectionReason ? (
             <Text variant="label">{t('v.trust.kyc.reason', { reason: kyc.rejectionReason })}</Text>
           ) : null}

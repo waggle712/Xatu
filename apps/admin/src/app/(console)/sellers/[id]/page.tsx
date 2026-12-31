@@ -284,7 +284,7 @@ function Kyc({ s }: { s: AdminSellerDetail }) {
     >
       <Facts
         items={[
-          ['Status', <Status key="s" kind="kyc" value={k.status} />],
+          ['Status', <Status key="s" kind="kyc" value={k.refused ? 'refused' : k.status} />],
           ['Legal name', k.legalName],
           [
             'PAN',
@@ -306,7 +306,10 @@ function Kyc({ s }: { s: AdminSellerDetail }) {
               ? `${when(k.reviewedAt)}${k.reviewerName ? ` by ${k.reviewerName}` : ''}`
               : 'Not yet',
           ],
-          !!k.rejectionReason && ['Asked to correct', k.rejectionReason],
+          !!k.rejectionReason && [
+            k.refused ? 'Refused because' : 'Asked to correct',
+            k.rejectionReason,
+          ],
         ]}
       />
     </Card>

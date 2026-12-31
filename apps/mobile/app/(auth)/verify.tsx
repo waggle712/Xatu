@@ -40,7 +40,9 @@ export default function VerifyScreen() {
   const sendingRef = useRef(false);
   const [sending, setSending] = useState(false);
   const [resent, setResent] = useState(false);
-  const pending = getPendingVerification();
+  // Kept by the page itself: it is still drawn for a moment after the code was right, and without
+  // this it would then send the person to the phone page instead of back to where they were.
+  const [pending, setPending] = useState(getPendingVerification);
   const [left, setLeft] = useState(pending?.verification.resendInSeconds ?? 30);
   useEffect(() => {
     if (left <= 0) return;
@@ -101,7 +103,9 @@ export default function VerifyScreen() {
       return;
     }
     if (busy.current) return; // signed in (or confirming) meanwhile: keep that state
-    setPendingVerification({ phone: pending.phone, ...next });
+    const resentCode = { phone: pending.phone, ...next };
+    setPendingVerification(resentCode);
+    setPending(resentCode);
     setLeft(next.verification.resendInSeconds);
     setCode('');
     setError(null);

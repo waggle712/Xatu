@@ -27,8 +27,11 @@ export const REQUEST_TIMEOUT_MS = 30_000;
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
-  /** Attach the access token and refresh it when needed. Default true. */
-  auth?: boolean;
+  /**
+   * Attach the access token and refresh it when needed. Default true. 'optional': a public page
+   * that says more to its owner (did I like this reel?), so a guest asks without a token.
+   */
+  auth?: boolean | 'optional';
   headers?: Record<string, string>;
 }
 
@@ -137,7 +140,11 @@ async function refreshAccessToken(): Promise<string | null> {
 }
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  if (options.auth === false) return rawRequest<T>(path, options);
+  if (
+    options.auth === false ||
+    (options.auth === 'optional' && useSession.getState().status !== 'signedIn')
+  )
+    return rawRequest<T>(path, options);
 
   const { accessToken, accessTokenExpiresAt } = useSession.getState();
   // Refresh a little before expiry so requests don't fail mid-flight.

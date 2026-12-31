@@ -3,7 +3,7 @@ import { env } from '../src/config/env.js';
 import { KycService } from '../src/modules/profiles/kyc.service.js';
 import { GrievancesService } from '../src/modules/trust/grievances.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
-import { clearRateLimits, createTestApp } from './support/app.js';
+import { clearRateLimits, createTestApp, staffSession } from './support/app.js';
 import { flows } from './support/flows.js';
 import { readyPhoto } from './support/media.js';
 import type { FakeRazorpay } from './support/razorpay.js';
@@ -85,6 +85,14 @@ describe('Trust: KYC, reviews, reports, grievances (e2e)', () => {
         bankLast4: null,
         bankIfsc: null,
       });
+      // Staff can approve such a maker: this is how every shop on the first live site opens.
+      await decideKyc((await f.staff('ops')).token, shop.id, {
+        decision: 'approve',
+        note: 'Spoke to the maker',
+      }).expect(200);
+      expect(
+        await prisma.sellerProfile.findUniqueOrThrow({ where: { id: shop.id } }),
+      ).toMatchObject({ verificationStatus: 'verified' });
       // Approved or not, such a maker can never be paid out.
       const payout = await app.get(KycService).payoutDetails([shop.id]);
       expect(payout.get(shop.id)?.ready).toBe(false);
@@ -250,6 +258,100 @@ describe('Trust: KYC, reviews, reports, grievances (e2e)', () => {
     await decideKyc(ops.token, shop.id, { decision: 'approve', note: 'oops' }).expect(409);
     expect((await f.http().get(`/shops/${shop.handle}`)).body.verified).toBe(false);
     await submitKyc(shop.token).expect(200);
+  });
+
+  it('KYC: nobody decides about their own shop, whatever their role; a colleague can', async () => {
+    const shop = await f.shop();
+    await prisma.sellerProfile.update({ where: { id: shop.id }, data: { status: 'kyc_pending' } });
+    await submitKyc(shop.token).expect(200);
+    await prisma.staffMember.create({ data: { userId: shop.userId, role: 'super_admin' } });
+    const own = await staffSession(app, shop.token);
+    for (const body of [
+      { decision: 'approve', note: 'I know this maker' },
+      { decision: 'reject', reason: 'Please correct your name' },
+      { decision: 'refuse', reason: 'We cannot open this shop' },
+    ]) {
+      const res = await decideKyc(own, shop.id, body).expect(403);
+      expect(res.body.error.code).toBe('own_shop');
+    }
+    expect(
+      await prisma.sellerKyc.findUniqueOrThrow({ where: { sellerId: shop.id } }),
+    ).toMatchObject({ status: 'submitted', reviewerId: null });
+    const colleague = await f.staff('ops');
+    await decideKyc(colleague.token, shop.id, {
+      decision: 'approve',
+      note: 'Checked by phone',
+    }).expect(200);
+  });
+
+  it('KYC: a refusal is told apart from a correction, is audited, and new details start again', async () => {
+    const shop = await f.shop();
+    await submitKyc(shop.token).expect(200);
+    const ops = await f.staff('ops');
+    await decideKyc(ops.token, shop.id, { decision: 'refuse' }).expect(400);
+    const mine = async () =>
+      (await f.http().get('/seller/kyc').set(f.auth(shop.token)).expect(200)).body;
+    const reason = 'We do not accept resold factory goods';
+    await decideKyc(ops.token, shop.id, { decision: 'refuse', reason }).expect(200);
+    expect(await mine()).toMatchObject({
+      status: 'rejected',
+      refused: true,
+      rejectionReason: reason,
+    });
+    const [audit] = await prisma.adminAuditLog.findMany({
+      where: { targetType: 'seller_kyc', targetId: shop.id },
+    });
+    expect(audit).toMatchObject({ action: 'kyc.refuse', reason });
+    await submitKyc(shop.token).expect(200);
+    expect(await mine()).toMatchObject({ status: 'submitted', refused: false });
+    await decideKyc(ops.token, shop.id, {
+      decision: 'reject',
+      reason: 'Please correct your name',
+    }).expect(200);
+    expect(await mine()).toMatchObject({ status: 'rejected', refused: false });
+  });
+
+  it('KYC: the maker is told about each decision once, in the app and by push', async () => {
+    const ops = await f.staff('ops');
+    const told = async (userId: string) => {
+      await f.settle();
+      const rows = await prisma.notification.findMany({
+        where: { userId, template: { startsWith: 'shop_' } },
+        orderBy: { createdAt: 'asc' },
+      });
+      return rows.map((r) => r.template);
+    };
+    // Waiting for review: a correction, a refusal, then the approval that opens it.
+    const waiting = await f.shop();
+    await prisma.sellerProfile.update({
+      where: { id: waiting.id },
+      data: { status: 'kyc_pending' },
+    });
+    for (const body of [
+      { decision: 'reject', reason: 'Please correct your name' },
+      { decision: 'refuse', reason: 'We cannot open this shop' },
+      { decision: 'approve', note: 'Checked by phone' },
+    ]) {
+      await submitKyc(waiting.token).expect(200);
+      await decideKyc(ops.token, waiting.id, body).expect(200);
+    }
+    expect(await told(waiting.userId)).toEqual([
+      'shop_changes_for_seller',
+      'shop_refused_for_seller',
+      'shop_open_for_seller',
+    ]);
+    // Already open: only the details were checked.
+    const open = await f.shop();
+    await submitKyc(open.token).expect(200);
+    await decideKyc(ops.token, open.id, { decision: 'approve', note: 'All good' }).expect(200);
+    expect(await told(open.userId)).toEqual(['shop_verified_for_seller']);
+    // The reason is read in the app, never on a lock screen.
+    const inbox = await f.http().get('/me/notifications').set(f.auth(waiting.token)).expect(200);
+    expect(inbox.body.items[0]).toMatchObject({
+      template: 'shop_open_for_seller',
+      title: 'Your shop is open',
+    });
+    expect(JSON.stringify(inbox.body)).not.toContain('We cannot open this shop');
   });
 
   it('KYC: only ops and admins decide; makers and support cannot', async () => {

@@ -325,6 +325,7 @@ export class AdminConsoleService {
         fssaiNumber: kycRow.fssaiNumber,
         fssaiValidUntil: iso(kycRow.fssaiValidUntil)?.slice(0, 10) ?? null,
         rejectionReason: kycRow.rejectionReason,
+        refused: kycRow.refused,
         submittedAt: iso(kycRow.submittedAt),
         reviewedAt: iso(kycRow.reviewedAt),
         reviewerName: kycRow.reviewerId ? (reviewer.get(kycRow.reviewerId) ?? null) : null,
