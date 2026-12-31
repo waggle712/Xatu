@@ -124,6 +124,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     blockedPermissions: [
       'android.permission.SYSTEM_ALERT_WINDOW',
       'android.permission.WRITE_EXTERNAL_STORAGE',
+      // From the payment library, for card taps and network checks. Online payment is off; test
+      // paying again with these still blocked before it opens.
+      'android.permission.NFC',
+      'android.permission.READ_BASIC_PHONE_STATE',
     ],
     ...(linkHost
       ? {
