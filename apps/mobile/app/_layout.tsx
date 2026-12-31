@@ -8,11 +8,12 @@ import { NotoSansTamil_400Regular } from '@expo-google-fonts/noto-sans-tamil/400
 import { NotoSansTamil_500Medium } from '@expo-google-fonts/noto-sans-tamil/500Medium';
 import { NotoSansTamil_600SemiBold } from '@expo-google-fonts/noto-sans-tamil/600SemiBold';
 import { NotoSansTamil_700Bold } from '@expo-google-fonts/noto-sans-tamil/700Bold';
+import { useIsRestoring } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { ThemeProvider } from '@xatu/ui';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
-import { useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AnimatedSplash } from '../src/components/AnimatedSplash';
@@ -21,6 +22,7 @@ import { ToastHost } from '../src/components/Toast';
 import { DEMO_MODE } from '../src/demo/config';
 import { DemoPaymentSheet } from '../src/features/payments/DemoPaymentSheet';
 import { restoreAppearance } from '../src/lib/appearance';
+import { useLaunch } from '../src/lib/launch';
 import { setupFocusManager, setupOnlineManager } from '../src/lib/network';
 import {
   cacheBuster,
@@ -37,6 +39,12 @@ initSentry();
 setupOnlineManager();
 setupFocusManager();
 void SplashScreen.preventAutoHideAsync();
+useLaunch.setState({ covered: true });
+
+/** Pages wait for the lists saved on the phone: a moment's work, and Home is not drawn twice. */
+function AfterSavedLists({ children }: { children: ReactNode }) {
+  return useIsRestoring() ? null : children;
+}
 
 function RootLayout() {
   const [fontsLoaded] = useFonts({
@@ -63,7 +71,11 @@ function RootLayout() {
   }, [restore]);
   // The branded launch animation plays once per launch, over the native splash.
   const [intro, setIntro] = useState(true);
-  const endIntro = useCallback(() => setIntro(false), []);
+  const pageDrawn = useLaunch((s) => s.pageDrawn);
+  const endIntro = useCallback(() => {
+    setIntro(false);
+    useLaunch.setState({ covered: false });
+  }, []);
 
   const ready = fontsLoaded && lookKnown && status !== 'loading';
   useEffect(() => {
@@ -87,11 +99,13 @@ function RootLayout() {
             }}
           >
             <PageGuard>
-              <RootStack />
+              <AfterSavedLists>
+                <RootStack />
+              </AfterSavedLists>
             </PageGuard>
             <ToastHost />
             {DEMO_MODE ? <DemoPaymentSheet /> : null}
-            {intro ? <AnimatedSplash onDone={endIntro} /> : null}
+            {intro ? <AnimatedSplash pageDrawn={pageDrawn} onDone={endIntro} /> : null}
           </PersistQueryClientProvider>
         </ThemeProvider>
       </SafeAreaProvider>

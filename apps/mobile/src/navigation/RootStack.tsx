@@ -8,6 +8,7 @@ import { forgetPurpose, notePlace, takeNextRoute } from '../features/auth/afterS
 import { useNotificationsEnabled } from '../features/notifications/api';
 import { registerForPush, usePushRouting } from '../features/notifications/push';
 import { refreshMe, useLanguageSync } from '../features/privacy/session';
+import { useLaunch } from '../lib/launch';
 import { takePendingLink } from '../lib/pendingLink';
 import { useSession } from '../store/session';
 import { ALWAYS_PAGES, MEMBER_PAGES, OPEN_PAGES, PAGE_OPTIONS } from './routes';
@@ -29,6 +30,16 @@ export function RootStack() {
   useEffect(() => {
     if (signedIn) void refreshMe();
   }, [signedIn]);
+  // `/` only sends on to the first page.
+  const covered = useLaunch((s) => s.covered);
+  const path = usePathname();
+  useEffect(() => {
+    if (path === '/') return;
+    // Two frames on, it is on the screen too.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => useLaunch.setState({ pageDrawn: true })),
+    );
+  }, [path]);
   useLanguageSync();
   useEntrance({ guest, member, signedIn });
 
@@ -48,7 +59,8 @@ export function RootStack() {
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: theme.colors.surface },
-          animation: 'slide_from_right',
+          // The first page is simply there: sliding in, it left an empty one under the launch moment.
+          animation: covered ? 'none' : 'slide_from_right',
         }}
       >
         <Stack.Protected guard={signedIn && consentRequired}>{page('consent')}</Stack.Protected>
