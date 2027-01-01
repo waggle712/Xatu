@@ -496,3 +496,17 @@ The rules were added after prompts 1–5. These parts of the existing code don't
   down to its last row.
 - **Not checked:** a real phone, an iPhone, updating from Google Play itself.
 - **Rollback:** revert the branch. No database change. App and server can go live in any order.
+
+## First iPhone build, and permission texts for Apple review (1 Jan 2027, branch `fix/iphone-permission-texts`)
+
+- **iPhone build 1** was made from `main` (`ad040d3`) and uploaded to TestFlight for the owner only.
+  The owner opened it and logged in on a real iPhone. Nothing was sent to App Review.
+- **Changed:** every location text on the iPhone now says why Varor asks. Before, three of them were
+  the library's stock text ("Allow Varor to access your location"). Motion and Face ID are not used,
+  so their texts are gone and the motion code is left out of the iPhone build.
+- **Android:** nothing changes.
+- **Checked:** the settings Expo generates for a store build contain no stock text; new test
+  `iosPermissions.test.ts`; type check and lint.
+- **Not checked:** these texts on an iPhone (they need iPhone build 2), notifications on an iPhone
+  (the Apple push key is not in Firebase yet), links opening the app on an iPhone.
+- **Rollback:** revert the branch. No database or server change.
