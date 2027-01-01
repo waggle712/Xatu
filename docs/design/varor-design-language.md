@@ -78,8 +78,8 @@ it is let go early, and closes when it is pulled far or fast enough.
 Five things move without a press, and nothing else does:
 
 - The launch, once per cold start: the crane of the logo beats its wing, the bag swings and the name
-  is written under it; then it flies off and takes the green with it, and Home is there. About a
-  second and a half. While a slow phone still draws Home, the crane stays in the air.
+  is written under it; then it flies off and takes the green with it, and Home is there. A little
+  over a second. While a slow phone still draws Home, the crane stays in the air.
 - The garland of a festival: it swings once when it appears, then hangs still.
 - A reel: it plays while it fills the screen. It stops when a sheet opens over it, when the person
   leaves the tab, and when the app goes to the background. The next reel is loaded early, never more.

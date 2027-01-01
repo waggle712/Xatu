@@ -23,7 +23,7 @@ import { useServerFlag } from '../features/flags/api';
 import { LiveCrane } from './LiveCrane';
 
 /** The name is written and has been seen. */
-const WRITTEN_MS = 950;
+const WRITTEN_MS = 760;
 const WRITTEN_REDUCED_MS = 350;
 /** The green lifts by then, whatever the page under it is doing. */
 const LONGEST_MS = 4000;
@@ -49,7 +49,7 @@ const HEM = 90;
 /**
  * The launch moment, once per cold start. The native splash already shows the crane on dark green;
  * here it comes alive: the wing beats, the bag swings, and the name is written under it. Then it
- * flies off and takes the green with it, and Home is there: about 1.5 seconds. On a slow phone it
+ * flies off and takes the green with it, and Home is there: about 1.3 seconds. On a slow phone it
  * keeps flying on the spot until the page is ready (`pageDrawn`), so it never lifts from an empty
  * one. On a festival day the greeting stands under the name. With reduced motion everything is
  * simply there and the page fades out. The same green in dark, because the native splash cannot
@@ -85,8 +85,8 @@ export function AnimatedSplash({ pageDrawn, onDone }: { pageDrawn: boolean; onDo
       bag.value = withSequence(swing(-1, 320), withRepeat(swing(1, 560), -1, true));
       grow.value = withTiming(1, { duration: 520, easing: Easing.out(Easing.cubic) });
       write.value = withDelay(
-        200,
-        withTiming(1, { duration: 620, easing: Easing.inOut(Easing.cubic) }),
+        80,
+        withTiming(1, { duration: 540, easing: Easing.inOut(Easing.cubic) }),
       );
     }
     const name = setTimeout(() => setWritten(true), reduced ? WRITTEN_REDUCED_MS : WRITTEN_MS);
@@ -107,11 +107,11 @@ export function AnimatedSplash({ pageDrawn, onDone }: { pageDrawn: boolean; onDo
       lift.value = withTiming(1, { duration: 200 }, done);
       return;
     }
-    fly.value = withTiming(1, { duration: 560, easing: Easing.in(Easing.quad) });
+    fly.value = withTiming(1, { duration: 510, easing: Easing.in(Easing.quad) });
     // The green follows the crane, a moment later.
     lift.value = withDelay(
-      140,
-      withTiming(1, { duration: 440, easing: Easing.inOut(Easing.cubic) }, done),
+      90,
+      withTiming(1, { duration: 420, easing: Easing.inOut(Easing.cubic) }, done),
     );
   }, [fly, go, lift, onDone, reduced]);
 
