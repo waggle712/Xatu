@@ -75,9 +75,12 @@ Things move only when the person does something: a press settles, a heart fills,
 line slides, the bag count bumps when something is added. A sheet follows the finger, springs back if
 it is let go early, and closes when it is pulled far or fast enough.
 
-Four things move without a press, and nothing else does:
+Five things move without a press, and nothing else does:
 
-- The launch: the name is written under the crane in about a second, once per cold start.
+- The launch, once per cold start: the crane of the logo beats its wing, the bag swings and the name
+  is written under it; then it flies off and takes the green with it, and Home is there. About a
+  second and a half. While a slow phone still draws Home, the crane stays in the air.
+- The garland of a festival: it swings once when it appears, then hangs still.
 - A reel: it plays while it fills the screen. It stops when a sheet opens over it, when the person
   leaves the tab, and when the app goes to the background. The next reel is loaded early, never more.
 - The dots on a photo of several products: they appear one after another the first time the photo is
@@ -88,6 +91,29 @@ Four things move without a press, and nothing else does:
 
 With reduced motion the end state is simply there, the film is one still picture, and a reel waits
 for the play button.
+
+## Festivals
+
+- Every festival has its own garland, drawing and ground colour (`features/season`). They stand for
+  the day itself: a Pongal pot, a golu, a pookalam, a lantern. No gods, no faces, and never the flag
+  or its wheel: the national days use three ribbons.
+- The brand does not change: logo, green, type and menus stay as they are. The festival is the
+  garland along the top of Home, one card, its own page and a line under the name at the launch.
+- The colours live in `packages/ui/src/festive.ts` and are used for festivals and games only.
+- Before the day the card shows the name and how many days are left; the greeting comes on the day.
+- Good Friday and Muharram are days of mourning and have no festive look.
+- The card leads to what makers near you really sell for that day. A shelf with nothing is not there.
+- The list is for one year (`calendar.ts`). Add the next year's lines when the government lists are
+  out, usually in October. After the last line there is simply no festival look.
+
+## Small games
+
+- A game takes a minute, needs no account and ends at real products from nearby makers.
+- No coins, points, prizes, coupons or streaks that can be lost: nothing to win and nothing to lose.
+- **Today's kolam:** one figure a day, the same for everyone, drawn in one go over every line. The
+  next dot can always be shown, and every dot is also a button, so nobody has to slide.
+- **Which do you like?** Two products at a time, from two makers where there are two. At the end the
+  chosen ones stand together with their hearts.
 
 ## Shopping from a picture or a video
 

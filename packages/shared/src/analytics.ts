@@ -235,6 +235,14 @@ export const analyticsEvents = {
     build: z.number().int().nonnegative(),
     latest_build: z.number().int().positive(),
   }),
+  /** The page of a festival was opened: from its card on Home, or from the list of festivals. */
+  festival_opened: z.strictObject({
+    festival: z.string().regex(/^[a-z_]{2,30}$/),
+    source: z.enum(['home', 'list']),
+  }),
+  /** A small game was opened, and played to its end. */
+  play_started: z.strictObject({ game: z.enum(['kolam', 'pick']) }),
+  play_finished: z.strictObject({ game: z.enum(['kolam', 'pick']) }),
   /** The app was opened from a shared link. */
   share_link_opened: z.strictObject({ target_type: shareTargetType, signed_in: z.boolean() }),
   /** A report was sent. Only the reason; the details text never goes to analytics. */

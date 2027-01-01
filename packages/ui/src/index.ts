@@ -1,4 +1,5 @@
 export * from './tokens.ts';
+export * from './festive.ts';
 export * from './theme.ts';
 export * from './ThemeProvider.tsx';
 export * from './components/Text.tsx';

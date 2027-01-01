@@ -33,6 +33,8 @@ import { OrderAgainRow } from '../orders/OrderAgainRow';
 import { reelsFromPages, useReelsFeed } from '../reels/api';
 import { useDeviceId } from '../reels/deviceId';
 import { ReelRail } from '../reels/ReelRail';
+import { PlayCards } from '../play/PlayBand';
+import { FestivalCard, GarlandStrip, openFestival, useFestivalsToday } from '../season/Festive';
 import { useMyShop } from '../shop/api';
 import { useSocialEnabled } from '../social/api';
 import { useFeed, useHome } from './api';
@@ -67,7 +69,8 @@ const SHORT_ROW = 2;
 
 /**
  * Home. A green top (the logo, where you are, search) and a white sheet under it: the film, the
- * categories, what is on sale nearby, what is new, who makes it, then the other rows. Every row
+ * categories, the festival of the day, what is on sale nearby, two small games, what is new, who
+ * makes it, then the other rows. Every row
  * comes from what is really on sale nearby; a row with nothing behind it is not there at all. If
  * the rows cannot load, the plain list of nearby products still shows.
  */
@@ -99,6 +102,8 @@ export function HomeFeed() {
   const customRequests = useServerFlag('custom_requests');
   const festivals = useFestivals(festivalsOn && signedIn);
   const festival = festivals.data?.find((f) => f.openWindows > 0);
+  const celebrated = useFestivalsToday();
+  const play = useServerFlag('play');
   const viewed = useRecentlyViewed();
   const collections = useCollections();
   const reelsOn = useServerFlag('reels');
@@ -190,11 +195,26 @@ export function HomeFeed() {
               backgroundColor: theme.colors.surfaceRaised,
             }}
           >
+            {celebrated[0] ? (
+              <View
+                pointerEvents="none"
+                style={{
+                  alignSelf: 'stretch',
+                  alignItems: 'center',
+                  // Like the sheet, so nothing hangs over its round corners.
+                  borderTopLeftRadius: theme.radius.xl,
+                  borderTopRightRadius: theme.radius.xl,
+                  overflow: 'hidden',
+                }}
+              >
+                <GarlandStrip kind={celebrated[0].garland} width={pageWidth} />
+              </View>
+            ) : null}
             <View style={{ width: pageWidth }}>
               <View
                 style={{
                   paddingHorizontal: theme.space[4],
-                  paddingTop: theme.space[4],
+                  paddingTop: celebrated[0] ? theme.space[1] : theme.space[4],
                   gap: theme.space[2],
                 }}
               >
@@ -248,6 +268,24 @@ export function HomeFeed() {
                     </View>
                   ) : null}
 
+                  {celebrated.length > 0 ? (
+                    <View
+                      style={{
+                        paddingHorizontal: theme.space[4],
+                        paddingVertical: theme.space[3],
+                        gap: theme.space[3],
+                      }}
+                    >
+                      {celebrated.map((f) => (
+                        <FestivalCard
+                          key={f.id}
+                          festival={f}
+                          onPress={() => openFestival(f.id, 'home')}
+                        />
+                      ))}
+                    </View>
+                  ) : null}
+
                   {first.length > 0 ? (
                     <Shelf title={t('v.home.nearby')} tone="plain">
                       <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>
@@ -270,6 +308,13 @@ export function HomeFeed() {
 
                   {whole ? (
                     <>
+                      {play ? (
+                        <Shelf title={t('play.title')}>
+                          <View style={{ paddingHorizontal: theme.space[4] }}>
+                            <PlayCards items={items} width={contentWidth} />
+                          </View>
+                        </Shelf>
+                      ) : null}
                       <TileRail
                         section="new"
                         items={justMade.length >= SHORT_ROW ? justMade : undefined}

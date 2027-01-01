@@ -39,6 +39,10 @@ export const KILL_SWITCHES = [
   'custom_products',
   /** New reels wait for staff to approve them. Off: they go live as soon as they are posted. */
   'reel_review',
+  /** The garland, card and greeting of a festival in the app. */
+  'festival_themes',
+  /** The two small games on Home: today's kolam and "Which do you like?". */
+  'play',
 ] as const;
 export type KillSwitchKey = (typeof KILL_SWITCHES)[number];
 
