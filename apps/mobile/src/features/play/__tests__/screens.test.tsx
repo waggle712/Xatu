@@ -6,11 +6,12 @@ import type { ReactNode } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { track } from '../../../lib/analytics';
 import '../../../lib/i18n';
-import { queryClient } from '../../../lib/queryClient';
+import { clearQueryCache, fileStorage, queryClient } from '../../../lib/queryClient';
 import { todayInIndia } from '../../season/calendar';
 import { EMPTY, hint, kolamOf, reach } from '../kolam';
 import { KolamScreen } from '../KolamScreen';
 import { PickScreen } from '../PickScreen';
+import { rememberKolam } from '../played';
 
 const item = (i: number) =>
   ({
@@ -107,4 +108,14 @@ it('says so when there is too little on sale for a game', async () => {
   mockItems = mockItems.slice(0, 4);
   await show(<PickScreen />);
   expect(screen.getByText('Not enough products yet')).toBeTruthy();
+});
+
+it('forgets the drawn kolams when the person signs out', async () => {
+  const saved = jest.spyOn(fileStorage, 'setItem');
+  const removed = jest.spyOn(fileStorage, 'removeItem');
+  await rememberKolam('2027-01-01');
+  const key = saved.mock.calls.find(([, value]) => String(value).includes('2027-01-01'))?.[0];
+  expect(key).toBeTruthy();
+  await clearQueryCache();
+  expect(removed).toHaveBeenCalledWith(key);
 });
