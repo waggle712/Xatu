@@ -25,11 +25,12 @@ export function Blend({
       pointerEvents="none"
       style={{
         position: 'absolute',
-        [from]: 0,
+        // A point over the edge: rounding could leave a line of the photo there.
+        [from]: -1,
         ...(across ? { top: 0, bottom: 0 } : { left: 0, right: 0 }),
       }}
-      width={across ? size : '100%'}
-      height={across ? '100%' : size}
+      width={across ? size + 1 : '100%'}
+      height={across ? '100%' : size + 1}
       viewBox="0 0 10 10"
       preserveAspectRatio="none"
     >

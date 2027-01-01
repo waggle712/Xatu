@@ -2327,5 +2327,265 @@
     "open": "Update",
     "later": "Later",
     "failed": "The store didn't open. Look for {{app}} there."
+  },
+  "season": {
+    "title": "Festivals",
+    "today": "Today",
+    "inDays_one": "in {{count}} day",
+    "inDays_other": "in {{count}} days",
+    "moon": "The day follows the moon and can move by one.",
+    "cta": "Shop for the day",
+    "next": "Coming next",
+    "new_year": {
+      "name": "New Year",
+      "greet": "Happy New Year"
+    },
+    "pongal": {
+      "name": "Pongal",
+      "greet": "Happy Pongal"
+    },
+    "thai_poosam": {
+      "name": "Thai Poosam",
+      "greet": "Thai Poosam wishes"
+    },
+    "republic_day": {
+      "name": "Republic Day",
+      "greet": "Happy Republic Day"
+    },
+    "vasant_panchami": {
+      "name": "Vasant Panchami",
+      "greet": "Happy Vasant Panchami"
+    },
+    "shivaratri": {
+      "name": "Maha Shivaratri",
+      "greet": "Maha Shivaratri wishes"
+    },
+    "ramzan": {
+      "name": "Ramzan",
+      "greet": "Eid Mubarak"
+    },
+    "holi": {
+      "name": "Holi",
+      "greet": "Happy Holi"
+    },
+    "easter": {
+      "name": "Easter",
+      "greet": "Happy Easter"
+    },
+    "ugadi": {
+      "name": "Ugadi",
+      "greet": "Happy Ugadi"
+    },
+    "tamil_new_year": {
+      "name": "Tamil New Year",
+      "greet": "Happy Tamil New Year"
+    },
+    "ram_navami": {
+      "name": "Ram Navami",
+      "greet": "Happy Ram Navami"
+    },
+    "mahavir_jayanti": {
+      "name": "Mahavir Jayanti",
+      "greet": "Mahavir Jayanti wishes"
+    },
+    "bakrid": {
+      "name": "Bakrid",
+      "greet": "Eid Mubarak"
+    },
+    "buddha_purnima": {
+      "name": "Buddha Purnima",
+      "greet": "Buddha Purnima wishes"
+    },
+    "rath_yatra": {
+      "name": "Rath Yatra",
+      "greet": "Happy Rath Yatra"
+    },
+    "aadi_perukku": {
+      "name": "Aadi Perukku",
+      "greet": "Happy Aadi Perukku"
+    },
+    "independence_day": {
+      "name": "Independence Day",
+      "greet": "Happy Independence Day"
+    },
+    "milad": {
+      "name": "Milad-un-Nabi",
+      "greet": "Milad-un-Nabi wishes"
+    },
+    "raksha_bandhan": {
+      "name": "Raksha Bandhan",
+      "greet": "Happy Raksha Bandhan"
+    },
+    "krishna_jayanthi": {
+      "name": "Krishna Jayanthi",
+      "greet": "Happy Krishna Jayanthi"
+    },
+    "vinayagar": {
+      "name": "Vinayagar Chaturthi",
+      "greet": "Happy Vinayagar Chaturthi"
+    },
+    "onam": {
+      "name": "Onam",
+      "greet": "Happy Onam"
+    },
+    "navaratri": {
+      "name": "Navaratri and Ayudha Puja",
+      "greet": "Happy Ayudha Puja"
+    },
+    "deepavali": {
+      "name": "Deepavali",
+      "greet": "Happy Deepavali"
+    },
+    "chhath": {
+      "name": "Chhath Puja",
+      "greet": "Happy Chhath Puja"
+    },
+    "guru_nanak": {
+      "name": "Guru Nanak Jayanti",
+      "greet": "Guru Nanak Jayanti wishes"
+    },
+    "karthigai": {
+      "name": "Karthigai Deepam",
+      "greet": "Happy Karthigai Deepam"
+    },
+    "christmas": {
+      "name": "Christmas",
+      "greet": "Merry Christmas"
+    }
+  },
+  "play": {
+    "title": "A new game every day",
+    "made": "Made by hand near you",
+    "undo": "Take one back",
+    "hint": "Help me",
+    "again": "Play it again",
+    "tomorrow": "Tomorrow: {{game}}",
+    "week": "The last seven days",
+    "weekBody": "Missed one? You can still play it.",
+    "finished": "finished",
+    "count_one": "You have finished {{count}} game on this phone.",
+    "count_other": "You have finished {{count}} games on this phone.",
+    "cardDone": "Done for today",
+    "kolam": {
+      "title": "Kolam in one go",
+      "card": "Draw every line once",
+      "how": "Start at any dot and draw every line once, without lifting your finger off the lines.",
+      "progress": "{{done}} of {{total}} lines",
+      "stuck": "No way on from here. Take the last line back, or ask for help.",
+      "done": "Beautiful. Your kolam is complete.",
+      "dot": "Dot {{number}}"
+    },
+    "lamps": {
+      "title": "Light every lamp",
+      "card": "Each lamp changes the ones next to it",
+      "how": "Touch a lamp. It changes, and so does every lamp a white line joins to it. Light them all.",
+      "progress": "{{lit}} of {{total}} lamps are lit",
+      "done": "Every lamp is lit.",
+      "lamp": "Lamp {{number}}, joined to {{joined}}",
+      "lit": "lit",
+      "out": "not lit",
+      "name": "Lamp {{number}}"
+    },
+    "shells": {
+      "title": "Pallanguzhi",
+      "card": "Win enough seeds in three turns",
+      "how": "Win {{goal}} seeds in three turns. Touch a cup in the lower row: its seeds go round one by one. Behind the first empty cup, the seeds are yours.",
+      "won": "{{won}} of {{goal}} seeds won.",
+      "left_one": "{{count}} turn left.",
+      "left_other": "{{count}} turns left.",
+      "short_one": "{{count}} seed short. Take a turn back and try another cup.",
+      "short_other": "{{count}} seeds short. Take a turn back and try another cup.",
+      "done": "Well played.",
+      "mine": "Your cup {{number}}, {{count}} seeds",
+      "far": "Far cup {{number}}, {{count}} seeds",
+      "name": "Cup {{number}}",
+      "total": "You won {{won}} seeds. The goal was {{goal}}."
+    },
+    "dye": {
+      "title": "Match the cloth",
+      "card": "Mix plant dyes to get its colour",
+      "how": "Touch the bowls to put five measures in the vat, then dip the cloth.",
+      "target": "Match this",
+      "yours": "Your dip",
+      "plain": "Not dyed yet",
+      "dip": "Dip the cloth",
+      "empty": "Empty the vat",
+      "right": "{{count}} of {{total}} measures are right. Change the rest and dip again.",
+      "told": "{{dye}}: {{count}} of the five measures",
+      "done": "That is the colour.",
+      "dips_one": "You needed {{count}} dip.",
+      "dips_other": "You needed {{count}} dips.",
+      "add": "One measure of {{dye}}",
+      "remove": "Take one measure of {{dye}} out",
+      "turmeric": "Turmeric",
+      "madder": "Madder",
+      "indigo": "Indigo",
+      "bark": "Bark"
+    },
+    "garland": {
+      "title": "String the garland",
+      "card": "Six flowers, one right order",
+      "how": "Touch two flowers to change their places, until every sentence below is true.",
+      "done": "Every flower is in its place.",
+      "hung": "The garland is ready to hang.",
+      "place": "Place {{number}}: {{flower}}",
+      "true": "True",
+      "not": "Not yet",
+      "marigold": "the orange marigold",
+      "yellow": "the yellow marigold",
+      "rose": "the rose",
+      "mum": "the white chrysanthemum",
+      "jasmine": "the jasmine",
+      "leaf": "the mango leaves",
+      "clue": {
+        "next": "{{a}} and {{b}} are next to each other.",
+        "apart": "{{a}} and {{b}} are not next to each other.",
+        "between": "One flower is between {{a}} and {{b}}.",
+        "left": "{{b}} comes later than {{a}}, from left to right.",
+        "end": "One end of the garland: {{a}}.",
+        "inside": "Not at an end: {{a}}."
+      }
+    },
+    "weave": {
+      "title": "Weave the motif",
+      "card": "Follow the numbers in gold thread",
+      "how": "The numbers say how many gold threads lie side by side in that row or column. Touch a square to weave it in gold.",
+      "done": "Your motif is woven.",
+      "cloth": "This is how it looks along a saree.",
+      "column": "Column {{number}}: {{groups}}",
+      "row": "Row {{number}}: {{groups}}",
+      "cell": "Row {{row}}, column {{column}}"
+    },
+    "wheel": {
+      "title": "The potter's wheel",
+      "card": "Turn the rings until the picture is whole",
+      "how": "Touch a ring to turn it. Some rings take others along. Make the picture whole.",
+      "touches_one": "{{count}} touch so far",
+      "touches_other": "{{count}} touches so far",
+      "done": "It is whole again.",
+      "what": "{{title}} by {{maker}}, {{price}}",
+      "outer": "Outer ring",
+      "middle": "Middle ring",
+      "inner": "Inner ring",
+      "off_one": "{{count}} notch off",
+      "off_other": "{{count}} notches off"
+    },
+    "pick": {
+      "title": "Which do you like?",
+      "card": "Choose one of two",
+      "how": "Tap the one you like more.",
+      "round": "Round {{round}} of {{total}}",
+      "choose": "Choose",
+      "done": "Your picks",
+      "doneBody": "Save the ones you want to come back to.",
+      "maker": "The maker you liked most",
+      "again": "Play again",
+      "few": "Not enough products yet",
+      "fewBody": "This game needs a few more products near you.",
+      "explore": "See all products",
+      "soFar_one": "{{count}} picked so far",
+      "soFar_other": "{{count}} picked so far"
+    },
+    "try": "Try the marked one: {{name}}."
   }
 }

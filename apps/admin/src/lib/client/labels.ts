@@ -518,6 +518,14 @@ export const FLAG_INFO: Record<string, { name: string; about: string }> = {
     name: 'Approve new reels first',
     about: 'Off: a new reel is live as soon as the maker posts it.',
   },
+  festival_themes: {
+    name: 'Festival looks',
+    about: 'The garland on Home, the festival card and the greeting when the app opens.',
+  },
+  play: {
+    name: 'Small games',
+    about: "Today's kolam and “Which do you like?” on Home.",
+  },
   whatsapp_otp: {
     name: 'WhatsApp sign-in codes',
     about: 'Sign-in codes go to WhatsApp first, with SMS as the backup.',

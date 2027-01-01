@@ -11,18 +11,18 @@ lawyer), delivery times, or a buyer guarantee.
 **Before submitting:** the lawyer signs off the privacy policy and terms (see
 [`../launch-signoff.md`](../launch-signoff.md)); the URLs below must be live on the final domain.
 
-| Field                | Value                                                                                                                          |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| App name             | Varor                                                                                                                          |
-| Package / bundle id  | `in.varor.app`                                                                                                                 |
-| Category             | Shopping                                                                                                                       |
-| Content rating       | Everyone / 4+ (user content: listings, chat, reviews; listings and shops can be reported; see the questionnaire answers below) |
-| Price                | Free, no in-app purchases                                                                                                      |
-| Countries            | India only for the pilot                                                                                                       |
-| Default language     | English (en-IN); Tamil (ta-IN) as the second listing                                                                           |
-| Privacy policy URL   | `https://varorapp.com/privacy` (Tamil; `?lang=en` for English); terms at `/terms`                                              |
-| Account deletion URL | `https://varorapp.com/account-deletion` (Play requires it)                                                                     |
-| Support email        | `support@varorapp.com` (forwards to the owner)                                                                                 |
+| Field                | Value                                                                                                                                                                                 |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| App name             | Varor                                                                                                                                                                                 |
+| Package / bundle id  | `in.varor.app`                                                                                                                                                                        |
+| Category             | Shopping                                                                                                                                                                              |
+| Content rating       | Google: from the questionnaire. Apple: 13+, as its form works it out (user content: listings, chat, reviews; listings and shops can be reported; see the questionnaire answers below) |
+| Price                | Free, no in-app purchases                                                                                                                                                             |
+| Countries            | India only for the pilot                                                                                                                                                              |
+| Default language     | English (en-IN); Tamil (ta-IN) as the second listing                                                                                                                                  |
+| Privacy policy URL   | `https://varorapp.com/privacy` (Tamil; `?lang=en` for English); terms at `/terms`                                                                                                     |
+| Account deletion URL | `https://varorapp.com/account-deletion` (Play requires it)                                                                                                                            |
+| Support email        | `support@varorapp.com` (forwards to the owner)                                                                                                                                        |
 
 ## English (en-IN), the default
 

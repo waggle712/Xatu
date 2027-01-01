@@ -1,12 +1,18 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render } from '@testing-library/react-native';
 import { ThemeProvider } from '@xatu/ui';
 import { AnimatedSplash } from '../AnimatedSplash';
 
 const onDone = jest.fn();
+const client = new QueryClient({
+  defaultOptions: { queries: { enabled: false, gcTime: Infinity } },
+});
 const splash = (pageDrawn: boolean) => (
-  <ThemeProvider>
-    <AnimatedSplash pageDrawn={pageDrawn} onDone={onDone} />
-  </ThemeProvider>
+  <QueryClientProvider client={client}>
+    <ThemeProvider>
+      <AnimatedSplash pageDrawn={pageDrawn} onDone={onDone} />
+    </ThemeProvider>
+  </QueryClientProvider>
 );
 const pass = (ms: number) => act(async () => jest.advanceTimersByTime(ms));
 

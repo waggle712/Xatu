@@ -75,9 +75,12 @@ Things move only when the person does something: a press settles, a heart fills,
 line slides, the bag count bumps when something is added. A sheet follows the finger, springs back if
 it is let go early, and closes when it is pulled far or fast enough.
 
-Four things move without a press, and nothing else does:
+Five things move without a press, and nothing else does:
 
-- The launch: the name is written under the crane in about a second, once per cold start.
+- The launch, once per cold start: the crane of the logo beats its wing, the bag swings and the name
+  is written under it; then it flies off and takes the green with it, and Home is there. A little
+  over a second. While a slow phone still draws Home, the crane stays in the air.
+- The garland of a festival: it swings once when it appears, then hangs still.
 - A reel: it plays while it fills the screen. It stops when a sheet opens over it, when the person
   leaves the tab, and when the app goes to the background. The next reel is loaded early, never more.
 - The dots on a photo of several products: they appear one after another the first time the photo is
@@ -88,6 +91,40 @@ Four things move without a press, and nothing else does:
 
 With reduced motion the end state is simply there, the film is one still picture, and a reel waits
 for the play button.
+
+## Festivals
+
+- Every festival has a real photo, a garland and a ground colour (`features/season`), never a
+  drawing. The photo shows the day itself: sugarcane, a golu, a pookalam, a lantern. The garlands are
+  put together from photos of real flowers, leaves, lamps and lanterns. All photos are free to use;
+  where each one comes from is in `assets/season/SOURCES.md`.
+- No living person's face. Where the photo is a statue of a god (Krishna Jayanthi, Vinayagar
+  Chaturthi, Buddha Purnima), words stand under the face, never on it, and it is never used in a game.
+- Never the national flag or its wheel: it must not be used for trade. The national days show a
+  circle of orange, white and green flowers.
+- The brand does not change: logo, green, type and menus stay as they are. The festival is the
+  garland along the top of Home, one card, its own page and a line under the name at the launch.
+- The colours live in `packages/ui/src/festive.ts` and are used for festivals and games only.
+- Before the day the card shows the name and how many days are left; the greeting comes on the day.
+- Good Friday and Muharram are days of mourning and have no festive look.
+- The card leads to what makers near you really sell for that day. A shelf with nothing is not there.
+- The list is for one year (`calendar.ts`). Add the next year's lines when the government lists are
+  out, usually in October. After the last line there is simply no festival look.
+
+## Small games
+
+- A game takes a minute, needs no account and ends at real products from nearby makers.
+- No coins, points, prizes, coupons or streaks that can be lost: nothing to win and nothing to lose.
+- **A new game every day.** Each day of the week has its own game, all from things made by hand here,
+  and every date has its own puzzle, the same for everyone: Monday a kolam in one go, Tuesday lamps to
+  light, Wednesday pallanguzhi, Thursday mixing a dye, Friday stringing a garland, Saturday weaving a
+  motif, Sunday the potter's wheel. The last seven days stay open, so a missed day is not lost.
+- The boards are photos or look like the real thing: earth, wood, flowers, clay lamps, cloth. No
+  cartoons.
+- Every puzzle can be solved (the tests solve each one), "Help me" always shows a right next step, and
+  every move is a press, so nobody has to slide.
+- **Which do you like?** Two products at a time, from two makers where there are two. At the end the
+  chosen ones stand together with their hearts.
 
 ## Shopping from a picture or a video
 

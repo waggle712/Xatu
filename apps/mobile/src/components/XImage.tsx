@@ -33,12 +33,21 @@ export function XImage({ image, aspectRatio, style, accessibilityLabel, borderRa
 
   const onLayout = (e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width));
   const variant = pickVariant(width, PixelRatio.get());
-  const uri = image && width > 0 && !failed ? image.urls[variant] : undefined;
   // Private (signed) URLs change on every fetch: key the cache on the media id and size instead,
   // so a polled chat photo is not downloaded again.
   const cacheKey = image?.id ? `${image.id}:${variant}` : undefined;
   // Demo builds: demo://name is a picture bundled with the app (no size to wait for).
   const bundled = image ? demoImageSource(image.urls.card) : null;
+  // Nothing before the size is known. Giving the blur as the source first and the photo right after
+  // leaves the blur on top on Android when both are already in memory (a page opened again).
+  const source = !image
+    ? null
+    : (bundled ??
+      (width === 0
+        ? null
+        : failed
+          ? { blurhash: image.blurhash }
+          : { uri: image.urls[variant], ...(cacheKey ? { cacheKey } : {}) }));
 
   return (
     <View
@@ -56,13 +65,10 @@ export function XImage({ image, aspectRatio, style, accessibilityLabel, borderRa
         style,
       ]}
     >
-      {image ? (
+      {image && source ? (
         <Image
           style={{ width: '100%', height: '100%' }}
-          source={
-            bundled ??
-            (uri ? { uri, ...(cacheKey ? { cacheKey } : {}) } : { blurhash: image.blurhash })
-          }
+          source={source}
           placeholder={{ blurhash: image.blurhash }}
           contentFit="cover"
           transition={200}
@@ -71,7 +77,7 @@ export function XImage({ image, aspectRatio, style, accessibilityLabel, borderRa
           onError={() => setFailed(true)}
           accessible={false}
         />
-      ) : (
+      ) : image ? null : (
         <View style={{ flex: 1, backgroundColor: theme.colors.brandFill, opacity: 0.35 }} />
       )}
     </View>
