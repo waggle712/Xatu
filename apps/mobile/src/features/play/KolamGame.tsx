@@ -207,7 +207,7 @@ function KolamBoard({
         <Svg width={size} height={size} viewBox={`${edge} ${edge} ${size / scale} ${size / scale}`}>
           <AnimatedG animatedProps={petals}>
             {kolam.petals.map((p, i) => (
-              <Path key={i} d={p.d} fill={festive[PETAL_INKS[p.colour]]} />
+              <Path key={i} d={p.d} fill={festive[PETAL_INKS[p.colour]]} opacity={0.72} />
             ))}
           </AnimatedG>
           {/* The figure to follow, faint, like the lines of yesterday's kolam. */}

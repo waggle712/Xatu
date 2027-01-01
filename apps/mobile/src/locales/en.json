@@ -2498,7 +2498,8 @@
       "done": "Well played.",
       "mine": "Your cup {{number}}, {{count}} seeds",
       "far": "Far cup {{number}}, {{count}} seeds",
-      "name": "Cup {{number}}"
+      "name": "Cup {{number}}",
+      "total": "You won {{won}} seeds. The goal was {{goal}}."
     },
     "dye": {
       "title": "Match the cloth",

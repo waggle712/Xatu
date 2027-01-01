@@ -8,7 +8,8 @@ import { PLAY } from './pictures';
 import { best, type Board, CUPS, shellsOf, sow, type Step, TURNS } from './shells';
 import { type GameProps, Table, tick, useDone, useMoves } from './Table';
 
-const STEP_MS = 130;
+/** One seed after the other, slow enough to follow; a long turn goes faster, to stay near 4 seconds. */
+const pace = (steps: number) => Math.min(130, Math.max(40, 4000 / steps));
 /** The board in its picture: 1092 by 450, cups 132 wide. */
 const RATIO = 450 / 1092;
 const place = (cup: number) => {
@@ -28,7 +29,7 @@ export function ShellsGame({ day, size, onDone }: GameProps) {
   const calm = useReducedMotion();
   const game = useMemo(() => shellsOf(day), [day]);
   const { now, count, move, back, restart } = useMoves<Board>({ cups: game.cups, won: 0 });
-  const [running, setRunning] = useState<{ steps: Step[]; at: number } | null>(null);
+  const [running, setRunning] = useState<{ steps: Step[]; at: number; since: number } | null>(null);
   const [shown, setShown] = useState<number | null>(null);
   const step = running?.steps[running.at];
   const seen = step ?? now;
@@ -39,6 +40,7 @@ export function ShellsGame({ day, size, onDone }: GameProps) {
   useEffect(() => {
     if (!running) return;
     const last = running.at === running.steps.length - 1;
+    const wait = pace(running.steps.length);
     const timer = setTimeout(
       () => {
         if (last) {
@@ -46,10 +48,13 @@ export function ShellsGame({ day, size, onDone }: GameProps) {
           move(() => ({ cups, won }));
           setRunning(null);
         } else {
-          setRunning({ ...running, at: running.at + 1 });
+          // By the clock: a slow phone leaves seeds out instead of taking longer.
+          const due = Math.floor((Date.now() - running.since) / wait);
+          const at = Math.min(running.steps.length - 1, Math.max(running.at + 1, due));
+          setRunning({ ...running, at });
         }
       },
-      last ? STEP_MS * 3 : STEP_MS,
+      last ? 400 : wait,
     );
     return () => clearTimeout(timer);
   }, [move, running]);
@@ -59,7 +64,7 @@ export function ShellsGame({ day, size, onDone }: GameProps) {
     if (steps.length === 0) return;
     tick();
     setShown(null);
-    setRunning({ steps, at: calm ? steps.length - 1 : 0 });
+    setRunning({ steps, at: calm ? steps.length - 1 : 0, since: Date.now() });
   };
 
   const width = Math.min(size, 560);
@@ -94,7 +99,7 @@ export function ShellsGame({ day, size, onDone }: GameProps) {
         count === 0 && !running
           ? t('play.shells.how', { goal: game.goal })
           : [
-              t('play.shells.won', { won: seen.won, goal: game.goal }),
+              t(done ? 'play.shells.total' : 'play.shells.won', { won: seen.won, goal: game.goal }),
               ...(done || running
                 ? []
                 : left > 0

@@ -527,5 +527,9 @@ The rules were added after prompts 1–5. These parts of the existing code don't
   Tests solve the puzzles and play every game to its end. After a game come real products; the
   wheel's picture is one of them. "Which do you like?" stays. Off with the kill switch `play`. Both switches are on by
   default, so the app also works against a server that does not know them yet.
+- **Photos (older bug, whole app, Android):** opening a page a second time left some product photos
+  blurred or empty. `XImage` gave the picture library the blur first and the photo a moment later;
+  with both in memory they came up in the wrong order. It now gives one source, once its size is
+  known. Seen on the emulator before, gone after; a test holds it.
 - **Analytics:** `festival_opened`, `play_started`, `play_finished`; no personal data.
 - **Rollback:** switch both off in the console, or revert the branch. No database change.
