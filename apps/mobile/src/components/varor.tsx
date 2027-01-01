@@ -299,7 +299,8 @@ export function SectionTitle({
         columnGap: theme.space[2],
       }}
     >
-      <View style={{ flexShrink: 1, gap: 2 }}>
+      {/* The whole row, not the width of the words: Android can measure them a hair too narrow. */}
+      <View style={{ flexShrink: 1, flexGrow: 1, gap: 2 }}>
         <Text variant="title" accessibilityRole="header">
           {title}
         </Text>

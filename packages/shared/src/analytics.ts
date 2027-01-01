@@ -22,6 +22,9 @@ const handle = z.string().max(30);
  * send the same names and shapes. Properties are strict: no personal data (phone, name,
  * address) ever goes to analytics. The distinct id is always the Xatu user id (UUID).
  */
+/** The seven games of the week, and the one with two products. */
+const GAME = z.enum(['kolam', 'lamps', 'shells', 'dye', 'garland', 'weave', 'wheel', 'pick']);
+
 export const analyticsEvents = {
   /** Order again tapped on Home or Orders (prompt 24). */
   reorder_tapped: z.strictObject({ order_id: id, source: z.enum(['home', 'orders']) }),
@@ -241,8 +244,8 @@ export const analyticsEvents = {
     source: z.enum(['home', 'list']),
   }),
   /** A small game was opened, and played to its end. */
-  play_started: z.strictObject({ game: z.enum(['kolam', 'pick']) }),
-  play_finished: z.strictObject({ game: z.enum(['kolam', 'pick']) }),
+  play_started: z.strictObject({ game: GAME }),
+  play_finished: z.strictObject({ game: GAME }),
   /** The app was opened from a shared link. */
   share_link_opened: z.strictObject({ target_type: shareTargetType, signed_in: z.boolean() }),
   /** A report was sent. Only the reason; the details text never goes to analytics. */

@@ -1,8 +1,7 @@
-import { Button, festive, Text, useTheme } from '@xatu/ui';
-import * as Haptics from 'expo-haptics';
+import { festive } from '@xatu/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AccessibilityInfo, Pressable, useWindowDimensions, View } from 'react-native';
+import { Pressable } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
@@ -14,13 +13,6 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import Svg, { Circle, G, Path } from 'react-native-svg';
-import { SimplePage } from '../../components/SimplePage';
-import { Block, SectionTitle } from '../../components/varor';
-import { track } from '../../lib/analytics';
-import { useFeed } from '../discovery/api';
-import { TileGrid } from '../discovery/ProductTile';
-import { useBuyerLocation } from '../discovery/useBuyerLocation';
-import { todayInIndia } from '../season/calendar';
 import {
   type Drawing,
   EMPTY,
@@ -34,7 +26,8 @@ import {
   reach,
   undo,
 } from './kolam';
-import { rememberKolam, useKolamDays } from './played';
+import { Powder } from './Powder';
+import { type GameProps, Table, tick, useDone } from './Table';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 const AnimatedG = Animated.createAnimatedComponent(G);
@@ -43,31 +36,14 @@ const AnimatedG = Animated.createAnimatedComponent(G);
 const NEAR = 25;
 const PETAL_INKS = ['rose', 'turmeric', 'leafLight'] as const;
 
-/** Today's kolam: draw every line once, without lifting off the lines. */
-export function KolamScreen() {
+/** The kolam of the day in rice flour: every line once, without lifting off the lines. */
+export function KolamGame({ day, size, onDone }: GameProps) {
   const { t } = useTranslation();
-  const theme = useTheme();
-  const { width } = useWindowDimensions();
-  const contentWidth = Math.min(width, 720) - theme.space[4] * 2;
-  const day = useState(todayInIndia)[0];
   const kolam = useMemo(() => kolamOf(day), [day]);
-  const days = useKolamDays();
   const [drawing, setDrawing] = useState<Drawing>(EMPTY);
   const [shown, setShown] = useState<number | null>(null);
   const done = isDone(kolam, drawing);
-  const stuck = isStuck(kolam, drawing);
-  const location = useBuyerLocation();
-  const feed = useFeed(location.point, null);
-  const items = feed.data?.pages.flatMap((p) => p.items).slice(0, 6) ?? [];
-
-  useEffect(() => track('play_started', { game: 'kolam' }), []);
-  useEffect(() => {
-    if (!done) return;
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
-    AccessibilityInfo.announceForAccessibility(t('play.kolam.done'));
-    track('play_finished', { game: 'kolam' });
-    void rememberKolam(day);
-  }, [day, done, t]);
+  useDone(done, onDone);
 
   const arrive = useCallback(
     (dot: number) => {
@@ -77,89 +53,50 @@ export function KolamScreen() {
     [kolam],
   );
 
-  const say = done
-    ? t('play.kolam.tomorrow')
-    : stuck
-      ? t('play.kolam.stuck')
-      : drawing.drawn.length === 0
-        ? t('play.kolam.how')
-        : t('play.kolam.progress', { done: drawing.drawn.length, total: kolam.lines.length });
-
   return (
-    <SimplePage title={t('play.kolam.title')} flush>
-      <View
-        style={{
-          backgroundColor: theme.colors.plum,
-          alignItems: 'center',
-          paddingVertical: theme.space[4],
-          gap: theme.space[3],
-        }}
-      >
-        <KolamBoard
-          kolam={kolam}
-          size={Math.min(contentWidth, 420)}
-          drawing={drawing}
-          shown={shown}
-          onReach={arrive}
-        />
-        <View
-          style={{ paddingHorizontal: theme.space[4], gap: theme.space[1], minHeight: 56 }}
-          accessibilityLiveRegion="polite"
-        >
-          {done ? (
-            <Text variant="title" color="onPlum" style={{ textAlign: 'center' }}>
-              {t('play.kolam.done')}
-            </Text>
-          ) : null}
-          <Text color="onPlum" style={{ textAlign: 'center' }}>
-            {say}
-          </Text>
-        </View>
-      </View>
-      <Block>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
-          {done ? (
-            <Button
-              variant="secondary"
-              label={t('play.kolam.again')}
-              onPress={() => setDrawing(EMPTY)}
-            />
-          ) : (
-            <>
-              <Button
-                variant="secondary"
-                label={t('play.kolam.undo')}
-                disabled={drawing.start === null}
-                onPress={() => {
+    <Table
+      done={done ? t('play.kolam.done') : null}
+      say={
+        done || drawing.drawn.length > 0
+          ? isStuck(kolam, drawing)
+            ? t('play.kolam.stuck')
+            : t('play.kolam.progress', { done: drawing.drawn.length, total: kolam.lines.length })
+          : t('play.kolam.how')
+      }
+      next={shown === null ? null : t('play.kolam.dot', { number: shown + 1 })}
+      actions={
+        done
+          ? [{ label: t('play.again'), onPress: () => setDrawing(EMPTY) }]
+          : [
+              {
+                label: t('play.undo'),
+                disabled: drawing.start === null,
+                onPress: () => {
                   setShown(null);
                   setDrawing(undo);
-                }}
-              />
-              <Button
-                variant="secondary"
-                label={t('play.kolam.hint')}
-                onPress={() => {
+                },
+              },
+              {
+                label: t('play.hint'),
+                onPress: () => {
                   // No way on from here: one line back at a time, until there is one.
                   let d = drawing;
                   while (hint(kolam, d) === null) d = undo(d);
                   setDrawing(d);
                   setShown(hint(kolam, d));
-                }}
-              />
-            </>
-          )}
-        </View>
-        {days.length > 0 ? (
-          <Text color="inkMuted">{t('play.kolam.count', { count: days.length })}</Text>
-        ) : null}
-      </Block>
-      {done && items.length > 0 ? (
-        <Block>
-          <SectionTitle title={t('play.made')} />
-          <TileGrid items={items} width={contentWidth} source="feed" dense />
-        </Block>
-      ) : null}
-    </SimplePage>
+                },
+              },
+            ]
+      }
+    >
+      <KolamBoard
+        kolam={kolam}
+        size={Math.min(size, 420)}
+        drawing={drawing}
+        shown={shown}
+        onReach={arrive}
+      />
+    </Table>
   );
 }
 
@@ -179,7 +116,15 @@ function KolamBoard({
 }) {
   const { t } = useTranslation();
   const calm = useReducedMotion();
-  const scale = size / KOLAM_SIZE;
+  // A small figure is drawn larger: the floor shows as much as the kolam needs, and a rim.
+  const edge = useMemo(() => {
+    const middle = KOLAM_SIZE / 2;
+    const reaches = kolam.lines.flatMap((l) =>
+      (l.d.match(/-?[\d.]+/g) ?? []).map((n) => Math.abs(Number(n) - middle)),
+    );
+    return Math.max(0, middle - Math.max(...reaches) - 18);
+  }, [kolam]);
+  const scale = size / (KOLAM_SIZE - edge * 2);
   const at = endOf(kolam, drawing);
   const done = isDone(kolam, drawing);
   const finger = useSharedValue<[number, number] | null>(null);
@@ -217,7 +162,7 @@ function KolamBoard({
 
   const count = drawing.drawn.length;
   useEffect(() => {
-    if (count > 0) void Haptics.selectionAsync().catch(() => undefined);
+    if (count > 0) tick();
   }, [count]);
 
   // The finger may be faster than the screen: every dot on its way counts, in order, whatever has
@@ -226,7 +171,7 @@ function KolamBoard({
     let before: readonly [number, number] | null = null;
     let resting: number | null = null;
     const move = (x: number, y: number) => {
-      const to = [x / scale, y / scale] as const;
+      const to = [x / scale + edge, y / scale + edge] as const;
       const from = before ?? to;
       const steps = Math.max(1, Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / 10));
       for (let i = 1; i <= steps; i++) {
@@ -254,12 +199,12 @@ function KolamBoard({
         resting = null;
         finger.value = null;
       });
-  }, [done, finger, kolam, onReach, scale]);
+  }, [done, edge, finger, kolam, onReach, scale]);
 
   return (
     <GestureDetector gesture={slide}>
       <Animated.View style={[{ width: size, height: size }, pulse]} collapsable={false}>
-        <Svg width={size} height={size} viewBox={`0 0 ${KOLAM_SIZE} ${KOLAM_SIZE}`}>
+        <Svg width={size} height={size} viewBox={`${edge} ${edge} ${size / scale} ${size / scale}`}>
           <AnimatedG animatedProps={petals}>
             {kolam.petals.map((p, i) => (
               <Path key={i} d={p.d} fill={festive[PETAL_INKS[p.colour]]} />
@@ -271,28 +216,21 @@ function KolamBoard({
               key={i}
               d={l.d}
               stroke={festive.cream}
-              strokeWidth={2}
+              strokeWidth={2 / scale}
               opacity={0.3}
               fill="none"
-              strokeDasharray="1 7"
+              strokeDasharray={[1 / scale, 7 / scale]}
               strokeLinecap="round"
             />
           ))}
           {drawing.drawn.map((i) => (
-            <Path
-              key={i}
-              d={kolam.lines[i]!.d}
-              stroke={festive.cream}
-              strokeWidth={6}
-              strokeLinecap="round"
-              fill="none"
-            />
+            <Powder key={i} d={kolam.lines[i]!.d} width={5 / scale} />
           ))}
           {from ? (
             <AnimatedPath
               animatedProps={loose}
               stroke={festive.cream}
-              strokeWidth={4}
+              strokeWidth={4 / scale}
               opacity={0.55}
               strokeLinecap="round"
             />
@@ -302,7 +240,7 @@ function KolamBoard({
               key={i}
               cx={x}
               cy={y}
-              r={i === at && !done ? 10 : 6.5}
+              r={(i === at && !done ? 10 : 6) / scale}
               fill={i === at && !done ? festive.turmeric : festive.cream}
             />
           ))}
@@ -313,8 +251,8 @@ function KolamBoard({
             style={[
               {
                 position: 'absolute',
-                left: kolam.dots[shown]![0] * scale - 16,
-                top: kolam.dots[shown]![1] * scale - 16,
+                left: (kolam.dots[shown]![0] - edge) * scale - 16,
+                top: (kolam.dots[shown]![1] - edge) * scale - 16,
                 width: 32,
                 height: 32,
                 borderRadius: 16,
@@ -337,8 +275,8 @@ function KolamBoard({
                 onAccessibilityTap={() => onReach(i)}
                 style={{
                   position: 'absolute',
-                  left: x * scale - 24,
-                  top: y * scale - 24,
+                  left: (x - edge) * scale - 24,
+                  top: (y - edge) * scale - 24,
                   width: 48,
                   height: 48,
                 }}
@@ -346,37 +284,5 @@ function KolamBoard({
             ))}
       </Animated.View>
     </GestureDetector>
-  );
-}
-
-/** A kolam as a small picture, finished and in colour. */
-export function KolamPicture({
-  kolam,
-  size,
-  plain,
-}: {
-  kolam: Kolam;
-  size: number;
-  plain?: boolean;
-}) {
-  return (
-    <Svg width={size} height={size} viewBox={`0 0 ${KOLAM_SIZE} ${KOLAM_SIZE}`}>
-      {plain
-        ? null
-        : kolam.petals.map((p, i) => <Path key={i} d={p.d} fill={festive[PETAL_INKS[p.colour]]} />)}
-      {kolam.lines.map((l, i) => (
-        <Path
-          key={i}
-          d={l.d}
-          stroke={festive.cream}
-          strokeWidth={7}
-          strokeLinecap="round"
-          fill="none"
-        />
-      ))}
-      {kolam.dots.map(([x, y], i) => (
-        <Circle key={i} cx={x} cy={y} r={11} fill={festive.cream} />
-      ))}
-    </Svg>
   );
 }

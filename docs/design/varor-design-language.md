@@ -94,9 +94,14 @@ for the play button.
 
 ## Festivals
 
-- Every festival has its own garland, drawing and ground colour (`features/season`). They stand for
-  the day itself: a Pongal pot, a golu, a pookalam, a lantern. No gods, no faces, and never the flag
-  or its wheel: the national days use three ribbons.
+- Every festival has a real photo, a garland and a ground colour (`features/season`), never a
+  drawing. The photo shows the day itself: sugarcane, a golu, a pookalam, a lantern. The garlands are
+  put together from photos of real flowers, leaves, lamps and lanterns. All photos are free to use;
+  where each one comes from is in `assets/season/SOURCES.md`.
+- No living person's face. Where the photo is a statue of a god (Krishna Jayanthi, Vinayagar
+  Chaturthi, Buddha Purnima), words stand under the face, never on it, and it is never used in a game.
+- Never the national flag or its wheel: it must not be used for trade. The national days show a
+  circle of orange, white and green flowers.
 - The brand does not change: logo, green, type and menus stay as they are. The festival is the
   garland along the top of Home, one card, its own page and a line under the name at the launch.
 - The colours live in `packages/ui/src/festive.ts` and are used for festivals and games only.
@@ -110,8 +115,14 @@ for the play button.
 
 - A game takes a minute, needs no account and ends at real products from nearby makers.
 - No coins, points, prizes, coupons or streaks that can be lost: nothing to win and nothing to lose.
-- **Today's kolam:** one figure a day, the same for everyone, drawn in one go over every line. The
-  next dot can always be shown, and every dot is also a button, so nobody has to slide.
+- **A new game every day.** Each day of the week has its own game, all from things made by hand here,
+  and every date has its own puzzle, the same for everyone: Monday a kolam in one go, Tuesday lamps to
+  light, Wednesday pallanguzhi, Thursday mixing a dye, Friday stringing a garland, Saturday weaving a
+  motif, Sunday the potter's wheel. The last seven days stay open, so a missed day is not lost.
+- The boards are photos or look like the real thing: earth, wood, flowers, clay lamps, cloth. No
+  cartoons.
+- Every puzzle can be solved (the tests solve each one), "Help me" always shows a right next step, and
+  every move is a press, so nobody has to slide.
 - **Which do you like?** Two products at a time, from two makers where there are two. At the end the
   chosen ones stand together with their hearts.
 

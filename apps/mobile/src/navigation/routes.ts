@@ -21,7 +21,7 @@ export const OPEN_PAGES: readonly string[] = [
   'collection/[id]',
   'makers',
   'celebrate/[id]',
-  'play/kolam',
+  'play/[day]',
   'play/pick',
   'location',
   'settings',

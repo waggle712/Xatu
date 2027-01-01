@@ -70,5 +70,5 @@ export async function clearQueryCache(): Promise<void> {
   await persister.removeClient();
   await fileStorage.removeItem('recent-searches');
   await fileStorage.removeItem('recently-viewed');
-  await fileStorage.removeItem('kolam-days');
+  await fileStorage.removeItem('play-days');
 }

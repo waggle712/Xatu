@@ -1,8 +1,9 @@
-import { festive, type FestiveInk, Text, useTheme } from '@xatu/ui';
+import { festive, Text, useTheme } from '@xatu/ui';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useEffect, useId } from 'react';
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useWindowDimensions, View } from 'react-native';
+import { View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -11,40 +12,15 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { Defs, G, Path, Use } from 'react-native-svg';
+import { Blend } from '../../components/Blend';
 import { Press } from '../../components/varor';
 import { track } from '../../lib/analytics';
 import { shortDate } from '../../lib/dates';
 import { useLaunch } from '../../lib/launch';
 import { useSession } from '../../store/session';
 import { useServerFlag } from '../flags/api';
-import {
-  GARLAND,
-  garlandShapes,
-  type Garland,
-  SCENE,
-  type Scene,
-  sceneShapes,
-  type Shape,
-} from './art';
 import { daysUntil, type Festival, type FestivalId, festivalsOn, todayInIndia } from './calendar';
-
-const ink = (name?: FestiveInk) => (name ? festive[name] : undefined);
-
-function Shapes({ shapes }: { shapes: Shape[] }) {
-  return shapes.map((s, i) => (
-    <Path
-      key={i}
-      d={s.d}
-      fill={ink(s.fill) ?? 'none'}
-      stroke={ink(s.stroke)}
-      strokeWidth={s.width}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      opacity={s.opacity}
-    />
-  ));
-}
+import { GARLAND, type Garland, PHOTO } from './pictures';
 
 /** What is celebrated today, the nearest first; nothing while staff have the looks switched off. */
 export function useFestivalsToday() {
@@ -52,20 +28,16 @@ export function useFestivalsToday() {
   return on ? festivalsOn(todayInIndia()) : [];
 }
 
-export const garlandHeight = (width: number) => {
-  const repeats = Math.max(2, Math.round(width / GARLAND.width));
-  return { repeats, height: (width / (repeats * GARLAND.width)) * GARLAND.height };
-};
+/** One piece of a garland on the screen; as many as it takes hang next to each other. */
+const PIECE = { width: 300, height: 53 };
 
 /**
  * The garland of the day, hung along the top of a page like the one over a front door. It swings
  * once when it appears and then hangs still. Decoration only, so screen readers pass it by.
  */
 export function GarlandStrip({ kind, width }: { kind: Garland; width: number }) {
-  const id = useId();
   const calm = useReducedMotion();
   const covered = useLaunch((s) => s.covered);
-  const { repeats, height } = garlandHeight(width);
   const sway = useSharedValue(0);
   useEffect(() => {
     if (calm || covered) return;
@@ -74,40 +46,45 @@ export function GarlandStrip({ kind, width }: { kind: Garland; width: number }) 
     sway.value = withSequence(to(3.2, 260), to(-2.2, 420), to(1.2, 420), to(0, 420));
   }, [calm, covered, sway]);
   const hang = useAnimatedStyle(() => ({ transform: [{ skewX: `${sway.value}deg` }] }));
+  // An odd number of pieces around the middle, so the page's middle is the garland's middle.
+  const pieces = Math.ceil((width / PIECE.width - 1) / 2) * 2 + 1;
   return (
-    <Animated.View
+    <View
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={[{ width, height, transformOrigin: 'top' }, hang]}
+      style={{ width, height: PIECE.height, alignItems: 'center', overflow: 'hidden' }}
     >
-      <Svg
-        width={width}
-        height={height}
-        viewBox={`0 0 ${repeats * GARLAND.width} ${GARLAND.height}`}
-      >
-        <Defs>
-          <G id={id}>
-            <Shapes shapes={garlandShapes(kind)} />
-          </G>
-        </Defs>
-        {Array.from({ length: repeats }, (_, i) => (
-          <Use key={i} href={`#${id}`} x={i * GARLAND.width} y={0} />
+      <Animated.View style={[{ flexDirection: 'row', transformOrigin: 'top' }, hang]}>
+        {Array.from({ length: pieces }, (_, i) => (
+          <Image key={i} source={GARLAND[kind]} style={PIECE} accessible={false} />
         ))}
-      </Svg>
-    </Animated.View>
+      </Animated.View>
+    </View>
   );
 }
 
-export function SceneArt({ scene, height }: { scene: Scene; height: number }) {
+/** The photo of a festival, which runs out into the festival's colour where words follow. */
+export function FestivalPhoto({
+  festival,
+  aspectRatio,
+  into,
+}: {
+  festival: Festival & { id: FestivalId };
+  aspectRatio: number;
+  /** How far up the colour reaches; 0 for a plain photo. */
+  into: number;
+}) {
   return (
-    <Svg
-      width={(height * SCENE.width) / SCENE.height}
-      height={height}
-      viewBox={`0 0 ${SCENE.width} ${SCENE.height}`}
-    >
-      <Shapes shapes={sceneShapes(scene)} />
-    </Svg>
+    <View style={{ aspectRatio }}>
+      <Image
+        source={PHOTO[festival.id]}
+        contentFit="cover"
+        accessible={false}
+        style={{ flex: 1, backgroundColor: festive[festival.ground] }}
+      />
+      {into > 0 ? <Blend color={festive[festival.ground]} size={into} from="bottom" /> : null}
+    </View>
   );
 }
 
@@ -135,11 +112,16 @@ export const openFestival = (id: FestivalId, source: 'home' | 'list') => {
   router.push(`/celebrate/${id}` as never);
 };
 
-/** The card of a festival on Home: its greeting, when it is, and its picture on its own colour. */
-export function FestivalCard({ festival, onPress }: { festival: Festival; onPress: () => void }) {
+/** The card of a festival on Home: its photo, its greeting, and when it is. */
+export function FestivalCard({
+  festival,
+  onPress,
+}: {
+  festival: Festival & { id: FestivalId };
+  onPress: () => void;
+}) {
   const { t } = useTranslation();
   const theme = useTheme();
-  const large = useWindowDimensions().fontScale >= 1.4;
   const when = useFestivalWhen()(festival);
   const greeting = useFestivalTitle()(festival);
   return (
@@ -148,37 +130,38 @@ export function FestivalCard({ festival, onPress }: { festival: Festival; onPres
       accessibilityLabel={`${greeting}. ${when}. ${t('season.cta')}`}
       onPress={onPress}
       style={{
-        minHeight: 124,
-        justifyContent: 'center',
         borderRadius: theme.radius.lg,
         overflow: 'hidden',
         backgroundColor: festive[festival.ground],
       }}
     >
-      <View style={{ position: 'absolute', right: -4, bottom: 2 }}>
-        <SceneArt scene={festival.scene} height={120} />
-      </View>
-      {/* Beside the picture; large words get the whole width and the picture stands under them. */}
+      <FestivalPhoto festival={festival} aspectRatio={2.1} into={72} />
       <View
         style={{
-          width: large ? '100%' : '60%',
-          padding: theme.space[4],
-          paddingBottom: large ? 116 : theme.space[4],
+          marginTop: -theme.space[4],
+          paddingHorizontal: theme.space[4],
+          paddingBottom: theme.space[4],
           gap: theme.space[1],
         }}
       >
         <Text variant="title" style={{ color: festive.cream }}>
           {greeting}
         </Text>
-        <Text variant="label" weight={500} style={{ color: festive.cream }}>
-          {when}
-        </Text>
-        <Text
-          variant="label"
-          style={{ color: festive.flame, textDecorationLine: 'underline', paddingTop: 2 }}
+        <View
+          style={{
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            columnGap: theme.space[4],
+          }}
         >
-          {t('season.cta')}
-        </Text>
+          <Text variant="label" weight={500} style={{ color: festive.cream }}>
+            {when}
+          </Text>
+          <Text variant="label" style={{ color: festive.flame, textDecorationLine: 'underline' }}>
+            {t('season.cta')}
+          </Text>
+        </View>
       </View>
     </Press>
   );

@@ -185,8 +185,9 @@ export function HomeFeed() {
           <SearchButton />
         </View>
 
-        {/* The green shows behind the sheet's round corners. */}
+        {/* The green shows behind the sheet's round corners, and behind the garland of the day. */}
         <View style={{ backgroundColor: theme.colors.plum }}>
+          {celebrated[0] ? <GarlandStrip kind={celebrated[0].garland} width={width} /> : null}
           <View
             style={{
               alignItems: 'center',
@@ -195,26 +196,11 @@ export function HomeFeed() {
               backgroundColor: theme.colors.surfaceRaised,
             }}
           >
-            {celebrated[0] ? (
-              <View
-                pointerEvents="none"
-                style={{
-                  alignSelf: 'stretch',
-                  alignItems: 'center',
-                  // Like the sheet, so nothing hangs over its round corners.
-                  borderTopLeftRadius: theme.radius.xl,
-                  borderTopRightRadius: theme.radius.xl,
-                  overflow: 'hidden',
-                }}
-              >
-                <GarlandStrip kind={celebrated[0].garland} width={pageWidth} />
-              </View>
-            ) : null}
             <View style={{ width: pageWidth }}>
               <View
                 style={{
                   paddingHorizontal: theme.space[4],
-                  paddingTop: celebrated[0] ? theme.space[1] : theme.space[4],
+                  paddingTop: theme.space[4],
                   gap: theme.space[2],
                 }}
               >

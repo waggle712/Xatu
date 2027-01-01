@@ -12,9 +12,15 @@ import { useCategoriesNearby } from '../discovery/categories';
 import { ProductTile, TileGrid, TileSkeletons } from '../discovery/ProductTile';
 import { useBuyerLocation } from '../discovery/useBuyerLocation';
 import { Rail } from '../discovery/visuals';
-import { KolamCard } from '../play/PlayBand';
+import { TodayCard } from '../play/PlayBand';
 import { FESTIVALS, festivalsFrom, todayInIndia } from './calendar';
-import { GarlandStrip, openFestival, SceneArt, useFestivalTitle, useFestivalWhen } from './Festive';
+import {
+  FestivalPhoto,
+  GarlandStrip,
+  openFestival,
+  useFestivalTitle,
+  useFestivalWhen,
+} from './Festive';
 
 const SHELVES = 2;
 const COMING = 6;
@@ -49,14 +55,17 @@ export function CelebrationScreen({ id }: { id: string }) {
   return (
     <SimplePage title={t(`season.${festival.id}.name`)} flush>
       <View style={{ backgroundColor: festive[festival.ground], alignItems: 'center' }}>
-        <GarlandStrip kind={festival.garland} width={pageWidth} />
-        <View style={{ paddingVertical: theme.space[2] }}>
-          <SceneArt scene={festival.scene} height={188} />
+        <View style={{ width: pageWidth }}>
+          <FestivalPhoto festival={festival} aspectRatio={1.5} into={110} />
+          <View style={{ position: 'absolute', top: 0 }}>
+            <GarlandStrip kind={festival.garland} width={pageWidth} />
+          </View>
         </View>
         <View
           style={{
             alignItems: 'center',
             gap: theme.space[1],
+            marginTop: -theme.space[6],
             paddingHorizontal: theme.space[4],
             paddingBottom: theme.space[6],
           }}
@@ -93,7 +102,7 @@ export function CelebrationScreen({ id }: { id: string }) {
       {play ? (
         <Block>
           <SectionTitle title={t('play.title')} />
-          <KolamCard width={contentWidth} />
+          <TodayCard width={contentWidth} />
         </Block>
       ) : null}
       <Block>
@@ -112,17 +121,8 @@ export function CelebrationScreen({ id }: { id: string }) {
                 minHeight: 72,
               }}
             >
-              <View
-                style={{
-                  width: 64,
-                  height: 56,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  borderRadius: theme.radius.md,
-                  backgroundColor: festive[f.ground],
-                }}
-              >
-                <SceneArt scene={f.scene} height={46} />
+              <View style={{ width: 84, borderRadius: theme.radius.md, overflow: 'hidden' }}>
+                <FestivalPhoto festival={f} aspectRatio={1.5} into={0} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text variant="heading">{t(`season.${f.id}.name`)}</Text>

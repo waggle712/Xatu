@@ -1,8 +1,8 @@
 import { festive, type FestiveInk } from '@xatu/ui';
 import en from '../../../locales/en.json';
 import ta from '../../../locales/ta.json';
-import { garlandShapes, sceneShapes } from '../art';
 import { daysUntil, FESTIVALS, festivalsFrom, festivalsOn, todayInIndia } from '../calendar';
+import { GARLAND, PHOTO } from '../pictures';
 
 const luminance = (hex: string) => {
   const [r, g, b] = [1, 3, 5].map((i) => {
@@ -22,8 +22,8 @@ describe('the festivals of the year', () => {
     expect(f.from <= f.day && f.day <= f.to).toBe(true);
     // A look stays at most two and a half weeks, so that it is still something special.
     expect(daysUntil(f.to, f.from)).toBeLessThanOrEqual(17);
-    expect(sceneShapes(f.scene).length).toBeGreaterThan(5);
-    expect(garlandShapes(f.garland).length).toBeGreaterThan(5);
+    expect(PHOTO[id]).toBeTruthy();
+    expect(GARLAND[f.garland]).toBeTruthy();
     for (const words of [en, ta]) {
       expect(words.season[id].name).toBeTruthy();
       expect(words.season[id].greet).toBeTruthy();

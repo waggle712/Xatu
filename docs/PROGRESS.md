@@ -2,7 +2,7 @@
 
 Updated after every prompt or feature. Prompts 1–7 come from the Xatu kit's `START-HERE.md`; prompts 8–30 from "Xatu Claude Code prompts 8–30" (10 Nov 2026).
 
-_Last updated: 1 Jan 2027 (festivals, two small games and the new launch, branch `feat/festivals-and-play`)_
+_Last updated: 1 Jan 2027 (festivals, a new game every day and the new launch, branch `feat/festivals-and-play`)_
 
 ## Prompts
 
@@ -511,18 +511,21 @@ The rules were added after prompts 1–5. These parts of the existing code don't
   (the Apple push key is not in Firebase yet), links opening the app on an iPhone.
 - **Rollback:** revert the branch. No database or server change.
 
-## Festivals, two small games and the new launch (1 Jan 2027, branch `feat/festivals-and-play`)
+## Festivals, a new game every day and the new launch (1 Jan 2027, branch `feat/festivals-and-play`)
 
 - **Launch:** the crane of the logo comes alive (`LiveCrane`: the same paths, cut at the wing and the
   bag), the name is written, and it flies off with the green. It starts at exactly the size the
   phone's own start picture has; before, the bird jumped by a fifth when the app took over. It still
   waits for Home and never longer than four seconds.
-- **Festivals:** 29 festivals of 2027 with their own garland, drawing and colour, dates from the
+- **Festivals:** 29 festivals of 2027, each with a real photo, a garland made from photos of real
+  flowers, lamps or lanterns, and a colour (the first, drawn version looked childish). Dates from the
   Tamil Nadu and central lists (sources in `calendar.ts`). Garland and card on Home, a page for each
   (`/celebrate/<id>`, open to guests) with what makers sell for the day and what comes next. Off with
   the kill switch `festival_themes`.
-- **Games:** today's kolam (21 figures, each checked by a test to be drawable from every dot) and
-  "Which do you like?" with real products. Off with the kill switch `play`. Both switches are on by
+- **Games:** seven, one for each day of the week, with a new puzzle for every date: kolam, lamps,
+  pallanguzhi, dye, garland, weaving, potter's wheel (`/play/<date>`, the last seven days stay open).
+  Tests solve the puzzles and play every game to its end. After a game come real products; the
+  wheel's picture is one of them. "Which do you like?" stays. Off with the kill switch `play`. Both switches are on by
   default, so the app also works against a server that does not know them yet.
 - **Analytics:** `festival_opened`, `play_started`, `play_finished`; no personal data.
 - **Rollback:** switch both off in the console, or revert the branch. No database change.
