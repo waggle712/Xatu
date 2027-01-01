@@ -22,6 +22,9 @@ const isLiveFirebase = () =>
   );
 
 const BUNDLE_ID = APP_ID;
+// Shown by the iPhone when the app asks for the location.
+const LOCATION_TEXT =
+  'Your location is used to show makers near you. If you run a shop, it also sets your pickup point, which buyers see only after you accept their order.';
 
 // Google Maps on Android needs an API key (Maps SDK for Android, restricted to this app).
 // Without it the pickup picker falls back to "use my current location". iOS uses Apple Maps.
@@ -155,13 +158,21 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   plugins: [
     './plugins/with-gradle-memory.js',
     'expo-router',
-    'expo-secure-store',
+    // Face ID is not used: no permission text for it.
+    ['expo-secure-store', { faceIDPermission: false }],
     'expo-localization',
     [
       'expo-location',
       {
-        locationWhenInUsePermission:
-          'Your location is used to show makers near you. If you run a shop, it also sets your pickup point, which buyers see only after you accept their order.',
+        locationWhenInUsePermission: LOCATION_TEXT,
+        // The app asks only while it is open. The library still contains the other request, and
+        // Apple wants a text for it, so these say the same instead of the library's stock text.
+        locationAlwaysAndWhenInUsePermission: LOCATION_TEXT,
+        locationAlwaysPermission: LOCATION_TEXT,
+        locationFullAccuracyPermission:
+          'Your exact location puts your shop\u2019s pickup point in the right place and sorts makers by how near they are.',
+        // Not used: leaves the motion code out of the iPhone build.
+        motionUsagePermission: false,
       },
     ],
     ['expo-maps', { requestLocationPermission: true }],
