@@ -23,12 +23,15 @@ const FILMS = { en: { film: filmEn, still: stillEn }, ta: { film: filmTa, still:
 /** Where the page's own top part ends: the search field stays there and covers what goes under it. */
 const TOP = 56;
 
-/** Of the film, width / height. */
-const SHAPE = 1280 / 784;
+/** Of the film, width / height: as wide as the banner on a narrow phone, so she flies in from its edge. */
+const SHAPE = 1440 / 560;
+
+/** The middle of the film, width / height: the bird standing and the letter. Never cut off. */
+const MIDDLE = 914 / 560;
 
 /** The banner's height: small enough that the first prices stand on the same screen. */
 export const bannerHeight = (width: number, windowHeight: number) =>
-  Math.round(Math.min(width / SHAPE, Math.max(128, Math.min(200, windowHeight * 0.18))));
+  Math.round(Math.min(width / MIDDLE, Math.max(128, Math.min(200, windowHeight * 0.18))));
 
 export interface HomeAnimationHandle {
   /** The page tells how far it has scrolled, so the film rests while nobody can see it. */
@@ -36,9 +39,9 @@ export interface HomeAnimationHandle {
 }
 
 /**
- * The stork that brings a letter, on a rounded banner in its own green. 18 seconds, no sound,
- * starts over. The film is never cropped: it stands whole in the middle, and the green goes on
- * beside it.
+ * The stork that brings a letter, on a rounded banner in its own green. 20 seconds, no sound,
+ * starts over. The film keeps the banner's height and stands in the middle: a narrower banner hides
+ * some of the empty green at its sides, a wider one goes on in green beside it.
  */
 export function HomeAnimation({
   width,
@@ -82,7 +85,7 @@ export function HomeAnimation({
           backgroundColor: theme.colors.plum,
         }}
       >
-        <View style={{ height, aspectRatio: SHAPE }}>
+        <View testID="film" style={{ height, width: Math.ceil(height * SHAPE), flexShrink: 0 }}>
           {calm ? (
             <Image source={still} style={StyleSheet.absoluteFill} contentFit="contain" />
           ) : covered ? null : (
