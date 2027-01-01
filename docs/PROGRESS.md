@@ -2,7 +2,7 @@
 
 Updated after every prompt or feature. Prompts 1–7 come from the Xatu kit's `START-HERE.md`; prompts 8–30 from "Xatu Claude Code prompts 8–30" (10 Nov 2026).
 
-_Last updated: 1 Jan 2027 (festivals, a new game every day and the new launch, branch `feat/festivals-and-play`)_
+_Last updated: 1 Jan 2027 (the new film on Home, branch `feat/home-film-2`)_
 
 ## Prompts
 
@@ -533,3 +533,16 @@ The rules were added after prompts 1–5. These parts of the existing code don't
   known. Seen on the emulator before, gone after; a test holds it.
 - **Analytics:** `festival_opened`, `play_started`, `play_finished`; no personal data.
 - **Rollback:** switch both off in the console, or revert the branch. No database change.
+
+## The new film on Home (1 Jan 2027, branch `feat/home-film-2`)
+
+- The developer's second version of the stork film replaces the first, in English and Tamil. She now
+  leans back and brakes, sinks slowly, touches down and folds her wings. The rest is as before: the
+  envelope, the logo, "up to 20% off" for new customers, no sound.
+- **Wider:** the old film was narrower than the banner, so a spread wing was cut in the middle of the
+  green. The new one is 1440 x 560, the shape of the banner on a phone: she flies in from its edge.
+  It has a fifth fewer pixels than before, so it is lighter to play.
+- 20.6 seconds, 30 pictures a second, the same green. The still picture for people who ask for less
+  movement comes from the new film.
+- Made from `VarorBanner.jsx` picture by picture. Changed: the four files in `apps/mobile/assets/home`
+  and the shape in `HomeAnimation`.

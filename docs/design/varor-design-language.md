@@ -85,7 +85,7 @@ Five things move without a press, and nothing else does:
   leaves the tab, and when the app goes to the background. The next reel is loaded early, never more.
 - The dots on a photo of several products: they appear one after another the first time the photo is
   seen, then stay still.
-- The film at the top of Home (flag `home-animation`, off by default): 18 seconds, no sound, over and
+- The film at the top of Home (flag `home-animation`, off by default): 20 seconds, no sound, over and
   over. It rests when it is scrolled away, when another page is open and when the app is in the
   background.
 

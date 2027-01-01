@@ -39,7 +39,7 @@ describe('bannerHeight', () => {
     expect(bannerHeight(688, 1280)).toBe(200);
   });
 
-  it('is never taller than the whole film fits into', () => {
+  it('is never so tall that the bird or the letter is cut off', () => {
     expect(bannerHeight(180, 914)).toBe(110);
   });
 });
@@ -81,6 +81,14 @@ describe('HomeAnimation', () => {
     expect(player().playing).toBe(false);
     await act(async () => ref.current!.scrolled(0));
     expect(player().playing).toBe(true);
+  });
+
+  it('keeps the shape of the film, so the bird is never stretched', async () => {
+    await render(<HomeAnimation width={360} height={160} />);
+    expect(screen.getByTestId('film', { includeHiddenElements: true })).toHaveStyle({
+      height: 160,
+      width: 412,
+    });
   });
 
   it('has its own film in Tamil', async () => {
